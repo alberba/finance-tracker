@@ -461,21 +461,24 @@ for (const [via, verify] of Object.entries(verifications)) {
   })
 }
 
-for (const [via, verify] of Object.entries(verifications)) {
-  it(`verifying by ${via} with a revoked invitation changes nothing until there is a new one`, async () => {
-    const { revokeInvitation } = await import('../../../src/db/repositories/authentication')
-    const email = 'owner@example.com'
-    const invitation = await invite()
-    await signUp(email, FIRST_PASSWORD, invitation.cookie)
-    await runWithDb(database.db as unknown as Db, revokeInvitation(invitation.id))
+for (const [via, verify] of Object.entries(verifications))
+  for (const browser of ['the browser that signed up', 'another browser'] as const) {
+    it(`verifying by ${via} from ${browser} with a revoked invitation changes nothing until there is a new one`, async () => {
+      const { revokeInvitation } = await import('../../../src/db/repositories/authentication')
+      const email = 'owner@example.com'
+      const invitation = await invite()
+      const creator = await signUp(email, FIRST_PASSWORD, invitation.cookie)
+      const cookie = browser === 'another browser' ? '' : creator
+      await runWithDb(database.db as unknown as Db, revokeInvitation(invitation.id))
 
-    expect((await verify(email, '')).status).toBe(403)
+      expect((await verify(email, cookie)).status).toBe(403)
 
-    // 403: the password is right and the email is still unverified.
-    expect((await post('/sign-in/email', { email, password: FIRST_PASSWORD })).status).toBe(403)
-    expect(await sessionEmail(await verify(email, (await invite()).cookie))).toBe(email)
-  })
-}
+      // 403: the password is right and the email is still unverified.
+      expect((await post('/sign-in/email', { email, password: FIRST_PASSWORD })).status).toBe(403)
+      const retried = await verify(email, `${cookie}; ${(await invite()).cookie}`)
+      expect(await sessionEmail(retried)).toBe(email)
+    })
+  }
 
 for (const access of ['public registration', 'an invitation'] as const) {
   it(`answers a repeated sign-up exactly like a new one with ${access}`, async () => {

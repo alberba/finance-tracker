@@ -35,6 +35,17 @@ async function isCreator(context: AuthContext, userId: string, headers?: Headers
  */
 export function accountCreatorPlugin(db: Db, env: RuntimeEnv) {
   const revoked = new Set<string>()
+  /** Nothing about the account changes if the verification is going to be refused. */
+  async function requireAdmission(userId: string, headers?: Headers) {
+    const invitation = parseCookies(headers?.get('cookie') ?? '').get('finance-invitation')
+    try {
+      await runWithDb(db, assertAdmissible(userId, invitation))
+    } catch {
+      throw new APIError('FORBIDDEN', {
+        message: 'La invitación ya no está disponible. Solicita otra.',
+      })
+    }
+  }
   return {
     id: 'account-creator',
     init: (context) => ({
@@ -42,7 +53,9 @@ export function accountCreatorPlugin(db: Db, env: RuntimeEnv) {
         emailVerification: {
           beforeEmailVerification: async (user, request) => {
             // The code endpoint also accepts users who are already verified.
-            if (user.emailVerified || (await isCreator(context, user.id, request?.headers))) return
+            if (user.emailVerified) return
+            await requireAdmission(user.id, request?.headers)
+            if (await isCreator(context, user.id, request?.headers)) return
             await revokeUnprovenAccountAccess(
               { context } as Parameters<typeof revokeUnprovenAccountAccess>[0],
               user.id,
@@ -55,18 +68,8 @@ export function accountCreatorPlugin(db: Db, env: RuntimeEnv) {
               before: async ({ userId }, ctx) => {
                 if (!ctx || !VERIFICATION_PATHS.has(ctx.path)) return
                 // The sign-in code drops the accounts on its own, without asking first.
+                await requireAdmission(userId, ctx.headers)
                 if (await isCreator(context, userId, ctx.headers)) return false
-                // Nothing is dropped if the verification is going to be refused.
-                const invitation = parseCookies(ctx.headers?.get('cookie') ?? '').get(
-                  'finance-invitation',
-                )
-                try {
-                  await runWithDb(db, assertAdmissible(userId, invitation))
-                } catch {
-                  throw new APIError('FORBIDDEN', {
-                    message: 'La invitación ya no está disponible. Solicita otra.',
-                  })
-                }
                 revoked.add(userId)
               },
             },
@@ -80,6 +83,8 @@ export function accountCreatorPlugin(db: Db, env: RuntimeEnv) {
             for (const account of await context.internalAdapter.findAccounts(user.id))
               if (account.providerId !== 'credential')
                 await context.internalAdapter.deleteAccount(account.id)
+            // A provider sign-in already under way may have opened a session after they were closed.
+            await context.internalAdapter.deleteUserSessions(user.id)
           },
         },
       },
