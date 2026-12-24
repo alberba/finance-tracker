@@ -61,7 +61,12 @@ export const openIdbCache = (userId: string): Effect.Effect<IDBDatabase, ClientS
         }
       }
 
-      request.onsuccess = () => resolve(request.result)
+      request.onsuccess = () => {
+        const db = request.result
+        // Another tab signs out or upgrades: yield instead of blocking it.
+        db.onversionchange = () => db.close()
+        resolve(db)
+      }
       request.onerror = () =>
         reject(request.error ?? new Error('No se pudo abrir la caché IndexedDB.'))
     })

@@ -58,6 +58,13 @@ export class AuthenticationPage {
       return entry ? entry.transferSize : null
     })
   }
+  /** Databases with the user's data left in this browser. */
+  async localDatabases(): Promise<string[]> {
+    const names = await this.page.evaluate(async () =>
+      (await indexedDB.databases()).map((database) => database.name ?? ''),
+    )
+    return names.filter((name) => name.startsWith('finance-tracker-'))
+  }
   async openSecurity() {
     await new FinanceTrackerPage(this.page).open('settings')
     // Desktop scrolls to it from the side index; the mobile frame opens it

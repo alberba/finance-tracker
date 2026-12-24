@@ -86,6 +86,26 @@ test('the login shows the error for wrong credentials and stays on /login @smoke
   expect((await page.request.get('/api/session')).status()).toBe(401)
 })
 
+test('signing out with another tab open deletes the local data and reaches the login', async ({
+  page,
+  context,
+}) => {
+  const email = `admin-${crypto.randomUUID()}@example.test`
+  seedAdministrator(email)
+  const access = new AuthenticationPage(page)
+  await access.goto()
+  await access.signIn(email)
+  const otherTab = await context.newPage()
+  await otherTab.goto('/')
+  await new AuthenticationPage(otherTab).ready()
+  expect(await access.localDatabases()).not.toEqual([])
+
+  await new FinanceTrackerPage(page).logout()
+
+  await expect(page).toHaveURL(/\/login$/)
+  expect(await access.localDatabases()).toEqual([])
+})
+
 test('the dashboard opens with the code the login already downloaded', async ({ page }) => {
   const email = `admin-${crypto.randomUUID()}@example.test`
   seedAdministrator(email)
