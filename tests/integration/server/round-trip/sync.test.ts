@@ -121,6 +121,17 @@ describe('round trip: sincronización', () => {
       expect(toast.textContent).not.toContain('se ha combinado')
     })
 
+    it('borrarla después, también sin enviar, la borra sin aviso', async () => {
+      const { useSettingsStore } = await import('../../../../src/stores/settings')
+      useSettingsStore().removeEntity(accountId)
+      await vi.waitFor(async () => expect(await trip.pending()).toHaveLength(3))
+      trip.setOffline(false)
+
+      expect(await accountAfterReload()).toBeUndefined()
+      expect(await trip.pending()).toHaveLength(0)
+      expect(toast.textContent).not.toContain('se ha combinado')
+    })
+
     it('las que una versión anterior envió juntas sin recibir respuesta acaban igual', async () => {
       // The server applied the first and settled the second as a conflict, under these ids.
       const queued = (await trip.pending()) as OutboxEntry[]
