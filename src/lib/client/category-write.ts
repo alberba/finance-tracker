@@ -17,17 +17,18 @@ import type { ClientRuntimeServices } from './runtime'
  * change runs them and shows a typed failure.
  */
 
-/** Publishes the creation of a category already in the live state, under its minted id. */
+/**
+ * Publishes the creation of a category already in the live state, under its minted id.
+ * False when it could not be queued.
+ */
 export function publishCategoryCreate(
   category: Category,
-): Effect.Effect<void, IntentionError, ClientRuntimeServices> {
-  return Effect.gen(function* () {
-    yield* syncCreate('category', category.id, {
-      name: category.name,
-      kind: category.kind,
-      sortOrder: category.sortOrder,
-      emoji: category.emoji ?? null,
-    })
+): Effect.Effect<boolean, IntentionError, ClientRuntimeServices> {
+  return syncCreate('category', category.id, {
+    name: category.name,
+    kind: category.kind,
+    sortOrder: category.sortOrder,
+    emoji: category.emoji ?? null,
   })
 }
 
