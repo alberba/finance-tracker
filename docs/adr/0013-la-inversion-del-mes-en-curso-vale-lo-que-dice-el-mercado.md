@@ -20,8 +20,8 @@ Las dos últimas tienen un valor propio, que no depende de lo que cotiza:
 - **Con un cierre**, su parte del último, en proporción a lo que costó lo que la cuenta tenía entonces,
   más sus propios movimientos desde ese cierre.
 - **Sin ningún cierre**, lo que queda de lo que se puso. Los títulos vendidos que estaban apuntados salen
-  por lo que costaron: restar lo cobrado se llevaría la ganancia de lo demás. Los que nunca se apuntaron
-  salen por lo cobrado, del saldo inicial, que ya los incluía. Así, comprar algo que cotiza no cambia lo
+  por lo que costaron: restar lo cobrado se llevaría la ganancia de lo demás. Los que no cotizan y nunca se
+  apuntaron salen por lo cobrado, del saldo inicial, que ya los incluía. Así, comprar algo que cotiza no cambia lo
   que vale lo demás.
 
 La alternativa, el reparto de antes, les daba lo que la cotización de hoy dejaba del valor
