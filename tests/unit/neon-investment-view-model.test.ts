@@ -394,6 +394,17 @@ describe('feeRows', () => {
     expect(feeRows(state, 3, 0)[0].value).toBe('1,00\u00a0€')
     expect(feeRows(state, 3, 0)[1].value).toBe('—')
   })
+
+  it('una compra de fin de año que cuenta en enero paga su comisión en el año siguiente', () => {
+    const transactions = [
+      { ...buy('a', 'Fondos', '2026-12-30', 1, 100, 'VWCE', 5), month: 1 as Month },
+    ]
+    expect(feeRows(portfolio({ year: 2026, transactions }), 3, 100)).toEqual([])
+    expect(feeRows(portfolio({ year: 2027, transactions }), 3, 100)[0]).toMatchObject({
+      label: 'Pagadas en 2027',
+      value: '5,00\u00a0€',
+    })
+  })
 })
 
 describe('quoteNotice', () => {

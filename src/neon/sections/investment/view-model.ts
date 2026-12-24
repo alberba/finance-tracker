@@ -1,5 +1,6 @@
 import { getContributionEntriesFromSnapshots } from '../../../domain/investment/contributions'
 import { isTrade } from '../../../domain/transactions/movement-types'
+import { accountingYear } from '../../../domain/transactions/registry'
 import { convertedFee } from '../../../domain/investment/operation-exchange'
 import type { AccountPosition } from '../../../domain/investment/positions'
 import type { QuoteStatusSummary } from '../../../domain/investment/quote-status'
@@ -749,9 +750,8 @@ export function sortByKey<T>(
  * analysed month, and that against what went in; empty when it was nothing.
  */
 export function feeRows(state: State, month: Month, investedCapital: number): CardRow[] {
-  const prefix = `${state.year}-`
   const fees = state.transactions
-    .filter((tx) => isTrade(tx.type) && tx.date.startsWith(prefix) && tx.month <= month)
+    .filter((tx) => isTrade(tx.type) && accountingYear(tx) === state.year && tx.month <= month)
     .reduce((sum, tx) => sum + convertedFee(tx), 0)
   if (round2(fees) === 0) return []
   return [
