@@ -388,6 +388,54 @@ describe('round trip: subscriptions', () => {
     expect(reloaded.subscriptions[0].nextChargeDate).toBe('2026-10-13')
   })
 
+  it('crear una suscripción guarda también el avance de otra vencida, y al arrancar no se cobra de nuevo', async () => {
+    const { useFinancialStateStore } = await import('../../../../src/stores/financial-state')
+    const { useMovementsStore } = await import('../../../../src/stores/movements')
+    const { accountId, ocioId, subscription } = await createNetflix('2026-09-14')
+
+    // La pestaña sigue abierta al pasar la medianoche.
+    vi.setSystemTime('2026-09-14T10:00:00Z')
+    const sent = trip.commandBatches().length
+    useMovementsStore().addSubscription({
+      name: 'Spotify',
+      amount: 9.99,
+      accountId,
+      categoryId: ocioId,
+      frequency: 'monthly',
+      firstChargeDate: '2026-09-20',
+    })
+    const spotify = useFinancialStateStore().subscriptions.find(({ name }) => name === 'Spotify')!
+    const reloaded = await trip.reload()
+
+    const commands = trip.commandBatches().slice(sent).flat()
+    expect(commands).toHaveLength(3)
+    expect(commands).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          action: 'create',
+          entityType: 'subscription',
+          data: expect.objectContaining({ id: spotify.id }),
+        }),
+        expect.objectContaining({
+          action: 'create',
+          entityType: 'transaction',
+          data: expect.objectContaining({ description: 'Netflix', date: '2026-09-14' }),
+        }),
+        expect.objectContaining({
+          action: 'update',
+          entityType: 'subscription',
+          entityId: subscription.id,
+          patch: expect.objectContaining({ nextChargeDate: '2026-10-14' }),
+        }),
+      ]),
+    )
+    for (const state of [reloaded, await trip.reload()]) {
+      expect(state.transactions.map(({ date, description }) => [date, description])).toEqual([
+        ['2026-09-14', 'Netflix'],
+      ])
+    }
+  })
+
   it.each([null, '2026-09-12'])(
     'persists a migrated subscription charge generated during startup (next date: %s)',
     async (nextChargeDate) => {

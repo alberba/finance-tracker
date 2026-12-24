@@ -655,6 +655,25 @@ export const useMovementsStore = defineStore('movements', () => {
     deleteTransactions(ui.txSelectedIds)
   }
 
+  /**
+   * Saves what charging produced: the movements and then the subscriptions
+   * whose dates changed. An advance that is not saved is charged again on the
+   * next startup.
+   */
+  async function publishCharges(
+    generatedIds: readonly string[],
+    subscriptionIds: Iterable<string>,
+  ): Promise<void> {
+    if (!(await useSyncStore().runIntention(publishMovementsCreate(generatedIds), false))) {
+      showToast('No se pudo guardar el movimiento.')
+    }
+    for (const id of subscriptionIds) {
+      if (!(await useSyncStore().runIntention(publishSubscriptionUpdate(id), false))) {
+        showToast('No se pudo guardar la suscripción.')
+      }
+    }
+  }
+
   async function refreshSubscriptions(recoveredIds: readonly string[] = []): Promise<void> {
     let generatedIds: string[] = []
     let advancedIds: string[] = []
@@ -670,16 +689,9 @@ export const useMovementsStore = defineStore('movements', () => {
         advancedIds = materialized.advancedIds
       })
     }
-    if (!(await useSyncStore().runIntention(publishMovementsCreate(generatedIds), false))) {
-      showToast('No se pudo guardar el movimiento.')
-    }
     // Recovered dates must be saved even when their first charge is still in
     // the future; advanced ones carry their new next charge (#612).
-    for (const id of new Set([...recoveredIds, ...advancedIds])) {
-      if (!(await useSyncStore().runIntention(publishSubscriptionUpdate(id), false))) {
-        showToast('No se pudo guardar la suscripción.')
-      }
-    }
+    await publishCharges(generatedIds, new Set([...recoveredIds, ...advancedIds]))
   }
 
   function addSubscription(input: NewSubscriptionInput): boolean {
@@ -697,6 +709,7 @@ export const useMovementsStore = defineStore('movements', () => {
 
     let generatedCount = 0
     let generatedIds: string[] = []
+    let advancedIds: string[] = []
     let subscriptionId = ''
     financialStateStore.commitState((draft) => {
       const subscription: Subscription = {
@@ -716,13 +729,17 @@ export const useMovementsStore = defineStore('movements', () => {
       const generated = materializeDueSubscriptions(draft, todayISO())
       generatedCount = generated.generatedCount
       generatedIds = generated.generatedIds
+      advancedIds = generated.advancedIds
     })
     warnIfSubscriptionNotSaved(
       useSyncStore().runIntention(publishSubscriptionCreate(subscriptionId), false),
     )
-    // `materializeDueSubscriptions` may also push already-due charges as
-    // ordinary transactions in the same commit — publish those creates too.
-    warnIfMovementNotSaved(useSyncStore().runIntention(publishMovementsCreate(generatedIds), false))
+    // The same commit also charges any other subscription already due. The new
+    // one is left out: its create carries its date after the charge.
+    void publishCharges(
+      generatedIds,
+      advancedIds.filter((id) => id !== subscriptionId),
+    )
     showToast(
       generatedCount > 0
         ? `Suscripción guardada y ${generatedCount} gasto generado.`
