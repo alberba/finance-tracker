@@ -167,6 +167,13 @@ export const COINGECKO_IDS: ReadonlyMap<string, string> = new Map([
   ['LTC', 'litecoin'],
 ])
 
+/** Other coins whose bare symbol is a security in dollars in Yahoo. */
+const OTHER_COINS = new Set(['TRX', 'SUI', 'ATOM', 'NEAR', 'APT', 'BCH', 'ARB', 'VET'])
+
+/** Whether a bare symbol is likely a coin, so a source found by it would be another asset. */
+export const isCoinSymbol = (symbol: string): boolean =>
+  COINGECKO_IDS.has(symbol) || OTHER_COINS.has(symbol)
+
 /**
  * The kind of instrument a Yahoo or Morningstar ticker most likely is: a fund
  * for an ISIN or a `0P…` id (one price a day), crypto for a pair like `BTC-EUR`,

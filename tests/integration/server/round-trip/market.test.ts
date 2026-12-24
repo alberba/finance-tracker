@@ -201,12 +201,15 @@ describe('un símbolo nuevo apuntado desde «Nueva operación»', () => {
     ])
   })
 
-  it('una moneda sin su par no toma el valor de bolsa que se llama igual', async () => {
-    answerQuotes({ price: 40, currency: 'EUR' })
-    expect(buy('BTC')).toBe(true)
+  it.each(['BTC', 'TRX'])(
+    '%s sin su par no toma el valor de bolsa que se llama igual',
+    async (coin) => {
+      answerQuotes({ price: 40, currency: 'EUR' })
+      expect(buy(coin)).toBe(true)
 
-    expect((await trip.reload()).instruments[0].provider).toBeUndefined()
-  })
+      expect((await trip.reload()).instruments[0].provider).toBeUndefined()
+    },
+  )
 
   it('si no encontró su fuente la busca otra vez al apuntar otra operación suya', async () => {
     answerQuotes({ status: 'unavailable', price: 0, currency: 'EUR' })

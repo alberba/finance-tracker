@@ -10,9 +10,9 @@ import {
   type PortfolioValuation,
 } from '../domain/investment/valuation'
 import {
-  COINGECKO_IDS,
   findInstrumentByIdentity,
   inferInstrumentType,
+  isCoinSymbol,
   marketKeyFor,
   normalizeSymbol,
   quoteSourceKey,
@@ -249,7 +249,7 @@ export const useMarketStore = defineStore('market', () => {
    */
   async function adoptPriceSource(id: string): Promise<void> {
     const instrument = instruments.value.find((item) => item.id === id)
-    if (!instrument || instrument.provider || COINGECKO_IDS.has(instrument.symbol)) return
+    if (!instrument || instrument.provider || isCoinSymbol(instrument.symbol)) return
     const { symbol, market, type, currency } = instrument
     const quoted = await runClientHttp(
       fetchMarketQuotes([{ ...instrument, provider: 'yahoo' }], {}),

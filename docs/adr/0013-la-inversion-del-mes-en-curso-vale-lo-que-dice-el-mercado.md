@@ -70,7 +70,7 @@ Un mes sin cerrar propone el valor de cada cuenta de inversión con la misma sum
   se sabe si la persona ha puesto al día sus títulos: si hubo uno después de comprar lo que aún tiene, la
   cuenta queda por revisar.
 - Una cuenta que lo ha vendido todo se cierra a 0, tenga o no fuente de precio. Si no la tiene y hubo un
-  cierre antes, hoy enseña lo que queda de ese cierre, que es la ganancia o la pérdida de la venta.
+  cierre antes, hoy enseña lo que queda de ese cierre; si queda algo, el 0 se propone por revisar.
 - Un mes cerrado no propone nada.
 
 La cuenta que queda por revisar o pendiente dice por qué (#703). Los motivos salen junto a la propuesta,

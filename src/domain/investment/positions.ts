@@ -418,6 +418,8 @@ interface RecordedValues extends UnquotedValues {
   total: number
   /** What was put into what has no instrument. */
   otherInvested: number
+  /** What closing at 0 leaves out of the book value: the balance of a close no title explains. */
+  leftOut: number
 }
 
 /**
@@ -450,6 +452,7 @@ function recordedValues(
     otherInvested: closed
       ? investedCapital(ledger, at) - sum(holdings.map(({ invested }) => invested))
       : parts.other,
+    leftOut: Math.max(0, book) - total,
   }
 }
 
@@ -472,7 +475,7 @@ function accountsAtMarket(
   state: State,
   month: Month,
   options: MarketReadingOptions,
-): Map<string, AccountToday> {
+): Map<string, AccountToday & { leftOut: number }> {
   const baseCurrency = baseCurrencyOf(state)
   const at = monthEnd(state.year, month)
   const context = { instruments: instrumentsById(state), baseCurrency, fxRates: options.fxRates }
@@ -486,7 +489,7 @@ function accountsAtMarket(
           baseCurrency,
           options.fxRates,
         )
-  const result = new Map<string, AccountToday>()
+  const result = new Map<string, AccountToday & { leftOut: number }>()
 
   for (const [accountId, ledger] of investmentLedgers(options.ledgers ?? accountLedgers(state))) {
     if (options.accountId !== undefined && accountId !== options.accountId) continue
@@ -532,6 +535,7 @@ function accountsAtMarket(
       quoted: own.some(({ price }) => price.unit !== null),
       positions: weighted(positions),
       other: { accountId, invested: round2(otherInvested), value: round2(rest.other) },
+      leftOut: recorded?.leftOut ?? 0,
     })
   }
   return result
@@ -604,7 +608,8 @@ export interface CloseProposal {
   accountId: string
   /**
    * `priced`: everything in it has that day's price. `partial`: something has none, or
-   * one that may not be right, so `value` is an estimate to check. `unpriced`:
+   * one that may not be right, so `value` is an estimate to check; or it holds nothing
+   * and still keeps balance of its last close that no title explains. `unpriced`:
    * nothing to propose. `empty`: it holds nothing, so it is worth 0 even if its
    * movements add up to the result of what was sold.
    */
@@ -761,7 +766,7 @@ export function buildCloseProposals(
     return reasons.length ? reasons : [{ kind: 'untitled-balance' }]
   }
   return [...accounts].map(([accountId, account]) => {
-    const { positions, quoted } = account
+    const { positions, quoted, leftOut } = account
     const other = listUninstrumented([account]).length > 0
     const complete =
       !other && positions.every((position) => !unconfirmed(position) && !splitSince(position))
@@ -771,7 +776,9 @@ export function buildCloseProposals(
         : 'partial'
       : positions.length || other
         ? 'unpriced'
-        : 'empty'
+        : leftOut >= NEGLIGIBLE_AMOUNT
+          ? 'partial'
+          : 'empty'
     return {
       accountId,
       status,
