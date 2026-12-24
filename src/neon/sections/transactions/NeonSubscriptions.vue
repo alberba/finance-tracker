@@ -150,9 +150,9 @@ function amount(): number {
   return Number.isFinite(value) ? value : 0
 }
 
-function save(): void {
+async function save(): Promise<void> {
   if (mode.value === 'new') {
-    const added = movementsStore.addSubscription({
+    const added = await movementsStore.addSubscription({
       name: form.name,
       amount: amount(),
       accountId: form.accountId,
@@ -165,7 +165,7 @@ function save(): void {
   }
   const subscription = selected.value
   if (!subscription) return
-  const updated = movementsStore.updateSubscription(subscription.id, {
+  const updated = await movementsStore.updateSubscription(subscription.id, {
     name: form.name,
     amount: amount(),
     accountId: form.accountId,
@@ -183,18 +183,17 @@ function refreshSelected(id: string): void {
   if (fresh) selected.value = { ...fresh }
 }
 
-function toggleActive(): void {
+async function toggleActive(): Promise<void> {
   const subscription = selected.value
   if (!subscription) return
-  movementsStore.setSubscriptionActive(subscription.id, !subscription.active)
+  await movementsStore.setSubscriptionActive(subscription.id, !subscription.active)
   refreshSelected(subscription.id)
 }
 
-function confirmDelete(): void {
+async function confirmDelete(): Promise<void> {
   const subscription = selected.value
   if (!subscription) return
-  movementsStore.deleteSubscription(subscription.id)
-  panelOpen.value = false
+  if (await movementsStore.deleteSubscription(subscription.id)) panelOpen.value = false
 }
 
 defineExpose({ openNew })

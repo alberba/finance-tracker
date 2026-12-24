@@ -56,6 +56,7 @@ import {
   uid,
 } from '../scripts/utils'
 import { parseDecimal, parseMoneyInput } from '../lib/number'
+import { confirmSaved } from './confirm-saved'
 import { useFinancialStateStore } from './financial-state'
 import { useSyncStore } from './sync'
 import { useUiStore } from './ui'
@@ -175,6 +176,9 @@ const SAVING_ACCOUNTS_MESSAGE =
 const INVESTMENT_OPERATION_MESSAGE =
   'Una inversión necesita su símbolo, sus títulos y su precio: regístrala como compra o venta.'
 
+const MOVEMENT_NOT_SAVED = 'No se pudo guardar el movimiento.'
+const SUBSCRIPTION_NOT_SAVED = 'No se pudo guardar la suscripción. Inténtalo de nuevo.'
+
 export const useMovementsStore = defineStore('movements', () => {
   const financialStateStore = useFinancialStateStore()
   const uiStore = useUiStore()
@@ -184,24 +188,13 @@ export const useMovementsStore = defineStore('movements', () => {
   const currentYear = computed(() => today.value.getFullYear())
 
   /**
-   * A subscription save that cannot be queued (an unresolved account, above
-   * all) must not pass as saved: the success notice already shown is
-   * replaced by the failure (#612).
-   */
-  function warnIfSubscriptionNotSaved(published: Promise<boolean>): void {
-    void published.then((saved) => {
-      if (!saved) showToast('No se pudo guardar la suscripción.')
-    })
-  }
-
-  /**
    * A movement save that cannot be queued (an unresolved account) must not
    * pass as saved either: the optimistic success notice is replaced by the
-   * failure, same as subscriptions above (#612 pattern).
+   * failure (#612 pattern).
    */
   function warnIfMovementNotSaved(published: Promise<boolean>): void {
     void published.then((saved) => {
-      if (!saved) showToast('No se pudo guardar el movimiento.')
+      if (!saved) showToast(MOVEMENT_NOT_SAVED)
     })
   }
 
@@ -678,23 +671,28 @@ export const useMovementsStore = defineStore('movements', () => {
    * Saves what charging produced: the movements and then the subscriptions
    * whose dates changed. An advance that is not saved is made again on the next
    * startup, without a second charge: the movement says which charge it is.
+   * False when something was not saved.
    */
   async function publishCharges(
     generatedIds: readonly string[],
     subscriptionIds: Iterable<string>,
-  ): Promise<void> {
+  ): Promise<boolean> {
     const syncStore = useSyncStore()
     const updatedIds = [...subscriptionIds]
+    let saved = true
     await syncStore.queueShown('subscriptions', updatedIds, async () => {
       if (!(await publishShown(generatedIds, publishMovementsCreate(generatedIds)))) {
-        showToast('No se pudo guardar el movimiento.')
+        saved = false
+        showToast(MOVEMENT_NOT_SAVED)
       }
       for (const id of updatedIds) {
         if (!(await syncStore.runIntention(publishSubscriptionUpdate(id), false))) {
-          showToast('No se pudo guardar la suscripción.')
+          saved = false
+          showToast(SUBSCRIPTION_NOT_SAVED)
         }
       }
     })
+    return saved
   }
 
   async function refreshSubscriptions(recoveredIds: readonly string[] = []): Promise<void> {
@@ -717,7 +715,8 @@ export const useMovementsStore = defineStore('movements', () => {
     await publishCharges(generatedIds, new Set([...recoveredIds, ...advancedIds]))
   }
 
-  function addSubscription(input: NewSubscriptionInput): boolean {
+  /** False when it was not saved. */
+  async function addSubscription(input: NewSubscriptionInput): Promise<boolean> {
     const name = input.name.trim()
     if (
       !name ||
@@ -754,24 +753,32 @@ export const useMovementsStore = defineStore('movements', () => {
       generatedIds = generated.generatedIds
       advancedIds = generated.advancedIds
     })
-    warnIfSubscriptionNotSaved(
-      publishShownSubscription(subscriptionId, publishSubscriptionCreate(subscriptionId)),
+    const published = publishShownSubscription(
+      subscriptionId,
+      publishSubscriptionCreate(subscriptionId),
     )
     // The same commit also charges any other subscription already due. The new
     // one is left out: its create carries its date after the charge.
-    void publishCharges(
+    const charged = await publishCharges(
       generatedIds,
       advancedIds.filter((id) => id !== subscriptionId),
     )
-    showToast(
-      generatedCount > 0
-        ? `Suscripción guardada y ${generatedCount} gasto generado.`
-        : 'Suscripción guardada.',
-    )
-    return true
+    // The subscription can be saved without its charge: then only that is told.
+    if (!charged && (await published)) {
+      await useSyncStore().repaintSaved()
+      return true
+    }
+    return confirmSaved(published, {
+      saved:
+        generatedCount > 0
+          ? `Suscripción guardada y ${generatedCount} gasto generado.`
+          : 'Suscripción guardada.',
+      failed: SUBSCRIPTION_NOT_SAVED,
+    })
   }
 
-  function updateSubscription(id: string, input: EditedSubscriptionInput): boolean {
+  /** False when it was not saved. */
+  async function updateSubscription(id: string, input: EditedSubscriptionInput): Promise<boolean> {
     const name = input.name.trim()
     if (
       !name ||
@@ -798,12 +805,13 @@ export const useMovementsStore = defineStore('movements', () => {
       subscription.startDate = dates.startDate
       subscription.nextChargeDate = dates.nextChargeDate
     })
-    warnIfSubscriptionNotSaved(publishShownSubscription(id, publishSubscriptionUpdate(id)))
-    showToast('Suscripción actualizada.')
-    return true
+    return confirmSaved(publishShownSubscription(id, publishSubscriptionUpdate(id)), {
+      saved: 'Suscripción actualizada.',
+      failed: SUBSCRIPTION_NOT_SAVED,
+    })
   }
 
-  function setSubscriptionActive(id: string, active: boolean): void {
+  function setSubscriptionActive(id: string, active: boolean): Promise<boolean> {
     financialStateStore.commitState((draft) => {
       const subscription = draft.subscriptions.find((item) => item.id === id)
       if (subscription) {
@@ -813,17 +821,21 @@ export const useMovementsStore = defineStore('movements', () => {
         subscription.active = active
       }
     })
-    warnIfSubscriptionNotSaved(publishShownSubscription(id, publishSubscriptionUpdate(id)))
-    showToast(active ? 'Suscripción reactivada.' : 'Suscripción pausada.')
+    return confirmSaved(publishShownSubscription(id, publishSubscriptionUpdate(id)), {
+      saved: active ? 'Suscripción reactivada.' : 'Suscripción pausada.',
+      failed: SUBSCRIPTION_NOT_SAVED,
+    })
   }
 
-  function deleteSubscription(id: string): void {
+  function deleteSubscription(id: string): Promise<boolean> {
     const version = financialStateStore.subscriptions.find((item) => item.id === id)?.version
     financialStateStore.commitState((draft) => {
       draft.subscriptions = draft.subscriptions.filter((item) => item.id !== id)
     })
-    warnIfSubscriptionNotSaved(publishShownSubscription(id, publishSubscriptionRemove(id, version)))
-    showToast('Suscripción eliminada.')
+    return confirmSaved(publishShownSubscription(id, publishSubscriptionRemove(id, version)), {
+      saved: 'Suscripción eliminada.',
+      failed: 'No se pudo eliminar la suscripción. Inténtalo de nuevo.',
+    })
   }
 
   return {
