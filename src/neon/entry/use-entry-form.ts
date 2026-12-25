@@ -6,7 +6,7 @@ import { useToday } from '../../composables/useToday'
 import { formatMonthName, formatShortDate, formatWeekdayDate } from '../../lib/format'
 import { monthFromDate } from '../../lib/month'
 import { toUnitPriceDecimal } from '../../lib/money'
-import { formatDecimalInput, parseDecimal, parseMoneyInput } from '../../lib/number'
+import { formatDecimalInput, parseDecimal, parseMoneyInput, parseUnitPrice } from '../../lib/number'
 import { categoryNameOf } from '../../lib/categories'
 import { computeInvestmentMovement } from '../../scripts/investment-movements'
 import type { InvestmentSide, PendingMovement, TransactionType } from '../../scripts/types'
@@ -16,7 +16,7 @@ import { useMovementsStore, type NewTransactionInput } from '../../stores/moveme
 import { useRecurringStore } from '../../stores/recurring'
 import { carriesDestination, isTrade } from '../../domain/transactions/movement-types'
 import { categoryIcon } from '../ui/category-icons'
-import { ENTRY_TYPES, nextAccountingMonth } from './entry-types'
+import { ENTRY_TYPES, keepUntouchedDated, nextAccountingMonth } from './entry-types'
 
 /**
  * Entry-form state and save dispatch, extracted from `NeonEntrySheet.vue`:
@@ -57,6 +57,18 @@ const SAVE_LABEL: Record<TransactionType, string> = {
   saving: 'Guardar ahorro',
   investment: 'Guardar inversión',
 }
+
+/** Of a pending movement, checked against each other: an edit of one keeps them all as typed. */
+const TEMPLATE_FIELDS = [
+  'type',
+  'accountId',
+  'destinationAccountId',
+  'instrumentId',
+  'side',
+  'units',
+  'unitPrice',
+  'fee',
+] as const
 
 export function useEntryForm(hooks: EntryFormHooks) {
   const { open, pending, closeEntrySheet, trackOpening } = useEntrySheet()
@@ -224,7 +236,7 @@ export function useEntryForm(hooks: EntryFormHooks) {
       side: form.side,
       symbol: '',
       units: parseDecimal(form.units) || 0,
-      unitPrice: parseDecimal(form.unitPrice) || 0,
+      unitPrice: parseUnitPrice(form.unitPrice) || 0,
       fee: parseMoneyInput(form.fee) || 0,
     })
     return Math.abs(operation.signedAmount)
@@ -417,8 +429,9 @@ export function useEntryForm(hooks: EntryFormHooks) {
     void nextTick(() => (filling = false))
   }
 
-  function fillFromPending(item: PendingMovement): void {
-    fill({
+  /** The form a pending movement fills. */
+  function formOf(item: PendingMovement): typeof form {
+    return {
       type: item.type || 'expense',
       amount: formatDecimalInput(item.amount),
       description: item.description,
@@ -433,11 +446,17 @@ export function useEntryForm(hooks: EntryFormHooks) {
       unitPrice: toUnitPriceDecimal(item.unitPrice ?? 0),
       fee: formatDecimalInput(item.fee ?? 0),
       time: item.time ?? '',
-    })
+    }
+  }
+
+  function fillFromPending(item: PendingMovement): void {
+    fill(formOf(item))
   }
 
   /** The amount as the store keeps it (no thousands dots) from a whole one, typed or pasted. */
   function fromShown(shown: string): string {
+    if (/^[1-9]\d{0,2}(?:,\d{3})+\.\d+$/.test(shown))
+      return shown.replaceAll(',', '').replace('.', ',')
     return /^[1-9]\d{0,2}(?:\.\d{3})+(?:,\d*)?$/.test(shown)
       ? shown.replaceAll('.', '')
       : shown.replace('.', ',')
@@ -466,7 +485,7 @@ export function useEntryForm(hooks: EntryFormHooks) {
 
   /** Whether the sheet can close: what it holds is saved, or there is nothing left to save. */
   async function saveTyped(): Promise<boolean> {
-    if (pending.value) return confirmPending(pending.value.id)
+    if (pending.value) return confirmPending(pending.value)
     if (hooks.investmentOnly()) return hooks.saveInvestment()
     const typed = readTyped()
     return typed !== null && movementsStore.addTransaction(typed)
@@ -507,32 +526,34 @@ export function useEntryForm(hooks: EntryFormHooks) {
     if (!form.description.trim()) return ['description', 'Escribe una descripción.']
     if (!isTradeType.value) return parseMoneyInput(form.amount) > 0 ? null : ['amount', NO_AMOUNT]
     if (!(parseDecimal(form.units) > 0)) return ['units', 'Indica los títulos.']
-    if (!(parseDecimal(form.unitPrice) > 0)) return ['unitPrice', 'Indica el precio.']
+    if (!(parseUnitPrice(form.unitPrice) > 0)) return ['unitPrice', 'Indica el precio.']
     return null
   }
 
-  async function confirmPending(id: string): Promise<boolean> {
+  async function confirmPending(opened: PendingMovement): Promise<boolean> {
     if (!hooks.validateDate()) return false
-    if (!recurringStore.openPendingMovements.some((item) => item.id === id)) {
+    const current = recurringStore.openPendingMovements.find((item) => item.id === opened.id)
+    if (!current) {
       showToast('Este movimiento ya no está por confirmar.')
       return true
     }
-    const amount = parseMoneyInput(form.amount)
-    const outcome = await recurringStore.confirmPending(id, {
-      type: form.type,
-      date: form.date,
-      accountingMonth: form.month,
-      accountId: form.accountId,
-      destinationAccountId: form.destinationAccountId,
-      categoryId: form.categoryId || null,
-      description: form.description,
+    const edited = keepUntouchedDated(form, formOf(opened), formOf(current), [TEMPLATE_FIELDS])
+    const amount = parseMoneyInput(edited.amount)
+    const outcome = await recurringStore.confirmPending(opened.id, {
+      type: edited.type,
+      date: edited.date,
+      accountingMonth: edited.month,
+      accountId: edited.accountId,
+      destinationAccountId: edited.destinationAccountId,
+      categoryId: edited.categoryId || null,
+      description: edited.description,
       amount: Number.isFinite(amount) ? amount : 0,
-      instrumentId: form.instrumentId,
-      side: form.side,
-      units: parseDecimal(form.units) || 0,
-      unitPrice: parseDecimal(form.unitPrice) || 0,
-      fee: parseMoneyInput(form.fee) || 0,
-      time: form.time,
+      instrumentId: edited.instrumentId,
+      side: edited.side,
+      units: parseDecimal(edited.units) || 0,
+      unitPrice: parseUnitPrice(edited.unitPrice) || 0,
+      fee: parseMoneyInput(edited.fee) || 0,
+      time: edited.time,
     })
     if (!outcome.accepted) {
       const refused = refusedField()

@@ -83,4 +83,29 @@ describe('authentication form', () => {
 
     expect(form.sent.value).toBe(false)
   })
+
+  it('vuelve a cargar el acceso tras un fallo de red, sin recargar la página', async () => {
+    vi.resetModules()
+    let loads = 0
+    vi.doMock('../../src/lib/client/authentication', () => {
+      loads += 1
+      if (loads === 1) throw new TypeError('Failed to fetch dynamically imported module')
+      return {
+        authentication: { signIn: { email: client.passwordSignIn } },
+        openFinanzas: client.openFinanzas,
+        requireAuthenticationResult: async () => {},
+      }
+    })
+    client.passwordSignIn.mockResolvedValue({})
+    const { useAuthenticationForm: freshForm } =
+      await import('../../src/composables/useAuthenticationForm')
+    const form = freshForm()
+
+    await form.submit()
+    expect(form.error.value).not.toBe('')
+    await form.submit()
+
+    expect(form.error.value).toBe('')
+    expect(client.openFinanzas).toHaveBeenCalledOnce()
+  })
 })

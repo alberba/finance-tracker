@@ -13,7 +13,7 @@ import {
 import type { Category, Goal, GoalKey } from '../scripts/types'
 import { MOVEMENT_TYPES } from '../domain/transactions/movement-types'
 import { round2 } from '../scripts/utils'
-import { confirmSaved } from './confirm-saved'
+import { confirmSaved, refuseDeleted } from './confirm-saved'
 import { useFinancialStateStore } from './financial-state'
 import { useMarketStore } from './market'
 import { useSyncStore } from './sync'
@@ -148,8 +148,9 @@ export const useGoalsStore = defineStore('goals', () => {
   }
 
   async function updateSavingGoal(id: string, input: SavingGoalInput): Promise<boolean> {
-    if (!validSavingGoal(input)) return false
     const known = goalById(financialStateStore.state.goals, id)
+    if (!known) return refuseDeleted()
+    if (!validSavingGoal(input)) return false
     financialStateStore.commitState((draft) => {
       const goal = goalById(draft.goals, id)
       if (!goal) return
@@ -158,10 +159,10 @@ export const useGoalsStore = defineStore('goals', () => {
       goal.targetAmount = round2(input.targetAmount)
       Object.assign(goal, savingGoalPlan(input))
     })
-    return confirmSaved(
-      known ? publishShownGoal(id, publishSavingGoalUpdate(known)) : Promise.resolve(true),
-      { saved: 'Objetivo de ahorro guardado.', failed: NOT_SAVED },
-    )
+    return confirmSaved(publishShownGoal(id, publishSavingGoalUpdate(known)), {
+      saved: 'Objetivo de ahorro guardado.',
+      failed: NOT_SAVED,
+    })
   }
 
   /** The monthly amount planned for each goal, by id («Repartir el ahorro»). */

@@ -68,8 +68,8 @@ import {
   todayISO,
   uid,
 } from '../scripts/utils'
-import { parseDecimal, parseMoneyInput } from '../lib/number'
-import { confirmSaved } from './confirm-saved'
+import { parseDecimal, parseMoneyInput, parseUnitPrice } from '../lib/number'
+import { confirmSaved, refuseDeleted } from './confirm-saved'
 import { useFinancialStateStore } from './financial-state'
 import { useSyncStore } from './sync'
 import { useUiStore } from './ui'
@@ -139,7 +139,7 @@ function keepsOperation(
     edited.currency === currency &&
     edited.side === existing.side &&
     parseDecimal(edited.units) === Number(existing.units) &&
-    parseDecimal(edited.unitPrice) === Number(existing.unitPrice) &&
+    parseUnitPrice(edited.unitPrice) === Number(existing.unitPrice) &&
     parseMoneyInput(edited.fee) === round2(existing.fee)
   )
 }
@@ -219,9 +219,8 @@ export const useMovementsStore = defineStore('movements', () => {
     return useSyncStore().publishShown('subscriptions', [id], publication, false)
   }
 
-  /** Publishes what changed since `known`; without it the row is gone, and there is nothing to save. */
-  function publishSubscriptionEdit(known: Subscription | undefined): Promise<boolean> {
-    if (!known) return Promise.resolve(true)
+  /** Publishes what changed since `known`. */
+  function publishSubscriptionEdit(known: Subscription): Promise<boolean> {
     return publishShownSubscription(known.id, publishSubscriptionUpdate(known))
   }
 
@@ -393,7 +392,7 @@ export const useMovementsStore = defineStore('movements', () => {
     { askIfShort }: { askIfShort?: (shortfall: UnitShortfall) => void } = {},
   ): Promise<boolean> {
     const existing = financialStateStore.transactions.find((tx) => tx.id === id)
-    if (!existing) return false
+    if (!existing) return refuseDeleted()
     if (isProviderGoverned(existing)) {
       // Provider-governed financial fields stay under the provider's control;
       // an edit that tries to change them is rejected whole, while local
@@ -465,7 +464,7 @@ export const useMovementsStore = defineStore('movements', () => {
             side,
             symbol,
             units: parseDecimal(editedOperation.units),
-            unitPrice: parseDecimal(editedOperation.unitPrice),
+            unitPrice: parseUnitPrice(editedOperation.unitPrice),
             fee: parseMoneyInput(editedOperation.fee),
             currency: exchange?.currency ?? baseCurrency,
             exchangeRate: exchange?.rate,
@@ -876,6 +875,8 @@ export const useMovementsStore = defineStore('movements', () => {
 
   /** False when it was not saved. */
   async function updateSubscription(id: string, input: EditedSubscriptionInput): Promise<boolean> {
+    const known = financialStateStore.subscriptions.find((item) => item.id === id)
+    if (!known) return refuseDeleted()
     const name = input.name.trim()
     if (
       !name ||
@@ -888,7 +889,6 @@ export const useMovementsStore = defineStore('movements', () => {
       return false
     }
 
-    const known = financialStateStore.subscriptions.find((item) => item.id === id)
     financialStateStore.commitState((draft) => {
       const subscription = draft.subscriptions.find((item) => item.id === id)
       if (!subscription) {
@@ -909,8 +909,9 @@ export const useMovementsStore = defineStore('movements', () => {
     })
   }
 
-  function setSubscriptionActive(id: string, active: boolean): Promise<boolean> {
+  async function setSubscriptionActive(id: string, active: boolean): Promise<boolean> {
     const known = financialStateStore.subscriptions.find((item) => item.id === id)
+    if (!known) return refuseDeleted()
     financialStateStore.commitState((draft) => {
       const subscription = draft.subscriptions.find((item) => item.id === id)
       if (subscription) {
