@@ -449,6 +449,7 @@ function newRule(): void {
       v-model:open="sheetOpen"
       :kind="sheet.kind"
       :row="sheet.row"
+      @ask="emit('ask', $event)"
     />
   </div>
 </template>
