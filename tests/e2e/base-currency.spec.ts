@@ -35,6 +35,25 @@ test('con la moneda base en dólares ninguna sección escribe euros', async ({ p
       sortOrder: 99,
       emoji: null,
     })
+    const rule = {
+      type: 'expense',
+      accountId: state.accounts[0].id,
+      categoryId: state.categories.find((category) => category.kind === 'expense')!.id,
+      frequency: 'monthly',
+      interval: 1,
+      startDate: '2026-03-28',
+      endDate: null,
+      active: true,
+      lastExecutionDate: null,
+      nextOccurrenceDate: '2026-03-28',
+    } as const
+    state.recurringRules.push(
+      { ...rule, id: 'e2e-rent', description: 'Alquiler', amount: 900 },
+      { ...rule, id: 'e2e-gym', description: 'Gimnasio', amount: 39.9 },
+    )
+    const purchase = state.transactions.find((transaction) => transaction.side === 'buy')!
+    purchase.fee = 1.5
+    purchase.amount += 1.5
     state.goals = [
       {
         id: 'e2e-goal',
@@ -53,8 +72,11 @@ test('con la moneda base en dólares ninguna sección escribe euros', async ({ p
     await tracker.open(id)
     await expectInDollars(tracker.section(id))
   }
+  await tracker.openInvestment()
+  await expect(tracker.investmentSection.getByText('Pagadas en 2026')).toBeVisible()
 
   await tracker.openSettings()
+  await expect(page.locator('[data-settings-rules-net]')).toContainText('US$')
   // Bitvavo only trades in euros, and its card says so.
   await expectInDollars(tracker.section('settings'), /.*€.*/g)
 
