@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 import { createTestPinia } from '../../helpers/pinia'
 import { InvalidCommandError } from '../../../src/lib/client/outbox'
+import { nothingToSend } from '../../../src/lib/client/unsaved-rows'
 import { useBudgetStore } from '../../../src/stores/budget'
 import { useFinancialStateStore } from '../../../src/stores/financial-state'
 import { useGoalsStore } from '../../../src/stores/goals'
@@ -542,3 +543,64 @@ it.each<[string, () => Promise<boolean>, () => Promise<boolean>, () => object[],
     await vi.waitFor(() => expect(rows()).toMatchObject([expected]))
   },
 )
+
+const renamedAccount = () => useSettingsStore().saveEntity('nomina', 'Nómina nueva', 10)
+
+it.each<[string, () => Promise<boolean>]>([
+  ['un objetivo', editedGoal],
+  ['el reparto del ahorro', () => useGoalsStore().setSavingGoalMonthlyAmounts({ g1: 50 })],
+  ['una suscripción', editedSubscription],
+  ['un mes de Patrimonio', closedMonth],
+  ['una cuenta', renamedAccount],
+  ['el tipo de una cuenta', () => useSettingsStore().changeEntityKind('nomina', 'investment')],
+])('repetir la edición de %s mientras se escribe no dice guardado si falla', async (_row, act) => {
+  const before = shown()
+  breakQueue()
+
+  expect(await Promise.all([act(), act()])).toEqual([false, false])
+
+  await vi.waitFor(() => expect(shown()).toEqual(before))
+  expect(toasts.filter((toast) => /guardad[oa]\.|actualizad[oa]\./.test(toast))).toEqual([])
+})
+
+it('repetir una edición que sí se guarda dice guardado y la envía una vez', async () => {
+  expect(await Promise.all([editedGoal(), editedGoal()])).toEqual([true, true])
+
+  expect(await pending()).toHaveLength(1)
+})
+
+it('lo que falló sigue sin darse por guardado aunque otra edición posterior sí se guarde', async () => {
+  const sync = useSyncStore()
+  let release = (): void => {}
+  const landing = new Promise<boolean>((resolve) => (release = () => resolve(true)))
+  const failed = sync.queueShown('goals', ['g1'], async () => false)
+  const later = sync.queueShown('goals', ['g1'], () => landing)
+  expect(await failed).toBe(false)
+
+  const repeated = sync.publishShown('goals', ['g1'], nothingToSend('g1'), false)
+  release()
+
+  expect(await Promise.all([later, repeated])).toEqual([true, false])
+})
+
+it('la edición que llega mientras se lee lo guardado no deja en pantalla la que falló', async () => {
+  vi.spyOn(useSyncStore(), 'enqueueCommandEffect').mockReturnValueOnce(Effect.succeed(null))
+  const paused = useMovementsStore().setSubscriptionActive('cine', false)
+  let renamed: Promise<boolean> | undefined
+  const { transaction } = IDBDatabase.prototype
+  vi.spyOn(IDBDatabase.prototype, 'transaction').mockImplementation(function (
+    this: IDBDatabase,
+    stores,
+    mode,
+  ) {
+    if (this.name.includes('outbox')) renamed ??= editedSubscription({ name: 'Circo' })
+    return transaction.call(this, stores, mode)
+  })
+
+  expect(await paused).toBe(false)
+
+  expect(await renamed).toBe(true)
+  await vi.waitFor(() =>
+    expect(shown().subscriptions).toMatchObject([{ name: 'Circo', active: true }]),
+  )
+})

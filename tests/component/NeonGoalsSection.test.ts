@@ -130,6 +130,21 @@ describe('Objetivos: crear', () => {
   })
 })
 
+describe('Objetivos: editar', () => {
+  it('pulsar dos veces mientras se guarda lo guarda una vez', async () => {
+    const published = vi
+      .spyOn(useSyncStore(), 'publishShown')
+      .mockReturnValue(new Promise(() => {}))
+    await button('Editar').trigger('click')
+    await wrapper.get('input[name="goalMonthly"]').setValue('137,50')
+    const form = wrapper.get('form#neon-goal-form')
+    await form.trigger('submit')
+    await form.trigger('submit')
+
+    expect(published).toHaveBeenCalledOnce()
+  })
+})
+
 describe('Objetivos: aportación al editar', () => {
   it('guarda la aportación exacta escrita en el formulario', async () => {
     await button('Editar').trigger('click')

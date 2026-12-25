@@ -28,6 +28,7 @@ import {
 } from '../lib/client/account-write'
 import { syncSettingsUpdate } from '../lib/client/command-mapping'
 import { runClientHttp } from '../lib/client/runtime'
+import { nothingToSend } from '../lib/client/unsaved-rows'
 import { accountsOfKind } from '../lib/accounts'
 import { categoriesOfKind } from '../lib/categories'
 import type { Account, AccountKind, BudgetType, Category, State } from '../scripts/types'
@@ -316,7 +317,7 @@ export const useSettingsStore = defineStore('settings', () => {
   async function changeEntityKind(id: string, kind: AccountKind): Promise<boolean> {
     const account = liveAccount(id)
     if (!account) return false
-    if (account.kind === kind) return true
+    if (account.kind === kind) return publishShownAccount(id, nothingToSend(id))
 
     financialStateStore.commitState((draft) => {
       const item = draft.accounts.find((entry) => entry.id === id)
