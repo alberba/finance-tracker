@@ -164,6 +164,7 @@ queda en revisión.
 
 Un registro ya leído y sin cambios conserva su Instrumento guardado y no vuelve a llamar a `resolve`,
 salvo que vaya a convertirse ahora en Movimiento: así no reaparece un Instrumento que la persona quitó.
+Si el registro trae su propio Instrumento, manda el del proveedor.
 En los demás, la resolución del Instrumento ocurre antes del emparejamiento: primero el `resolve` opcional del
 adaptador (puede devolver un Instrumento o mapeos); si no, el servicio busca el símbolo normalizado
 en el catálogo por símbolo visible o ticker de cotización. Un único Instrumento se acepta; varios

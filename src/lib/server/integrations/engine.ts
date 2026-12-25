@@ -364,6 +364,8 @@ function storedInstrument(
   record: NormalizedExternalRecord,
 ): Effect.Effect<string | null, DatabaseError | RejectedCommandError, Database> {
   return Effect.gen(function* () {
+    // The provider names it: nothing to resolve, and it may have corrected it.
+    if (record.compatibility !== 'incompatible' && record.instrumentId) return null
     const stored = yield* repository.findProviderOperationByExternalId(
       userId,
       connection.id,
