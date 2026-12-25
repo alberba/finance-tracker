@@ -94,17 +94,20 @@ const appEnv = {
   GITHUB_CLIENT_SECRET: 'github-e2e-secret',
   TEST_RESEND_URL: `http://127.0.0.1:${mailPort}`,
   SQLITE_PATH: sqlitePath,
-  AUTH_E2E_NETWORK: 'true',
   AUTH_TEST_PORT: String(port),
   HOST: '127.0.0.1',
   PORT: String(port),
 }
-// The simulated provider network is bundled into this build.
-const buildDirectory = e2eBuild(appEnv, { name: 'auth', inputs: ['tests/e2e/authentication'] })
-const app = spawn(process.execPath, [resolve(buildDirectory, 'server/entry.mjs')], {
-  stdio: 'inherit',
-  env: appEnv,
-})
+const buildDirectory = e2eBuild(appEnv)
+const app = spawn(
+  process.execPath,
+  [
+    '--import',
+    new URL('provider-network.mjs', import.meta.url).href,
+    resolve(buildDirectory, 'server/entry.mjs'),
+  ],
+  { stdio: 'inherit', env: appEnv },
+)
 for (const signal of ['SIGTERM', 'SIGINT'])
   process.on(signal, () => {
     app.kill(signal)
