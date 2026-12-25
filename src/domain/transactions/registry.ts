@@ -1,5 +1,6 @@
 import type { Month } from '../../lib/month'
 import { round2 } from '../../lib/number'
+import { foldText } from '../../lib/text'
 import type { TransactionSort } from '../../scripts/transactions'
 import { TRANSACTION_TYPES, type Transaction } from '../../scripts/types'
 import { isSpending, netSign } from './movement-types'
@@ -118,7 +119,7 @@ export function registryMatcher(
   filters: RegistryFilters,
   categoryNameOf?: (tx: Transaction) => string,
 ): (tx: Transaction) => boolean {
-  const search = filters.search.trim().toLowerCase()
+  const search = foldText(filters.search.trim())
   return (tx) => {
     if (filters.types.length && !filters.types.includes(tx.type)) return false
     if (
@@ -129,9 +130,7 @@ export function registryMatcher(
       return false
     if (!search) return true
     return [tx.description, categoryNameOf?.(tx) ?? ''].some((text) =>
-      String(text || '')
-        .toLowerCase()
-        .includes(search),
+      foldText(String(text || '')).includes(search),
     )
   }
 }

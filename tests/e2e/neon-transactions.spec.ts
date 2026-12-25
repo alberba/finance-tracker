@@ -81,6 +81,10 @@ test.describe('Movimientos', () => {
 
     await tracker.transactionSearch.fill('nada coincide con esto')
     await expect(section(page).getByText('Ningún movimiento coincide')).toBeVisible()
+
+    // Its category is «Nómina».
+    await tracker.transactionSearch.fill('nomina')
+    await expect(row(page, 'e2e-filtro-ingreso')).toBeVisible()
   })
 
   test('con la app abierta en Nochevieja, un gasto del 1 de enero sale en la lista', async ({
