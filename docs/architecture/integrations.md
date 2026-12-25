@@ -102,6 +102,8 @@ vida y renovación entre operaciones: impide confirmar, sincronizar o desconecta
 otra pestaña o instancia. Configurar no toma la reserva, pero una configuración nueva cambia la
 versión de la conexión, deja inválida cualquier vista previa anterior e impide que un sync o una
 confirmación en curso escriba el cursor: el siguiente sync relee desde el que dejó la configuración.
+Un intento que leyó la versión anterior tampoco anota su fallo en la conexión, para que el rechazo de la
+clave vieja no detenga la nueva; si acaba bien, no da por probada una clave recién reemplazada.
 
 - **Vista previa inicial**: lee del `initialFrom` del adaptador hasta ahora, con cursor nulo;
   materializa las ocurrencias vencidas antes de emparejar; pide al servicio común una propuesta
@@ -124,17 +126,20 @@ confirmación en curso escriba el cursor: el siguiente sync relee desde el que d
   intento con un mensaje saneado y no mueve el cursor; el reintento no duplica nada.
 - **Sync automático**: el servidor hace una pasada un minuto después de su primera petición (la del
   healthcheck basta) y otra cada 15 minutos (`src/config/automatic-sync.ts`), aunque nadie tenga la app
-  abierta. Recorre en secuencia las conexiones con la primera importación completada, cuenta vinculada,
-  credencial guardada, proveedor registrado y sin `needsAttention`; una conexión restaurada desde una
+  abierta. Recorre en secuencia las conexiones con la primera importación completada, cuenta vinculada sin
+  archivar, credencial guardada, proveedor registrado y sin `needsAttention`; una conexión restaurada desde una
   exportación no tiene credencial y se salta. El fallo de una no detiene las demás y se reintenta en la
   pasada siguiente; con la clave rechazada no se reintenta hasta que la persona la reemplace. Si la
   reserva está ocupada, la salta sin anotar un intento, y dos pasadas del mismo proceso no se solapan.
-  No corre en mantenimiento, con `TEST_AUTH_ENABLED=true` ni en `astro dev`.
+  `listAutomaticSyncConnections` es la única lista: de ella sale también `syncsAutomatically`, el dato
+  con el que el panel anuncia que la conexión se sincroniza sola. No corre en mantenimiento, con `TEST_AUTH_ENABLED=true` ni en `astro dev`.
 - **Rastro del sync automático**: si no crea, actualiza ni omite nada nuevo y el estado es el mismo,
-  solo actualiza la fila de la conexión (instantes, contadores y cursor), sin cambio de sync ni
+  solo actualiza la fila de la conexión (instantes y cursor; conserva los contadores), sin cambio de sync ni
   auditoría, porque `sync_changes` no se poda. Un fallo idéntico al último anotado tampoco se vuelve a
-  auditar. Con novedades publica y audita como el manual, con `automatic: true` en el detalle. Los
-  fallos inesperados van a Sentry con `reportBackgroundFailure`, sin datos de la conexión.
+  auditar, salvo que antes de fallar importara algo. Con novedades publica y audita como el manual, con `automatic: true` en el detalle. Los
+  fallos inesperados van a Sentry con `reportBackgroundFailure`, con su causa y sin datos de la
+  conexión: uno por conexión hasta que cambie o se recupere. La causa no llega a `last_error`, a la
+  auditoría ni a la respuesta HTTP.
 - **Estados y contadores**: `success`, `warning`, `failed` y `attention`; los contadores públicos
   son creadas, actualizadas, sin cambios y omitidas. El estado es `warning` si a la conexión le
   queda alguna operación omitida (incompatible y sin vínculo). Un error de credencial deja `needsAttention` y la interfaz
@@ -157,7 +162,9 @@ decimal no es válido, falta la cuenta local de la conexión, falta el Instrumen
 no hay cuenta de inversión disponible; un símbolo ambiguo o un `pending_review` del adaptador
 queda en revisión.
 
-La resolución del Instrumento ocurre antes del emparejamiento: primero el `resolve` opcional del
+Un registro ya leído y sin cambios conserva su Instrumento guardado y no vuelve a llamar a `resolve`,
+salvo que vaya a convertirse ahora en Movimiento: así no reaparece un Instrumento que la persona quitó.
+En los demás, la resolución del Instrumento ocurre antes del emparejamiento: primero el `resolve` opcional del
 adaptador (puede devolver un Instrumento o mapeos); si no, el servicio busca el símbolo normalizado
 en el catálogo por símbolo visible o ticker de cotización. Un único Instrumento se acepta; varios
 dejan el registro en revisión; si no hay ninguno queda incompatible salvo que el adaptador lo

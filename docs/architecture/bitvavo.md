@@ -22,7 +22,7 @@ conciliación, vínculos de procedencia, reservas, cursores, auditoría y public
   Movimientos.
 - Tras la primera importación los movimientos nuevos entran solos: el servidor sincroniza cada 15
   minutos ([sync automático](integrations.md#conexión-reserva-cursor-y-vista-previa)) y el panel lo dice,
-  salvo en «Requiere atención». «Sincronizar ahora» sirve para no esperar.
+  cuando es así (no con la clave rechazada, sin clave o con la cuenta archivada). «Sincronizar ahora» sirve para no esperar.
 - Los Movimientos importados se consultan en Inversión → Movimientos y en Movimientos. Su detalle
   usa la procedencia genérica: insignia del proveedor, sección «Operación remota» y, si nace de
   una ocurrencia, comparación planificado/ejecutado e historial de la regla. No hay una vista ni
@@ -84,6 +84,7 @@ vínculo solo actualizan su zona, y los que están en revisión siguen en ella.
 `resolve` resuelve el símbolo de Bitvavo a un Instrumento del catálogo compartido: busca entre los
 Instrumentos que sigue la persona por su símbolo normalizado y mercado `cripto`; si no existe, lo
 crea con símbolo, mercado `cripto`, tipo `crypto` y divisa EUR y lo enlaza a su catálogo personal,
+publicando ese enlace en la misma transacción para que los dispositivos abiertos lo carguen,
 sin consultar ningún proveedor de cotizaciones (ADR 0012). El adaptador no usa mapeos propios
 (`resolvesMappings: false`).
 
