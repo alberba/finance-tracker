@@ -589,5 +589,49 @@ describe('round trip: restaurar una copia con otro dispositivo en uso', () => {
         'alquiler-julio',
       ])
     })
+
+    describe('un vínculo', () => {
+      beforeEach(async () => {
+        await seedLinkMovement(currentDb, trip.userId)
+        await trip.reboot()
+      })
+
+      const linkMovements = () => {
+        const { instruments } = useFinancialStateStore().state
+        const { id } = instruments.find(({ symbol, market }) => symbol === 'LINK' && !market)!
+        return useMarketStore().linkExistingMovements(id)
+      }
+
+      it('a una cotización que ya no está se avisa, sin sincronizar sin parar', async () => {
+        const copy = await exportCopy()
+        await addLinkInstrument()
+        await trip.reload()
+
+        await restoreBefore(copy, { entityType: 'transaction', action: 'update' }, linkMovements)
+
+        await expectClosed('No se ha guardado un cambio: LINK (la cotización ya no existe).')
+      })
+
+      it('de un movimiento que ya no está se avisa, y los demás se vinculan', async () => {
+        await addLinkInstrument()
+        const [bought] = (await trip.reload()).transactions.filter(
+          ({ type }) => type === 'investment',
+        )
+        const copy = await exportCopy()
+        await useMovementsStore().restoreTransaction({
+          ...bought,
+          id: 'compra-nueva',
+          description: 'Compra nueva',
+        })
+        await trip.reload()
+
+        await restoreBefore(copy, { entityType: 'transaction', action: 'update' }, linkMovements)
+
+        await expectClosed('No se ha guardado un cambio: Compra nueva (entidad no encontrada).')
+        const { instruments, transactions: movements } = useFinancialStateStore().state
+        const linked = instruments.find(({ symbol, market }) => symbol === 'LINK' && !market)!
+        expect(movements.find(({ id }) => id === bought.id)?.instrumentId).toBe(linked.id)
+      })
+    })
   })
 })

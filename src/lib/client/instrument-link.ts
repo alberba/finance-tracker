@@ -52,6 +52,7 @@ import {
   type MovementPublicationRecord,
 } from './movement-publication'
 import type { OutboxCommandInput } from './outbox'
+import { rowKey, type UnsavedChange } from './unsaved-changes'
 
 /** The intent step that carries the private quote configuration. */
 export const LINK_CONFIGURATION_STEP = 'configuration'
@@ -368,13 +369,12 @@ export function executeInstrumentLink(
 /**
  * Resumes every unresolved link intent. Called from startup and reconnection;
  * it never adds targets and never replays a stored movement snapshot: each
- * target is rebuilt from the movement's current state.
+ * target is rebuilt from the movement's current state. `downloaded` says the
+ * server's state was just read: only then is what a link lacks known to be gone.
  */
-export function resumeInstrumentLinks(): Effect.Effect<
-  void,
-  IntentionError,
-  ClientRuntimeServices
-> {
+export function resumeInstrumentLinks(
+  options: { downloaded?: boolean } = {},
+): Effect.Effect<void, IntentionError, ClientRuntimeServices> {
   return Effect.gen(function* () {
     if (isReadOnlyDemoActive()) return
     const syncStore = useSyncStore()
@@ -396,11 +396,53 @@ export function resumeInstrumentLinks(): Effect.Effect<
       if (typeof linkedInstrumentId === 'string') {
         rememberLinkTargets(view.intent.ownerUserId, view.intent.targetIds, linkedInstrumentId)
       }
+      if (options.downloaded && (yield* settleIfOrphaned(view))) continue
       // A definitive failure waits for the user's explicit retry; a discard
       // waits for reconciliation of whatever request is still in flight.
       if (view.intent.failure || view.intent.discardRequested) continue
       yield* resumeLinkIntent(view.intent.id)
     }
+  })
+}
+
+/**
+ * Settles a link that a restored backup left without its instrument, or without some movements:
+ * those were refused, and said, already, and the rest are linked. Any other refusal waits for the
+ * user's retry. An instrument is only gone if it is still missing after waiting for it once.
+ */
+function settleIfOrphaned(
+  view: DurableIntentView,
+): Effect.Effect<boolean, IntentionError, ClientRuntimeServices> {
+  return Effect.gen(function* () {
+    const syncStore = useSyncStore()
+    const { intent, steps } = view
+    const { instrumentId } = intent.payload
+    if (typeof instrumentId !== 'string' || intent.discardRequested) return false
+    const configuration = steps.find((step) => step.step === LINK_CONFIGURATION_STEP)
+    if (configuration && configuration.state !== 'confirmed') return false
+    if (
+      intent.waitingFor === 'catalog' &&
+      !instrumentLinkReady(resolveLinkInstrumentId(instrumentId, intent.payload))
+    ) {
+      const symbol = persistedConfiguration(intent.payload)?.definition.symbol
+      const lost: UnsavedChange = {
+        key: rowKey('userInstrument', instrumentId),
+        ...(symbol ? { name: String(symbol) } : {}),
+        reason: 'la cotización ya no existe',
+      }
+      if (!(yield* syncStore.abandonIntentEffect(intent.id, [lost]))) return false
+      forgetLinkTargets(intent.ownerUserId, intent.targetIds)
+      return true
+    }
+    const refused = steps.filter((step) => step.state === 'failed')
+    if (refused.length === 0) return false
+    for (const { step } of refused) {
+      if (yield* syncStore.serverMayHaveEffect('transaction', step)) return false
+    }
+    // Resuming cancels the targets that no longer exist.
+    yield* syncStore.retryIntentEffect(intent.id)
+    yield* resumeLinkIntent(intent.id)
+    return true
   })
 }
 

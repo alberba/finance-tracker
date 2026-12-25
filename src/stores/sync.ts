@@ -825,7 +825,7 @@ export const useSyncStore = defineStore('sync', () => {
           import('../lib/client/recurring-rule-write'),
         ]),
       )
-      yield* resumeInstrumentLinks()
+      yield* resumeInstrumentLinks({ downloaded: options.downloaded === true })
       yield* resumePendingConfirmations({
         publish: options.publishPendingConfirmations !== false,
         downloaded: options.downloaded === true,
