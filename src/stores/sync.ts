@@ -175,18 +175,6 @@ interface SyncCommandResult {
 /** A decoded Movement row plus whether its provider owns its financial fields. */
 export type ServerTransactionRow = DecodedTransaction & { providerGoverned: boolean }
 
-/** Explicit canonical ids returned by one command outcome (#658). */
-function resultResolution(result: SyncCommandResult): CommandResolution | undefined {
-  if (result.resolution) return result.resolution
-  if (typeof result.occurrenceId === 'string' && result.occurrenceId) {
-    return {
-      occurrenceId: result.occurrenceId,
-      transactionId: result.transactionId ?? null,
-    }
-  }
-  return undefined
-}
-
 /**
  * The resolution a command outcome can adopt: only explicit canonical fields
  * of a pending occurrence command, and never a derived id. A fulfilled
@@ -198,7 +186,7 @@ function adoptableResolution(
   result: SyncCommandResult,
 ): CommandResolution | undefined {
   if (!('entityType' in command) || command.entityType !== 'pendingMovement') return undefined
-  const resolution = resultResolution(result)
+  const resolution = result.resolution
   if (!resolution) return undefined
   if (result.status === 'applied' || result.status === 'noop') return resolution
   if (result.status === 'conflict' && resolution.transactionId) return resolution
@@ -343,9 +331,6 @@ export const useSyncStore = defineStore('sync', () => {
   const sessionExpired = shallowRef(false)
   /** Durable intents: instrument links, confirmations and rule writes (#490/#492/#493). */
   const intents = shallowRef<DurableIntentView[]>([])
-  const unresolvedIntentCount = computed(
-    () => intents.value.filter((view) => isUnresolvedIntent(view.intent)).length,
-  )
   const failedIntentCount = computed(
     () =>
       intents.value.filter(
@@ -1337,13 +1322,6 @@ export const useSyncStore = defineStore('sync', () => {
     )
   }
 
-  async function publishMovementCommands(
-    inputs: MovementPublicationInput[],
-  ): Promise<MovementPublicationResult[]> {
-    if (!isReady() || inputs.length === 0) return unresolvedPublications(inputs)
-    return runIntention(publishMovementCommandsEffect(inputs), unresolvedPublications(inputs))
-  }
-
   // -- durable intents (#490) -------------------------------------------------
   // The intention-facing primitives (#625): each returns an Effect and keeps
   // exactly the failure value its promise wrapper used to produce — a typed
@@ -1453,11 +1431,6 @@ export const useSyncStore = defineStore('sync', () => {
     })
   }
 
-  async function findIntentCommand(intentId: string, step: string): Promise<OutboxEntry | null> {
-    if (isReadOnlyDemoActive() || !isReady()) return null
-    return run(findIntentCommandEffect(intentId, step))
-  }
-
   type QueuedUserInstrumentCommand = {
     seq: number
     commandId: string
@@ -1485,12 +1458,7 @@ export const useSyncStore = defineStore('sync', () => {
           const data = command.data as { id?: unknown; instrumentId?: unknown }
           return data.id === instrumentId || data.instrumentId === instrumentId
         }
-        if (command.action === 'remove')
-          return command.entityId === instrumentId || command.entityId === trackingId
-        return (
-          command.action === 'update' &&
-          (command.entityId === instrumentId || command.entityId === trackingId)
-        )
+        return command.entityId === instrumentId || command.entityId === trackingId
       })
       return match
         ? {
@@ -1558,22 +1526,11 @@ export const useSyncStore = defineStore('sync', () => {
     )
   }
 
-  /** Rebuilds a step whose command disappeared before being acknowledged. */
-  async function reopenIntentStep(id: string, step: string): Promise<void> {
-    if (isReadOnlyDemoActive() || !isReady()) return
-    await runIntention(reopenIntentStepEffect(id, step), undefined)
-  }
-
   function markIntentWaitingEffect(id: string, reason: IntentWaitReason): SyncEffect<void> {
     return intentStepEffect(
       markIntentWaitingPrimitive(id, reason),
       'No se pudo guardar el estado de la vinculación.',
     )
-  }
-
-  async function markIntentWaiting(id: string, reason: IntentWaitReason): Promise<void> {
-    if (isReadOnlyDemoActive() || !isReady()) return
-    await runIntention(markIntentWaitingEffect(id, reason), undefined)
   }
 
   function failIntentEffect(id: string, message: string): SyncEffect<void> {
@@ -1593,11 +1550,6 @@ export const useSyncStore = defineStore('sync', () => {
       cancelIntentStepPrimitive(id, step),
       'No se pudo cancelar el objetivo de la vinculación.',
     )
-  }
-
-  async function cancelIntentStep(id: string, step: string): Promise<void> {
-    if (isReadOnlyDemoActive() || !isReady()) return
-    await runIntention(cancelIntentStepEffect(id, step), undefined)
   }
 
   function retryIntentEffect(id: string): SyncEffect<DurableIntentView | null> {
@@ -1678,17 +1630,6 @@ export const useSyncStore = defineStore('sync', () => {
     )
   }
 
-  /**
-   * Accepts a durable confirmation keyed by the financial action, or returns
-   * the record a concurrent tab already wrote. Idempotent by construction.
-   */
-  async function acceptPendingConfirmation(
-    input: AcceptDurableIntentInput & { id: string },
-  ): Promise<DurableIntentView | null> {
-    if (isReadOnlyDemoActive() || !isReady()) return null
-    return runIntention(acceptPendingConfirmationEffect(input), null)
-  }
-
   function deleteIntentEffect(id: string): SyncEffect<boolean> {
     return Effect.gen(function* () {
       if (isReadOnlyDemoActive() || !isReady()) return false
@@ -1703,12 +1644,6 @@ export const useSyncStore = defineStore('sync', () => {
         }),
       ),
     )
-  }
-
-  /** Forgets a settled intent once it can no longer prevent a duplicate. */
-  async function deleteIntent(id: string): Promise<boolean> {
-    if (isReadOnlyDemoActive() || !isReady()) return false
-    return runIntention(deleteIntentEffect(id), false)
   }
 
   function readMovementPublicationsEffect(
@@ -1991,7 +1926,6 @@ export const useSyncStore = defineStore('sync', () => {
       const linkConflicts: Array<{
         movementId: string
         instrumentId: string
-        generation: number
       }> = []
       let lastDropMessage: string | null = null
       const refused: UnsavedChange[] = []
@@ -2157,7 +2091,6 @@ export const useSyncStore = defineStore('sync', () => {
             linkConflicts.push({
               movementId: entry.publication.movementId,
               instrumentId: entry.publication.instrumentId,
-              generation: entry.publication.generation,
             })
           } else if (entry.automatic) {
             plainAcked.push(entry.seq)
@@ -2417,6 +2350,14 @@ export const useSyncStore = defineStore('sync', () => {
     })
   }
 
+  /**
+   * The `user_settings.version` this device last saw (audit §6.4).
+   * `syncSettingsUpdate` sends it as the command's `baseVersion`, so a
+   * settings write from a device that is behind becomes a conflict the queue
+   * rebases, instead of silently overwriting another device's currency or
+   * theme. `null` before this device has ever seen the row, which the server
+   * reads as "create it".
+   */
   function getSettingsVersionEffect(): SyncEffect<number | null, ClientStorageError> {
     return Effect.gen(function* () {
       if (!isReady()) return null
@@ -2426,19 +2367,7 @@ export const useSyncStore = defineStore('sync', () => {
     })
   }
 
-  /**
-   * The `user_settings.version` this device last saw (audit §6.4).
-   * `syncSettingsUpdate` sends it as the command's `baseVersion`, so a
-   * settings write from a device that is behind becomes a conflict the queue
-   * rebases, instead of silently overwriting another device's currency or
-   * theme. `null` before this device has ever seen the row, which the server
-   * reads as "create it".
-   */
-  async function getSettingsVersion(): Promise<number | null> {
-    if (!isReady()) return null
-    return run(getSettingsVersionEffect())
-  }
-
+  /** The still-queued `create` entry for an entity, without writing anything. */
   function peekPendingCreateEffect(
     entityType: SyncEntityType,
     matches: PendingCreateMatch,
@@ -2458,15 +2387,6 @@ export const useSyncStore = defineStore('sync', () => {
    * that hasn't synced yet. `null` if nothing is pending or the pending
    * create wasn't minted with an id.
    */
-  /** The still-queued `create` entry for an entity, without writing anything. */
-  async function peekPendingCreate(
-    entityType: SyncEntityType,
-    matches: PendingCreateMatch,
-  ): Promise<OutboxEntry | null> {
-    if (!isReady()) return null
-    return run(peekPendingCreateEffect(entityType, matches))
-  }
-
   function peekPendingCreateIdEffect(
     entityType: SyncEntityType,
     matches: PendingCreateMatch,
@@ -2478,14 +2398,6 @@ export const useSyncStore = defineStore('sync', () => {
       const id = (pending.command.data as { id?: unknown }).id
       return typeof id === 'string' ? id : null
     })
-  }
-
-  async function peekPendingCreateId(
-    entityType: SyncEntityType,
-    matches: PendingCreateMatch,
-  ): Promise<string | null> {
-    if (!isReady()) return null
-    return run(peekPendingCreateIdEffect(entityType, matches))
   }
 
   /**
@@ -2512,19 +2424,6 @@ export const useSyncStore = defineStore('sync', () => {
     })
   }
 
-  function mergeIntoPendingCreateEffect(
-    entityType: SyncEntityType,
-    matches: PendingCreateMatch,
-    patch: Record<string, unknown>,
-  ): SyncEffect<boolean, ClientStorageError | InvalidCommandError> {
-    return Effect.gen(function* () {
-      if (!isReady()) return false
-      const pending = yield* findPendingCreate(entityType, matches)
-      if (!pending) return false
-      return yield* amendPendingCreate(pending.seq, patch)
-    })
-  }
-
   /**
    * Folds a patch into a still-queued, not-yet-acknowledged `create`
    * command matching `matches` — used when the user edits an entity before
@@ -2539,15 +2438,24 @@ export const useSyncStore = defineStore('sync', () => {
    * `syncUpsertByKey` fall through to `syncCreate` and enqueue a *second*,
    * duplicate create for the same entity.
    */
-  async function mergeIntoPendingCreate(
+  function mergeIntoPendingCreateEffect(
     entityType: SyncEntityType,
     matches: PendingCreateMatch,
     patch: Record<string, unknown>,
-  ): Promise<boolean> {
-    if (!isReady()) return false
-    return run(mergeIntoPendingCreateEffect(entityType, matches, patch))
+  ): SyncEffect<boolean, ClientStorageError | InvalidCommandError> {
+    return Effect.gen(function* () {
+      if (!isReady()) return false
+      const pending = yield* findPendingCreate(entityType, matches)
+      if (!pending) return false
+      return yield* amendPendingCreate(pending.seq, patch)
+    })
   }
 
+  /**
+   * Cancels a still-queued, not-yet-acknowledged `create` command matching
+   * `matches` — used when the user deletes an entity before its `create`
+   * command has synced. Returns whether one that has not left was found.
+   */
   function cancelPendingCreateEffect(
     entityType: SyncEntityType,
     matches: PendingCreateMatch,
@@ -2563,26 +2471,13 @@ export const useSyncStore = defineStore('sync', () => {
   }
 
   /**
-   * Cancels a still-queued, not-yet-acknowledged `create` command matching
-   * `matches` — used when the user deletes an entity before its `create`
-   * command has synced. Returns whether one that has not left was found.
-   */
-  async function cancelPendingCreate(
-    entityType: SyncEntityType,
-    matches: PendingCreateMatch,
-  ): Promise<boolean> {
-    if (!isReady()) return false
-    return run(cancelPendingCreateEffect(entityType, matches))
-  }
-
-  /**
    * Re-evaluates a link-owned movement after a server conflict. It waits for
    * the running cycle to end, pulls the server's newer rows and only then
    * asks the link module to rebuild the command from the current movement —
    * never from the patch the conflicted command carried (#489).
    */
   async function recoverLinkCommands(
-    conflicts: ReadonlyArray<{ movementId: string; instrumentId: string; generation: number }>,
+    conflicts: ReadonlyArray<{ movementId: string; instrumentId: string }>,
   ): Promise<void> {
     try {
       await syncNow()
@@ -2674,15 +2569,12 @@ export const useSyncStore = defineStore('sync', () => {
     lastCheckedAt,
     startupPending,
     intents,
-    unresolvedIntentCount,
     failedIntentCount,
     init,
     resetDemo,
     enqueueCommand,
-    publishMovementCommands,
     readMovementPublications,
     flush,
-    pullChanges,
     syncNow,
     /** The commands still waiting to be sent, oldest first (the Datos queue). */
     listPending,
@@ -2692,23 +2584,12 @@ export const useSyncStore = defineStore('sync', () => {
     prepareLogout,
     recountPending,
     logout,
-    getSettingsVersion,
-    peekPendingCreate,
-    peekPendingCreateId,
-    mergeIntoPendingCreate,
-    cancelPendingCreate,
     acceptIntent,
-    acceptPendingConfirmation,
-    deleteIntent,
     publishIntentCommands,
     listIntents,
-    findIntentCommand,
     findQueuedUserInstrumentCommand,
     completeIntentStep,
-    reopenIntentStep,
-    markIntentWaiting,
     failIntent,
-    cancelIntentStep,
     retryIntent,
     discardIntent,
     resumePendingIntents,

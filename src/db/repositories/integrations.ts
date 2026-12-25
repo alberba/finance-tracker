@@ -516,36 +516,6 @@ function normalizeDecimal(
   }
 }
 
-function normalizedOperationFields(input: {
-  executedAt?: string | null
-  timeZone?: string | null
-  side?: ProviderOperationSide | null
-  instrumentId?: string | null
-  symbol?: string | null
-  quantity?: string | number | null
-  unitPrice?: string | number | null
-  fee?: string | number | null
-  amount?: string | number | null
-  currency?: string | null
-  compatibility?: ProviderOperationCompatibility
-  compatibilityReason?: string | null
-}) {
-  return {
-    executedAt: input.executedAt ?? null,
-    timeZone: input.timeZone ?? null,
-    side: input.side ?? null,
-    instrumentId: input.instrumentId ?? null,
-    symbol: input.symbol ?? null,
-    quantity: normalizeDecimal(input.quantity, 'exact'),
-    unitPrice: normalizeDecimal(input.unitPrice, 'unitPrice'),
-    fee: normalizeDecimal(input.fee, 'exact'),
-    amount: normalizeDecimal(input.amount, 'exact'),
-    currency: input.currency ?? null,
-    compatibility: input.compatibility ?? 'compatible',
-    compatibilityReason: input.compatibilityReason ?? null,
-  }
-}
-
 async function assertInstrumentExists(db: Db, instrumentId: string | null): Promise<void> {
   if (!instrumentId) return
   const [instrument] = await db
@@ -764,72 +734,6 @@ async function removeProviderOperationSql(
   return deleted.length > 0
 }
 
-export type ProviderOperationOutcome = 'created' | 'updated' | 'unchanged'
-
-export interface UpsertProviderOperationResult {
-  operation: ProviderOperationRow
-  outcome: ProviderOperationOutcome
-}
-
-const PROVIDER_OPERATION_FIELDS = [
-  'executedAt',
-  'timeZone',
-  'side',
-  'instrumentId',
-  'symbol',
-  'quantity',
-  'unitPrice',
-  'fee',
-  'amount',
-  'currency',
-  'compatibility',
-  'compatibilityReason',
-] as const
-
-/** Core ingestion by `(connection_id, external_id)` for callers already inside a transaction. */
-async function upsertProviderOperationCoreSql(
-  db: Db,
-  userId: string,
-  input: CreateProviderOperationInput,
-): Promise<UpsertProviderOperationResult> {
-  const existing = await findProviderOperationByExternalIdSql(
-    db,
-    userId,
-    input.connectionId,
-    input.externalId,
-  )
-  if (!existing) {
-    const operation = await createProviderOperationSql(db, userId, input)
-    return { operation, outcome: 'created' }
-  }
-  if (existing.provider !== input.provider) {
-    throw new RejectedCommandError('El proveedor del registro no coincide con la conexión.')
-  }
-  const next = normalizedOperationFields(input)
-  const unchanged = PROVIDER_OPERATION_FIELDS.every(
-    (field) => (existing[field] ?? null) === (next[field] ?? null),
-  )
-  if (unchanged) return { operation: existing, outcome: 'unchanged' }
-  const operation = await updateProviderOperationSql(db, userId, existing.id, next)
-  if (!operation) {
-    throw new RejectedCommandError('El registro externo ya no está disponible.')
-  }
-  return { operation, outcome: 'updated' }
-}
-
-/**
- * Idempotent ingestion by `(connection_id, external_id)`: creates the record,
- * updates it when the provider corrected any canonical field, or leaves it
- * untouched. The whole read-write is one transaction.
- */
-async function upsertProviderOperationSql(
-  db: Db,
-  userId: string,
-  input: CreateProviderOperationInput,
-): Promise<UpsertProviderOperationResult> {
-  return runInTransaction(db, (tx) => upsertProviderOperationCoreSql(tx, userId, input))
-}
-
 // -- movement_links -----------------------------------------------------------
 
 export interface CreateMovementLinkInput {
@@ -838,13 +742,6 @@ export interface CreateMovementLinkInput {
   connectionId: string
   providerOperationId: string
   transactionId: string
-  role?: MovementLinkRole
-  reason?: string | null
-  confidence?: string | null
-  linkedAt?: string
-}
-
-export interface UpdateMovementLinkInput {
   role?: MovementLinkRole
   reason?: string | null
   confidence?: string | null
@@ -946,38 +843,6 @@ async function createMovementLinkSql(
   return row
 }
 
-async function updateMovementLinkSql(
-  db: Db,
-  userId: string,
-  id: string,
-  input: UpdateMovementLinkInput,
-  expectedVersion?: number,
-): Promise<MovementLinkRow | undefined> {
-  const existing = await getMovementLinkSql(db, userId, id)
-  if (!existing) {
-    return undefined
-  }
-  const [row] = await db
-    .update(movementLinks)
-    .set({
-      role: input.role === undefined ? existing.role : input.role,
-      reason: input.reason === undefined ? existing.reason : input.reason,
-      confidence: input.confidence === undefined ? existing.confidence : input.confidence,
-      linkedAt: input.linkedAt === undefined ? existing.linkedAt : input.linkedAt,
-      updatedAt: nowIso(),
-      version: existing.version + 1,
-    })
-    .where(
-      and(
-        eq(movementLinks.id, id),
-        eq(movementLinks.userId, userId),
-        versionGuard(movementLinks.version, expectedVersion),
-      ),
-    )
-    .returning()
-  return row
-}
-
 export const listConnectionsByUser = lift(listConnectionsByUserSql)
 export const getConnection = lift(getConnectionSql)
 export const createConnection = lift(createConnectionSql)
@@ -1001,11 +866,8 @@ export const findProviderOperationByExternalId = lift(findProviderOperationByExt
 export const createProviderOperation = lift(createProviderOperationSql)
 export const updateProviderOperation = lift(updateProviderOperationSql)
 export const removeProviderOperation = lift(removeProviderOperationSql)
-export const upsertProviderOperation = lift(upsertProviderOperationSql)
-export const upsertProviderOperationInTransaction = lift(upsertProviderOperationCoreSql)
 export const listMovementLinksByUser = lift(listMovementLinksByUserSql)
 export const getMovementLink = lift(getMovementLinkSql)
 export const getMovementLinkByTransactionId = lift(getMovementLinkByTransactionIdSql)
 export const getMovementLinkByProviderOperationId = lift(getMovementLinkByProviderOperationIdSql)
 export const createMovementLink = lift(createMovementLinkSql)
-export const updateMovementLink = lift(updateMovementLinkSql)

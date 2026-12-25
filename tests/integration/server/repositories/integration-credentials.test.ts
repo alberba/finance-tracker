@@ -60,7 +60,6 @@ describe("integration-credentials repository", () => {
     expect(
       await runWithDb(db, integrationCredentialsRepo.getByProvider(userB.id, "stockevents", env)),
     ).toBeUndefined();
-    expect(await runWithDb(db, integrationCredentialsRepo.listByUser(userB.id, env))).toHaveLength(0);
   });
 
   it("rejects updates and deletes based on a stale version", async () => {

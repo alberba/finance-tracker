@@ -380,19 +380,6 @@ export interface State {
   stockEvents: StockEventsSettings
 }
 
-export interface ContributionMetricRow {
-  id: string
-  date: string
-  amount: number
-  portfolioValue: number
-  flow: number
-  nav: number
-  unitsBefore: number
-  unitsAfter: number
-  periodReturn: number | null
-  cumulativeReturn: number | null
-}
-
 export const MONTHS = [
   'ENERO',
   'FEBRERO',
@@ -425,26 +412,8 @@ export const ROUTE_SECTION_MAP: Record<string, SectionId> = Object.fromEntries(
   Object.entries(SECTION_ROUTE_MAP).map(([sectionId, routePath]) => [routePath, sectionId]),
 ) as Record<string, SectionId>
 
-const GOAL_KEYS = [
-  'short',
-  'medium',
-  'long',
-  'investmentTotal',
-  'investmentFunds',
-  'investmentCrypto',
-] as const
-const ENTITY_KEYS = ACCOUNT_KINDS
-
 export function isSectionId(value: string): value is SectionId {
   return Object.prototype.hasOwnProperty.call(SECTION_ROUTE_MAP, value)
-}
-
-export function isAccountKind(value: string): value is AccountKind {
-  return (ENTITY_KEYS as readonly string[]).includes(value)
-}
-
-export function isBudgetType(value: string): value is BudgetType {
-  return (TRANSACTION_TYPES as readonly string[]).includes(value)
 }
 
 export function isTransactionType(value: string): value is TransactionType {
@@ -461,8 +430,4 @@ export function isInstrumentType(value: unknown): value is InstrumentType {
 
 export function isInvestmentSide(value: string): value is InvestmentSide {
   return (INVESTMENT_SIDES as readonly string[]).includes(value)
-}
-
-export function isGoalKey(value: string): value is GoalKey {
-  return (GOAL_KEYS as readonly string[]).includes(value)
 }

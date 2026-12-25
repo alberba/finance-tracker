@@ -35,10 +35,10 @@ withDefaults(
      */
     shortText?: string
     /**
-     * Align to the pill's edge, open above the center of its positioned row, or
-     * below the start of it (`row-start`: a link inside a line of text).
+     * Align to the pill's edge, or below the start of its positioned row
+     * (`row-start`: a link inside a line of text).
      */
-    placement?: 'start' | 'end' | 'above-center' | 'row-start'
+    placement?: 'start' | 'end' | 'row-start'
     /** Accessible name of the list («Cómo medir la rentabilidad»). */
     label: string
     /** `d` of the pill's 24×24 icon. */
@@ -125,7 +125,7 @@ onBeforeUnmount(stopListening)
 <template>
   <div
     ref="root"
-    :class="placement === 'above-center' || placement === 'row-start' ? undefined : 'relative'"
+    :class="placement === 'row-start' ? undefined : 'relative'"
     @focusout="onFocusOut"
   >
     <button
@@ -199,8 +199,6 @@ onBeforeUnmount(stopListening)
         'mbs-sibling inset-s-0 inset-bs-full origin-top-left':
           placement === 'start' || placement === 'row-start',
         'mbs-sibling inset-e-0 inset-bs-full origin-top-right': placement === 'end',
-        'mbe-sibling inset-s-1/2 inset-be-full max-h-[min(22rem,38dvh)] origin-bottom -translate-x-1/2':
-          placement === 'above-center',
       }"
       @keydown="onMenuKey"
     >

@@ -15,8 +15,6 @@ const props = defineProps<{
   text?: string
   /** A pill that shows the day (`text`); the typed field moves into the calendar panel. */
   chip?: boolean
-  /** With `chip`, the pill shows only the calendar icon; the day is read, not shown. */
-  iconOnly?: boolean
   /** With them, the form also chooses the accounting month (`v-model:accounting-month`). */
   months?: ReadonlyArray<{ value: Month; label: string }>
 }>()
@@ -158,7 +156,7 @@ defineExpose({ validate })
       <NeonEntryPicker
         v-model="value"
         label="Calendario"
-        :compact="!chip || iconOnly"
+        :compact="!chip"
         :chip="chip"
         :icon="CALENDAR_ICON"
         :text="props.text ?? 'Elegir día'"

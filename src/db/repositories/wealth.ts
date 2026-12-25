@@ -153,31 +153,6 @@ async function removeSql(
   return deleted.length > 0
 }
 
-async function bulkInsertSql(
-  db: Db,
-  userId: string,
-  inputs: CreateWealthSnapshotInput[],
-): Promise<WealthSnapshotRow[]> {
-  if (inputs.length === 0) {
-    return []
-  }
-  const now = nowIso()
-  return db
-    .insert(wealthSnapshots)
-    .values(
-      inputs.map((input) => ({
-        ...clientIdentity(input.id),
-        userId,
-        snapshotDate: input.snapshotDate,
-        year: input.year,
-        month: input.month,
-        createdAt: now,
-        updatedAt: now,
-      })),
-    )
-    .returning()
-}
-
 // -- snapshot_balances ----------------------------------------------------------
 
 async function listBalancesBySnapshotSql(
@@ -328,10 +303,8 @@ export const findByMonth = lift(findByMonthSql)
 export const create = lift(createSql)
 export const update = lift(updateSql)
 export const remove = lift(removeSql)
-export const bulkInsert = lift(bulkInsertSql)
 export const listBalancesBySnapshot = lift(listBalancesBySnapshotSql)
 export const listBalancesBySnapshots = lift(listBalancesBySnapshotsSql)
 export const getBalance = lift(getBalanceSql)
 export const createBalance = lift(createBalanceSql)
 export const replaceBalances = lift(replaceBalancesSql)
-export const bulkInsertBalances = lift(bulkInsertBalancesSql)

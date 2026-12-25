@@ -35,7 +35,7 @@ const LINK =
 </script>
 
 <template>
-  <div class="text-meta min-w-0" :data-close-reasons="accountId">
+  <div class="text-meta min-w-0">
     <div class="gap-item flex min-w-0 items-center justify-between">
       <p :id="id" class="text-soft gap-x-item flex min-w-0 flex-wrap items-center">
         <span v-if="manual">La llevas a mano</span>

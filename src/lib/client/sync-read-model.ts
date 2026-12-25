@@ -27,7 +27,6 @@ import {
   NATURAL_KEYS,
   READ_MODEL_COLLECTIONS,
   READ_MODEL_ENTITY_TYPES,
-  READ_ONLY_COLLECTIONS as REGISTRY_READ_ONLY_COLLECTIONS,
   SYNC_COLLECTIONS as REGISTRY_COLLECTIONS,
   SYNC_ENTITY_TYPES,
   catalogInstrumentDecodedValidator,
@@ -56,8 +55,6 @@ export const SYNC_COLLECTIONS = REGISTRY_COLLECTIONS satisfies Record<
   SyncEntityType,
   keyof SyncBootstrap
 >
-export { READ_MODEL_COLLECTIONS }
-export const READ_ONLY_COLLECTIONS = REGISTRY_READ_ONLY_COLLECTIONS
 
 /**
  * Where each entity lands in the projected `State` (#626 review): derived
@@ -123,7 +120,6 @@ const twrLiquidityAccountValidator = validator(
 )
 /** Bootstrap-only extras that are not sync entities (cash mappings live here). */
 export type DecodedCashMappingRow = Schema.Schema.Type<typeof cashMappingRow>
-export type { DecodedCatalogInstrument }
 
 const remoteChangeShape = validator(
   Schema.Struct({

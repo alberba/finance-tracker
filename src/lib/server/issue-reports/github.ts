@@ -231,7 +231,6 @@ function fetchIssueChainPage(
   options: { comments: boolean },
 ): Effect.Effect<Map<number, GraphIssueNode | null>, ReportsGithubError, Http> {
   return Effect.gen(function* () {
-    if (numbers.length === 0) return new Map()
     const http = yield* Http
     const aliases = numbers
       .map((number) => `i${number}: issue(number: ${number}) ${issueFields(options.comments, 3)}`)
@@ -338,7 +337,6 @@ function fetchOlderCommentsPage(
   requests: OlderCommentsRequest[],
 ): Effect.Effect<Map<string, IssueCommentsPage>, ReportsGithubError, Http> {
   return Effect.gen(function* () {
-    if (requests.length === 0) return new Map()
     const http = yield* Http
     // Alias y variables por índice, no por número de issue: dos peticiones de la
     // misma issue con cursores distintos no colisionan.

@@ -45,7 +45,6 @@ describe('contribution-workflow helpers', () => {
       { id: 'acc-3', kind: 'cash', name: 'Trade Republic', openingBalance: 0 },
     ])
 
-    expect(result.missing).toEqual([])
     expect(result.matched.map((account) => account.id)).toEqual(['acc-1', 'acc-2', 'acc-3'])
   })
 
@@ -59,7 +58,6 @@ describe('contribution-workflow helpers', () => {
       ['acc-2', 'acc-1'],
     )
 
-    expect(result.missing).toEqual([])
     expect(result.matched.map((account) => account.id)).toEqual(['acc-2', 'acc-1'])
   })
 
