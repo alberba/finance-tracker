@@ -166,9 +166,8 @@ export function subscriptionsSummary(
   subscriptions: Subscription[],
   today: string,
   currency = 'EUR',
-  categories: readonly Category[] = [],
 ): SubscriptionsSummary {
-  const analysis = buildSubscriptionAnalysis(subscriptions, today, categories)
+  const analysis = buildSubscriptionAnalysis(subscriptions)
   const active = subscriptions.filter((subscription) => subscription.active)
   const [year, month, day] = today.split('-').map(Number)
   // From today to the last day of the eleventh month after this one.
