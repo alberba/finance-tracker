@@ -1,6 +1,5 @@
 import {
   deriveContributionFlow,
-  deriveDefaultLiquidityAccountIds,
   sanitizeFlowAllocations,
 } from '../../scripts/contribution-workflow'
 import { getFirstUpcomingChargeDate } from '../../scripts/subscriptions'
@@ -166,19 +165,13 @@ export function projectSyncState(bootstrap: SyncBootstrap, year = new Date().get
   projected.accounts = bootstrap.accounts.map((account) => ({ ...account }))
   {
     const validAccountIds = new Set(projected.accounts.map((account) => account.id))
-    const configured = [
+    projected.twrLiquidityAccountIds = [
       ...new Set(
         (bootstrap.twrLiquidityAccounts || [])
           .map((entry) => entry.accountId.trim())
           .filter((accountId) => validAccountIds.has(accountId)),
       ),
     ]
-    projected.twrLiquidityAccountIds =
-      configured.length > 0
-        ? configured
-        : deriveDefaultLiquidityAccountIds(
-            projected.accounts.filter((account) => account.kind === 'cash'),
-          ).filter((accountId) => validAccountIds.has(accountId))
   }
 
   // Categories keep the server's own id (#607): the lists by type and the
