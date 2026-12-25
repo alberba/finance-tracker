@@ -232,4 +232,33 @@ test.describe('a mediados de febrero', () => {
     await expect(row(page, 'E2E Vencida')).toHaveCount(0)
     await expect(await registryRows(tracker, 'E2E Vencida')).toHaveCount(1)
   })
+
+  test('cambiar la frecuencia mientras se hace su cobro cuenta desde ese cobro y no lo repite', async ({
+    page,
+    tracker,
+  }) => {
+    await tracker.addSubscription({
+      name: 'E2E Frecuencia',
+      amount: 9,
+      categoryLabel: 'Comida',
+      frequency: 'monthly',
+      firstChargeDate: '2027-02-11',
+    })
+    await row(page, 'E2E Frecuencia').click()
+    const panel = tracker.subscriptionPanel('E2E Frecuencia')
+    await panel.getByRole('button', { name: 'Editar' }).click()
+    const editPanel = tracker.subscriptionPanel('Editar suscripción')
+    await editPanel.getByLabel('Frecuencia').selectOption('quarterly')
+
+    await page.clock.setFixedTime(new Date('2027-02-11T10:00:00Z'))
+    await expect(row(page, 'E2E Frecuencia')).toContainText('11 mar', { timeout: 15000 })
+    await editPanel.getByRole('button', { name: 'Guardar' }).click()
+    await expect(panel).toContainText('Próximo cobro11 may')
+    await page.keyboard.press('Escape')
+
+    await tracker.reload()
+    await tracker.openSubscriptionsTab()
+    await expect(row(page, 'E2E Frecuencia')).toContainText('11 may')
+    await expect(await registryRows(tracker, 'E2E Frecuencia')).toHaveCount(1)
+  })
 })

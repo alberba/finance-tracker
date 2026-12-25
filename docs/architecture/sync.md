@@ -90,6 +90,7 @@ cambia nada no se envía.
 Un formulario se rellena al abrirlo y la fila puede cambiar en otro dispositivo antes de guardar.
 `keepUntouched` (`src/lib/changed-fields.ts`) deja al guardar solo lo que la persona cambió desde
 que lo abrió y toma el resto de la fila de ahora; lo que se valida junto se queda como está escrito.
+Si mientras tanto se hizo el cobro de una suscripción, su frecuencia nueva cuenta desde ese cobro (`chargedSince`).
 
 **Los saldos de una foto se mezclan por cuenta.** Guardarla otra vez manda `balanceChanges`: solo las
 cuentas editadas, con `balance: null` para quitar una. El `create` que cae en la foto de otro
