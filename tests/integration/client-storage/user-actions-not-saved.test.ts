@@ -521,6 +521,41 @@ it('si no se guarda el avance de una suscripción cobrada, avisa', async () => {
   expect(toasts).toEqual([SUBSCRIPTION_NOT_SAVED])
 })
 
+it.each<[string, (id: string) => Promise<boolean>]>([
+  ['uno a uno', (id) => useMovementsStore().deleteTransaction(id)],
+  ['en lote', (id) => useMovementsStore().deleteTransactions([id])],
+])(
+  'borrar %s un cargo cuya suscripción no guardó el avance no lo trae de vuelta al abrir',
+  async (_how, remove) => {
+    const userId = useSyncStore().userId!
+    const charges = () => shown().transactions.filter((row) => row.subscriptionId === 'cine')
+    vi.setSystemTime(new Date(2026, 3, 16))
+    interceptQueue('subscription', () => Effect.succeed(null))
+    await useMovementsStore().refreshSubscriptions()
+    vi.mocked(useSyncStore().enqueueCommandEffect).mockRestore()
+    expect(charges()).toHaveLength(1)
+
+    expect(await remove(charges()[0]!.id)).toBe(true)
+    await restart(userId)
+
+    expect(charges()).toEqual([])
+    expect(shown().subscriptions).toMatchObject([{ nextChargeDate: '2026-05-15' }])
+  },
+)
+
+it('un cargo no se borra si no se puede guardar el avance de su suscripción', async () => {
+  vi.setSystemTime(new Date(2026, 3, 16))
+  interceptQueue('subscription', () => Effect.succeed(null))
+  await useMovementsStore().refreshSubscriptions()
+  const before = shown()
+  const charge = before.transactions.find((row) => row.subscriptionId === 'cine')!
+
+  expect(await useMovementsStore().deleteTransaction(charge.id)).toBe(false)
+
+  expect(shown()).toEqual(before)
+  expect(toasts.at(-1)).toBe(SUBSCRIPTION_NOT_SAVED)
+})
+
 describe('si no se puede guardar el cobro vencido de una suscripción', () => {
   const store = () => useMovementsStore()
   const actions: Array<[string, () => Promise<boolean>]> = [

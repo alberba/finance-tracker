@@ -641,6 +641,7 @@ export const useMovementsStore = defineStore('movements', () => {
   ): Promise<boolean> {
     const target = financialStateStore.transactions.find((tx) => tx.id === id)
     if (!target || isProviderGoverned(target)) return false
+    if (hasUnsettledCharge([target]) && !(await refreshSubscriptions())) return false
     financialStateStore.commitState((draft) => {
       draft.transactions = draft.transactions.filter((item) => item.id !== id)
     })
@@ -738,6 +739,21 @@ export const useMovementsStore = defineStore('movements', () => {
   }
 
   /**
+   * Whether one of these movements is a charge its subscription still has due: its advance was not
+   * saved, and only the movement says that charge was made. Deleted as it is, it would be made again.
+   */
+  function hasUnsettledCharge(movements: readonly Transaction[]): boolean {
+    return movements.some(({ subscriptionId, subscriptionChargeDate }) =>
+      financialStateStore.subscriptions.some(
+        (row) =>
+          row.id === subscriptionId &&
+          isDue(row) &&
+          row.nextChargeDate <= (subscriptionChargeDate ?? ''),
+      ),
+    )
+  }
+
+  /**
    * Deletes several movements by id (a bulk delete). Provider-governed
    * movements are left alone. Returns whether they were deleted.
    */
@@ -758,6 +774,8 @@ export const useMovementsStore = defineStore('movements', () => {
       if (notify) showToast('Los movimientos del proveedor no se pueden eliminar.')
       return false
     }
+    const removed = removals.map(({ lastKnown }) => lastKnown)
+    if (hasUnsettledCharge(removed) && !(await refreshSubscriptions())) return false
     financialStateStore.commitState((draft) => {
       draft.transactions = draft.transactions.filter(
         (item) => isProviderGoverned(item) || !selectedIds.has(item.id),
