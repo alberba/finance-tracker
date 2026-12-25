@@ -7,7 +7,7 @@
 
 import { Data, Effect } from 'effect'
 
-import { readJson, sendRequest, type ClientHttp } from './http'
+import { readJson, sendWithinSilence, type ClientHttp } from './http'
 import { runClientHttp } from './runtime'
 
 export interface ClientSession {
@@ -21,10 +21,8 @@ export class SessionLookupError extends Data.TaggedError('SessionLookupError')<{
 
 export const fetchSession = (): Effect.Effect<ClientSession, SessionLookupError, ClientHttp> =>
   Effect.gen(function* () {
-    const response = yield* sendRequest('/api/session').pipe(
-      Effect.mapError(
-        () => new SessionLookupError({ message: 'No se pudo resolver la sesión.' }),
-      ),
+    const response = yield* sendWithinSilence('/api/session').pipe(
+      Effect.mapError(() => new SessionLookupError({ message: 'No se pudo resolver la sesión.' })),
     )
     if (!response.ok) {
       return yield* Effect.fail(
