@@ -14,16 +14,21 @@ import { Effect } from 'effect'
 import { wipeEncryptionKey } from './crypto'
 import { wipeIdbCache } from './idb-cache'
 import { noteBootstrapEtag } from './early-bootstrap'
-import { closeMarket } from './market-memory'
+import { forgetMarket } from './market-memory'
 import { wipeOutbox } from './outbox'
+import { markSignedOut } from './signed-out'
 import type { ClientStorageError } from './storage'
+
+/** Deletes what `localStorage` remembers of a user who signs out, and lets nothing more in. */
+export function closeLocalNotes(userId: string): void {
+  markSignedOut(userId)
+  forgetMarket(userId)
+  noteBootstrapEtag(userId, null)
+}
 
 export const wipeAllClientData = (userId: string): Effect.Effect<void, ClientStorageError> =>
   Effect.gen(function* () {
-    yield* Effect.sync(() => {
-      closeMarket(userId)
-      noteBootstrapEtag(userId, null)
-    })
+    yield* Effect.sync(() => closeLocalNotes(userId))
     // One database that cannot be deleted must not keep the others.
     const outcomes = yield* Effect.all([
       Effect.exit(wipeIdbCache(userId)),

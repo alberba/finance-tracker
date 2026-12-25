@@ -122,13 +122,8 @@ import type { State } from '../scripts/types'
 import { todayISO } from '../scripts/utils'
 import { projectSyncState, type SyncBootstrap } from '../lib/client/state-projection'
 import { noteBootstrapEtag, takeEarlyBootstrap } from '../lib/client/early-bootstrap'
-import {
-  closeMarket,
-  forgetMarket,
-  recallQuotes,
-  type RememberedQuote,
-} from '../lib/client/market-memory'
-import { wipeAllClientData } from '../lib/client/wipe'
+import { forgetMarket, recallQuotes, type RememberedQuote } from '../lib/client/market-memory'
+import { closeLocalNotes, wipeAllClientData } from '../lib/client/wipe'
 import { budgetCellKey } from '../lib/budget-cells'
 import { snapshotMonthKey } from '../lib/wealth-snapshots'
 import { UnsavedRows } from '../lib/client/unsaved-rows'
@@ -1040,7 +1035,7 @@ export const useSyncStore = defineStore('sync', () => {
       try {
         runtime = await createClientRuntime(nextUserId, () => {
           stop()
-          closeMarket(nextUserId)
+          closeLocalNotes(nextUserId)
           reloadPage()
         })
       } catch (error) {

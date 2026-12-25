@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto'
 import { setActivePinia } from 'pinia'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { createTestPinia } from '../../helpers/pinia'
 import { memoryStorage } from '../../helpers/memory-storage'
@@ -93,4 +93,77 @@ it('al cerrar sesión en una pestaña, los precios que esperaba otra ya no se gu
 
   expect(Object.keys(localStorage)).toEqual([])
   await other.sync.dispose()
+})
+
+describe('la nota de la copia descargada', () => {
+  const NOTE = `finance-bootstrap:${USER_ID}`
+  let releaseDownload: (() => void) | null
+
+  /** Two open tabs, and the second one waiting for a new download. */
+  async function twoTabs() {
+    vi.stubGlobal('navigator', { onLine: true })
+    vi.stubGlobal('localStorage', memoryStorage())
+    releaseDownload = null
+    let held: Promise<void> | null = null
+    let revision = 0
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        if (url === '/api/bootstrap') {
+          await held
+          revision += 1
+          return Response.json(
+            { ...EMPTY_BOOTSTRAP, revision },
+            { headers: { ETag: `"${revision}"` } },
+          )
+        }
+        if (url.startsWith('/api/changes')) return Response.json({ revision, changes: [] })
+        throw new TypeError('sin red')
+      }),
+    )
+    const leaving = await openTab()
+    const other = await openTab()
+    expect(localStorage.getItem(NOTE)).toBe('"2"')
+    held = new Promise((resolve) => (releaseDownload = resolve))
+    return { leaving, other }
+  }
+
+  it('no vuelve si la otra pestaña la guardaba mientras se cerraba la sesión', async () => {
+    const { leaving, other } = await twoTabs()
+    let left: Promise<void> | undefined
+    const { put } = IDBObjectStore.prototype
+    vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(function (
+      this: IDBObjectStore,
+      ...row
+    ) {
+      left ??= leaving.sync.logout({ discardPending: true })
+      return put.apply(this, row)
+    })
+
+    const downloaded = other.sync.syncNow({ full: true })
+    releaseDownload!()
+    await downloaded
+    await left
+
+    expect(left).toBeDefined()
+    expect(Object.keys(localStorage)).toEqual([])
+    await other.sync.dispose()
+  })
+
+  it('se borra si la otra pestaña la escribió justo antes de enterarse', async () => {
+    const { leaving, other } = await twoTabs()
+    const { deleteDatabase } = IDBFactory.prototype
+    vi.spyOn(IDBFactory.prototype, 'deleteDatabase').mockImplementationOnce(function (
+      this: IDBFactory,
+      name,
+    ) {
+      localStorage.setItem(NOTE, '"3"')
+      return deleteDatabase.call(this, name)
+    })
+
+    await leaving.sync.logout({ discardPending: true })
+
+    expect(Object.keys(localStorage)).toEqual([])
+    await other.sync.dispose()
+  })
 })
