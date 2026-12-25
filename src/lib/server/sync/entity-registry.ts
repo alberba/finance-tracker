@@ -31,6 +31,7 @@ import { Effect, Option } from 'effect'
 import type { SQLiteTable } from 'drizzle-orm/sqlite-core'
 
 import { query, type Database, type DatabaseError } from '../../../db/database'
+import type { VersionedTable } from '../../../db/repositories/row-identity'
 import { assertOwnedReferences } from '../../../db/repositories/shared'
 import { fromMinorUnits, toCanonicalDecimal } from '../../money'
 import * as accountsRepository from '../../../db/repositories/accounts'
@@ -156,8 +157,8 @@ export interface EntityContractExample<Create, Update> {
  * How an entry's rows come back from the JSON backup (#630). `decode` turns
  * a backup row into the repository's create input — `null` skips the row,
  * when a reference it needs did not import — and `restore` writes it. The
- * decoded `id` is always `undefined`: the import gives every row a new id
- * and remaps the references to it (see `src/pages/api/data/import.ts`).
+ * decoded `id` is always `undefined`: the import decides which row keeps its id
+ * and remaps the references to it (see `restoreBackup` in `data-backup.ts`).
  */
 export interface BackupCodec<Input> {
   decode(row: BackupRow, refs: BackupRefs): RowEffect<AllFields<Input> | null>
@@ -184,7 +185,7 @@ export interface RemovalChange {
 
 interface EntityEntryBase {
   collection: string
-  table: SQLiteTable
+  table: VersionedTable
   fields: Readonly<Record<string, string>>
   example: {
     command: Record<string, unknown>
@@ -1303,7 +1304,7 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
           // keeps its history even if the rule was already deleted (#656).
           if (!mappedRuleId && status !== 'confirmed') return null
           const rawTransactionId = optionalString(row.transactionId)
-          // The imported movement gets a new id; remap the occurrence link to
+          // The imported movement may get a new id; remap the occurrence link to
           // it (#656). A dangling reference is cleared instead of persisted.
           const transactionId = rawTransactionId
             ? (refs.id('transaction', rawTransactionId) ?? null)
@@ -2455,9 +2456,8 @@ function optionalCounts(value: unknown): Record<string, number> | null {
 
 export interface ReadOnlyEntityEntryBase {
   collection: string
-  table: SQLiteTable
+  table: VersionedTable
   repository: {
-    get(userId: string, entityId: string): RowEffect<VersionedEntityRow | undefined>
     list(userId: string): RowEffect<readonly unknown[]>
   }
   backup: {
@@ -2480,7 +2480,6 @@ export const READ_ONLY_ENTITY_REGISTRY: {
     collection: 'integrationConnections',
     table: integrationConnections,
     repository: {
-      get: (userId, id) => Effect.map(integrationsRepository.getConnection(userId, id), asMaybeRow),
       list: (userId) => integrationsRepository.listConnectionsByUser(userId),
     },
     backup: {
@@ -2512,8 +2511,6 @@ export const READ_ONLY_ENTITY_REGISTRY: {
     collection: 'providerOperations',
     table: providerOperations,
     repository: {
-      get: (userId, id) =>
-        Effect.map(integrationsRepository.getProviderOperation(userId, id), asMaybeRow),
       list: (userId) => integrationsRepository.listProviderOperationsByUser(userId),
     },
     backup: {
@@ -2558,8 +2555,6 @@ export const READ_ONLY_ENTITY_REGISTRY: {
     collection: 'movementLinks',
     table: movementLinks,
     repository: {
-      get: (userId, id) =>
-        Effect.map(integrationsRepository.getMovementLink(userId, id), asMaybeRow),
       list: (userId) => integrationsRepository.listMovementLinksByUser(userId),
     },
     backup: {

@@ -112,6 +112,8 @@ export interface OutboxEntry extends EditContext {
   intent?: OutboxIntentRef
   /** Client-only: this edit goes with an `onlyIfMissing` create, and is dropped if that did nothing. */
   onlyIfCreated?: boolean
+  /** Client-only: a restore came after it was queued, so what the server had applied may be gone. */
+  beforeRestore?: true
 }
 
 /**
@@ -623,6 +625,16 @@ export const rebase = (
         }
         await txDone(tx)
       })
+
+/** Marks everything waiting to be sent, once a restore has replaced the user's data. */
+export const markBeforeRestore = (): Effect.Effect<void, ClientStorageError, ClientStorage> =>
+  withOutbox('No se pudo marcar la cola.', async (db) => {
+    const tx = db.transaction(STORE, 'readwrite')
+    const store = tx.objectStore(STORE)
+    const entries = await requestToPromise(store.getAll() as IDBRequest<OutboxEntry[]>)
+    for (const entry of entries) store.put({ ...entry, beforeRestore: true })
+    await txDone(tx)
+  })
 
 /** Records a failed send attempt (retry/backoff bookkeeping) without dequeuing. */
 export const recordFailure = (

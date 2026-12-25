@@ -19,10 +19,8 @@ describe('sharedScale', () => {
     expect(baseTop).toBeNull()
   })
 
-  it('comparte la escala entre series y conserva el trazo discontinuo', () => {
-    const { lines } = sharedScale([{ values: [0, 100] }, { values: [50, 50], dashed: true }], 2)
-    expect(lines[0].dashed).toBeUndefined()
-    expect(lines[1].dashed).toBe(true)
+  it('comparte la escala entre series', () => {
+    const { lines } = sharedScale([{ values: [0, 100] }, { values: [50, 50] }], 2)
     expect(lines[1].points.map((point) => point.top)).toEqual([50, 50])
   })
 

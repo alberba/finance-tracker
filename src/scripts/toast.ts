@@ -1,4 +1,6 @@
 const TOAST_VISIBLE_MS = 2200
+/** Reading time: a message of two sentences stays longer than a short one. */
+const TOAST_MS_PER_CHARACTER = 70
 
 let toastTimer: ReturnType<typeof setTimeout> | undefined
 
@@ -29,7 +31,10 @@ export function showToast(message: string): void {
   toast.dataset.visible = ''
 
   clearTimeout(toastTimer)
-  toastTimer = setTimeout(() => {
-    delete toast.dataset.visible
-  }, TOAST_VISIBLE_MS)
+  toastTimer = setTimeout(
+    () => {
+      delete toast.dataset.visible
+    },
+    Math.max(TOAST_VISIBLE_MS, message.length * TOAST_MS_PER_CHARACTER),
+  )
 }

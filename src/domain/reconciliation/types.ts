@@ -15,8 +15,6 @@ export interface MatchProviderOperation {
   accountId: string | null
   executedAt: string | null
   timeZone: string | null
-  /** Optional pre-computed local execution date; otherwise derived from instant + zone. */
-  executedDate?: string | null
   side: string | null
   instrumentId: string | null
   symbol: string | null

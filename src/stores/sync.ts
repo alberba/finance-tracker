@@ -22,6 +22,7 @@ import {
   InvalidCommandError,
   isRebasable,
   listAll as listOutbox,
+  markBeforeRestore,
   mayHaveLeft,
   peekBatch,
   rebase as rebaseOutbox,
@@ -172,6 +173,8 @@ interface SyncCommandResult {
   occurrenceId?: string
   transactionId?: string
   resolution?: CommandResolution
+  /** The server had already applied it: `entity` is the row as it was then. */
+  replayed?: boolean
 }
 
 /** A decoded Movement row plus whether its provider owns its financial fields. */
@@ -934,8 +937,9 @@ export const useSyncStore = defineStore('sync', () => {
       // A copy recovered from this device, or older than what was just sent, proves nothing.
       const downloaded = () => downloads > downloadsBefore && postedAtDownload === postedBatches
       // Before sending what was waiting here, the changes tell whether the
-      // user has started from scratch since; a bootstrap does not say.
-      if (readModel && (!readModelStale || pendingCount.value > 0)) yield* pullUnlocked()
+      // user has started from scratch or restored a backup since; a bootstrap does not say.
+      const waiting = pendingCount.value > 0 || droppedAdvances.length > 0
+      if (readModel && (!readModelStale || waiting)) yield* pullUnlocked()
       if (!readModel || readModelStale) yield* bootstrapUnlocked()
       // Publish whatever is ready before the flush, so a link accepted
       // offline reaches the queue in this same cycle.
@@ -1161,9 +1165,17 @@ export const useSyncStore = defineStore('sync', () => {
   /**
    * Leaves a dropped advance to be worked out after the pull. Only once per version of the row: if
    * it conflicts again over the same one, it waits for the next startup instead of going round.
+   * After a restore it proves no charge: only the rows tell which ones are still there.
    */
-  function dropAdvance({ command, seen }: OutboxEntry, version: number | undefined): void {
+  function dropAdvance(
+    { command, seen, beforeRestore }: OutboxEntry,
+    version: number | undefined,
+  ): void {
     if (command.action !== 'update' || !seen) return
+    if (beforeRestore) {
+      advancesDue = true
+      return
+    }
     const { entityId: subscriptionId, patch } = command
     advancesDue ||= !droppedAdvances.some(
       (dropped) => dropped.subscriptionId === subscriptionId && dropped.version === version,
@@ -1978,11 +1990,16 @@ export const useSyncStore = defineStore('sync', () => {
           result.status === 'conflict' && resolution !== undefined && resolution.transactionId
         if (result.status === 'applied' || result.status === 'noop' || resolvedConflict) {
           const command = entry.command
+          // Applied before a restore: the row just downloaded, or its absence, is what counts.
+          const outdated = entry.beforeRestore && result.replayed
           if (entry.reapplied) noteVersion(entry.reapplied)
           if (result.status === 'applied') {
-            confirmed.push(confirmedChange(command, result.entity))
-            if ('entityType' in command && command.entityType === 'userInstrument')
-              configurationConfirmed = true
+            const tracksInstrument =
+              'entityType' in command && command.entityType === 'userInstrument'
+            // The link to an instrument waits for its row, even if the restore took it away.
+            if (!outdated || tracksInstrument)
+              confirmed.push(confirmedChange(command, result.entity))
+            if (tracksInstrument) configurationConfirmed = true
             if (command.action === 'update' && result.entity) {
               appliedEdits.push({
                 entityType: command.entityType,
@@ -2009,7 +2026,7 @@ export const useSyncStore = defineStore('sync', () => {
             // cache to that row (#658).
             confirmed.push(confirmedChange(command, result.entity))
           }
-          if (result.entity !== undefined && command.action === 'settingsUpdate') {
+          if (!outdated && result.entity !== undefined && command.action === 'settingsUpdate') {
             // Keeps this device's `user_settings.version` current, so the next
             // settings command sends the right `baseVersion` (audit §6.4).
             // `pullChanges` deliberately skips `userSettings` (it has no
@@ -2344,6 +2361,10 @@ export const useSyncStore = defineStore('sync', () => {
         }
         // After a restore the queue stays, even if the user started from scratch before it.
         const lastReset = body.changes.findLast((change) => change.entityType === 'reset')
+        if (lastReset) {
+          droppedAdvances = []
+          yield* markBeforeRestore()
+        }
         if (lastReset?.changeType === 'remove') {
           yield* forgetWipedData(lastReset.createdAt ?? '', body.serverTime)
         }

@@ -110,6 +110,12 @@ se fechan por la intención, y la diferencia entre su reloj y `serverTime` cuent
 Si el reloj se corrige entre apuntar un cambio y recibir el vaciado, esa diferencia ya no se ve y el
 cambio puede quedar en el lado equivocado.
 
+**Restaurar conserva el id de las filas que el usuario tiene en ese momento** (`restoreBackup`), para
+que la cola de otro dispositivo encuentre sus cuentas y movimientos. El resto recibe uno nuevo: una fila
+ya borrada (ADR 0001), una copia de otra persona o una añadida sin reemplazar. Cada tabla queda en una
+versión posterior a todas las que tenía, así que un cambio o un borrado pendiente choca y se reaplica
+encima (ADR 0003). Lo que no está en la copia ya no existe: un cambio pendiente sobre ello se rechaza y se avisa.
+
 **Dos ediciones seguidas de la misma fila no chocan entre sí.** Ambas nacen sobre la versión que se
 veía, así que nunca viajan en el mismo envío: al confirmarse la primera, la misma transacción que la
 retira pasa las que esperaban sobre esa versión a la que ha dejado (`appliedEdits`). Si otro

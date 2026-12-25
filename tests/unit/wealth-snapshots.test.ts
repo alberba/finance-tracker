@@ -2,7 +2,6 @@ import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it } from 'vitest'
 
 import {
-  snapshotBalancesOfKind,
   snapshotsByMonth,
   wealthSnapshotOf,
   wealthSnapshotsOfYear,
@@ -38,22 +37,6 @@ describe('lecturas derivadas de los snapshots de patrimonio (#610)', () => {
     expect(wealthSnapshotOf(snapshots, 2025, 2)?.id).toBe('snap-2025-02')
     expect(snapshotsByMonth(snapshots, 2026)).toEqual({
       '1': { month: 1, balances: { bank: 1000, funds: 2000, loan: 300 } },
-    })
-  })
-
-  it('los saldos por tipo salen del kind de la cuenta, no de un bucket guardado', () => {
-    const snapshot = snapshots[1]
-    expect(snapshotBalancesOfKind(snapshot, accounts, 'cash')).toEqual({ bank: 1000 })
-    expect(snapshotBalancesOfKind(snapshot, accounts, 'investment')).toEqual({ funds: 2000 })
-    expect(snapshotBalancesOfKind(snapshot, accounts, 'liability')).toEqual({ loan: 300 })
-
-    // If the account changes kind, its stored balance reads under the new kind.
-    const rekindled = accounts.map((account) =>
-      account.id === 'bank' ? { ...account, kind: 'investment' as const } : account,
-    )
-    expect(snapshotBalancesOfKind(snapshot, rekindled, 'investment')).toEqual({
-      bank: 1000,
-      funds: 2000,
     })
   })
 

@@ -37,12 +37,12 @@ export type BackupRow = Record<string, unknown>
 export type AllFields<T> = { [K in keyof Required<T>]: T[K] }
 
 /**
- * What a decoder needs from the import in progress. The import gives every
- * row a new id, so a reference in the backup names the old id of a row
+ * What a decoder needs from the import in progress. An imported row may get
+ * a new id, so a reference in the backup names the old id of a row
  * imported earlier in the same backup (collections go in registry order).
  */
 export interface BackupRefs {
-  /** The new id of a required reference; `undefined` when absent or not imported. */
+  /** The id here of a required reference; `undefined` when absent or not imported. */
   id(entityType: ReadModelEntityType, oldId: unknown): string | undefined
   /** A nullable reference: `null` when the row carries none, `undefined` when it names a row that did not import. */
   optionalId(entityType: ReadModelEntityType, oldId: unknown): string | null | undefined
@@ -58,7 +58,7 @@ const rowValidators = { ...entityRowValidators, ...readOnlyEntityRowValidators }
 /**
  * Whether the bootstrap could read the row a decoded backup row would become.
  * One unreadable row leaves the whole account unable to load on any device,
- * so the import skips it instead of writing it. The new id is not known yet.
+ * so the import skips it instead of writing it. Its id is not decided yet.
  */
 export function isReadableRow(entityType: ReadModelEntityType, input: object): boolean {
   const { operation, ...fields } = input as BackupRow

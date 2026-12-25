@@ -5,7 +5,7 @@ import type { TransactionType } from '../../src/scripts/types'
 import { test, expect } from './fixtures'
 import type { FinanceTrackerPage } from './pages/FinanceTrackerPage'
 import { breakLocalWrites, expectSyncCommand } from './pages/sync'
-import { addTrades, editScenarioState } from './seed-sync'
+import { addTrades, connectStockEvents, editScenarioState } from './seed-sync'
 
 /**
  * Movimientos (#431), desktop. The clock sits in March 2026, the newest month of the seed.
@@ -290,6 +290,57 @@ test.describe('Movimientos', () => {
 
     await tracker.reload()
     await expect(row(page, 'e2e-borrar').locator('[data-tx-amount]')).toHaveText('−13,00 €')
+  })
+
+  test('recuerda Stock Events al editar o borrar una compra que se envía allí', async ({
+    page,
+    tracker,
+    testUserEmail,
+  }) => {
+    await addTrades(
+      page,
+      ['e2e-uno', 'e2e-dos', 'e2e-tres'].map((id) => ({
+        id,
+        category: 'Fondos Indexados',
+        amount: 100,
+      })),
+    )
+    await editScenarioState(page, (state) => {
+      state.instruments[0].symbol = 'VWCE'
+    })
+    await connectStockEvents(page, testUserEmail)
+    await tracker.reload()
+    await tracker.open('transactions')
+    const toast = page.locator('#toast')
+
+    await ledger(page).getByRole('button', { name: 'Seleccionar e2e-dos' }).click()
+    await row(page, 'e2e-tres').click()
+    const bar = section(page).getByRole('region', { name: 'Acciones sobre la selección' })
+    await bar.getByRole('button', { name: 'Eliminar', exact: true }).click()
+    await bar.getByRole('button', { name: 'Eliminar 2 movimientos' }).click()
+    await expect(toast).toHaveText('Eliminadas 2 filas. Hazlo también en Stock Events.')
+
+    await row(page, 'e2e-uno').click()
+    const panel = page.locator('[data-movement-detail]')
+    await panel.getByRole('button', { name: 'Editar' }).click()
+    await panel.getByLabel('Descripción').fill('e2e-uno con nota')
+    await panel.getByRole('button', { name: 'Guardar' }).click()
+    await expect(toast).toHaveText('Movimiento actualizado.')
+
+    await panel.getByRole('button', { name: 'Editar' }).click()
+    await panel.getByLabel('Precio').fill('120')
+    await panel.getByRole('button', { name: 'Guardar' }).click()
+    await expect(toast).toHaveText('Movimiento actualizado. Hazlo también en Stock Events.')
+
+    await panel.getByRole('button', { name: 'Eliminar' }).click()
+    const notice = page.locator('[data-undo-toast]')
+    await expect(notice).toContainText(
+      'Movimiento eliminado: e2e-uno con nota. Hazlo también en Stock Events.',
+    )
+    // It is back as it was, here and there: nothing is left to do.
+    await notice.getByRole('button', { name: 'Deshacer' }).click()
+    await expect(row(page, 'e2e-uno con nota')).toBeVisible()
+    await expect(notice).toBeHidden()
   })
 
   test('despliega los meses antiguos plegados', async ({ page, tracker }) => {
