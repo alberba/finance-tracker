@@ -52,6 +52,7 @@ import type {
 import {
   LINK_REASON,
   matchesManualMovement,
+  mergedDescription,
   localExecutionDateTime,
   matchProviderOperation,
   normalizeReconciliationSymbol,
@@ -1636,9 +1637,9 @@ export function resolveReconciliationReview(
 }
 
 /**
- * «Es la misma»: the movement written by hand and the one this record had brought become one. The
- * one by hand stays, with its category and its notes, and takes the record's figures; if the
- * imported one fulfilled a recurring occurrence, that one stays instead. Repeating it changes nothing.
+ * «Es la misma»: the movement written by hand and the one this record had brought become one, with
+ * the record's figures and what the person wrote. The one by hand stays, unless the imported one
+ * fulfilled a recurring occurrence. Repeating it changes nothing.
  */
 export function mergeImportedTwin(
   userId: string,
@@ -1658,6 +1659,8 @@ export function mergeImportedTwin(
     const [byHand, brought] = [movementId, link.transactionId].map((id) => candidates.get(id))
     const imported = yield* loadMovementView(userId, link.transactionId)
     const movement = yield* loadMovementView(userId, movementId)
+    // Already merged into the imported one: the answer was lost on the way.
+    if (imported && !movement) return { transactionId: imported.id }
     const detail = imported?.tradeDetail
     if (!byHand || !brought || !imported || !detail || !movement?.tradeDetail) {
       return yield* reject('El movimiento ya no existe.')
@@ -1666,7 +1669,9 @@ export function mergeImportedTwin(
       { ...brought, amount: String(brought.amount), fee: String(detail.fee) },
       byHand,
     )
-    if (byHand.externallyLinked || byHand.occurrenceLinked || !same) {
+    // Linked to one the person had written: that one is not the import's to remove.
+    const taken = link.reason === LINK_REASON.explicitMovement
+    if (taken || byHand.externallyLinked || byHand.occurrenceLinked || !same) {
       return yield* reject('El movimiento ya no coincide con el importado.')
     }
     const scope: ChangeScope = { userId }
@@ -1695,6 +1700,17 @@ export function mergeImportedTwin(
           exchange: null,
         },
       })
+    }
+    const own = {
+      description: mergedDescription(movement, imported).kept,
+      categoryId: movement.categoryId ?? imported.categoryId,
+      declared: movement.declared || imported.declared,
+      accountingMonth: movement.accountingMonth ?? imported.accountingMonth,
+    }
+    if ((Object.keys(own) as (keyof typeof own)[]).some((field) => own[field] !== kept[field])) {
+      const row = yield* transactionsRepository.update(userId, kept.id, own)
+      const stored = yield* transactionsRepository.getTradeDetailByTransaction(userId, kept.id)
+      if (row) yield* recordMovementChange(scope, 'update', row, stored ?? null)
     }
     yield* transactionsRepository.remove(userId, removed.id)
     yield* recordSyncChange(userId, {

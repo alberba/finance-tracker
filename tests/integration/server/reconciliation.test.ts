@@ -836,7 +836,10 @@ describe('reconciliation service (#662)', () => {
   })
 
   describe('a Movement written by hand after its record was imported', () => {
-    async function writtenAfter(scenario: Awaited<ReturnType<typeof setup>>) {
+    async function writtenAfter(
+      scenario: Awaited<ReturnType<typeof setup>>,
+      description = 'Con notas',
+    ) {
       return runWithDb(
         testDb.db,
         transactionsRepository.create(scenario.user.id, {
@@ -845,7 +848,7 @@ describe('reconciliation service (#662)', () => {
           destinationAccountId: scenario.investment.id,
           type: 'investment',
           date: '2026-03-12',
-          description: 'Con notas',
+          description,
           amount: 100.99,
           currency: 'EUR',
           operation: {
@@ -903,11 +906,45 @@ describe('reconciliation service (#662)', () => {
       const byHand = await writtenAfter(scenario)
 
       await merge(scenario.user.id, operation!.id, byHand.id)
+      await merge(scenario.user.id, operation!.id, byHand.id)
 
-      expect(await scenario.movements()).toMatchObject([{ id: imported!.id }])
+      expect(await scenario.movements()).toMatchObject([
+        { id: imported!.id, description: 'Con notas', accountingMonth: 7, amount: 101 },
+      ])
       expect(await scenario.occurrences()).toMatchObject([
         { status: 'confirmed', transactionId: imported!.id },
       ])
+    })
+
+    it('never removes another one written by hand that the record was already linked to', async () => {
+      const scenario = await setup()
+      const { operation, movement: imported } = await scenario.reconcile()
+      await runWithDb(
+        testDb.db,
+        transactionsRepository.update(scenario.user.id, imported!.id, { declared: true }),
+      )
+      const first = await writtenAfter(scenario)
+      const second = await writtenAfter(scenario)
+      await merge(scenario.user.id, operation!.id, first.id)
+      await expect(merge(scenario.user.id, operation!.id, second.id)).rejects.toThrow(
+        'El movimiento ya no coincide con el importado.',
+      )
+      const stored = await scenario.movements()
+      expect(stored.map(({ id }) => id).sort()).toEqual([first.id, second.id].sort())
+      // What the person had put on the imported one is kept too.
+      expect(stored.find(({ id }) => id === first.id)?.declared).toBe(true)
+    })
+
+    it('keeps the note of the imported one when nothing was noted by hand', async () => {
+      const scenario = await setup()
+      const { operation, movement: imported } = await scenario.reconcile()
+      await runWithDb(
+        testDb.db,
+        transactionsRepository.update(scenario.user.id, imported!.id, { description: 'Mi nota' }),
+      )
+      const byHand = await writtenAfter(scenario, 'Compra 1 ABC')
+      await merge(scenario.user.id, operation!.id, byHand.id)
+      expect(await scenario.movements()).toMatchObject([{ id: byHand.id, description: 'Mi nota' }])
     })
 
     it('is not merged once it no longer matches', async () => {

@@ -140,16 +140,16 @@ Todo texto de la tabla alcanza 4.5:1 (AA) sobre el lienzo, la barra lateral, el 
 
 Un token por **relación**, no por tamaño. Se elige preguntando qué son dos elementos el uno del otro, nunca cuántos píxeles faltan. Utilidades: `gap-bond`, `p-card`, `px-gutter`, `-mx-sibling`…
 
-| Token               | Valor     | Relación (Gestalt)                                                        | Ejemplos                                                                  |
-| ------------------- | --------- | ------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| `--spacing-bond`    | 4px       | Partes de un mismo dato: se leen como una cosa (proximidad máxima)        | título y subtítulo de fila, cifra y su delta debajo, pista y segmento     |
-| `--spacing-item`    | 8px       | Piezas de un mismo elemento                                               | icono y texto, etiqueta y campo, chips de un filtro, relleno de una fila  |
-| `--spacing-sibling` | 12px      | Iguales en una serie (similitud)                                          | icono circular y texto de fila, columnas de una tabla, botones de un pie  |
-| `--spacing-group`   | 16px      | Grupos distintos dentro de un contenedor; relleno de tarjeta estrecha     | título de tarjeta y contenido, campos de una hoja móvil, relleno de campo |
-| `--spacing-card`    | 24px      | Tarjetas hermanas, y el relleno que hace de una tarjeta una región común  | hueco de la rejilla, relleno de tarjeta y de panel, cabecera y contenido  |
-| `--spacing-region`  | 32px      | Zonas que no se leen juntas                                               | bloques de la barra lateral, resumen y leyenda                            |
-| `--spacing-page`    | 40px      | El borde de la página                                                     | pie de la página, columnas de la cabecera de Inversión                    |
-| `--spacing-gutter`  | 16 / 40px | Margen lateral y superior de la página: `group` en móvil, `page` en marco | `main`, la franja de demo, lo que sangra hasta el borde (`-mx-gutter`)    |
+| Token               | Valor     | Relación (Gestalt)                                                        | Ejemplos                                                                   |
+| ------------------- | --------- | ------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| `--spacing-bond`    | 4px       | Partes de un mismo dato: se leen como una cosa (proximidad máxima)        | título y subtítulo de fila, cifra y su delta debajo, pista y segmento      |
+| `--spacing-item`    | 8px       | Piezas de un mismo elemento                                               | icono y texto, etiqueta y campo, chips de un filtro, relleno de una fila   |
+| `--spacing-sibling` | 12px      | Iguales en una serie (similitud)                                          | icono circular y texto de fila, columnas de una tabla, botones de un pie   |
+| `--spacing-group`   | 16px      | Grupos distintos dentro de un contenedor; relleno de tarjeta estrecha     | título de tarjeta y contenido, campos de una hoja móvil, relleno de campo  |
+| `--spacing-card`    | 24px      | Tarjetas hermanas, y el relleno que hace de una tarjeta una región común  | hueco de la rejilla, relleno de tarjeta y de panel, cabecera y contenido   |
+| `--spacing-region`  | 32px      | Zonas que no se leen juntas                                               | bloques de la barra lateral, resumen y leyenda |
+| `--spacing-page`    | 40px      | El borde de la página                                                     | pie de la página, columnas de la cabecera de Inversión                     |
+| `--spacing-gutter`  | 16 / 40px | Margen lateral y superior de la página: `group` en móvil, `page` en marco | `main`, la franja de demo, lo que sangra hasta el borde (`-mx-gutter`)     |
 
 **Anidación.** Al entrar en un contenedor los pasos solo bajan o se repiten:
 
@@ -481,7 +481,7 @@ Escritorio (desde 981px, `--breakpoint-frame`): fila con la barra lateral fija d
 
 **Compra que el proveedor ya trajo.** Guardar a mano una compra o una venta nueva igual a una importada abre un `NeonConfirmDialog` («Bitvavo ya trajo esta compra», «Si la apuntas, contará dos veces.») con «No apuntarla» como botón primario, que cierra la hoja, y «Apuntar igualmente». Escape vuelve a lo escrito. No sale al editar ni si la importada ya está vinculada a un movimiento apuntado a mano.
 
-**Posible repetida en Conciliación.** Lo apuntado sin conexión no se pudo preguntar al guardar: cuenta como una operación por revisar y lleva su fila en Conciliación, con la frase «Está a mano e importada: ¿es la misma?», el importe en «Detalle» y dos `NeonButton` secundarios, «Es la misma» y «Son dos».
+**Posible repetida en Conciliación.** Lo apuntado sin conexión no se pudo preguntar al guardar: cuenta como una operación por revisar y lleva su fila en Conciliación, con la frase «Está a mano e importada: ¿es la misma?», las cifras y lo que queda en «Detalle» y dos `NeonButton` secundarios, «Es la misma» y «Son dos».
 
 **Venta sin títulos.** Guardar una venta de más títulos de los que había ese día abre un `NeonConfirmDialog` con una frase («Tienes 6 títulos de VWCE el 12 de marzo.»), «Guardar igualmente» y, debajo de la frase, el enlace subrayado «Registrar la apertura que falta», que cambia la hoja a «Apertura» y, al guardarla, vuelve a la venta escrita. El enlace no sale si la cuenta tiene un saldo inicial o un cierre anterior sin apertura: esos títulos ya estaban dentro. Lo mismo al editar o eliminar un movimiento que deja sin títulos una venta posterior («Faltarían 4 títulos de…»); al eliminar varios, la frase va en su confirmación, sin enlace.
 

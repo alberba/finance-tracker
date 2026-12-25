@@ -101,6 +101,7 @@ async function keepBoth(movementId: string): Promise<void> {
         <p class="text-loss text-note font-bold">Está a mano e importada: ¿es la misma?</p>
         <NeonDisclosure label="Detalle">
           <p class="text-muted text-note">{{ twin.detail }}</p>
+          <p class="text-muted text-note">{{ twin.outcome }}</p>
         </NeonDisclosure>
         <div class="gap-item flex flex-wrap">
           <NeonButton

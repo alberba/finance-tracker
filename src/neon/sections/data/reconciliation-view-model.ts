@@ -11,6 +11,7 @@ import type {
   ReconciliationReviewDecision,
   ProviderOperation,
 } from '../../../lib/integration-types'
+import { mergedDescription } from '../../../domain/reconciliation'
 import type { ReconciliationProposal } from '../../../domain/reconciliation/types'
 import type { State } from '../../../scripts/types'
 import { providerDisplayName } from '../../providers'
@@ -62,8 +63,10 @@ export interface PossibleTwinView {
   providerName: string
   title: string
   dateLabel: string
-  /** What tells one from the other: the name it was given and, if they differ, both amounts. */
+  /** What tells one from the other: the name it was given and, if they differ, both figures. */
   detail: string
+  /** What «Es la misma» leaves, said before pressing it: there is no undo. */
+  outcome: string
 }
 
 export function possibleTwinViews(
@@ -77,9 +80,13 @@ export function possibleTwinViews(
       const operationId = imported?.provenance?.providerOperationId
       if (!movement || movement.notImported || !imported || !operationId) return []
       const name = providerDisplayName(provider)
-      const amount = (of: typeof movement) =>
-        formatMoney(Math.abs(of.amount), of.movementCurrency || state.currency)
-      const [written, brought] = [amount(movement), amount(imported)]
+      const figures = (of: typeof movement) =>
+        [
+          `${formatDecimal(of.units ?? 0)} ${of.symbol ?? ''}`.trim(),
+          formatMoney(Math.abs(of.amount), of.movementCurrency || state.currency),
+        ].join(' por ')
+      const { kept, lost } = mergedDescription(movement, imported)
+      const [written, brought] = [figures(movement), figures(imported)]
       return [
         {
           movementId,
@@ -93,6 +100,7 @@ export function possibleTwinViews(
           ]
             .filter(Boolean)
             .join(' · '),
+          outcome: `Si es la misma, queda «${kept}» con las cifras de ${name}${lost ? ` y se pierde «${lost}»` : ''}.`,
         },
       ]
     }),

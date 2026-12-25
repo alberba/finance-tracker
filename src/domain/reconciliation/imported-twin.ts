@@ -33,6 +33,22 @@ export interface PossibleTwin {
   importedId: string
 }
 
+/** What the app writes when nobody describes a trade: «Compra 0.01 BTC». */
+const AUTOMATIC_DESCRIPTION = /^(Compra|Venta) [\d.,e-]+( \S+)?$/
+
+/** The description «Es la misma» keeps, the person's before an automatic one, and any note it loses. */
+export function mergedDescription(
+  movement: { description: string | null },
+  imported: { description: string | null },
+): { kept: string; lost: string | null } {
+  const notes = [movement, imported]
+    .map(({ description }) => description?.trim())
+    .filter((text): text is string => !!text && !AUTOMATIC_DESCRIPTION.test(text))
+  const [kept, lost = null] = new Set(notes)
+  // With no note, the automatic one of the import, which tells the figures that stay.
+  return { kept: kept ?? (imported.description || movement.description || ''), lost }
+}
+
 /**
  * The movements written by hand that may be one a provider brought: written offline, or before it
  * reached that device, nobody was asked. Each is told once, and not at all if the person answered.
