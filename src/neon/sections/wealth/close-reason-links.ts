@@ -59,9 +59,9 @@ export function useCloseReasonLinks() {
     )
   }
 
-  function leaveFor(section: 'transactions' | 'settings', accountId: string): void {
+  function leaveFor(section: 'transactions' | 'settings', accountId: string, hash?: string): void {
     returnTo.value = accountId
-    navigateTo(section)
+    navigateTo(section, hash)
   }
 
   function solve(accountId: string, reason: CloseReason, event: MouseEvent): void {
@@ -80,7 +80,7 @@ export function useCloseReasonLinks() {
         break
       case 'no-price-source':
         requestPriceSource({ accountId, instrumentId: reason.instrumentId })
-        leaveFor('settings', accountId)
+        leaveFor('settings', accountId, '#activos')
         break
       case 'unconfirmed-price':
       case 'untitled-balance':

@@ -212,6 +212,7 @@ test.describe('Datos', () => {
     // The sheet opens from Movimientos; the queue is back in Datos.
     await tracker.openData()
     await expect(section(page).locator('[data-sync-state]')).toContainText('1 pendiente')
+    await expect(tracker.menuSyncLine).toHaveText('Sin conexión (1 pendiente)')
     await expect(section(page).locator('[data-sync-queue]')).toBeVisible()
     await expect(section(page).locator('[data-sync-queue]')).toContainText('e2e-cola')
     await expect(section(page).locator('[data-sync-queue]')).toContainText('Crear')
@@ -234,6 +235,7 @@ test.describe('Datos', () => {
     await context.setOffline(false)
     await section(page).getByRole('button', { name: 'Sincronizar ahora' }).first().click()
     await expect(section(page).locator('[data-sync-queue]')).toHaveCount(0)
+    await expect(tracker.menuSyncLine).toHaveText('Sincronizado')
     await expect(section(page).locator('[data-import-blocked]')).toBeHidden()
     await expect(section(page).getByRole('button', { name: 'Sustituir mis datos' })).toBeEnabled()
   })

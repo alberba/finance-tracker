@@ -1,15 +1,18 @@
 <script setup lang="ts">
 import { observeReportOutcome } from '../../../lib/client/report-observations'
 import { storeToRefs } from 'pinia'
+import { useTemplateRef } from 'vue'
 
 import { useSetup } from '../../../composables/useSetup'
 import { useToast } from '../../../composables/useToast'
 import { useSettingsStore } from '../../../stores/settings'
 import NeonButton from '../../ui/NeonButton.vue'
 import { useTour } from '../../onboarding/use-tour'
+import NeonCurrencyChange from './NeonCurrencyChange.vue'
 import NeonSettingsBlock from './NeonSettingsBlock.vue'
 import NeonSettingsField from './NeonSettingsField.vue'
 import NeonThemePicker from './NeonThemePicker.vue'
+import { useCurrencyChange } from './use-currency-change'
 import { parseCurrency, parseYear } from './view-model'
 
 // Preferencias: the theme (one of the four of DESIGN.md, applied at once), the
@@ -20,6 +23,7 @@ const { showToast } = useToast()
 const { viewModel } = storeToRefs(settingsStore)
 const setup = useSetup()
 const tour = useTour()
+const changeCurrency = useCurrencyChange(useTemplateRef('currencyChange'))
 
 const SAVED = 'Configuración general guardada.'
 
@@ -43,9 +47,9 @@ function saveYear(text: string): void {
 async function saveCurrency(text: string): Promise<boolean> {
   const currency = parseCurrency(text)
   if (currency === null || currency === viewModel.value.currency) return true
-  const saved = await settingsStore.saveCurrency(currency)
-  if (saved) showToast(SAVED)
-  return saved
+  const result = await changeCurrency(currency, document.getElementById('settings-currency'))
+  if (result === 'saved') showToast(SAVED)
+  return result !== 'failed'
 }
 
 const ROW =
@@ -98,5 +102,6 @@ const ROW =
         </span>
       </div>
     </div>
+    <NeonCurrencyChange ref="currencyChange" />
   </NeonSettingsBlock>
 </template>

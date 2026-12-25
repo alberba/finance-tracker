@@ -6,8 +6,9 @@ import type { SectionId } from '../scripts/types'
  * route and lets the shell's popstate listener switch the section.
  */
 export function useSectionNavigation() {
-  function navigateTo(sectionId: SectionId): void {
-    window.history.pushState(null, '', getPathFromSection(sectionId))
+  /** `hash` names a part of the section («#categorias»). */
+  function navigateTo(sectionId: SectionId, hash = ''): void {
+    window.history.pushState(null, '', getPathFromSection(sectionId) + hash)
     window.dispatchEvent(new PopStateEvent('popstate'))
   }
 

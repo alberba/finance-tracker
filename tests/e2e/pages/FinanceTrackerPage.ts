@@ -303,8 +303,17 @@ export class FinanceTrackerPage {
     await this.open('goals')
   }
 
-  async openSettings() {
+  /** Opens Configuración; on desktop, `part` picks an apartado of its index («Recurrentes»). */
+  async openSettings(part?: string) {
     await this.open('settings')
+    if (part) await this.settingsIndexLink(part).click()
+  }
+
+  /** The link of an apartado in the desktop index; its name ends with how much it holds. */
+  settingsIndexLink(part: string): Locator {
+    return this.section('settings')
+      .getByRole('navigation', { name: 'Índice de configuración' })
+      .getByRole('link', { name: new RegExp(`^${part}( \\d+)?$`) })
   }
 
   async openData() {
@@ -486,7 +495,7 @@ export class FinanceTrackerPage {
 
   /** Adds a cash account from Configuración, with its panel. */
   async addAccount(params: { name: string; openingBalance?: number }) {
-    await this.openSettings()
+    await this.openSettings('Cuentas')
     const settings = this.section('settings')
     await settings.getByRole('button', { name: 'Añadir cuenta' }).click()
     const panel = this.page.getByRole('dialog', { name: 'Nueva cuenta' })
@@ -617,6 +626,16 @@ export class FinanceTrackerPage {
     return this.page.locator('#sidebar-sync-status')
   }
 
+  /** The sync state always in sight, under the email of the desktop frame's user menu. */
+  get menuSyncLine(): Locator {
+    return this.page.locator('#save-status')
+  }
+
+  /** What takes the place of a page whose data or code could not be downloaded. */
+  loadError(message: string): Locator {
+    return this.page.getByRole('alert').filter({ hasText: message })
+  }
+
   /** The toast that confirms or rejects the last action. */
   get toast(): Locator {
     return this.page.locator('#toast')
@@ -663,7 +682,7 @@ export class FinanceTrackerPage {
 
   /** Creates an expense rule from Configuración, with its panel. */
   async addRecurringRule(params: { description: string; amount: number }) {
-    await this.openSettings()
+    await this.openSettings('Recurrentes')
     await this.section('settings').getByRole('button', { name: 'Añadir regla' }).click()
     const panel = this.page.getByRole('dialog', { name: 'Nueva regla' })
     await panel.getByLabel('Descripción').fill(params.description)

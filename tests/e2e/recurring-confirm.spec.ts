@@ -178,14 +178,14 @@ test.describe('reanudar una regla en pausa', () => {
       { active: false, lastExecutionDate: '2026-08-05', nextOccurrenceDate: '2026-09-05' },
       [],
     )
-    await tracker.openSettings()
+    await tracker.openSettings('Recurrentes')
     const row = tracker.recurringRuleRows.filter({ hasText: 'Alquiler E2E' })
     await row.getByRole('switch', { name: 'Regla Alquiler E2E activa' }).click()
     await expect(row).toContainText('5 dic')
     await tracker.waitForSync()
 
     await tracker.reload()
-    await tracker.openSettings()
+    await tracker.openSettings('Recurrentes')
     await expect(row.getByRole('switch')).toBeChecked()
     await expect(row).toContainText('5 dic')
     expect((await readScenarioState(page)).pendingMovements).toEqual([])

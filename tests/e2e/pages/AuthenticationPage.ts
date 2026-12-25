@@ -56,7 +56,7 @@ export class AuthenticationPage {
   }
   async openSecurity() {
     await new FinanceTrackerPage(this.page).open('settings')
-    // Desktop scrolls to it from the side index; the mobile frame opens it
+    // Desktop opens it from the side index; the mobile frame opens it
     // on its own screen from the «Ajustes» list.
     const settings = this.page.locator('#settings')
     await settings
