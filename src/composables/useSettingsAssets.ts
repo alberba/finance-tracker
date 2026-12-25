@@ -14,9 +14,7 @@ export interface SettingsAssetRow extends AssetRowViewModel {
 }
 
 /**
- * The investment assets of Configuración joined with their Stock Events rows,
- * plus how many need a look: movements to link or a symbol Stock Events
- * cannot sync.
+ * The investment assets of Configuración joined with their Stock Events rows.
  */
 export function useSettingsAssets() {
   const financialStateStore = useFinancialStateStore()
@@ -32,14 +30,5 @@ export function useSettingsAssets() {
     })
   })
 
-  const orphanRows = computed(() => {
-    const orphans = new Set(overview.value.orphanSymbols)
-    return stockEventsStore.symbolRows.filter((row) => orphans.has(row.symbol))
-  })
-
-  const alerts = computed(
-    () => assets.value.filter((asset) => asset.pending > 0 || asset.sync.tone === 'warn').length,
-  )
-
-  return { assets, orphanRows, alerts }
+  return { assets }
 }

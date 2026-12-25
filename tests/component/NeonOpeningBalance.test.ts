@@ -12,6 +12,7 @@ const asset = {
   ...row,
   detail: '',
   warning: '',
+  link: null,
   ticker: '',
   instrumentId: null,
   quoted: 'Uno',

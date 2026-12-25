@@ -13,7 +13,7 @@ import NeonScrollArea from '../../ui/NeonScrollArea.vue'
 import NeonSettingsField from './NeonSettingsField.vue'
 import { useTickerSuggestions } from './ticker-suggestions'
 import { DATA_ROW, HEAD_ROW, PLAIN_ROW, TOTAL_FIGURE } from './table-styles'
-import type { AssetRow, AssetsTable } from './view-model'
+import { movementCount, type AssetRow, type AssetsTable } from './view-model'
 
 // Activos: the starting value of each investment grouping, where its price
 // comes from and, under its name, what needs a look. Name and value are edited in place.
@@ -39,6 +39,11 @@ function rebalance(row: AssetRow, text: string): Promise<boolean> {
 
 function askDelete(row: AssetRow): void {
   emit('ask', actions.deletion(row))
+}
+
+function askLink(link: NonNullable<AssetRow['link']>): void {
+  const linking = actions.linking(link)
+  if (linking) emit('ask', linking)
 }
 
 const adding = ref(false)
@@ -77,6 +82,15 @@ const adding = ref(false)
             >
               <span class="bg-accent size-2 shrink-0 rounded-full" aria-hidden="true" />
               <span class="min-w-0 wrap-anywhere">{{ row.warning }}</span>
+              <button
+                v-if="row.link"
+                type="button"
+                class="outline-accent min-h-6 shrink-0 rounded-xs font-bold underline underline-offset-2 focus-visible:outline-2"
+                :aria-label="`Vincular ${movementCount(row.link.count)} a ${row.name}`"
+                @click="askLink(row.link)"
+              >
+                Vincular
+              </button>
             </span>
           </span>
           <span role="cell" class="grid min-w-0">
