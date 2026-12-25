@@ -1,3 +1,4 @@
+import { baseCurrencyOf } from './exchange-rates'
 import { ALL_MONTHS, atMonth, YEAR_START, type Month, type MonthOrStart } from '../../lib/month'
 import { toSnapshotDate } from '../../scripts/contribution-workflow'
 import {
@@ -57,6 +58,8 @@ export interface InvestmentAccount {
 }
 
 export interface InvestmentDashboardViewModel {
+  /** The base currency every figure is in. */
+  currency: string
   /** ISO date the figures refer to: the close of the analysed month. */
   asOf: string
   portfolioValue: number
@@ -176,6 +179,7 @@ export function buildInvestmentDashboardViewModel(
   })
 
   return {
+    currency: baseCurrencyOf(state),
     asOf: toSnapshotDate(state.year, month),
     portfolioValue,
     investedCapital: investedTotal,

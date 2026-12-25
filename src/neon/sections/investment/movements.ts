@@ -52,14 +52,14 @@ function openingCost(tx: Transaction, currency: string): number {
   return round2(currency === tx.exchange?.currency ? cost : cost * exchangeRateOf(tx))
 }
 
-function movementRow(tx: Transaction): AssetMovementRow {
+function movementRow(tx: Transaction, currency: string): AssetMovementRow {
   const side = isOperation(tx) && tx.side ? tx.side : null
   const operation = side !== null
   const sell = tx.side === 'sell'
-  const { main } = movementAmounts(tx, 'EUR')
+  const { main } = movementAmounts(tx, currency)
   const amount = side === 'opening' ? openingCost(tx, main.currency) : Math.abs(main.amount)
   // An older operation in another currency has no exchange, and reads as it always has.
-  const priceCurrency = tx.exchange?.currency
+  const priceCurrency = tx.exchange?.currency ?? currency
   const fee = Number(tx.fee) || 0
   const units = Number(tx.units)
   const title = side ? OPERATION_NAMES[side] : tx.description || 'Movimiento'
@@ -88,7 +88,7 @@ function movementRow(tx: Transaction): AssetMovementRow {
   }
 }
 
-function yearSum(movements: readonly Transaction[]): string {
+function yearSum(movements: readonly Transaction[], currency: string): string {
   let bought = 0
   let sold = 0
   for (const tx of movements) {
@@ -97,14 +97,14 @@ function yearSum(movements: readonly Transaction[]): string {
     else bought += amount
   }
   return [
-    bought > 0 ? `Comprado ${formatMoney(round2(bought))}` : '',
-    sold > 0 ? `Vendido +${formatMoney(round2(sold))}` : '',
+    bought > 0 ? `Comprado ${formatMoney(round2(bought), currency)}` : '',
+    sold > 0 ? `Vendido +${formatMoney(round2(sold), currency)}` : '',
   ]
     .filter(Boolean)
     .join(' · ')
 }
 
-export function groupByYear(movements: readonly Transaction[]): AssetYear[] {
+export function groupByYear(movements: readonly Transaction[], currency: string): AssetYear[] {
   const years: Array<{ year: string; movements: Transaction[] }> = []
   for (const tx of movements) {
     const year = tx.date.slice(0, 4)
@@ -114,7 +114,7 @@ export function groupByYear(movements: readonly Transaction[]): AssetYear[] {
   }
   return years.map(({ year, movements: group }) => ({
     year,
-    sum: yearSum(group),
-    rows: group.map(movementRow),
+    sum: yearSum(group, currency),
+    rows: group.map((tx) => movementRow(tx, currency)),
   }))
 }
