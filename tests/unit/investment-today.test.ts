@@ -1281,10 +1281,28 @@ describe('una apertura en una cuenta con saldo inicial 0', () => {
     })
   })
 
-  it('varias que no caben en el dinero sin instrumento de un cierre cuentan como compras', () => {
+  it('si no caben todas en un cierre, cuentan como compras las que no caben', () => {
     const parts = { holdings: { fund: null }, other: 600 }
+    const bought = { ...late, id: 'b1', units: 15 }
 
-    expect(unpriced(1100, parts, [fund, ...ten]).portfolioValue).toBe(11_100)
+    // 600 € with no instrument are one of the ten; the other nine came later.
+    expect(unpriced(1100, parts, [fund, ...ten]).portfolioValue).toBe(10_100)
+    // The close had 1.000 € of titles; 1.500 € more were bought in February.
+    expect(unpriced(1000, undefined, [late, bought])).toMatchObject({
+      portfolioValue: 2500,
+      investedCapital: 2500,
+    })
+  })
+
+  it('lo que se vendió con ganancia antes del cierre no hace sitio a una apertura', () => {
+    const parts = { holdings: { fund: null, vwce: 1000 } }
+    const moves = [
+      trade('b1', '2026-01-05', 'fund', 10, 100),
+      trade('s1', '2026-01-10', 'fund', 9, 300, 'sell'),
+      late,
+    ]
+
+    expect(unpriced(1000, parts, moves).portfolioValue).toBe(2000)
   })
 
   it.each([

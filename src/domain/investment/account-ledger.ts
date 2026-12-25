@@ -93,8 +93,8 @@ function unexplained({ at, value, parts }: LedgerClose, counted: readonly Ledger
 /**
  * With an opening balance of 0, what an opening cost is money put in (ADR 0013): from the
  * account's start or, when a month closed before its date did not have it, from its month,
- * as a purchase. The openings a close does not name are decided together: it had them when
- * what nothing else explains of its value is nearer to what they cost than to 0.
+ * as a purchase. A close had all the openings it does not name when what nothing else explains
+ * of its value is at least half of what they cost together; if not, the ones that fit in it.
  */
 function costedOpenings(
   moves: readonly LedgerMove[],
@@ -123,15 +123,20 @@ function costedOpenings(
       if (!close || !opening.cost || closeNames(close, opening.move.tx, counted)) fromStart(opening)
       else pending.push(opening)
     }
-    if (!close || !pending.length) continue
-    const pendingCost = pending.reduce((sum, { cost }) => sum + cost, 0)
-    if (unexplained(close, counted) >= pendingCost / 2) pending.forEach(fromStart)
-    else
-      for (const { move, cost } of pending) {
+    if (!close) continue
+    let left = unexplained(close, counted)
+    const hadAll = left >= pending.reduce((sum, { cost }) => sum + cost, 0) / 2
+    for (const opening of pending) {
+      const { move, cost } = opening
+      if (hadAll || left >= cost / 2) {
+        left -= cost
+        fromStart(opening)
+      } else {
         const bought = { ...move, at: monthOf(move.tx), amount: cost }
         later.set(move, bought)
         counted.push(bought)
       }
+    }
   }
   return { moves: moves.map((move) => later.get(move) ?? move), startCost: round2(startCost) }
 }
