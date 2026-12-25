@@ -1,6 +1,6 @@
 import { shallowRef, watch, type ShallowRef } from 'vue'
 
-import { suggestYahooTicker } from '../../../domain/investment/ticker-suggestion'
+import { pairsToSearch, suggestYahooTicker } from '../../../domain/investment/ticker-suggestion'
 import { runClientHttp } from '../../../lib/client/runtime'
 import { fetchSymbolCandidates } from '../../../services/market-api'
 import { useFinancialStateStore } from '../../../stores/financial-state'
@@ -26,11 +26,14 @@ export function useTickerSuggestions(
         asked.add(symbol)
         queue = queue.then(async () => {
           try {
-            const ticker = suggestYahooTicker(
-              symbol,
-              await runClientHttp(fetchSymbolCandidates(symbol)),
-              financialStateStore.currency,
-            )
+            const { currency } = financialStateStore
+            const candidates = await runClientHttp(fetchSymbolCandidates(symbol))
+            for (const pair of pairsToSearch(symbol, candidates, currency)) {
+              const found = await runClientHttp(fetchSymbolCandidates(pair))
+              candidates.push(...found)
+              if (found.some((candidate) => candidate.symbol === pair)) break
+            }
+            const ticker = suggestYahooTicker(symbol, candidates, currency)
             if (ticker) suggestions.value = { ...suggestions.value, [symbol]: ticker }
           } catch {
             // No proposal: the field stays empty for the user to fill.
