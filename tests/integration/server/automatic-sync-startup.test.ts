@@ -2,16 +2,12 @@ import { rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import * as accounts from '../../../src/db/repositories/accounts'
+import * as credentials from '../../../src/db/repositories/integration-credentials'
+import * as integrations from '../../../src/db/repositories/integrations'
 import * as transactions from '../../../src/db/repositories/transactions'
 import * as users from '../../../src/db/repositories/users'
 import { getDb } from '../../../src/db/client'
 import { runWithDb } from '../../../src/db/database'
-import {
-  configureBitvavo,
-  confirmBitvavo,
-  previewBitvavo,
-} from '../../../src/lib/server/bitvavo/import'
-import { runServer } from '../../../src/lib/server/runtime'
 import { onRequest } from '../../../src/middleware'
 import fixture from '../../unit/fixtures/bitvavo-real-sanitized.json'
 import { createTestDb } from './setup'
@@ -26,7 +22,6 @@ const env = {
   DATA_ENCRYPTION_KEY: btoa('a'.repeat(32)),
   BETTER_AUTH_URL: 'https://app.example.test',
 }
-const [purchase, sale] = fixture.transactions
 
 afterEach(() => {
   vi.useRealTimers()
@@ -35,10 +30,7 @@ afterEach(() => {
   rmSync(directory, { recursive: true, force: true })
 })
 
-const history = (items: unknown[]): typeof fetch =>
-  vi.fn(async () => Response.json({ items, currentPage: 1, totalPages: 1 }))
-
-it('tras la primera petición a /login, el servidor importa solo lo nuevo de un proveedor real', async () => {
+it('tras la primera petición a /login, el servidor importa sin que nadie abra la conexión', async () => {
   const path = join(directory, 'finance.sqlite')
   const empty = createTestDb()
   writeFileSync(path, empty.sqlite.serialize())
@@ -57,19 +49,31 @@ it('tras la primera petición a /login, el servidor importa solo lo nuevo de un 
       ),
     ),
   )
-  const connection = {
-    apiKey: 'key',
-    apiSecret: 'secret',
-    accountId: account.id,
-    startDate: '2019-01-01',
-    timeZone: 'Europe/Madrid',
-  }
-  const first = history([purchase])
-  await runServer(db, configureBitvavo(user.id, env, connection), first)
-  const preview = await runServer(db, previewBitvavo(user.id, env), first)
-  await runServer(db, confirmBitvavo(user.id, preview.id, []))
+  // Written to the database as a previous process left it: importing the provider's own modules here
+  // would register its adapter, which is the server's job.
+  await runWithDb(
+    db,
+    integrations.createConnection(user.id, {
+      provider: 'bitvavo',
+      accountId: account.id,
+      settings: { startDate: '2019-01-01', timeZone: 'Europe/Madrid' },
+      lastSuccessAt: '2020-01-01T00:00:00.000Z',
+      lastAttemptStatus: 'success',
+    }),
+  )
+  await runWithDb(
+    db,
+    credentials.upsert(
+      user.id,
+      'bitvavo',
+      JSON.stringify({ apiKey: 'key', apiSecret: 'secret' }),
+      env,
+    ),
+  )
 
-  vi.stubGlobal('fetch', history([purchase, sale]))
+  vi.stubGlobal('fetch', async () =>
+    Response.json({ items: fixture.transactions, currentPage: 1, totalPages: 1 }),
+  )
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] })
   await onRequest(
     {

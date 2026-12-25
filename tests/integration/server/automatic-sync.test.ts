@@ -232,12 +232,14 @@ describe('sincronización automática de integraciones', () => {
     await arrange(owner)
     const before = await stored(owner)
     const auditBefore = await audit(owner.userId)
+    const log = vi.spyOn(console, 'error')
 
     await nextPass()
 
     expect(fake.state.fetchInputs).toEqual([])
     expect(await stored(owner)).toEqual(before)
     expect(await audit(owner.userId)).toEqual(auditBefore)
+    expect(log).not.toHaveBeenCalled()
   })
 
   it('el fallo de una conexión no impide sincronizar las siguientes ni las de otras personas', async () => {
@@ -403,6 +405,7 @@ describe('planificador de la sincronización automática', () => {
     await imported(fake)
     start()
     start()
+    expect(vi.getTimerCount()).toBe(1)
 
     await vi.advanceTimersByTimeAsync(AUTOMATIC_SYNC_FIRST_DELAY_MS)
     await vi.waitFor(() => expect(fake.state.fetchInputs).toHaveLength(1))
@@ -415,29 +418,31 @@ describe('planificador de la sincronización automática', () => {
 
   it('no empieza una pasada mientras la anterior sigue en marcha', async () => {
     const slow = broker('auto-slow')
-    const quick = broker('auto-quick')
-    await imported(slow, 'slow@example.com')
-    // The older connection goes first.
-    vi.setSystemTime(Date.now() + 1000)
-    await imported(quick, 'quick@example.com')
+    await imported(slow)
     let finish = () => {}
     const pending = new Promise<void>((resolve) => (finish = resolve))
+    let reads = 0
     registerProviderAdapter({
       ...slow.adapter,
       fetchRange: (input) =>
-        Effect.promise(() => pending).pipe(Effect.flatMap(() => slow.adapter.fetchRange(input))),
+        Effect.promise(() => {
+          reads++
+          return pending
+        }).pipe(Effect.flatMap(() => slow.adapter.fetchRange(input))),
     })
     start()
 
     await vi.advanceTimersByTimeAsync(AUTOMATIC_SYNC_FIRST_DELAY_MS)
-    await vi.waitFor(() => expect(leases()).toHaveLength(1))
+    await vi.waitFor(() => expect(reads).toBe(1))
+    // By then the lease has expired: only the scheduler keeps a second pass out.
     await vi.advanceTimersByTimeAsync(PASS_MS)
-    // A second pass would find the slow connection busy and go on to the quick one.
-    await new Promise((resolve) => setImmediate(resolve))
-    expect(quick.state.fetchInputs).toHaveLength(0)
+    for (let turn = 0; turn < 100; turn++) await new Promise((resolve) => setImmediate(resolve))
+    expect(reads).toBe(1)
 
     finish()
-    await vi.waitFor(() => expect(quick.state.fetchInputs).toHaveLength(1))
+    await vi.waitFor(() => expect(leases()).toEqual([]))
+    await vi.advanceTimersByTimeAsync(PASS_MS)
+    await vi.waitFor(() => expect(reads).toBe(2))
   })
 
   it.each<{ title: string; options: Parameters<typeof start>[0] }>([

@@ -28,7 +28,6 @@ import {
   IntegrationStateError,
   IntegrationValidationError,
 } from './errors'
-import { hasProviderAdapter } from './registry'
 
 /** Leaves the server time to answer its first requests; a deploy that is rolled back never syncs. */
 export const AUTOMATIC_SYNC_FIRST_DELAY_MS = 60_000
@@ -56,17 +55,17 @@ function reportUnexpected(cause: Cause.Cause<unknown>): Effect.Effect<void> {
   })
 }
 
-/** Syncs every connection that can go unattended, in sequence; it never fails. */
+/** Syncs every connection that can go unattended, in sequence: one failing does not stop the rest. */
 export function runAutomaticSyncPass(
   env: DataEncryptionEnv,
-): Effect.Effect<void, never, IntegrationServices> {
+): Effect.Effect<void, DatabaseError, IntegrationServices> {
   return Effect.gen(function* () {
     const attempted = new Set<string>()
     for (;;) {
       // Listed again before each one: the person may have disconnected it, or its
       // key may have been rejected, while the previous ones were syncing.
       const next = (yield* repository.listAutomaticSyncConnections()).find(
-        (connection) => !attempted.has(connection.id) && hasProviderAdapter(connection.provider),
+        (connection) => !attempted.has(connection.id),
       )
       if (!next) return
       attempted.add(next.id)
@@ -74,7 +73,7 @@ export function runAutomaticSyncPass(
         Effect.catchCause(reportUnexpected),
       )
     }
-  }).pipe(Effect.catchCause(reportUnexpected))
+  })
 }
 
 export interface AutomaticSyncOptions {
