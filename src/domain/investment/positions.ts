@@ -595,12 +595,13 @@ export function buildRecordedValues(
   state: State,
   month: Month,
   ledgers: AccountLedgers,
+  fxRates?: ExchangeRates,
 ): Map<string, number> {
   const at = monthEnd(state.year, month)
   const context = {
     instruments: instrumentsById(state),
     baseCurrency: baseCurrencyOf(state),
-    fxRates: undefined,
+    fxRates,
   }
   const quoted = quotedInstruments(state)
   return new Map(
@@ -623,7 +624,8 @@ export function buildInvestmentToday(
 ): InvestmentToday {
   const year = Number(date.slice(0, 4))
   const month = asMonth(Number(date.slice(5, 7))) ?? 12
-  return { date, year, month, accounts: accountsAtMarket({ ...state, year }, month, { fxRates }) }
+  const accounts = accountsAtMarket({ ...state, year }, month, { fxRates })
+  return { date, year, month, accounts, fxRates }
 }
 
 /**
