@@ -27,9 +27,12 @@ export class ClientStorage extends Context.Service<ClientStorage, ClientStorageH
 export const storageError = (cause: unknown, message: string): ClientStorageError =>
   new ClientStorageError({
     cause,
-    // Keep the browser's own explanation ("otra pestaña mantiene abierta…")
-    // when there is one; the generic text is only the fallback.
-    message: cause instanceof Error && cause.message ? cause.message : message,
+    // Keep our own explanation ("otra pestaña mantiene abierta…") when there is
+    // one; the browser's (`DOMException`) is technical and in English.
+    message:
+      cause instanceof Error && !(cause instanceof DOMException) && cause.message
+        ? cause.message
+        : message,
   })
 
 /** Runs one IndexedDB operation, typing any failure as a `ClientStorageError`. */

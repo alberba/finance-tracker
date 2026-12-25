@@ -2,7 +2,6 @@ import { formatMoney, formatNumber } from '../../../lib/format'
 import type { IntegrationPreview } from '../../../lib/integration-types'
 import type { OutboxEntry } from '../../../lib/client/outbox'
 import type { SyncEntityType } from '../../../lib/server/sync/command-schemas'
-import type { SyncStatus } from '../../../stores/sync'
 import { providerDisplayName } from '../../providers'
 
 // Presentation of Datos (artboard «Datos · 2560 px», #446):
@@ -20,86 +19,10 @@ function count(value: number, one: string, many: string): string {
   return value === 1 ? one : many
 }
 
-export type SyncDot = 'ok' | 'pending' | 'idle'
-
-export interface SyncView {
-  /** «Sincronizado», «Sin conexión»… */
-  label: string
-  /** «(2 pendientes) · hace 12 s» */
-  meta: string
-  dot: SyncDot
-  /** The label of the «Sincronizar ahora» button. */
-  button: string
-  /** False while it syncs, offline or in the demo, which has nothing to sync with. */
-  canSync: boolean
-}
-
-export interface SyncInput {
-  demo: boolean
-  online: boolean
-  status: SyncStatus
-  pendingCount: number
-  lastCheckedAt: number | null
-  now: number
-}
-
-/** «hace 12 s», «hace 3 min», «hace 2 h»; null before the first check. */
-export function sinceLabel(at: number | null, now: number): string | null {
-  if (at === null) return null
-  const seconds = Math.max(0, Math.round((now - at) / 1000))
-  if (seconds < 60) return `hace ${seconds} s`
-  const minutes = Math.round(seconds / 60)
-  if (minutes < 60) return `hace ${minutes} min`
-  return `hace ${Math.round(minutes / 60)} h`
-}
-
-/** A cycle can start when there is a connection and none is running. */
-export function canSyncNow(online: boolean, status: SyncStatus): boolean {
-  return online && status !== 'syncing'
-}
-
 /** The toggle of the queue under the sync line. */
 export function queueToggleLabel(open: boolean, pendingCount: number): string {
   if (pendingCount === 1) return open ? 'Ocultar el cambio pendiente' : 'Ver el cambio pendiente'
   return open ? 'Ocultar cambios pendientes' : `Ver los ${pendingCount} cambios pendientes`
-}
-
-function pendingLabel(pendingCount: number): string {
-  return pendingCount === 1 ? '1 pendiente' : `${pendingCount} pendientes`
-}
-
-export function syncView(input: SyncInput): SyncView {
-  const { demo, online, status, pendingCount } = input
-  if (demo) {
-    return {
-      label: 'Sin sincronización',
-      meta: 'Solo en este navegador',
-      dot: 'idle',
-      button: 'Sincronizar ahora',
-      canSync: false,
-    }
-  }
-  const since = sinceLabel(input.lastCheckedAt, input.now)
-  const meta = [pendingCount > 0 ? `(${pendingLabel(pendingCount)})` : null, since]
-    .filter(Boolean)
-    .join(' · ')
-  const syncing = status === 'syncing'
-  const label = !online
-    ? 'Sin conexión'
-    : syncing
-      ? 'Sincronizando…'
-      : status === 'error'
-        ? 'No se pudo sincronizar'
-        : pendingCount > 0
-          ? 'Pendiente de enviar'
-          : 'Sincronizado'
-  return {
-    label,
-    meta,
-    dot: !online || syncing ? 'idle' : pendingCount > 0 || status === 'error' ? 'pending' : 'ok',
-    button: syncing ? 'Sincronizando…' : 'Sincronizar ahora',
-    canSync: canSyncNow(online, status),
-  }
 }
 
 export interface QueueRow {
