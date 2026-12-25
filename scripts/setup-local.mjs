@@ -1,5 +1,4 @@
 import { randomBytes } from 'node:crypto'
-import { execFileSync } from 'node:child_process'
 import {
   chmodSync,
   constants,
@@ -12,12 +11,9 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { resolve } from 'node:path'
+import { primaryCheckout } from './local-compose.mjs'
 
-const mainCheckout = execFileSync('git', ['worktree', 'list', '--porcelain', '-z'], {
-  encoding: 'utf8',
-})
-  .split('\0')[0]
-  .slice('worktree '.length)
+const mainCheckout = primaryCheckout(process.cwd())
 const path = resolve(mainCheckout, '.env.selfhost')
 const worktreePath = resolve('.env.selfhost')
 if (!existsSync(path) && existsSync(worktreePath)) {

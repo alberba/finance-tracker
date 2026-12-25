@@ -80,7 +80,7 @@ export async function registerFinanceTools(
       'get_budget',
       'Read the budget for the configured budget year, with planned amounts and actuals. Months in the result are 1-12 (January = 1). Amounts use the configured currency without conversion.',
       Schema.Record(Schema.String, Schema.Never),
-      (_, state) => ({ currency: state.currency, ...buildBudgetViewModel(state) }),
+      (_, state) => buildBudgetViewModel(state),
       true,
     ),
     tool(

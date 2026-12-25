@@ -75,6 +75,7 @@ describe('tabla de reglas recurrentes', () => {
       ],
       accounts,
       [],
+      'EUR',
     )
     // 3.000 − 100 − 120 / 12.
     expect(table.net).toBeCloseTo(2890)

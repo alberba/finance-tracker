@@ -10,8 +10,7 @@ Inspecciona primero el diff y traza los caminos afectados. Prioriza hallazgos ac
 - correccion de calculos, fechas, signos, redondeos y compatibilidad del estado;
 - regresiones en la frontera Astro/Vue/Pinia y el runtime de src/scripts;
 - validacion HTTP, concurrencia SQLite, secretos, cache y fallbacks de proveedores;
-- ausencia o debilidad de pruebas unitarias y, para cambios funcionales frontend, cobertura E2E obligatoria;
-- archivos `.ts` tocados por encima de 1000 lineas sin division o justificacion.
+- ausencia o debilidad de pruebas unitarias y, para cambios funcionales frontend, cobertura E2E obligatoria.
 
 Para cada hallazgo indica severidad, archivo y linea, impacto observable y la correccion minima defendible. Comprueba si una prueba existente ya cubre el riesgo antes de afirmar que falta cobertura. Evita comentarios de estilo sin impacto y no conviertas incertidumbres en defectos; identifica claramente lo que no pudiste verificar.
 

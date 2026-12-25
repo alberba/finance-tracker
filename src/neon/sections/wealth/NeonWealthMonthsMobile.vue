@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { storeToRefs } from 'pinia'
 
-import { formatMoney } from '../../../lib/format'
+import { useMoneyFormatter } from '../../../composables/useMoneyFormatter'
 import type { Month } from '../../../lib/month'
 import type { AccountKind } from '../../../scripts/types'
 import NeonButton from '../../ui/NeonButton.vue'
@@ -17,6 +17,7 @@ import { useNeonWealthScreens, type MonthsView } from './wealth-screens'
 // closes it, one account per row, or «Cada mes», every month with its net
 // worth. The same data and the same close as the desktop composition.
 const screens = useNeonWealthScreens()
+const { formatMoney, currencySymbol } = useMoneyFormatter()
 const { monthsView } = storeToRefs(screens)
 const {
   title,
@@ -193,7 +194,7 @@ function open(month: Month): void {
                   class="w-[clamp(112px,38cqi,150px)]"
                   @input="(text) => edit.set(row.kind, row.id, text)"
                 />
-                <span class="font-display text-muted text-[16px]" aria-hidden="true">€</span>
+                <span class="font-display text-muted text-[16px]" aria-hidden="true">{{ currencySymbol }}</span>
               </span>
             </label>
             <NeonWealthCloseReasons

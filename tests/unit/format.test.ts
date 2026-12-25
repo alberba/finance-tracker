@@ -6,22 +6,22 @@ const NBSP = ' '
 
 describe('formatMoney', () => {
   it('agrupa siempre los miles, también con cuatro cifras', () => {
-    expect(formatMoney(1234.5)).toBe(`1.234,50${NBSP}€`)
+    expect(formatMoney(1234.5, 'EUR')).toBe(`1.234,50${NBSP}€`)
   })
 
   it('marca las pérdidas con el menos tipográfico', () => {
-    expect(formatMoney(-1234.5)).toBe(`${MINUS}1.234,50${NBSP}€`)
+    expect(formatMoney(-1234.5, 'EUR')).toBe(`${MINUS}1.234,50${NBSP}€`)
   })
 })
 
 describe('formatAxisMoney', () => {
   it('añade decimales solo si dos marcas distintas saldrían iguales', () => {
-    expect(formatAxisMoney([6500, 7000, 7500])).toEqual([
+    expect(formatAxisMoney([6500, 7000, 7500], 'EUR')).toEqual([
       `6,5${NBSP}mil${NBSP}€`,
       `7${NBSP}mil${NBSP}€`,
       `7,5${NBSP}mil${NBSP}€`,
     ])
-    expect(formatAxisMoney([6500, 6520, 6540])).toEqual([
+    expect(formatAxisMoney([6500, 6520, 6540], 'EUR')).toEqual([
       `6,5${NBSP}mil${NBSP}€`,
       `6,52${NBSP}mil${NBSP}€`,
       `6,54${NBSP}mil${NBSP}€`,

@@ -13,6 +13,7 @@ import {
   reviewSummary,
   reviewTotals,
   suggest,
+  suggestionLine,
   undoPlan,
   type Decision,
 } from '../../src/neon/sections/budget/review-view-model'
@@ -43,9 +44,10 @@ function tx(category: string, month: number, amount: number) {
   }
 }
 
-function build(now = NOW, year = 2026) {
+function build(now = NOW, year = 2026, currency = 'EUR') {
   const state = {
     year,
+    currency,
     categories: [
       { id: 'Casa', kind: 'expense', name: 'Casa', sortOrder: 0 },
       { id: 'Súper', kind: 'expense', name: 'Súper', sortOrder: 1 },
@@ -89,14 +91,23 @@ describe('reviewPosition', () => {
 describe('reviewCategories', () => {
   const view = build()
   const position = reviewPosition(view)!
-  const categories = reviewCategories(view.types.expense.rows, position)
+  const categories = reviewCategories(view.types.expense.rows, position, 'EUR')
+
+  it('suggests and sums up in the base currency', () => {
+    const usd = build(NOW, 2026, 'USD')
+    const review = reviewCategories(usd.types.expense.rows, position, usd.currency)
+
+    expect(review[2].suggestion.text).toBe('Sugerencia: 20 US$ · media 18 US$')
+    expect(suggestionLine(review, usd.currency)).toContain('Salud: 60 → 20 US$')
+    expect(reviewSummary(review, usd.currency).gap).toContain('US$')
+  })
 
   it('reads the closed month against its budget', () => {
     const casa = categories[0]
     expect(casa).toMatchObject({ plan: 650, actual: 650, diff: 0, overBudget: false })
     expect(casa.deviation).toBe('Justo en el presupuesto')
     expect(casa.bars).toHaveLength(9)
-    expect(barsLabel(casa, 'septiembre')).toMatch(/por encima 1 de 9 meses$/)
+    expect(barsLabel(casa, 'septiembre', 'EUR')).toMatch(/por encima 1 de 9 meses$/)
   })
 
   it('suggests raising when the average is above the budget, with a stepped amount', () => {
@@ -117,7 +128,7 @@ describe('reviewCategories', () => {
   it('offers a change only while a month to come has the budget, and says if one has not', () => {
     const casa = (coming: number[]) => {
       const plans = new Map([['Casa', [...Array(9).fill(650), ...coming]]])
-      const [category] = reviewCategories(view.types.expense.rows, position, plans)
+      const [category] = reviewCategories(view.types.expense.rows, position, 'EUR', plans)
       return { options: decisionOptions(category).map((o) => o.mode), skips: category.skipsMonths }
     }
     expect(casa([650, 650, 650])).toEqual({ options: ['keep', 'up', 'down'], skips: false })
@@ -128,14 +139,14 @@ describe('reviewCategories', () => {
 
 describe('suggest', () => {
   it('suggests nothing when the months to come already have another plan', () => {
-    expect(suggest(600, 200, 0).mode).toBe('keep')
-    expect(suggest(600, 200, 600).mode).toBe('down')
+    expect(suggest(600, 200, 'EUR', 0).mode).toBe('keep')
+    expect(suggest(600, 200, 'EUR', 600).mode).toBe('down')
   })
 })
 
 describe('decisions', () => {
   const view = build()
-  const categories = reviewCategories(view.types.expense.rows, reviewPosition(view)!)
+  const categories = reviewCategories(view.types.expense.rows, reviewPosition(view)!, 'EUR')
   const supermarket = categories[1]
 
   it('takes the typed amount, or the default when it is not a number', () => {
@@ -151,7 +162,7 @@ describe('decisions', () => {
       Casa: { mode: 'keep', draft: '650' },
       Súper: { mode: 'up', draft: '450' },
     }
-    const changes = reviewChanges(categories, decisions)
+    const changes = reviewChanges(categories, decisions, 'EUR')
     expect(changes).toHaveLength(1)
     expect(changes[0]).toMatchObject({ categoryId: 'Súper', before: 400, after: 450 })
     expect(reviewTotals(categories, decisions)).toEqual({
@@ -166,12 +177,12 @@ describe('decisions', () => {
 describe('reviewSummary', () => {
   it('adds up the closed month and names the categories that went over', () => {
     const view = build()
-    const categories = reviewCategories(view.types.expense.rows, reviewPosition(view)!)
+    const categories = reviewCategories(view.types.expense.rows, reviewPosition(view)!, 'EUR')
     // Casa 650, Súper 450 of 400, Salud 18,45 of 60.
-    expect(reviewSummary(categories)).toEqual({
+    expect(reviewSummary(categories, 'EUR')).toEqual({
       spent: 1118.45,
       planned: 1110,
-      gap: `${formatMoney(8.45)} por encima`,
+      gap: `${formatMoney(8.45, 'EUR')} por encima`,
       overBudget: true,
       over: ['Súper'],
     })
@@ -182,8 +193,8 @@ describe('applyPlan', () => {
   it('writes the new amount from the apply month through December, keeping earlier months', () => {
     const view = build()
     const rows = view.types.expense.rows
-    const categories = reviewCategories(rows, reviewPosition(view)!)
-    const changes = reviewChanges(categories, { Súper: { mode: 'up', draft: '450' } })
+    const categories = reviewCategories(rows, reviewPosition(view)!, 'EUR')
+    const changes = reviewChanges(categories, { Súper: { mode: 'up', draft: '450' } }, 'EUR')
     const [write] = applyPlan(plansOf(rows), changes, 10)
     expect(write.categoryId).toBe('Súper')
     expect(write.before).toEqual(Array(12).fill(400))

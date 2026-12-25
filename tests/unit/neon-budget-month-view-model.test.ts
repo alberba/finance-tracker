@@ -165,11 +165,11 @@ describe('spendChart', () => {
     expect(chart.previous).toMatchObject({ name: 'septiembre', atDay: 150, total: 380 })
     expect(chart.previous?.points).toHaveLength(30)
     expect(chart.delta).toBe(309.8)
-    expect(deltaText(chart.delta ?? 0, 'septiembre', 10)).toBe(
+    expect(deltaText(chart.delta ?? 0, 'septiembre', 10, 'EUR')).toBe(
       '309,80\u00a0€ más que septiembre a día 10',
     )
-    expect(deltaText(-5, 'septiembre', 10)).toBe('5,00\u00a0€ menos que septiembre a día 10')
-    expect(chartLabel(chart, 10)).toBe(
+    expect(deltaText(-5, 'septiembre', 10, 'EUR')).toBe('5,00\u00a0€ menos que septiembre a día 10')
+    expect(chartLabel(chart, 10, 'EUR')).toBe(
       'Gasto acumulado día a día: octubre 459,80\u00a0€ a día 10, septiembre 150,00\u00a0€ a la misma fecha y 380,00\u00a0€ en total',
     )
   })
@@ -189,6 +189,7 @@ describe('categoryDetail', () => {
     const detail = categoryDetail(
       rows.find((r) => r.category === 'Súper')!,
       position,
+      'EUR',
     )
     expect(detail).toMatchObject({
       plan: 400,
@@ -223,6 +224,7 @@ describe('categoryDetail', () => {
     const detail = categoryDetail(
       rows.find((r) => r.category === 'Ocio')!,
       position,
+      'EUR',
     )
     expect(detail.overCount).toBe(1)
     expect(detail.rows[1]).toMatchObject({

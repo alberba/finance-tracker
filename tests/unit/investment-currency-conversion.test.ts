@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest'
 
-import { buildAccountHoldings } from '../../src/domain/investment/positions'
+import { buildAccountHoldings, buildInvestmentToday } from '../../src/domain/investment/positions'
 import {
   buildPortfolioValuation,
   foreignPriceCurrencies,
 } from '../../src/domain/investment/valuation'
+import { buildWealthViewModel } from '../../src/domain/wealth/view-model'
 import type { Instrument, Quote, State, Transaction } from '../../src/scripts/types'
 import { makeState } from '../helpers/state'
 
@@ -70,6 +71,32 @@ const now = new Date('2026-03-20T10:05:00Z')
 const usdEur = { rate: 0.9368, date: '2026-03-20', stale: false }
 
 describe('posiciones que cotizan en otra divisa', () => {
+  it('al vender lo que se abrió en dólares, sin cambio guardado, el saldo calculado es el mismo que el de hoy', () => {
+    const other: Instrument = { ...instrument, id: 'i-san', symbol: 'SAN', currency: 'EUR' }
+    const opening = { ...buy, amount: 0, side: 'opening', unitPrice: 100 } as const
+    const state = portfolio({
+      accounts: [
+        { kind: 'cash', id: 'cash', name: 'Cuenta', openingBalance: 0 },
+        { kind: 'investment', id: 'broker', name: 'Bróker', openingBalance: 1500 },
+      ],
+      instruments: [instrument, other],
+      quotes: {},
+      transactions: [
+        { ...opening, id: 'o-usd', movementCurrency: 'USD' },
+        { ...opening, id: 'o-eur', instrumentId: other.id, symbol: other.symbol },
+        { ...buy, id: 's-usd', side: 'sell', amount: -600, date: '2026-03-10' },
+      ],
+      wealthSnapshots: [],
+    })
+    // A 0,5 € el dólar, de los 1.500 € iniciales 500 son de lo vendido y 1.000 de lo que queda.
+    const fxRates = { 'USD/EUR': { ...usdEur, rate: 0.5 } }
+    const today = buildInvestmentToday(state, { date: '2026-03-20', fxRates })
+
+    const { groups } = buildWealthViewModel(state, 3, 2026, today)
+    const broker = groups.flatMap((group) => group.rows).find((row) => row.id === 'broker')
+    expect(broker).toMatchObject({ calculated: 1000, market: 1000 })
+  })
+
   it('10 títulos a 200 USD con un cambio de 0,9368 valen 1.873,60 € en la posición y en el total', () => {
     const fxRates = { 'USD/EUR': usdEur }
 

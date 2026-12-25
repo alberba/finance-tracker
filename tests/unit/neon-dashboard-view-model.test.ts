@@ -292,6 +292,23 @@ describe('Gasto por categoría', () => {
   })
 })
 
+describe('Objetivos', () => {
+  it('lists the savings goals the user creates, with their deadline when they have one', () => {
+    const goal = { key: 'custom', categoryId: 'Viaje', targetAmount: 2000 }
+    const vm = build({
+      goals: [
+        { ...goal, id: 'g-1', name: 'Japón', targetYear: 2027, targetMonth: 3 },
+        { ...goal, id: 'g-2', name: 'Sin prisa' },
+      ] as State['goals'],
+      transactions: [tx('2026-10-02', 'saving', 500, { categoryId: 'Viaje' })],
+    })
+    expect(vm.goals.map(({ name, progress, detail }) => [name, progress, detail])).toEqual([
+      ['Japón', '25 %', 'de 2.000,00 € · para mar 2027'],
+      ['Sin prisa', '25 %', 'de 2.000,00 €'],
+    ])
+  })
+})
+
 describe('Inversiones', () => {
   it('counts the opening balance as capital put in', () => {
     const assets = [

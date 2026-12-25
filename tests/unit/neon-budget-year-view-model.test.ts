@@ -73,10 +73,10 @@ const expense = vm.types.expense
 
 describe('yearSummary', () => {
   it('reads the planned, recorded, remaining and deviation figures of the year', () => {
-    const figures = yearSummary('expense', expense, 2026, vm.currentMonth)
+    const figures = yearSummary('expense', expense, 2026, vm.currentMonth, 'EUR')
 
     expect(figures[0].value).toContain('4.800,00')
-    expect(monthlyPlan(expense)).toBe('unos 400 €')
+    expect(monthlyPlan(expense, 'EUR')).toBe('unos 400 €')
     expect(figures[1].value).toContain('850,50')
     expect(figures[2].value).toContain('3.949,50')
     // Comida: -20 +20.5; Ocio: 0 on Jan, -100 on the other closed months.
@@ -86,7 +86,7 @@ describe('yearSummary', () => {
 })
 
 describe('buildGrid', () => {
-  const grid = buildGrid('expense', expense, windowMonths('year', defaultCursor(10)), 10)
+  const grid = buildGrid('expense', expense, windowMonths('year', defaultCursor(10)), 10, 'EUR')
   const comida = grid.rows[0]
 
   it('judges closed months, shows the current one and leaves the rest without data', () => {
@@ -123,7 +123,7 @@ describe('aggregate', () => {
 })
 
 describe('buildMonthList', () => {
-  const list = buildMonthList('expense', expense, 2, 10)
+  const list = buildMonthList('expense', expense, 2, 10, 'EUR')
 
   it('says what is left or over per category and in total', () => {
     expect(list.lines[0].remaining).toBe('Pasado 21 €')
@@ -138,7 +138,7 @@ describe('plan panel', () => {
   const saved = row.cells.map((cell) => String(cell.planned).replace('.', ','))
 
   it('shows the saved plan, what was recorded and the deviation of the closed months', () => {
-    const figures = planFigures('expense', row, saved, 10)
+    const figures = planFigures('expense', row, saved, 10, 'EUR')
     expect(figures.planned).toContain('3.600,00')
     expect(figures.actual).toContain('750,50')
     expect(figures.deviationLabel).toBe('Desvío hasta sep.')
@@ -151,7 +151,7 @@ describe('plan panel', () => {
     const typed = [...saved]
     typed[0] = '400'
     typed[1] = 'abc'
-    const figures = planFigures('expense', row, typed, 10)
+    const figures = planFigures('expense', row, typed, 10, 'EUR')
     expect(figures.planned).toContain('3.700,00')
     expect(plain(figures.deviation)).toBe('−2.199,50 €')
     expect(figures.tone).toBeNull()

@@ -3,8 +3,10 @@ import { getCategoriesForType } from '../../../domain/transactions/categories'
 import { useScreenDiagnostic } from '../../reports/use-report-diagnostic'
 import { computed, nextTick, ref, shallowRef, useTemplateRef, watch } from 'vue'
 
+import { useMoneyFormatter } from '../../../composables/useMoneyFormatter'
 import { useMediaQuery } from '../../../composables/useMediaQuery'
 import { useToday } from '../../../composables/useToday'
+import { formatWholeMoney } from '../../../lib/format'
 import { savingGoals } from '../../../lib/goals'
 import type { Goal } from '../../../scripts/types'
 import { useFinancialStateStore } from '../../../stores/financial-state'
@@ -27,7 +29,6 @@ import {
   monthOf,
   yearMonth,
   selectedGoal,
-  wholeEuros,
   type GoalPlan,
 } from './view-model'
 
@@ -39,6 +40,7 @@ withDefaults(defineProps<{ isActive?: boolean }>(), { isActive: false })
 
 const financialStateStore = useFinancialStateStore()
 const goalsStore = useGoalsStore()
+const { currency } = useMoneyFormatter()
 
 const today = useToday()
 const now = computed(() => monthOf(today.value))
@@ -103,7 +105,9 @@ const sliding = ref<number | null>(null)
 watch(selectedId, () => (sliding.value = null))
 const amount = computed(() => sliding.value ?? selectedPlan.value?.monthly ?? 0)
 const selected = computed(() =>
-  selectedPlan.value ? selectedGoal(selectedPlan.value, amount.value, today.value) : null,
+  selectedPlan.value
+    ? selectedGoal(selectedPlan.value, amount.value, today.value, currency.value)
+    : null,
 )
 
 function saveAmount(value: number): void {
@@ -112,7 +116,7 @@ function saveAmount(value: number): void {
   if (!plan || value === plan.monthly) return
   void goalsStore.setSavingGoalMonthlyAmounts(
     { [plan.id]: value },
-    `${plan.name}: ${wholeEuros(value)} al mes.`,
+    `${plan.name}: ${formatWholeMoney(value, currency.value)} al mes.`,
   )
   // The new amount can reorder the goals and take the panel along with its card.
   focusAfterUpdate('[data-goal-selected] input')
@@ -154,7 +158,7 @@ async function create(
   if (submitting.value) return
   submitting.value = true
   const due = monthNumber(input.targetYear ?? 0, input.targetMonth ?? 1)
-  const message = `Creado «${input.name}»: ${wholeEuros(input.monthlyAmount ?? 0)} al mes hasta ${monthLabel(due)}.`
+  const message = `Creado «${input.name}»: ${formatWholeMoney(input.monthlyAmount ?? 0, currency.value)} al mes hasta ${monthLabel(due)}.`
   const saved = goalsStore.addSavingGoal(input, { message })
   const id = savingGoals(financialStateStore.state.goals).at(-1)?.id ?? null
   const created = await saved.finally(() => (submitting.value = false))

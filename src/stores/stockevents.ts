@@ -19,6 +19,7 @@ import {
   type SymbolCheckResult,
 } from '../services/stockevents-api'
 import type { Transaction } from '../scripts/types'
+import { baseCurrencyOf } from '../domain/investment/exchange-rates'
 import { isTrade } from '../domain/transactions/movement-types'
 import { categoryNameOf } from '../lib/categories'
 import { syncSettingsUpdate } from '../lib/client/command-mapping'
@@ -286,6 +287,7 @@ export const useStockEventsStore = defineStore('stockEvents', () => {
     const payload = buildStockEventsTransactionPayload(
       tx,
       mapping.watchlistId,
+      baseCurrencyOf(financialStateStore.state),
       mapping.targetSymbol,
       options.toCash ?? settings.value.tradesToCash === true,
       symbolRows.value.some((row) => row.symbol === symbol && row.isCrypto),

@@ -70,7 +70,10 @@ describe('parseMoneyInput', () => {
     'reads back %d as an amount field shows it',
     (amount) => {
       expect(parseMoneyInput(formatDecimalInput(amount))).toBe(amount)
-      expect(parseMoneyInput(formatMoney(amount))).toBe(amount)
+      expect(parseMoneyInput(formatMoney(amount, 'EUR'))).toBe(amount)
+      // A balance field prefilled in another base currency is saved as it reads.
+      expect(parseMoneyInput(formatMoney(amount, 'USD'))).toBe(amount)
+      expect(parseMoneyInput(formatMoney(amount, 'CHF'))).toBe(amount)
     },
   )
 })

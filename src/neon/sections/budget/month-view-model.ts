@@ -229,18 +229,23 @@ export function spendChart(
 }
 
 /** «120,35 € más que septiembre a día 10». */
-export function deltaText(delta: number, previousName: string, day: number): string {
+export function deltaText(
+  delta: number,
+  previousName: string,
+  day: number,
+  currency: string,
+): string {
   if (Math.abs(delta) < 0.005) return `Lo mismo que ${previousName} a día ${day}`
-  return `${formatMoney(Math.abs(delta))} ${delta > 0 ? 'más' : 'menos'} que ${previousName} a día ${day}`
+  return `${formatMoney(Math.abs(delta), currency)} ${delta > 0 ? 'más' : 'menos'} que ${previousName} a día ${day}`
 }
 
-export function chartLabel(chart: SpendChart, day: number): string {
-  const spent = `${chart.monthName} ${formatMoney(chart.atDay)}`
+export function chartLabel(chart: SpendChart, day: number, currency: string): string {
+  const spent = `${chart.monthName} ${formatMoney(chart.atDay, currency)}`
   const now = day > 0 ? `${spent} a día ${day}` : spent
   if (!chart.previous) return `Gasto acumulado día a día: ${now}`
   return (
     `Gasto acumulado día a día: ${now}, ${chart.previous.name} ` +
-    `${formatMoney(chart.previous.atDay)} a la misma fecha y ${formatMoney(chart.previous.total)} en total`
+    `${formatMoney(chart.previous.atDay, currency)} a la misma fecha y ${formatMoney(chart.previous.total, currency)} en total`
   )
 }
 
@@ -249,11 +254,11 @@ export function polyline(points: ChartPoint[]): string {
 }
 
 /** The card's accessible name: «Súper: 185,20 € libres. Ver mes a mes». */
-export function categoryAria(category: MonthCategory): string {
+export function categoryAria(category: MonthCategory, currency: string): string {
   const left =
     category.left < 0
-      ? `${formatMoney(-category.left)} por encima`
-      : `${formatMoney(category.left)} libres`
+      ? `${formatMoney(-category.left, currency)} por encima`
+      : `${formatMoney(category.left, currency)} libres`
   return `${category.category}: ${left}. Ver mes a mes`
 }
 
@@ -290,7 +295,11 @@ export interface CategoryDetail {
   rows: DetailRow[]
 }
 
-export function categoryDetail(row: BudgetRow, position: MonthPosition): CategoryDetail {
+export function categoryDetail(
+  row: BudgetRow,
+  position: MonthPosition,
+  currency: string,
+): CategoryDetail {
   const plan = atMonth(row.cells, position.month).planned
   const closed = row.cells.filter((cell) => cell.status === 'closed')
   const overCount = closed.filter((cell) => (cell.actual ?? 0) > cell.planned + 0.005).length
@@ -330,17 +339,17 @@ export function categoryDetail(row: BudgetRow, position: MonthPosition): Categor
           name: formatMonthName(cell.month),
           sub: current
             ? `en curso · día ${position.day} de ${position.days}`
-            : `de ${formatMoney(cell.planned)}`,
+            : `de ${formatMoney(cell.planned, currency)}`,
           value,
           dev: current
             ? diff > 0.005
-              ? `${formatMoney(diff)} por encima`
-              : `quedan ${formatMoney(-diff)}`
+              ? `${formatMoney(diff, currency)} por encima`
+              : `quedan ${formatMoney(-diff, currency)}`
             : Math.abs(diff) < 0.005
               ? 'justo'
               : diff > 0
-                ? `+${formatMoney(diff)} de más`
-                : `${formatMoney(-diff)} por debajo`,
+                ? `+${formatMoney(diff, currency)} de más`
+                : `${formatMoney(-diff, currency)} por debajo`,
           over: !current && diff > 0.005,
         }
       })

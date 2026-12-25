@@ -1,13 +1,12 @@
 import { defineConfig, devices } from '@playwright/test'
 
-import { createPlaywrightRuntime } from './playwright.shared'
+import { createPlaywrightRuntime, mobileSpecs, syncSpecs } from './playwright.shared'
 
 export default defineConfig(
   createPlaywrightRuntime({
     port: 4321,
     htmlOutputFolder: 'playwright-report',
     blobOutputDir: 'blob-report',
-    tag: '@sync',
   }),
   {
     // A scenario owns its isolated user; each CI shard has its own SQLite.
@@ -21,42 +20,12 @@ export default defineConfig(
         name,
         default: name === 'chromium',
         use: { ...devices[device] },
-        testIgnore: [
-          'authentication.spec.ts',
-          'bitvavo.spec.ts',
-          'mobile-smoke.spec.ts',
-          'neon-mobile-frame.spec.ts',
-          'neon-dashboard-mobile.spec.ts',
-          'neon-investment-mobile.spec.ts',
-          'neon-wealth-mobile.spec.ts',
-          'neon-transactions-mobile.spec.ts',
-          'neon-budget-mobile.spec.ts',
-          'neon-goals-mobile.spec.ts',
-          'neon-settings-mobile.spec.ts',
-          'neon-reports-mobile.spec.ts',
-          'multi-user-isolation.spec.ts',
-          'offline-sync.spec.ts',
-          'onboarding.spec.ts',
-          'movement-commands.spec.ts',
-          'subscription-charges.spec.ts',
-          'tour.spec.ts',
-        ],
+        testIgnore: ['authentication.spec.ts', ...mobileSpecs, ...syncSpecs],
       })),
       {
         name: 'mobile-chrome',
         use: { ...devices['Pixel 5'] },
-        testMatch: [
-          'mobile-smoke.spec.ts',
-          'neon-mobile-frame.spec.ts',
-          'neon-dashboard-mobile.spec.ts',
-          'neon-investment-mobile.spec.ts',
-          'neon-wealth-mobile.spec.ts',
-          'neon-transactions-mobile.spec.ts',
-          'neon-budget-mobile.spec.ts',
-          'neon-goals-mobile.spec.ts',
-          'neon-settings-mobile.spec.ts',
-          'neon-reports-mobile.spec.ts',
-        ],
+        testMatch: mobileSpecs,
       },
     ],
   },

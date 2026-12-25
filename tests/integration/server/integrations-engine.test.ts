@@ -564,4 +564,31 @@ describe('motor genérico de integraciones (#660)', () => {
       expect.arrayContaining(['integrationConnection', 'providerOperation']),
     )
   })
+
+  it('si la desconexión falla a medias no borra nada que los demás dispositivos no sepan', async () => {
+    const { user, connection } = await importedInitial([
+      compatible('ext-1', '2024-01-02T10:00:00.000Z'),
+      incompatible('ext-2', '2024-01-03T10:00:00.000Z'),
+    ])
+    const operations = () =>
+      db(integrations.listProviderOperationsByConnection(user.id, connection.id))
+    const before = await operations()
+    const published = (await db(listChangesSince(user.id, 0))).length
+    testDb.sqlite.exec(
+      `CREATE TRIGGER fallo BEFORE INSERT ON integration_audit_events
+       WHEN NEW.action = 'disconnect' BEGIN SELECT RAISE(ABORT, 'disco lleno'); END`,
+    )
+
+    await expect(run(disconnectIntegration(user.id, connection.id))).rejects.toThrow()
+    expect(await operations()).toEqual(before)
+
+    testDb.sqlite.exec('DROP TRIGGER fallo')
+    await run(disconnectIntegration(user.id, connection.id))
+    const removed = (await db(listChangesSince(user.id, 0)))
+      .slice(published)
+      .filter((change) => change.changeType === 'remove')
+    expect(removed.map((change) => change.entityId)).toEqual(
+      before.filter((operation) => operation.externalId === 'ext-2').map(({ id }) => id),
+    )
+  })
 })
