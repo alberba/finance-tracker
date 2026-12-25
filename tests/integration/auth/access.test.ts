@@ -6,10 +6,12 @@ import { runWithDb } from '../../../src/db/database'
 
 let database: TestDatabase
 let codes: Map<string, string>
+let links: Map<string, string>
 let auth: ReturnType<typeof createAuthentication>
 beforeEach(() => {
   database = createTestDb()
   codes = new Map()
+  links = new Map()
   auth = createAuthentication(
     database.db as unknown as Db,
     {
@@ -19,15 +21,17 @@ beforeEach(() => {
     async ({ email, text }) => {
       const code = text.match(/\b\d{6}\b/)?.[0]
       if (code) codes.set(email, code)
+      const link = text.match(/https?:\S+/)?.[0]
+      if (link) links.set(email, link)
     },
   )
 })
 afterEach(() => database.close())
-async function post(path: string, body: unknown) {
+async function post(path: string, body: unknown, cookie = '') {
   return auth.handler(
     new Request(`http://localhost:4321/api/auth${path}`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json', origin: 'http://localhost:4321' },
+      headers: { 'content-type': 'application/json', origin: 'http://localhost:4321', cookie },
       body: JSON.stringify(body),
     }),
   )
@@ -380,4 +384,183 @@ it('rejects an expired invitation without consuming a place', async () => {
     (await runWithDb(database.db as unknown as Db, registrationAdministration())).invitations[0]
       .uses,
   ).toBe(0)
+})
+
+const FIRST_PASSWORD = 'password-of-the-first-sign-up'
+const SECOND_PASSWORD = 'password-of-the-second-sign-up'
+async function openRegistration() {
+  const { updateRegistrationPolicy } = await import('../../../src/db/repositories/authentication')
+  await runWithDb(database.db as unknown as Db, updateRegistrationPolicy(true))
+}
+async function invite() {
+  const { createInvitation } = await import('../../../src/db/repositories/authentication')
+  const { id, token } = await runWithDb(
+    database.db as unknown as Db,
+    createInvitation('administrator'),
+  )
+  return { id, cookie: `finance-invitation=${token}` }
+}
+/** Signs up and returns the cookies that browser keeps. */
+async function signUp(email: string, password: string, cookie = '') {
+  const response = await post('/sign-up/email', { email, name: 'Name', password }, cookie)
+  expect(response.status).toBe(200)
+  return browserCookies(response)
+}
+function browserCookies(response: Response) {
+  return response.headers
+    .getSetCookie()
+    .map((value) => value.split(';')[0])
+    .join('; ')
+}
+const verifications = {
+  link: (email: string, cookie: string) =>
+    auth.handler(new Request(links.get(email)!, { headers: { cookie } })),
+  code: async (email: string, cookie: string) => {
+    await post('/email-otp/send-verification-otp', { email, type: 'email-verification' })
+    return post('/email-otp/verify-email', { email, otp: codes.get(email) }, cookie)
+  },
+  'sign-in code': async (email: string, cookie: string) => {
+    await post('/email-otp/send-verification-otp', { email, type: 'sign-in' })
+    return post('/sign-in/email-otp', { email, otp: codes.get(email) }, cookie)
+  },
+}
+async function sessionEmail(response: Response) {
+  const session = await auth.api.getSession({
+    headers: new Headers({ cookie: browserCookies(response) }),
+  })
+  return session?.user.email
+}
+async function announcesRevokedPassword(response: Response) {
+  if (response.status === 302)
+    return response.headers.get('location') === '/login?choose-password=1'
+  return (await response.json()).passwordRevoked === true
+}
+
+for (const [via, verify] of Object.entries(verifications)) {
+  it(`verifying by ${via} from another browser drops the password set at sign-up`, async () => {
+    await openRegistration()
+    const email = 'owner@example.com'
+    await signUp(email, FIRST_PASSWORD)
+    const repeated = await signUp(email, SECOND_PASSWORD)
+
+    const verified = await verify(email, repeated)
+
+    expect(await sessionEmail(verified)).toBe(email)
+    expect(await announcesRevokedPassword(verified)).toBe(true)
+    expect((await post('/sign-in/email', { email, password: FIRST_PASSWORD })).status).toBe(401)
+  })
+
+  it(`verifying by ${via} in the browser that signed up keeps its password`, async () => {
+    await openRegistration()
+    const email = 'owner@example.com'
+    const creator = await signUp(email, FIRST_PASSWORD)
+
+    const verified = await verify(email, creator)
+
+    expect(await sessionEmail(verified)).toBe(email)
+    expect(await announcesRevokedPassword(verified)).toBe(false)
+    expect((await post('/sign-in/email', { email, password: FIRST_PASSWORD })).status).toBe(200)
+  })
+}
+
+for (const [via, verify] of Object.entries(verifications))
+  for (const browser of ['the browser that signed up', 'another browser'] as const) {
+    it(`verifying by ${via} from ${browser} with a revoked invitation changes nothing until there is a new one`, async () => {
+      const { revokeInvitation } = await import('../../../src/db/repositories/authentication')
+      const email = 'owner@example.com'
+      const invitation = await invite()
+      const creator = await signUp(email, FIRST_PASSWORD, invitation.cookie)
+      const cookie = browser === 'another browser' ? '' : creator
+      await runWithDb(database.db as unknown as Db, revokeInvitation(invitation.id))
+
+      expect((await verify(email, cookie)).status).toBe(403)
+
+      // 403: the password is right and the email is still unverified.
+      expect((await post('/sign-in/email', { email, password: FIRST_PASSWORD })).status).toBe(403)
+      const retried = await verify(email, `${cookie}; ${(await invite()).cookie}`)
+      expect(await sessionEmail(retried)).toBe(email)
+    })
+  }
+
+for (const access of ['public registration', 'an invitation'] as const) {
+  it(`answers a repeated sign-up exactly like a new one with ${access}`, async () => {
+    if (access === 'public registration') await openRegistration()
+    const cookie = access === 'an invitation' ? (await invite()).cookie : ''
+    const shape = async () => {
+      const response = await post(
+        '/sign-up/email',
+        {
+          email: 'owner@example.com',
+          name: 'Name',
+          password: FIRST_PASSWORD,
+        },
+        cookie,
+      )
+      const body = await response.json()
+      return {
+        status: response.status,
+        headers: [...response.headers.keys()],
+        body: { ...body, user: { ...body.user, id: '', createdAt: '', updatedAt: '' } },
+        idLength: body.user.id.length,
+        cookies: response.headers.getSetCookie().map((cookie) => {
+          const [pair, ...attributes] = cookie.split('; ')
+          const [name, value] = pair.split('=')
+          return { name, parts: value.split('.').map((part) => part.length), attributes }
+        }),
+      }
+    }
+
+    const created = await shape()
+
+    expect(created.cookies).toHaveLength(1)
+    expect(await shape()).toEqual(created)
+  })
+}
+
+it('protects the sign-up cookie and marks it Secure under HTTPS', async () => {
+  await openRegistration()
+  const secure = createAuthentication(
+    database.db as unknown as Db,
+    {
+      BETTER_AUTH_URL: 'https://finance.example.com',
+      BETTER_AUTH_SECRET: 'test-secret-with-at-least-thirty-two-characters',
+    },
+    async () => {},
+  )
+  const response = await secure.handler(
+    new Request('https://finance.example.com/api/auth/sign-up/email', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', origin: 'https://finance.example.com' },
+      body: JSON.stringify({ email: 'o@example.com', name: 'Name', password: FIRST_PASSWORD }),
+    }),
+  )
+  expect(response.headers.getSetCookie()).toEqual([
+    expect.stringMatching(/; Max-Age=3600; Path=\/; HttpOnly; Secure; SameSite=Lax$/),
+  ])
+})
+
+it('explains an already used link to whoever opens it without a session', async () => {
+  await openRegistration()
+  const email = 'owner@example.com'
+  await signUp(email, FIRST_PASSWORD)
+  const link = links.get(email)!
+  const open = async (url: string, cookie = '') =>
+    (await auth.handler(new Request(url, { headers: { cookie } }))).headers.get('location')
+  const first = await verifications.link(email, '')
+
+  expect(await open(link)).toBe('/login?verified=1')
+  expect(await open(link, browserCookies(first))).toBe('/')
+  expect(await open(link.replace('token=', 'token=x'))).toBe('/?error=INVALID_TOKEN')
+})
+
+it('confirming an already verified email from another browser keeps the password', async () => {
+  await openRegistration()
+  const email = 'owner@example.com'
+  await verifications.link(email, await signUp(email, FIRST_PASSWORD))
+
+  const confirmed = await verifications.code(email, '')
+
+  expect(confirmed.status).toBe(200)
+  expect(await announcesRevokedPassword(confirmed)).toBe(false)
+  expect((await post('/sign-in/email', { email, password: FIRST_PASSWORD })).status).toBe(200)
 })
