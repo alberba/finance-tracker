@@ -47,6 +47,7 @@ import { awaitQueuedCreate, syncUpdate, type IntentionError } from './command-ma
 import type { ClientRuntimeServices } from './runtime'
 import { isReadOnlyDemoActive } from './demo-source'
 import {
+  type DurableIntentView,
   isUnresolvedIntent,
   type DurableIntentState,
   type IntentCommandInput,
