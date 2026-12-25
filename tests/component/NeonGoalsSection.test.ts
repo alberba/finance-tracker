@@ -1,6 +1,7 @@
 import { mount, type DOMWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia, type Pinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { nextTick } from 'vue'
 
 import NeonGoalsSection from '../../src/neon/sections/goals/NeonGoalsSection.vue'
 import type { Goal } from '../../src/scripts/types'
@@ -113,5 +114,19 @@ describe('Objetivos: aportación al editar', () => {
     await wrapper.get('input[name="goalMonthly"]').setValue('137,50')
     await wrapper.get('form#neon-goal-form').trigger('submit')
     expect(useFinancialStateStore().state.goals[0].monthlyAmount).toBe(137.5)
+  })
+})
+
+describe('Objetivos: el mes en curso', () => {
+  it('el formulario pide lo mismo que ofrece el objetivo seleccionado', async () => {
+    useFinancialStateStore().commitState((draft) => {
+      draft.goals[0].createdAt = '2026-01-10T10:00:00.000Z'
+    })
+    await nextTick()
+    // 6.000 € from March, still without its saving, to March of next year: 13 months.
+    expect(wrapper.get('[data-goal-selected]').text()).toMatch(/Subir a 462\s€/)
+
+    await button('Editar').trigger('click')
+    expect(wrapper.get('#neon-goal-form').text()).toMatch(/Apartar\s+462\s€/)
   })
 })

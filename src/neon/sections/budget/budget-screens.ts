@@ -40,7 +40,7 @@ export interface CopyOutcome {
 function emptyPrepareDraft() {
   return {
     chosenStart: null as StartMode | null,
-    /** The stored plan of each row when that start was chosen. */
+    /** The stored plan of each row when that start was chosen or, if edited, at its last edit. */
     storedAtStart: {} as Record<string, number>,
     edited: {} as Record<string, number>,
     drafts: {} as Record<string, string>,

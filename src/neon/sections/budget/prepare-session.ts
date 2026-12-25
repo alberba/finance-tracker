@@ -61,9 +61,16 @@ export function usePrepareSession() {
     const chosen = chosenStart.value
     return chosen && (chosen !== 'saved' || saved.value) ? chosen : defaultStart(groups.value)
   })
+  // Coming back, what was stored meanwhile («El año», another device) is newer than the draft.
+  for (const row of rows.value) {
+    if (row.key in edited.value && row.stored !== storedAtStart.value[row.key]) {
+      delete edited.value[row.key]
+      delete drafts.value[row.key]
+    }
+  }
   /** What was stored after choosing the start (another device, «El año») wins over that start. */
   function untouchedValue(row: PrepareRow): number {
-    const before = storedAtStart.value[row.key] ?? row.stored
+    const before = storedAtStart.value[row.key] ?? 0
     return row.stored === before ? seedValue(row, start.value) : row.stored
   }
   const values = computed(() =>
@@ -107,8 +114,14 @@ export function usePrepareSession() {
     confirmation.value = ''
   }
 
-  function setValue(key: string, value: number): void {
+  function edit(key: string, value: number): void {
     edited.value = { ...edited.value, [key]: value }
+    const stored = rows.value.find((row) => row.key === key)?.stored ?? 0
+    storedAtStart.value = { ...storedAtStart.value, [key]: stored }
+  }
+
+  function setValue(key: string, value: number): void {
+    edit(key, value)
     const next = { ...drafts.value }
     delete next[key]
     drafts.value = next
@@ -119,7 +132,7 @@ export function usePrepareSession() {
     const raw = (event.target as HTMLInputElement).value
     drafts.value = { ...drafts.value, [key]: raw }
     const value = parseDraft(raw)
-    if (value !== null) edited.value = { ...edited.value, [key]: value }
+    if (value !== null) edit(key, value)
     confirmation.value = ''
   }
 
