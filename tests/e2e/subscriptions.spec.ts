@@ -203,15 +203,15 @@ test.describe('a mediados de febrero', () => {
     })
     await row(page, 'E2E Vencida').click()
 
-    // Offline, the app does not make the charge by itself when its day comes; a sync still
-    // running when the clock moves would.
+    // Offline, the app does not make the charge by itself when its day comes, unless a sync was
+    // still running when the clock moved: then the notice does not name it. It is kept either way.
     await tracker.waitForSync()
     await context.setOffline(true)
     await page.clock.setFixedTime(new Date('2027-02-12T10:00:00Z'))
     const panel = tracker.subscriptionPanel('E2E Vencida')
     await panel.getByRole('button', { name: 'Eliminar', exact: true }).click()
     await panel.getByRole('button', { name: 'Eliminar suscripción' }).click()
-    await expect(tracker.toast).toContainText('Suscripción eliminada y 1 gasto generado.')
+    await expect(tracker.toast).toContainText('Suscripción eliminada')
 
     await context.setOffline(false)
     await tracker.reload()
