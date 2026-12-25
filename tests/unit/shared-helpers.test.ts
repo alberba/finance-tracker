@@ -45,8 +45,9 @@ describe('parseDecimal', () => {
     expect(parseDecimal('1,250.50')).toBe(1250.5)
   })
 
-  it('takes the euro sign in a unit price, not in a quantity or a rate', () => {
+  it('takes the currency in a unit price, not in a quantity or a rate', () => {
     expect(parseUnitPrice('1.250,50\u00a0€')).toBe(1250.5)
+    expect(parseUnitPrice('US$ 1.250,50')).toBe(1250.5)
     expect(parseDecimal('10 €')).toBeNaN()
   })
 
@@ -69,13 +70,19 @@ describe('parseMoneyInput', () => {
     ['1250.40', 1250.4],
     ['0.500', 0.5],
     ['1,250', 1.25],
+    ['US$ 1.250,50', 1250.5],
+    ['$1,250.50', 1250.5],
+    ['CHF 1.250', 1250],
   ])('reads «%s» as money', (text, value) => {
     expect(parseMoneyInput(text)).toBe(value)
   })
 
-  it.each(['', '  ', 'doce', '1.250.50', '8,61.86', '1,2,3'])('is NaN for «%s»', (text) => {
-    expect(parseMoneyInput(text)).toBeNaN()
-  })
+  it.each(['', '  ', 'doce', '1.250.50', '8,61.86', '1,2,3', '12ABC', 'US$'])(
+    'is NaN for «%s»',
+    (text) => {
+      expect(parseMoneyInput(text)).toBeNaN()
+    },
+  )
 
   it('leaves the dot of a unit price, a quantity or a rate as a decimal', () => {
     expect(parseDecimal('1.250')).toBe(1.25)
