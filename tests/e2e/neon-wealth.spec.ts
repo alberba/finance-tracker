@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test'
 import { test, expect } from './fixtures'
+import { expectWholeFigure } from './pages/controls'
 import { expectSyncCommand } from './pages/sync'
 import {
   editScenarioState,
@@ -137,6 +138,10 @@ test.describe('Cerrar un mes con inversiones que cotizan', () => {
     )
     await expect(footer).toHaveText('1 inversión pendiente')
 
+    await field('Plan').fill('1250000')
+    await field('Plan').blur()
+    await expect(field('Plan')).toHaveValue('1.250.000,00')
+    await expectWholeFigure(field('Plan'))
     await field('Plan').fill('1050')
     await expect(footer).toHaveText('1 saldo editado, sin cerrar')
     // Typing asks for nothing: one request per instrument and year.

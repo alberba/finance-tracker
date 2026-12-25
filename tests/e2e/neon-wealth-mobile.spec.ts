@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test'
 import { test, expect } from './fixtures'
+import { expectWholeFigure } from './pages/controls'
 import { holdQuotedAndUnquoted, leaveTitlesOut, serveMarchCloses } from './seed-sync'
 
 /**
@@ -28,6 +29,10 @@ test.describe('con inversiones que cotizan', () => {
       section(page).getByRole('textbox', { name: `Saldo de ${name} en marzo` })
     await expect(field('Bróker')).toHaveValue('1.200,00')
     await expect(field('Dólares')).toHaveValue('1.170,00')
+    await field('Plan').fill('1250000')
+    await field('Plan').blur()
+    await expect(field('Plan')).toHaveValue('1.250.000,00')
+    await expectWholeFigure(field('Plan'))
     await field('Plan').fill('1050')
     await section(page).getByRole('button', { name: 'Cerrar marzo' }).click()
 
