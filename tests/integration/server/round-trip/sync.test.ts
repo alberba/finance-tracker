@@ -18,6 +18,8 @@ describe('round trip: sincronización', () => {
   })
 
   afterEach(() => {
+    vi.useRealTimers()
+    document.body.innerHTML = ''
     trip.cleanup()
   })
 
@@ -72,6 +74,28 @@ describe('round trip: sincronización', () => {
       (account) => account.id === accountId,
     )
     expect(cached?.version).toBe(before)
+  })
+
+  it('si el servidor aplica un envío y no contesta, lo repite sin duplicarlo ni avisar', async () => {
+    document.body.innerHTML = '<div id="toast"></div>'
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const { useSettingsStore } = await import('../../../../src/stores/settings')
+    trip.hangNextResponse()
+    useSettingsStore().addEntity('cash', 'Revolut', '0')
+    await vi.waitFor(() => expect(trip.commandBatches()).toHaveLength(1))
+
+    await vi.advanceTimersByTimeAsync(30_000)
+    await vi.waitFor(() => expect(trip.syncStore.syncStatus).toBe('error'))
+    // Nadie toca nada: el reintento sale solo.
+    await vi.advanceTimersByTimeAsync(1_000)
+    await vi.waitFor(() => expect(trip.syncStore.syncStatus).toBe('idle'))
+
+    const [sent, resent] = trip.commandBatches()
+    expect(resent).toEqual(sent)
+    expect(await trip.pending()).toHaveLength(0)
+    expect(document.querySelector('#toast')?.textContent).toBe('Elemento agregado.')
+    const { accounts } = await trip.reload()
+    expect(accounts.map(({ name }) => name)).toEqual(['Revolut'])
   })
 
   describe('dos ediciones seguidas de la misma cuenta', () => {
