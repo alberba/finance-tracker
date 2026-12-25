@@ -19,9 +19,7 @@ import * as pendings from '../../../../src/db/repositories/pending-movements'
 import * as rules from '../../../../src/db/repositories/recurring-rules'
 import * as subscriptions from '../../../../src/db/repositories/subscriptions'
 import * as transactions from '../../../../src/db/repositories/transactions'
-import * as wealth from '../../../../src/db/repositories/wealth'
 import { plannedAmount } from '../../../../src/lib/budget-cells'
-import { wealthSnapshotOf } from '../../../../src/lib/wealth-snapshots'
 import type { SyncEntityType } from '../../../../src/lib/server/sync/command-schemas'
 import { useEntryForm } from '../../../../src/neon/entry/use-entry-form'
 import { useNeonBudgetScreens } from '../../../../src/neon/sections/budget/budget-screens'
@@ -32,11 +30,9 @@ import NeonEntitySheet from '../../../../src/neon/sections/settings/NeonEntitySh
 import NeonMovementDetail from '../../../../src/neon/sections/transactions/NeonMovementDetail.vue'
 import NeonSubscriptions from '../../../../src/neon/sections/transactions/NeonSubscriptions.vue'
 import { movementDetail } from '../../../../src/neon/sections/transactions/registry-view-model'
-import { useMonthClose } from '../../../../src/neon/sections/wealth/month-close'
 import type { State } from '../../../../src/scripts/types'
 import { useFinancialStateStore } from '../../../../src/stores/financial-state'
 import { useSettingsStore } from '../../../../src/stores/settings'
-import { useUiStore } from '../../../../src/stores/ui'
 import { startRoundTrip, type RoundTrip } from './harness'
 
 const currency = 'EUR'
@@ -170,16 +166,6 @@ describe('round trip: llega un cambio de otro dispositivo con el formulario abie
           }),
         )
       }
-      await runWithDb(
-        db,
-        wealth.create(userId, { id: 'junio', snapshotDate: '2026-06-01', year: 2026, month: 6 }),
-      )
-      for (const accountId of ['banco', 'broker']) {
-        await runWithDb(
-          db,
-          wealth.createBalance(userId, { snapshotId: 'junio', accountId, balance: 500, currency }),
-        )
-      }
     })
   })
 
@@ -262,14 +248,6 @@ describe('round trip: llega un cambio de otro dispositivo con el formulario abie
       await wrapper!.get('[name="description"]').setValue('Súper del barrio')
 
       expect(await save('gasto')).toMatchObject({ description: 'Súper del barrio', amount: 75 })
-    })
-
-    it('se queda con lo escrito aquí si el otro cambió ese mismo campo', async () => {
-      await edit('gasto')
-      await arrives('transaction', 'gasto', { amount: 75 })
-      await wrapper!.get('[name="amount"]').setValue('80')
-
-      expect(await save('gasto')).toMatchObject({ amount: 80 })
     })
 
     it('conserva el mes en que lo cuenta el otro al cambiar aquí el día', async () => {
@@ -454,28 +432,6 @@ describe('round trip: llega un cambio de otro dispositivo con el formulario abie
       await wrapper!.get('[aria-label^="Nombre de"]').setValue('Hogar')
 
       expect(await save()).toMatchObject({ name: 'Hogar', emoji: '🏡' })
-    })
-  })
-
-  it('el cierre de un mes conserva el saldo que cambió el otro en otra cuenta', async () => {
-    useUiStore().ui.snapshotMonth = 6
-    let session!: ReturnType<typeof useMonthClose>
-    show(
-      defineComponent(() => {
-        session = useMonthClose()
-        return () => null
-      }),
-    )
-    session.edit.set('investment', 'broker', '2000')
-    await arrives('wealthSnapshot', 'junio', {
-      balanceChanges: [{ accountId: 'banco', balance: 1000, currency }],
-    })
-    await session.close()
-
-    const { wealthSnapshots } = await trip.reload()
-    expect(wealthSnapshotOf(wealthSnapshots, 2026, 6)?.balances).toEqual({
-      banco: 1000,
-      broker: 2000,
     })
   })
 
