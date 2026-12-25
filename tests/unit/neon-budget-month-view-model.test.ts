@@ -118,7 +118,7 @@ describe('monthKicker', () => {
     const future = buildBudgetViewModel({ ...state([]), year: 2027 } as State, NOW)
     const position = monthPosition(future, NOW)
     expect(monthKicker(position)).toBe('Enero 2027')
-    expect(chartLabel(spendChart([], position), position.day)).toBe(
+    expect(chartLabel(spendChart([], position), position.day, 'EUR')).toBe(
       'Gasto acumulado día a día: enero 0,00\u00a0€',
     )
   })
@@ -163,8 +163,8 @@ describe('monthCategories', () => {
   it('reads each card for a screen reader', () => {
     const { rows, position } = setup()
     const [super_, ocio] = monthCategories(rows, position)
-    expect(categoryAria(super_)).toBe('Súper: 185,20\u00a0€ libres. Ver mes a mes')
-    expect(categoryAria(ocio)).toBe('Ocio: 10,00\u00a0€ por encima. Ver mes a mes')
+    expect(categoryAria(super_, 'EUR')).toBe('Súper: 185,20\u00a0€ libres. Ver mes a mes')
+    expect(categoryAria(ocio, 'EUR')).toBe('Ocio: 10,00\u00a0€ por encima. Ver mes a mes')
   })
 })
 
@@ -213,11 +213,11 @@ describe('spendChart', () => {
     expect(chart.previous).toMatchObject({ name: 'septiembre', atDay: 150, total: 380 })
     expect(chart.previous?.points).toHaveLength(30)
     expect(chart.delta).toBe(309.8)
-    expect(deltaText(chart.delta ?? 0, 'septiembre', 10)).toBe(
+    expect(deltaText(chart.delta ?? 0, 'septiembre', 10, 'EUR')).toBe(
       '309,80\u00a0€ más que septiembre a día 10',
     )
-    expect(deltaText(-5, 'septiembre', 10)).toBe('5,00\u00a0€ menos que septiembre a día 10')
-    expect(chartLabel(chart, 10)).toBe(
+    expect(deltaText(-5, 'septiembre', 10, 'EUR')).toBe('5,00\u00a0€ menos que septiembre a día 10')
+    expect(chartLabel(chart, 10, 'EUR')).toBe(
       'Gasto acumulado día a día: octubre 459,80\u00a0€ a día 10, septiembre 150,00\u00a0€ a la misma fecha y 380,00\u00a0€ en total',
     )
   })
@@ -233,7 +233,7 @@ describe('spendChart', () => {
     const chart = spendChart([], { year: 2026, month: 1, day: 5, days: 31 })
     expect(chart.previous).toBeNull()
     expect(chart.delta).toBeNull()
-    expect(chartLabel(chart, 5)).toBe('Gasto acumulado día a día: enero 0,00\u00a0€ a día 5')
+    expect(chartLabel(chart, 5, 'EUR')).toBe('Gasto acumulado día a día: enero 0,00\u00a0€ a día 5')
   })
 })
 
@@ -244,6 +244,7 @@ describe('categoryDetail', () => {
     const detail = categoryDetail(
       rows.find((r) => r.category === 'Súper')!,
       position,
+      'EUR',
     )
     expect(detail).toMatchObject({
       plan: 400,
@@ -278,6 +279,7 @@ describe('categoryDetail', () => {
     const detail = categoryDetail(
       rows.find((r) => r.category === 'Ocio')!,
       position,
+      'EUR',
     )
     expect(detail.overCount).toBe(1)
     expect(detail.rows[1]).toMatchObject({
@@ -297,6 +299,7 @@ describe('categoryDetail', () => {
     const detail = categoryDetail(
       view.types.expense.rows.find((r) => r.category === 'Regalos')!,
       monthPosition(view, NOW),
+      'EUR',
     )
     expect(detail.planLine).toBe(90.9)
     expect(detail.bars[9].height).toBe(63.6)

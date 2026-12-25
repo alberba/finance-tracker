@@ -1,6 +1,7 @@
 import { storeToRefs } from 'pinia'
 import { computed, onBeforeUnmount, onMounted, ref, watch, type ComputedRef, type Ref } from 'vue'
 
+import { useMoneyFormatter } from '../../../composables/useMoneyFormatter'
 import { useDataStore } from '../../../stores/data'
 import { useSyncStore } from '../../../stores/sync'
 import { queueRows, syncView, type QueueRow, type SyncDot, type SyncView } from './view-model'
@@ -29,6 +30,7 @@ export function useDataSync(): DataSync {
   const syncStore = useSyncStore()
   const { connection, syncStatus, pendingCount, lastCheckedAt } = storeToRefs(syncStore)
   const demo = !useDataStore().backsUpServerData
+  const { currency } = useMoneyFormatter()
 
   const now = ref(Date.now())
   let ticker: ReturnType<typeof setInterval> | undefined
@@ -48,9 +50,10 @@ export function useDataSync(): DataSync {
 
   const queue = ref<QueueRow[]>([])
   watch(
-    [pendingCount, syncStatus],
+    [pendingCount, syncStatus, currency],
     async () => {
-      queue.value = pendingCount.value > 0 ? queueRows(await syncStore.listPending()) : []
+      queue.value =
+        pendingCount.value > 0 ? queueRows(await syncStore.listPending(), currency.value) : []
     },
     { immediate: true },
   )

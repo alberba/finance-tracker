@@ -99,7 +99,9 @@ describe('TWR sin aportaciones guardadas: el flujo sale de los movimientos', () 
       transactions: [trade('2026-01-10', 3000), trade('2026-02-10', -1500)],
       wealthSnapshots: [close('2026-01', { fund: 3000 }), close('2026-02', { fund: 1500 })],
     })
-    expect(dropRows(maxDrawdown(expectTwr(state, 2, [0, 0, 0])), [0, 3000, 1500])).toEqual([])
+    expect(dropRows(maxDrawdown(expectTwr(state, 2, [0, 0, 0])), [0, 3000, 1500], 'EUR')).toEqual(
+      [],
+    )
   })
 
   it('lo que gana y pierde el mercado sí cuenta, sin lo que entró', () => {

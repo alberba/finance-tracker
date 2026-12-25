@@ -150,6 +150,13 @@ function breakQueue(): void {
   })
 }
 
+/** Opens the app again on this device. */
+async function restart(userId: string): Promise<void> {
+  await useSyncStore().dispose()
+  setActivePinia(createTestPinia())
+  await useSyncStore().init(userId)
+}
+
 const shown = () => structuredClone(useFinancialStateStore().state)
 
 const goal = { name: 'Moto', categoryId: 'coche', targetAmount: 3000 }
@@ -514,6 +521,44 @@ it('si no se guarda el avance de una suscripción cobrada, avisa', async () => {
   expect(toasts).toEqual([SUBSCRIPTION_NOT_SAVED])
 })
 
+it.each<[string, (id: string) => Promise<boolean>]>([
+  ['uno a uno', (id) => useMovementsStore().deleteTransaction(id)],
+  ['en lote', (id) => useMovementsStore().deleteTransactions([id])],
+])(
+  'borrar %s un cargo cuya suscripción no guardó el avance no lo trae de vuelta al abrir',
+  async (_how, remove) => {
+    const userId = useSyncStore().userId!
+    const charges = () =>
+      shown()
+        .transactions.filter((row) => row.subscriptionId === 'cine')
+        .toSorted((a, b) => a.date.localeCompare(b.date))
+    vi.setSystemTime(new Date(2026, 5, 16))
+    interceptQueue('subscription', () => Effect.succeed(null))
+    await useMovementsStore().refreshSubscriptions()
+    vi.mocked(useSyncStore().enqueueCommandEffect).mockRestore()
+    expect(charges()).toHaveLength(3)
+
+    expect(await remove(charges()[1]!.id)).toBe(true)
+    await restart(userId)
+
+    expect(charges().map(({ date }) => date)).toEqual(['2026-04-15', '2026-06-15'])
+    expect(shown().subscriptions).toMatchObject([{ nextChargeDate: '2026-07-15' }])
+  },
+)
+
+it('un cargo no se borra si no se puede guardar el avance de su suscripción', async () => {
+  vi.setSystemTime(new Date(2026, 3, 16))
+  interceptQueue('subscription', () => Effect.succeed(null))
+  await useMovementsStore().refreshSubscriptions()
+  const before = shown()
+  const charge = before.transactions.find((row) => row.subscriptionId === 'cine')!
+
+  expect(await useMovementsStore().deleteTransaction(charge.id)).toBe(false)
+
+  expect(shown()).toEqual(before)
+  expect(toasts.at(-1)).toBe('No se pudo eliminar el movimiento. Inténtalo de nuevo.')
+})
+
 describe('si no se puede guardar el cobro vencido de una suscripción', () => {
   const store = () => useMovementsStore()
   const actions: Array<[string, () => Promise<boolean>]> = [
@@ -546,26 +591,52 @@ describe('si no se puede guardar el cobro vencido de una suscripción', () => {
     expect(shown().transactions.filter((row) => row.subscriptionId === 'cine')).toHaveLength(1)
   })
 
+  it('al crearla, la suscripción se guarda y el cobro se hace una vez al volver a abrir', async () => {
+    const userId = useSyncStore().userId!
+    const { add } = IDBObjectStore.prototype
+    const enqueue = vi.spyOn(IDBObjectStore.prototype, 'add').mockImplementation(function (
+      this: IDBObjectStore,
+      value,
+      key,
+    ) {
+      if (value.command?.entityType === 'transaction')
+        throw new DOMException('Sin espacio', 'QuotaExceededError')
+      return add.call(this, value, key)
+    })
+
+    const input = { ...subscription, firstChargeDate: '2026-03-20' }
+    expect(await store().addSubscription(input)).toBe(true)
+    const notice = toasts.at(-1)
+    enqueue.mockRestore()
+
+    await restart(userId)
+    await restart(userId)
+    const { subscriptions, transactions } = shown()
+    const created = subscriptions.filter(({ name }) => name === 'Teatro')
+    expect(created).toMatchObject([{ nextChargeDate: '2026-04-20' }])
+    expect(
+      transactions.filter(({ subscriptionId }) => subscriptionId === created[0]!.id),
+    ).toMatchObject([{ date: '2026-03-20', amount: 20 }])
+    expect(notice).toBe(
+      'Suscripción guardada. Lo que falta por guardar se reintentará al abrir la app.',
+    )
+  })
+
   it.each(actions.slice(0, 2))(
     'al arrancar, %s después no pierde los gastos',
     async (_action, act) => {
       const userId = useSyncStore().userId!
-      const restart = async () => {
-        await useSyncStore().dispose()
-        setActivePinia(createTestPinia())
-        await useSyncStore().init(userId)
-      }
       vi.setSystemTime(new Date(2026, 5, 16))
       const enqueue = vi.spyOn(IDBObjectStore.prototype, 'add').mockImplementation(() => {
         throw new DOMException('Sin espacio', 'QuotaExceededError')
       })
-      await restart()
+      await restart(userId)
       expect(enqueue).toHaveBeenCalled()
       enqueue.mockRestore()
 
       expect(await act()).toBe(true)
 
-      await restart()
+      await restart(userId)
       expect(
         shown()
           .transactions.filter((row) => row.subscriptionId === 'cine')

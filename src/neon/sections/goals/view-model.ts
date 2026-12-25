@@ -2,7 +2,7 @@ import { buildSavingGoals } from '../../../domain/goals/view-model'
 import { movementType } from '../../../domain/transactions/movement-types'
 import { categoryById, categoryNameOf } from '../../../lib/categories'
 import { savingGoals } from '../../../lib/goals'
-import { formatMonthName, formatNumber } from '../../../lib/format'
+import { formatMonthName, formatWholeMoney } from '../../../lib/format'
 import { asMonth } from '../../../lib/month'
 import type { State } from '../../../scripts/types'
 
@@ -35,7 +35,6 @@ export function monthLabel(value: number): string {
     .toLowerCase()} ${year}`
 }
 
-/** «250 €»: plans are made in whole euros. */
 /** The most a goal can ask for, and the most a month's saving can give a goal. */
 export const MAX_TARGET = 10_000_000
 export const MAX_MONTHLY = 100_000
@@ -43,10 +42,6 @@ export const MAX_MONTHLY = 100_000
 /** An amount kept between zero and `limit`; what is not a number is zero. */
 export function clampAmount(value: number, limit: number): number {
   return Number.isFinite(value) ? Math.min(Math.max(value, 0), limit) : 0
-}
-
-export function wholeEuros(value: number): string {
-  return `${formatNumber(Math.round(value))}${NBSP}€`
 }
 
 function months(count: number): string {
@@ -212,7 +207,12 @@ export interface SelectedGoal extends GoalReading {
   action: { label: string; amount: number } | null
 }
 
-export function selectedGoal(plan: GoalPlan, monthly: number, date: Date): SelectedGoal {
+export function selectedGoal(
+  plan: GoalPlan,
+  monthly: number,
+  date: Date,
+  currency: string,
+): SelectedGoal {
   const result = forecast(plan, monthly, monthOf(date))
   const reading = goalReading(result)
   const needed = result.needed
@@ -223,10 +223,13 @@ export function selectedGoal(plan: GoalPlan, monthly: number, date: Date): Selec
     (reading.late || monthly > needed)
   return {
     ...reading,
-    monthly: wholeEuros(monthly),
+    monthly: formatWholeMoney(monthly, currency),
     max: Math.min(Math.ceil((Math.max(needed ?? 0, monthly, 50) * 2) / 50) * 50, MAX_MONTHLY),
     action: off
-      ? { label: `${monthly < needed ? 'Subir' : 'Bajar'} a ${wholeEuros(needed)}`, amount: needed }
+      ? {
+          label: `${monthly < needed ? 'Subir' : 'Bajar'} a ${formatWholeMoney(needed, currency)}`,
+          amount: needed,
+        }
       : null,
   }
 }
@@ -253,6 +256,7 @@ export function splitView(
   shares: Record<string, number>,
   total: number,
   date: Date,
+  currency: string,
 ): SplitView {
   const now = monthOf(date)
   const share = (plan: GoalPlan) => shares[plan.id] ?? 0
@@ -276,7 +280,7 @@ export function splitView(
     })),
     rest: {
       label: rest < 0 ? 'Repartes más de lo que ahorras' : 'Sin asignar',
-      amount: wholeEuros(Math.abs(rest)),
+      amount: formatWholeMoney(Math.abs(rest), currency),
       over: rest < 0,
     },
   }
@@ -323,17 +327,19 @@ export function newGoalFit(
   target: number,
   count: number,
   free: number | null,
+  currency: string,
 ): { needed: number; text: string; fits: boolean } | null {
+  const money = (value: number) => formatWholeMoney(value, currency)
   if (!(target > 0)) return null
   if (target > MAX_TARGET) {
-    return { needed: 0, text: `Como máximo ${wholeEuros(MAX_TARGET)}.`, fits: false }
+    return { needed: 0, text: `Como máximo ${money(MAX_TARGET)}.`, fits: false }
   }
   const needed = Math.ceil(target / Math.max(count, 1))
   if (free === null) {
     return { needed, text: 'Tu presupuesto no reserva ahorro este mes.', fits: true }
   }
-  const left = `tu presupuesto deja ${wholeEuros(free)} libres al mes`
+  const left = `tu presupuesto deja ${money(free)} libres al mes`
   return needed <= free
     ? { needed, text: `Te cabe: ${left}.`, fits: true }
-    : { needed, text: `No te cabe: ${left} y faltan ${wholeEuros(needed - free)}.`, fits: false }
+    : { needed, text: `No te cabe: ${left} y faltan ${money(needed - free)}.`, fits: false }
 }

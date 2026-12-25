@@ -38,6 +38,14 @@ type PlaywrightRuntimeOptions = {
 }
 
 const isCI = Boolean(process.env.CI)
+
+/**
+ * A click waits for what it clicks to stop moving: with the animations it was 300 ms each, almost half
+ * of the suite. Browser regression runs with them (`E2E_MOTION=full`).
+ */
+export const contextOptions =
+  process.env.E2E_MOTION === 'full' ? {} : ({ reducedMotion: 'reduce' } as const)
+
 const runId = (process.env.PLAYWRIGHT_RUN_ID ??= randomBytes(8).toString('hex'))
 
 // Each worktree gets its own port so parallel worktrees never collide on 4321.
@@ -105,12 +113,13 @@ export function createPlaywrightRuntime({
       baseURL,
       locale: 'en-US',
       timezoneId: 'UTC',
+      contextOptions,
       extraHTTPHeaders: {
         'X-Test-User-Email': 'developer@e2e.test',
       },
-      // Recording every passing test costs a third of the CPU; locally, rerun the failing spec with
-      // `--trace on`.
-      trace: isCI ? 'retain-on-first-failure' : 'off',
+      // Recording every passing test costs a third of the CPU: CI records the retry of a failure;
+      // locally, rerun the failing spec with `--trace on`.
+      trace: isCI ? 'on-first-retry' : 'off',
       screenshot: 'only-on-failure',
       video: {
         mode: 'on-first-retry',

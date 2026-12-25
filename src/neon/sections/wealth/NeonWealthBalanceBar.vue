@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
-import { formatMoney } from '../../../lib/format'
+import { useMoneyFormatter } from '../../../composables/useMoneyFormatter'
 import NeonFigure from '../../ui/NeonFigure.vue'
 import type { MonthTotals } from './view-model'
 
@@ -10,6 +10,7 @@ import type { MonthTotals } from './view-model'
 // where the net worth lands. The legend under it reads as the sum and ends in
 // «= Patrimonio».
 const props = defineProps<{ totals: MonthTotals }>()
+const { formatMoney } = useMoneyFormatter()
 
 const bar = computed(() => {
   const cash = Math.max(props.totals.cash, 0)

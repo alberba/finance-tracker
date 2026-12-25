@@ -381,6 +381,8 @@ function publishRuleWritesFor(
     // the earlier one is neither shown nor sent again.
     const views: typeof accepted = []
     for (const view of accepted) {
+      // One discarded halfway stays on record, but has nothing left to show or publish.
+      if (isSettled(view)) continue
       if (isSuperseded(view, accepted)) {
         yield* syncStore.completeIntentStepEffect(view.intent.id, RULE_STEP)
       } else views.push(view)
@@ -582,10 +584,7 @@ function publishRuleWrite(
       if (!view) return
       if (view.intent.kind !== RECURRING_RULE_WRITE_KIND) return
       if (view.intent.ownerUserId !== useSyncStore().userId) return
-      if (!isUnresolvedIntent(view.intent)) {
-        yield* pruneRuleWrite(intentId)
-        return
-      }
+      if (!isUnresolvedIntent(view.intent)) return
       if (view.intent.failure || view.intent.discardRequested) return
       const stored = decodeRequest(view.intent.payload)
       if (!stored) {
@@ -1028,12 +1027,12 @@ function buildPendingData(
     if (!accountId) return null
     yield* awaitQueuedCreate('account', accountId)
     const destinationAccountId = yield* resolveDestination(pending)
-    // An old one may lack it, and it can still be skipped or dismissed.
+    // An old one may lack it, or its category, and it can still be skipped or dismissed.
     const discarded = pending.status === 'skipped' || pending.status === 'cancelled'
     if (destinationAccountId === undefined && !discarded) return null
     const categoryId = pending.categoryId
-    if (!categoryId) return null
-    yield* awaitQueuedCreate('category', categoryId)
+    if (!categoryId && !discarded) return null
+    if (categoryId) yield* awaitQueuedCreate('category', categoryId)
     if (isTrade(pending.type)) yield* awaitInstrumentTracking(pending.instrumentId)
     // The linked transaction travels by its own id (#624).
     const transactionId = pending.transactionId ?? null
@@ -1276,31 +1275,30 @@ function isPending(value: unknown): value is PendingMovement {
   )
 }
 
+/** Every step landed or was cancelled. */
+const isSettled = (view: DurableIntentView): boolean =>
+  view.steps.every((step) => step.state === 'confirmed' || step.state === 'cancelled')
+
+/**
+ * Forgets the confirmed changes of a rule once none of its other changes is
+ * under way: until then, a later toggle tells an earlier one that it was
+ * superseded. A confirmed create cannot be duplicated by repeating it (the
+ * client id is the row's primary key).
+ */
 function pruneSettledRuleWrites(): Effect.Effect<void, IntentionError, ClientRuntimeServices> {
   return Effect.gen(function* () {
     const syncStore = useSyncStore()
-    for (const view of yield* syncStore.listIntentsEffect()) {
-      if (view.intent.kind !== RECURRING_RULE_WRITE_KIND) continue
-      yield* pruneRuleWrite(view.intent.id)
-    }
-  })
-}
-
-/**
- * Forgets a settled intent once its effects are durable. A confirmed create
- * cannot be duplicated by repeating it (the client id is the row's primary
- * key) and no queued command references the record any more.
- */
-function pruneRuleWrite(
-  intentId: string,
-): Effect.Effect<void, IntentionError, ClientRuntimeServices> {
-  return Effect.gen(function* () {
-    const view = (yield* useSyncStore().listIntentsEffect()).find(
-      (item) => item.intent.id === intentId,
+    const views = (yield* syncStore.listIntentsEffect()).filter(
+      (view) =>
+        view.intent.kind === RECURRING_RULE_WRITE_KIND &&
+        view.intent.ownerUserId === syncStore.userId,
     )
-    if (!view || !isUnresolvedIntent(view.intent)) return
-    if (view.steps.every((step) => step.state === 'confirmed' || step.state === 'cancelled')) {
-      yield* useSyncStore().deleteIntentEffect(intentId)
+    const underWay = new Set(
+      views.filter((view) => !isSettled(view)).map((view) => ruleIdFromIntentId(view.intent.id)),
+    )
+    for (const { intent } of views) {
+      if (intent.state !== 'confirmed' || underWay.has(ruleIdFromIntentId(intent.id))) continue
+      yield* syncStore.deleteIntentEffect(intent.id)
     }
   })
 }

@@ -2,7 +2,7 @@
 import { computed, ref, watch } from 'vue'
 
 import { keepUntouched } from '../../../lib/changed-fields'
-import { formatMoney } from '../../../lib/format'
+import { useMoneyFormatter } from '../../../composables/useMoneyFormatter'
 import { useFinancialStateStore } from '../../../stores/financial-state'
 import NeonButton from '../../ui/NeonButton.vue'
 import NeonDetailPanel from '../../ui/NeonDetailPanel.vue'
@@ -33,6 +33,7 @@ const open = defineModel<boolean>('open', { required: true })
 const actions = useEntityActions(props.kind)
 const words = actions.words
 const financialStateStore = useFinancialStateStore()
+const { formatMoney, currencySymbol } = useMoneyFormatter()
 const name = ref('')
 const balance = ref('')
 const symbol = ref('')
@@ -124,7 +125,7 @@ const labelClass = 'text-muted grid min-w-0 gap-item text-meta font-bold'
             v-model="balance"
             name="balance"
             inputmode="decimal"
-            placeholder="0,00 €"
+            :placeholder="`0,00 ${currencySymbol}`"
             v-bind="fieldError.attrs('balance')"
             :class="[fieldClass, 'font-display text-end font-semibold']"
           />

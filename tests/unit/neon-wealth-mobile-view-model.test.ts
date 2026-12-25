@@ -100,6 +100,13 @@ describe('mobileAccountGroups', () => {
 })
 
 describe('monthHistory', () => {
+  it('writes the accounts and the months in the base currency', () => {
+    const view = buildWealthViewModel({ ...state(), currency: 'USD' }, 3)
+
+    expect(mobileAccountGroups(view, 3, 'all')[0].total).toBe('1.650\u00a0US$')
+    expect(monthHistory(view).find((entry) => entry.month === 1)?.net).toBe('2.550,00\u00a0US$')
+  })
+
   it('reads the latest month first, with its net, and whether it is closed', () => {
     const months = monthHistory(vm())
     const january = months.find((entry) => entry.month === 1)

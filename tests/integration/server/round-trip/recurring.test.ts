@@ -21,7 +21,7 @@ vi.mock('../../../../src/scripts/toast', () => ({ showToast }))
 async function seedIncompletePurchase(
   db: TestDatabase['db'],
   userId: string,
-  missing: 'destinationAccountId' | 'instrumentId',
+  missing: 'destinationAccountId' | 'instrumentId' | 'categoryId',
 ): Promise<void> {
   const accounts = await import('../../../../src/db/repositories/accounts')
   const market = await import('../../../../src/db/repositories/market')
@@ -100,6 +100,18 @@ describe('round trip: recurring rules and pending movements', () => {
       await expect(restorable()).resolves.toBeUndefined()
     },
   )
+
+  it('saltar un pendiente sin categoría lo cierra', async () => {
+    trip = await startRoundTrip((db, userId) => seedIncompletePurchase(db, userId, 'categoryId'))
+    const [pending] = useFinancialStateStore().state.pendingMovements
+
+    await useRecurringStore().skipPending(pending.id)
+
+    expect((await trip.reload()).pendingMovements).toMatchObject([
+      { status: 'skipped', categoryId: null },
+    ])
+    expect(await trip.pending()).toEqual([])
+  })
 
   it('refreshes hydrated migrated rows without recreating them', async () => {
     Object.assign(window, { __FINANCE_TODAY__: '2026-10-01' })

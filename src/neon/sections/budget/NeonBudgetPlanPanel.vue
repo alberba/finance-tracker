@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 
+import { useMoneyFormatter } from '../../../composables/useMoneyFormatter'
 import { type BudgetRow } from '../../../domain/budget/view-model'
 import { ALL_MONTHS, atMonth, monthIndex } from '../../../lib/month'
 import { formatDecimalInput } from '../../../lib/number'
@@ -29,6 +30,7 @@ const props = defineProps<{
 
 const open = defineModel<boolean>('open', { required: true })
 
+const { currency, currencySymbol } = useMoneyFormatter()
 const FORM_ID = 'budget-plan-form'
 const drafts = ref<string[]>([])
 /** The plan each draft started from: a month that still matches it was not changed here. */
@@ -57,7 +59,9 @@ const values = computed(() => drafts.value.map(parseDraft))
 const invalid = computed(() => values.value.map((value) => value === null))
 const valid = computed(() => !!props.row && !invalid.value.some(Boolean))
 const figures = computed(() =>
-  props.row ? planFigures(props.type, props.row, drafts.value, props.currentMonth) : null,
+  props.row
+    ? planFigures(props.type, props.row, drafts.value, props.currentMonth, currency.value)
+    : null,
 )
 
 const TONE_TEXT = { gain: 'text-gain', loss: 'text-loss' } as const
@@ -125,7 +129,7 @@ async function submit(): Promise<void> {
                 monthName(month).charAt(0).toUpperCase() + monthName(month).slice(1)
               }}</span>
               <span :id="`budget-plan-ref-${month}`" class="text-muted text-meta truncate">{{
-                planReference(atMonth(row.cells, month))
+                planReference(atMonth(row.cells, month), currency)
               }}</span>
             </span>
             <span class="gap-item flex items-center">
@@ -138,7 +142,7 @@ async function submit(): Promise<void> {
                 :aria-invalid="atMonth(invalid, month)"
                 class="border-ctrl-line bg-panel text-text font-display rounded-field outline-accent aria-invalid:border-loss px-group min-h-[46px] w-full min-w-0 border text-right text-[15px] font-semibold tabular-nums focus-visible:outline-2 focus-visible:outline-offset-2"
               />
-              <span class="text-muted text-[14px]" aria-hidden="true">€</span>
+              <span class="text-muted text-[14px]" aria-hidden="true">{{ currencySymbol }}</span>
             </span>
           </li>
         </ul>

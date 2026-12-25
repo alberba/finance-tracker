@@ -86,23 +86,24 @@ export const groupingTitle = (grouping: InvestmentGrouping): string => TITLE[gro
 /** The figures a row and a section of a type share: weight, value and result. */
 function groupFigures(
   group: Pick<InstrumentGroup, 'weight' | 'value' | 'gain' | 'invested' | 'returnPct'>,
+  currency: string,
 ): HoldingFigures {
   return {
     weight: formatPercent(group.weight, { digits: 1 }),
     weightPct: group.weight,
-    value: formatMoney(group.value),
-    ...resultFigures(group),
+    value: formatMoney(group.value, currency),
+    ...resultFigures(group, currency),
     gainValue: group.gain,
   }
 }
 
-function toRow(group: InstrumentGroup): InstrumentRow {
+function toRow(group: InstrumentGroup, currency: string): InstrumentRow {
   return {
     id: group.instrumentId,
     name: group.symbol,
     typeLabel: INSTRUMENT_TYPE_LABEL[group.instrumentType],
     holdings: `${group.accounts} ${group.accounts === 1 ? 'cuenta' : 'cuentas'}`,
-    ...groupFigures(group),
+    ...groupFigures(group, currency),
     estimated: !group.priced,
     openLabel: `Ver ${group.symbol}`,
   }
@@ -110,7 +111,7 @@ function toRow(group: InstrumentGroup): InstrumentRow {
 
 /** One row per instrument held, by value; one in several accounts is summed. */
 export function instrumentRows(vm: InvestmentDashboardViewModel): InstrumentRow[] {
-  return groupByInstrument(vm.positions).map(toRow)
+  return groupByInstrument(vm.positions).map((group) => toRow(group, vm.currency))
 }
 
 /** One section per instrument type, by value, each with its instruments. */
@@ -118,8 +119,8 @@ export function typeSections(vm: InvestmentDashboardViewModel): TypeSection[] {
   return groupByType(vm.positions).map((group) => ({
     id: group.type,
     title: INSTRUMENT_TYPE_LABEL[group.type],
-    summary: groupFigures(group),
-    rows: group.instruments.map(toRow),
+    summary: groupFigures(group, vm.currency),
+    rows: group.instruments.map((instrument) => toRow(instrument, vm.currency)),
   }))
 }
 

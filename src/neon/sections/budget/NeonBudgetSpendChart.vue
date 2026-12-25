@@ -10,7 +10,7 @@ import { chartLabel, deltaText, polyline, type SpendChart } from './month-view-m
 // `bare` is the mobile composition: no card, a shorter chart and a smaller figure.
 const props = defineProps<{ chart: SpendChart; day: number; bare?: boolean }>()
 
-const { formatMoney } = useMoneyFormatter()
+const { formatMoney, currency } = useMoneyFormatter()
 
 const monthTitle = computed(
   () => `${props.chart.monthName.charAt(0).toUpperCase()}${props.chart.monthName.slice(1)}`,
@@ -46,7 +46,7 @@ const previousTitle = computed(() => {
           class="text-[14px] font-extrabold"
           :class="chart.delta > 0.005 ? 'text-loss' : 'text-gain'"
         >
-          {{ deltaText(chart.delta, chart.previous.name, day) }}
+          {{ deltaText(chart.delta, chart.previous.name, day, currency) }}
         </span>
       </div>
       <ul class="gap-x-card gap-y-item flex flex-wrap" aria-hidden="true">
@@ -64,7 +64,7 @@ const previousTitle = computed(() => {
     <div class="gap-item grid">
       <div
         role="img"
-        :aria-label="chartLabel(chart, day)"
+        :aria-label="chartLabel(chart, day, currency)"
         :class="bare ? 'h-[150px]' : 'h-[200px]'"
         class="border-grid relative border-b"
       >

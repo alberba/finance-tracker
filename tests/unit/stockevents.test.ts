@@ -42,7 +42,7 @@ function jsonResponse(body: unknown, status = 200): Response {
 
 describe('payload de transacción para Stock Events', () => {
   it('construye una compra con fecha ISO, títulos, precio y comisión', () => {
-    const payload = buildStockEventsTransactionPayload(buyMovement, 'wl-1')
+    const payload = buildStockEventsTransactionPayload(buyMovement, 'wl-1', 'EUR')
     expect(payload).toMatchObject({
       watchlistId: 'wl-1',
       symbol: 'VWCE',
@@ -64,6 +64,7 @@ describe('payload de transacción para Stock Events', () => {
         exchange: { currency: 'USD', rate: 0.9368, shownIn: 'base' },
       },
       'wl-1',
+      'EUR',
     )
     expect(payload).toMatchObject({
       price: 100,
@@ -77,46 +78,61 @@ describe('payload de transacción para Stock Events', () => {
     const payload = buildStockEventsTransactionPayload(
       { ...buyMovement, side: 'sell', fee: 0, amount: -1000 },
       'wl-1',
+      'EUR',
     )
     expect(payload).toMatchObject({ change: -10, type: 'sell' })
     expect(payload).not.toHaveProperty('feesAmount')
   })
 
   it('usa el símbolo destino de Stock Events cuando está definido', () => {
-    const payload = buildStockEventsTransactionPayload(buyMovement, 'wl-1', 'aged.mi')
+    const payload = buildStockEventsTransactionPayload(buyMovement, 'wl-1', 'EUR', 'aged.mi')
     expect(payload?.symbol).toBe('AGED.MI')
-    expect(buildStockEventsTransactionPayload(buyMovement, 'wl-1', '  ')?.symbol).toBe('VWCE')
+    expect(buildStockEventsTransactionPayload(buyMovement, 'wl-1', 'EUR', '  ')?.symbol).toBe(
+      'VWCE',
+    )
   })
 
   it('usa el ticker .CRYPTO para movimientos cripto sin un destino distinto', () => {
     const cryptoMovement = { ...buyMovement, symbol: 'ETH', categoryId: 'Crypto' }
     expect(
-      buildStockEventsTransactionPayload(cryptoMovement, 'wl-1', '', false, true)?.symbol,
+      buildStockEventsTransactionPayload(cryptoMovement, 'wl-1', 'EUR', '', false, true)?.symbol,
     ).toBe('ETH.CRYPTO')
     expect(
-      buildStockEventsTransactionPayload(cryptoMovement, 'wl-1', 'ETH', false, true)?.symbol,
+      buildStockEventsTransactionPayload(cryptoMovement, 'wl-1', 'EUR', 'ETH', false, true)?.symbol,
     ).toBe('ETH.CRYPTO')
     expect(
-      buildStockEventsTransactionPayload(cryptoMovement, 'wl-1', 'ETH.CRYPTO', false, true)?.symbol,
+      buildStockEventsTransactionPayload(cryptoMovement, 'wl-1', 'EUR', 'ETH.CRYPTO', false, true)
+        ?.symbol,
     ).toBe('ETH.CRYPTO')
     expect(
-      buildStockEventsTransactionPayload(cryptoMovement, 'wl-1', 'ETH-USD', false, true)?.symbol,
+      buildStockEventsTransactionPayload(cryptoMovement, 'wl-1', 'EUR', 'ETH-USD', false, true)
+        ?.symbol,
     ).toBe('ETH-USD')
   })
 
+  it('envía en la moneda base una operación sin otra moneda', () => {
+    const movement = { ...buyMovement, movementCurrency: undefined }
+    const payload = buildStockEventsTransactionPayload(movement, 'wl-1', 'USD')
+    expect(payload?.priceCurrency).toBe('USD')
+  })
+
   it('incluye la operación de efectivo sólo cuando se solicita', () => {
-    expect(buildStockEventsTransactionPayload(buyMovement, 'wl-1')).not.toHaveProperty('toCash')
-    expect(buildStockEventsTransactionPayload(buyMovement, 'wl-1', '', true)).toMatchObject({
+    expect(buildStockEventsTransactionPayload(buyMovement, 'wl-1', 'EUR')).not.toHaveProperty(
+      'toCash',
+    )
+    expect(buildStockEventsTransactionPayload(buyMovement, 'wl-1', 'EUR', '', true)).toMatchObject({
       toCash: true,
     })
   })
 
   it('rechaza movimientos sin datos válidos', () => {
-    expect(buildStockEventsTransactionPayload({ ...buyMovement, units: 0 }, 'wl-1')).toBeNull()
     expect(
-      buildStockEventsTransactionPayload({ ...buyMovement, symbol: undefined }, 'wl-1'),
+      buildStockEventsTransactionPayload({ ...buyMovement, units: 0 }, 'wl-1', 'EUR'),
     ).toBeNull()
-    expect(buildStockEventsTransactionPayload(buyMovement, '')).toBeNull()
+    expect(
+      buildStockEventsTransactionPayload({ ...buyMovement, symbol: undefined }, 'wl-1', 'EUR'),
+    ).toBeNull()
+    expect(buildStockEventsTransactionPayload(buyMovement, '', 'EUR')).toBeNull()
   })
 })
 
