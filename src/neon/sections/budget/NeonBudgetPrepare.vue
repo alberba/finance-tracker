@@ -1,5 +1,8 @@
 <script setup lang="ts">
+import { nextTick } from 'vue'
+
 import { useMoneyFormatter } from '../../../composables/useMoneyFormatter'
+import { recoverFocus } from '../../../lib/client/focus'
 import { currencyName } from '../../../lib/format'
 import { formatDecimalInput } from '../../../lib/number'
 import NeonButton from '../../ui/NeonButton.vue'
@@ -45,6 +48,14 @@ const {
   onBlur,
   save,
 } = usePrepareSession()
+
+/** The button leaves once used: the focus goes on to the next control of its row. */
+async function applyAverage(event: MouseEvent, key: string, average: number): Promise<void> {
+  const row = (event.currentTarget as HTMLElement).closest('li')
+  setValue(key, average)
+  await nextTick()
+  recoverFocus(row?.querySelector('button'))
+}
 
 const iconButton =
   'border-ctrl-line text-text outline-accent grid size-11 flex-none place-items-center rounded-full border focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:transition-transform motion-safe:duration-160 motion-safe:active:scale-[0.93]'
@@ -166,7 +177,7 @@ const iconButton =
                   type="button"
                   :aria-label="`Usar la media de ${formatMoney(row.average)} en ${row.category}`"
                   class="on-demand text-muted outline-accent min-h-11 flex-none text-[13px] font-bold underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2"
-                  @click="setValue(row.key, row.average ?? 0)"
+                  @click="applyAverage($event, row.key, row.average ?? 0)"
                 >
                   Usar media · {{ formatMoney(row.average) }}
                 </button>

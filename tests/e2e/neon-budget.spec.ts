@@ -241,6 +241,10 @@ test.describe('Presupuesto', () => {
     await expect(useAverage).toHaveCSS('opacity', '0')
     await section(page).getByRole('textbox', { name: 'Regalo en abril, en euros' }).focus()
     await expect(useAverage).toHaveCSS('opacity', '1')
+    // It leaves once used: the focus stays in the row, with its controls in sight.
+    await useAverage.press('Enter')
+    await expect(useAverage).toHaveCount(0)
+    await expect(section(page).getByRole('button', { name: /^Restar .* a Regalo$/ })).toBeFocused()
 
     await section(page).getByRole('button', { name: 'Este mes' }).click()
     await section(page).getByRole('button', { name: 'Ver el año' }).click()
@@ -251,7 +255,7 @@ test.describe('Presupuesto', () => {
       await expect(limit(month)).toHaveCSS('opacity', '1')
     await expect(limit('mayo')).toHaveCSS('opacity', '0')
     await expect(
-      section(page).getByRole('cell', { name: /de 100 presupuestados.*en mayo/ }),
+      section(page).getByRole('cell', { name: /de 100,00 € presupuestados.*en mayo/ }),
     ).toHaveCount(1)
     await limit('mayo').hover()
     await expect(limit('mayo')).toHaveCSS('opacity', '1')
@@ -260,6 +264,8 @@ test.describe('Presupuesto', () => {
     const field = section(page).getByRole('textbox', { name: 'Presupuesto de Regalo en junio' })
     await expect(field).toHaveValue('1250,55')
     expect(await field.evaluate((input) => input.scrollWidth - input.clientWidth)).toBe(0)
+    await field.press('Escape')
+    await expect(limit('junio')).toBeFocused()
   })
 
   test('planifica los doce meses de una categoría desde su panel', async ({ page, tracker }) => {

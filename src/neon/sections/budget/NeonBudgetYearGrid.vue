@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { nextTick, ref } from 'vue'
 
 import { useMoneyFormatter } from '../../../composables/useMoneyFormatter'
+import { recoverFocus } from '../../../lib/client/focus'
 import type { Month } from '../../../lib/month'
 import type { BudgetType } from '../../../scripts/types'
 import NeonBudgetPlanEditor from './NeonBudgetPlanEditor.vue'
@@ -30,16 +31,29 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ plan: [categoryId: string] }>()
 
-const { currency } = useMoneyFormatter()
+const { currency, formatMoney } = useMoneyFormatter()
 const editing = ref<string | null>(null)
+let editedCell: HTMLElement | null = null
 
 function keyOf(categoryId: string, month: Month): string {
   return `${categoryId}|${month}`
 }
 
+function open(event: MouseEvent, key: string): void {
+  editedCell = (event.currentTarget as HTMLElement).closest('td')
+  editing.value = key
+}
+
+/** The field leaves with the focus: it goes back to the cell's button. */
+async function close(): Promise<void> {
+  editing.value = null
+  await nextTick()
+  recoverFocus(editedCell?.querySelector('button'))
+}
+
 async function save(categoryId: string, cell: GridCell, value: number): Promise<boolean> {
   const saved = await props.update(categoryId, cell.month, value)
-  if (saved && editing.value === keyOf(categoryId, cell.month)) editing.value = null
+  if (saved && editing.value === keyOf(categoryId, cell.month)) void close()
   return saved
 }
 
@@ -163,18 +177,18 @@ function figureClass(tone: 'gain' | 'loss' | null, actual: number | null): strin
                       :label="cell.editLabel"
                       :save-label="saveLabel(row.category, cell.month)"
                       :save="(value) => save(row.categoryId, cell, value)"
-                      @cancel="editing = null"
+                      @cancel="close"
                     />
                   </span>
                 </span>
                 <template v-else>
-                  <span class="sr-only">de {{ whole(cell.plan) }} presupuestados</span>
+                  <span class="sr-only">de {{ formatMoney(cell.plan) }} presupuestados</span>
                   <button
                     type="button"
                     class="text-muted outline-accent min-h-8 cursor-text text-[14px] font-semibold whitespace-nowrap underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2"
                     :class="onDemand(cell.planChanged)"
                     :aria-label="cell.editLabel"
-                    @click="editing = keyOf(row.categoryId, cell.month)"
+                    @click="open($event, keyOf(row.categoryId, cell.month))"
                   >
                     de {{ whole(cell.plan) }}
                   </button>
