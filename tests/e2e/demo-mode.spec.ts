@@ -65,6 +65,18 @@ test.describe('Modo demo', () => {
     expect(remoteRequests).toEqual([])
   })
 
+  test('la copia JSON lleva la fecha del día', async ({ page }) => {
+    await page.goto('/demo')
+    await expect(page.locator('html[data-finance-ready="true"]')).toBeVisible()
+    const tracker = new FinanceTrackerPage(page)
+    await tracker.openData()
+
+    const download = page.waitForEvent('download')
+    await tracker.section('data').getByRole('button', { name: 'Exportar copia completa' }).click()
+
+    expect((await download).suggestedFilename()).toBe('finance-tracker-2026-12-10.json')
+  })
+
   test('se activa y desactiva desde el menú de usuario sin mezclar la caché real', async ({
     page,
     tracker,

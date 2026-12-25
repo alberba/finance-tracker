@@ -21,7 +21,7 @@ const STAMP = '2026-11-01T00:00:00.000Z'
 async function seedRent(
   page: Page,
   calendar: Partial<RecurringRule>,
-  open: Array<{ date: string; description?: string }>,
+  open: Array<{ date: string; description?: string; categoryId?: null }>,
 ): Promise<void> {
   await editScenarioState(page, (state) => {
     const account = state.accounts[0]
@@ -45,9 +45,10 @@ async function seedRent(
       nextOccurrenceDate: null,
       ...calendar,
     })
-    for (const { date, description = template.description } of open) {
+    for (const { date, description = template.description, ...missing } of open) {
       state.pendingMovements.push({
         ...template,
+        ...missing,
         id: `e2e-confirm-pending-${date}`,
         occurrenceKey: `e2e-confirm-rule:${date}`,
         ruleId: 'e2e-confirm-rule',
@@ -116,6 +117,23 @@ test.describe('confirmación recurrente tras recargar (#492)', () => {
     await tracker.reload()
     await tracker.openTransactions()
     await expect(tracker.transactionRows.filter({ hasText: 'Alquiler E2E editado' })).toHaveCount(1)
+    await expect(tracker.pendingTrigger).toHaveAccessibleName('Por confirmar')
+  })
+
+  test('saltar uno sin categoría lo quita de «Por confirmar», también al recargar', async ({
+    page,
+    tracker,
+  }) => {
+    await seedRent(page, { lastExecutionDate: DUE_DATE, nextOccurrenceDate: '2026-12-05' }, [
+      { date: DUE_DATE, categoryId: null },
+    ])
+    await tracker.pendingTrigger.click()
+    await tracker.pendingItems.getByRole('button', { name: /^Revisar Alquiler E2E/ }).click()
+    await page.getByRole('button', { name: 'Saltar', exact: true }).click()
+    await expect(tracker.pendingTrigger).toHaveAccessibleName('Por confirmar')
+    await tracker.waitForSync()
+
+    await tracker.reload()
     await expect(tracker.pendingTrigger).toHaveAccessibleName('Por confirmar')
   })
 

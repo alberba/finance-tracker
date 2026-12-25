@@ -72,6 +72,35 @@ test.describe('suscripciones de gastos', () => {
     await expect(await registryRows(tracker, 'E2E Streaming')).toHaveCount(1)
   })
 
+  test('si no cabe el gasto del primer cobro, la suscripción lo apunta al volver a abrir', async ({
+    page,
+    tracker,
+  }) => {
+    await tracker.openSubscriptionsTab()
+    await page.evaluate(() => {
+      const { add } = IDBObjectStore.prototype
+      IDBObjectStore.prototype.add = function (value, key) {
+        if (value.command?.entityType === 'transaction')
+          throw new DOMException('Sin espacio', 'QuotaExceededError')
+        return add.call(this, value, key)
+      }
+    })
+    await tracker.addSubscription({
+      name: 'E2E Sin espacio',
+      amount: 9,
+      categoryLabel: 'Comida',
+      frequency: 'monthly',
+      firstChargeDate: todayLocal(),
+    })
+    await expect(page.locator('#toast')).toContainText('se reintentará al abrir la app')
+    await expect(row(page, 'E2E Sin espacio')).toHaveCount(1)
+    await tracker.waitForSync()
+
+    await tracker.reload()
+    await tracker.openTransactions()
+    await expect(await registryRows(tracker, 'E2E Sin espacio')).toHaveCount(1)
+  })
+
   test('permite pausar y eliminar una suscripción sin borrar su gasto', async ({
     page,
     tracker,
