@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { nextTick, ref } from 'vue'
 
 import { useMoneyFormatter } from '../../../composables/useMoneyFormatter'
+import { recoverFocus } from '../../../lib/client/focus'
 import type { Month } from '../../../lib/month'
 import type { BudgetType } from '../../../scripts/types'
 import NeonBudgetPlanEditor from './NeonBudgetPlanEditor.vue'
@@ -30,17 +31,35 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ plan: [categoryId: string] }>()
 
-const { currency } = useMoneyFormatter()
+const { currency, formatMoney } = useMoneyFormatter()
 const editing = ref<string | null>(null)
+let editedCell: HTMLElement | null = null
 
 function keyOf(categoryId: string, month: Month): string {
   return `${categoryId}|${month}`
 }
 
+function open(event: MouseEvent, key: string): void {
+  editedCell = (event.currentTarget as HTMLElement).closest('td')
+  editing.value = key
+}
+
+/** The field leaves with the focus: it goes back to the cell's button. */
+async function close(): Promise<void> {
+  editing.value = null
+  await nextTick()
+  recoverFocus(editedCell?.querySelector('button'))
+}
+
 async function save(categoryId: string, cell: GridCell, value: number): Promise<boolean> {
   const saved = await props.update(categoryId, cell.month, value)
-  if (saved && editing.value === keyOf(categoryId, cell.month)) editing.value = null
+  if (saved && editing.value === keyOf(categoryId, cell.month)) void close()
   return saved
+}
+
+/** Twelve months repeat the same plan: the year shows it where it changes, the rest on demand. */
+function onDemand(planChanged: boolean): string {
+  return props.view === 'year' && !planChanged ? 'on-demand' : ''
 }
 
 const TONE_TEXT = { gain: 'text-gain', loss: 'text-loss' } as const
@@ -99,10 +118,15 @@ function figureClass(tone: 'gain' | 'loss' | null, actual: number | null): strin
         </thead>
         <tbody>
           <tr v-for="row in grid.rows" :key="row.categoryId" class="border-line border-t">
-            <th scope="row" class="py-sibling pe-sibling ps-0 text-left font-bold">
+            <th
+              scope="row"
+              class="py-sibling pe-sibling ps-0 text-left font-bold"
+              :class="view === 'year' && 'align-top'"
+            >
               <button
                 type="button"
                 class="text-text outline-accent gap-item flex min-h-10 min-w-0 items-center text-left text-[16px] font-bold focus-visible:outline-2 focus-visible:outline-offset-2"
+                :class="view === 'year' && '-my-item'"
                 :aria-label="`Plan de ${row.category} para el año`"
                 @click="emit('plan', row.categoryId)"
               >
@@ -125,6 +149,7 @@ function figureClass(tone: 'gain' | 'loss' | null, actual: number | null): strin
               v-for="cell in row.cells"
               :key="cell.month"
               :title="cell.title"
+              data-demand
               class="px-item py-sibling align-top"
               :class="cell.current ? 'bg-panel2' : ''"
             >
@@ -141,23 +166,33 @@ function figureClass(tone: 'gain' | 'loss' | null, actual: number | null): strin
                   :class="figureClass(cell.tone, cell.actual)"
                   >{{ cell.actual === null ? '—' : whole(cell.actual) }}</span
                 >
-                <NeonBudgetPlanEditor
+                <span
                   v-if="editing === keyOf(row.categoryId, cell.month)"
-                  :plan="cell.plan"
-                  :label="cell.editLabel"
-                  :save-label="saveLabel(row.category, cell.month)"
-                  :save="(value) => save(row.categoryId, cell, value)"
-                  @cancel="editing = null"
-                />
-                <button
-                  v-else
-                  type="button"
-                  class="text-muted outline-accent min-h-8 cursor-text text-[14px] font-semibold whitespace-nowrap underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2"
-                  :aria-label="cell.editLabel"
-                  @click="editing = keyOf(row.categoryId, cell.month)"
+                  :class="view === 'year' ? 'relative block min-h-8 w-full' : 'contents'"
                 >
-                  de {{ whole(cell.plan) }}
-                </button>
+                  <!-- Wider than a month's column: it lies over its neighbour instead of cutting the amount. -->
+                  <span :class="view === 'year' ? 'absolute end-0 top-0 z-10 w-36' : 'contents'">
+                    <NeonBudgetPlanEditor
+                      :plan="cell.plan"
+                      :label="cell.editLabel"
+                      :save-label="saveLabel(row.category, cell.month)"
+                      :save="(value) => save(row.categoryId, cell, value)"
+                      @cancel="close"
+                    />
+                  </span>
+                </span>
+                <template v-else>
+                  <span class="sr-only">de {{ formatMoney(cell.plan) }} presupuestados</span>
+                  <button
+                    type="button"
+                    class="text-muted outline-accent min-h-8 cursor-text text-[14px] font-semibold whitespace-nowrap underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2"
+                    :class="onDemand(cell.planChanged)"
+                    :aria-label="cell.editLabel"
+                    @click="open($event, keyOf(row.categoryId, cell.month))"
+                  >
+                    de {{ whole(cell.plan) }}
+                  </button>
+                </template>
                 <NeonBudgetYearBar
                   v-if="view === 'quarter'"
                   class="basis-full"
@@ -187,12 +222,17 @@ function figureClass(tone: 'gain' | 'loss' | null, actual: number | null): strin
         </tbody>
         <tfoot>
           <tr class="border-grid bg-panel border-t">
-            <th scope="row" class="py-sibling pe-sibling ps-0 text-left text-[16px] font-extrabold">
+            <th
+              scope="row"
+              class="py-sibling pe-sibling ps-0 text-left text-[16px] font-extrabold"
+              :class="view === 'year' && 'align-top'"
+            >
               Total
             </th>
             <td
               v-for="total in grid.monthTotals"
               :key="total.month"
+              data-demand
               class="px-item py-sibling align-top"
               :class="total.current ? 'bg-panel2' : ''"
             >
@@ -202,7 +242,9 @@ function figureClass(tone: 'gain' | 'loss' | null, actual: number | null): strin
                   :class="figureClass(total.tone, total.actual)"
                   >{{ total.actual === null ? '—' : whole(total.actual) }}</span
                 >
-                <span class="text-muted text-[14px] font-semibold whitespace-nowrap"
+                <span
+                  class="text-muted text-[14px] font-semibold whitespace-nowrap"
+                  :class="onDemand(total.planChanged)"
                   >de {{ whole(total.planAll) }}</span
                 >
               </div>

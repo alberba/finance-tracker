@@ -1,5 +1,6 @@
 <script setup lang="ts" generic="T extends string | number">
 import { computed, nextTick, ref, useId, useTemplateRef } from 'vue'
+import { foldText } from '../../lib/text'
 import NeonScrollArea from '../ui/NeonScrollArea.vue'
 
 type Option<V> = { value: V; label: string; icon?: string }
@@ -35,15 +36,11 @@ const query = ref('')
 const searchInput = useTemplateRef<HTMLInputElement>('search')
 const showRecent = computed(() => Boolean(props.recent?.length) && !query.value.trim())
 const filteredOptions = computed(() => {
-  const term = normalize(query.value.trim())
+  const term = foldText(query.value.trim())
   return term
-    ? props.options?.filter((option) => normalize(option.label).includes(term))
+    ? props.options?.filter((option) => foldText(option.label).includes(term))
     : props.options
 })
-
-function normalize(text: string): string {
-  return text.toLocaleLowerCase('es').normalize('NFD').replace(/\p{M}/gu, '')
-}
 
 function onBeforeToggle(event: ToggleEvent): void {
   if (event.newState !== 'open') return

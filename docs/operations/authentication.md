@@ -16,7 +16,8 @@ recoge las decisiones de seguridad y los pasos del operador.
   su espacio financiero. Si algo falla, se revierte todo. El registro completado es
   idempotente por usuario.
 - Enlaces de invitación aleatorios; la base guarda solo su SHA-256. Cupo y vigencia
-  configurables. La cookie de invitación es HttpOnly/SameSite=Lax. El límite y la
+  configurables. La cookie de invitación es HttpOnly/SameSite=Lax;
+  con una invitación válida, `/login` la guarda y redirige sin el token en la dirección. El límite y la
   caducidad se comprueban al completar, también en OAuth. Una invitación nueva
   permite reintentar la admisión de un registro pendiente.
 - Rol `auth_role=admin` persistido en la base. Un administrador puede autorizar otros
@@ -29,6 +30,12 @@ recoge las decisiones de seguridad y los pasos del operador.
   usuario comprobada en servidor, tanto al registrar como al autenticar.
 - Sin caché de cookies de sesión: cada autorización lee la base y propaga la cookie
   de renovación, así que una revocación invalida el siguiente acceso.
+- Al verificar un correo pendiente (enlace, código o recuperación), la contraseña y los
+  proveedores anteriores solo se conservan en el navegador que creó la cuenta, que guarda una
+  cookie cifrada de una hora ligada a ese usuario (`account-creator.ts`). En cualquier otro se
+  quitan, se abre sesión y `/login` pide elegir una contraseña. Antes se comprueba la
+  admisión: si la invitación ya no vale, la cuenta sigue pendiente y no cambia. El registro de
+  un correo que ya existe responde igual que uno nuevo, cookie incluida.
 - Secretos OTP hasheados. El rate limiting se guarda en la base, no en contadores en
   memoria. La IP sale de la cabecera que el proxy de confianza sobrescribe
   (`CLIENT_IP_HEADER`, ver [self-hosting](self-hosting.md#producción-en-oracle)).

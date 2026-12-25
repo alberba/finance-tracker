@@ -11,7 +11,6 @@ import {
   type AccountLedger,
 } from './account-ledger'
 import { twrLiquidityAccounts } from './calculations'
-import { exchangeRateOf } from './operation-exchange'
 import type { InvestmentToday } from './investment-today'
 
 // La rentabilidad por tiempo (TWR): la de cada tramo entre dos cierres,
@@ -79,25 +78,40 @@ function stretchReturn(start: Flow, end: Flow, flows: readonly Flow[]): number {
   return gain / (gain < -base || base < putIn / 4 ? putIn : base)
 }
 
-/** What the saved contributions put in that no movement explains, as `moved` accounts for. */
-function savedFlows(state: State, from: number, to: number, moved: readonly Flow[]): Flow[] {
+/**
+ * What the saved contributions put into the `accountIds` accounts that no movement explains, as
+ * `moved` accounts for. What one shared out to an account that isn't measured never came in.
+ */
+function savedFlows(
+  state: State,
+  from: number,
+  to: number,
+  moved: readonly Flow[],
+  accountIds: ReadonlySet<string>,
+): Flow[] {
   let into = total(moved.filter(({ amount }) => amount > 0))
   let out = total(moved.filter(({ amount }) => amount < 0))
   return state.contributions
-    .map((item) => ({
-      date: String(item.portfolioDate || item.date || '').trim(),
-      amount: deriveContributionFlow(item).flow,
-    }))
+    .map((item) => {
+      const { flow, allocations } = deriveContributionFlow(item)
+      const own = allocations.filter(({ accountId }) => accountIds.has(accountId))
+      return {
+        date: String(item.portfolioDate || item.date || '').trim(),
+        amount: flow,
+        most: allocations.length ? total(own) : Number.POSITIVE_INFINITY,
+      }
+    })
     .filter(({ date }) => {
       const at = monthEnd(Number(date.slice(0, 4)), 0) + Number(date.slice(5, 7))
       return date !== '' && at > from && at <= to
     })
     .toSorted((a, b) => a.date.localeCompare(b.date))
-    .flatMap(({ date, amount }) => {
+    .flatMap(({ date, amount, most }) => {
       const covered = amount > 0 ? Math.min(amount, into) : Math.max(amount, out)
       if (amount > 0) into -= covered
       else out -= covered
-      return amount === covered ? [] : [{ date, amount: amount - covered }]
+      const left = Math.min(amount - covered, most)
+      return left === 0 ? [] : [{ date, amount: left }]
     })
 }
 
@@ -114,6 +128,7 @@ function growthByPoint(
       return ledger ? [[id, ledger] as const] : []
     }),
   ]
+  const accountIds = new Set(accounts.map(([id]) => id))
   const todayAt = today ? monthEnd(today.year, today.month) : null
   const closes = state.wealthSnapshots.map(({ year, month }) => {
     const at = monthEnd(year, month)
@@ -132,15 +147,15 @@ function growthByPoint(
 
   /**
    * Whether the account shows up in the portfolio at this point, the first that says
-   * what it is worth: neither its opening balance nor a purchase tells where that
-   * value comes from, only an opening, which costs nothing, or no movement at all.
+   * what it is worth and nothing tells what was put in: it has no movement, or an
+   * opening with no price.
    */
   function joinsAt({ openingBalance, closes: own, moves }: AccountLedger, at: number): boolean {
     const known = moves.filter((move) => move.at <= at)
     return (
       openingBalance === 0 &&
       (own[0]?.at === at || (at === todayAt && !own.some((close) => close.at < at))) &&
-      (!known.length || known.some(({ tx }) => tx.side === 'opening'))
+      (!known.length || known.some(({ tx, amount }) => tx.side === 'opening' && amount === 0))
     )
   }
 
@@ -153,14 +168,7 @@ function growthByPoint(
         joined += accountValueAt(id, ledger, to.at) - bookValue(ledger, from)
         continue
       }
-      // An opening dated after a close brings what that close could not have yet.
-      const closed = ledger.openingBalance === 0 && ledger.closes.some(({ at }) => at <= from)
       for (const { tx, at, amount } of ledger.moves) {
-        if (closed && tx.side === 'opening' && tx.date > start.date && tx.date <= to.date) {
-          const cost = Number(tx.units) * Number(tx.unitPrice || 0) * exchangeRateOf(tx)
-          byMovement.set(tx.id, { date: tx.date, amount: round2(cost) })
-          continue
-        }
         if (at <= from || at > to.at) continue
         const flow = byMovement.get(tx.id) ?? { date: tx.date, amount: 0 }
         byMovement.set(tx.id, { ...flow, amount: round2(flow.amount + amount) })
@@ -169,7 +177,7 @@ function growthByPoint(
     const flows = [...byMovement.values(), { date: to.date, amount: joined }].filter(
       ({ amount }) => amount !== 0,
     )
-    return [...flows, ...savedFlows(state, from, to.at, flows)]
+    return [...flows, ...savedFlows(state, from, to.at, flows, accountIds)]
   }
 
   // The opening balances are what there was when the first year began.

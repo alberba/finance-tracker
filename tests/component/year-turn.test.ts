@@ -88,7 +88,21 @@ describe('la app abierta al cambiar de año', () => {
 
     expect(year()).toBe(2027)
     expect(wrapper.text()).toContain('Enero 2027 · día 1 de 31')
-    expect(useUiStore().ui).toMatchObject({ snapshotMonth: 1, investmentMonth: 1 })
+    expect(useUiStore().ui).toMatchObject({
+      snapshotMonth: 1,
+      investmentMonth: 1,
+      txYear: 2027,
+      txFilterMonth: 1,
+    })
+  })
+
+  it('Movimientos conserva otro año que se estuviera mirando', async () => {
+    openBudget('month')
+    Object.assign(useUiStore().ui, { txYear: 2025, txFilterMonth: 3 })
+
+    await returnNextYear()
+
+    expect(useUiStore().ui).toMatchObject({ txYear: 2025, txFilterMonth: 3 })
   })
 
   it('respeta otro año elegido en Configuración', async () => {

@@ -10,12 +10,15 @@ import type { Month } from '../../lib/month'
 import { toUnitPriceDecimal } from '../../lib/money'
 import { parseDecimal, parseMoneyInput, parseUnitPrice } from '../../lib/number'
 import type { OperationExchange } from '../../lib/operation'
-import type { InvestmentSide } from '../../scripts/types'
+import type { InvestmentSide, Transaction } from '../../scripts/types'
 import { monthFromISO, todayISO } from '../../scripts/utils'
 import { providerAccountRuleFor } from '../../config/provider-account-rules'
 import { useFinancialStateStore } from '../../stores/financial-state'
 import { useInvestmentStore } from '../../stores/investment'
 import { useStockEventsStore } from '../../stores/stockevents'
+import { providerDisplayName } from '../providers'
+import NeonButton from '../ui/NeonButton.vue'
+import NeonConfirmDialog from '../ui/NeonConfirmDialog.vue'
 import NeonFieldError from '../ui/NeonFieldError.vue'
 import { useFieldError } from '../ui/field-error'
 import NeonSwitch from '../ui/NeonSwitch.vue'
@@ -262,12 +265,22 @@ const fieldError = useFieldError({
 watch(() => form.side, fieldError.clear)
 
 const shortfall = ref<UnitShortfall | null>(null)
+const askIfShort = (found: UnitShortfall) => (shortfall.value = found)
+/** What a provider already brought and is about to be written again. */
+const imported = ref<Transaction | null>(null)
+const askIfImported = (found: Transaction) => (imported.value = found)
+const importedTitle = computed(() => {
+  const provider = imported.value?.provenance?.provider
+  return provider
+    ? `${providerDisplayName(provider)} ya trajo esta ${selling.value ? 'venta' : 'compra'}`
+    : ''
+})
 /** The sale that waits while the opening it lacks is written down. */
 let waitingSale: { fields: typeof form; exchange: OperationExchange | undefined } | null = null
 
 // A second press while the first is being saved would write it twice.
 let adding = false
-async function add(askIfShort?: (found: UnitShortfall) => void): Promise<boolean> {
+async function add(ask?: Parameters<typeof investmentStore.addMovement>[1]): Promise<boolean> {
   if (adding) return false
   adding = true
   const added = investmentStore.addMovement(
@@ -288,7 +301,7 @@ async function add(askIfShort?: (found: UnitShortfall) => void): Promise<boolean
       declared: form.declared,
       toCash: chosenToCash(),
     },
-    { askIfShort },
+    ask,
   )
   return added.finally(() => (adding = false))
 }
@@ -302,7 +315,7 @@ async function save(): Promise<boolean> {
   // An opening may not know what its titles cost.
   if (form.side !== 'opening' && !(parseUnitPrice(form.unitPrice) > 0))
     return refuse('unitPrice', 'Indica el precio.')
-  if (!(await add((found) => (shortfall.value = found)))) return false
+  if (!(await add({ askIfImported, askIfShort }))) return false
   if (form.side !== 'opening' || !waitingSale) return true
   const { symbol } = form
   named = { symbol, instrumentId: namedInstrumentId() ?? investmentStore.findInstrumentId(symbol) }
@@ -312,9 +325,20 @@ async function save(): Promise<boolean> {
   return false
 }
 
-async function saveAnyway(): Promise<void> {
+async function saveAnyway(ask?: Parameters<typeof add>[0]): Promise<void> {
   const isSameSheet = trackOpening()
-  if ((await add()) && isSameSheet()) closeEntrySheet()
+  if ((await add(ask)) && isSameSheet()) closeEntrySheet()
+}
+
+function skipImported(): void {
+  imported.value = null
+  // The question closes first: the sheet cannot give the focus back while it is open.
+  void nextTick(closeEntrySheet)
+}
+
+function addImportedAnyway(): void {
+  imported.value = null
+  void saveAnyway({ askIfShort })
 }
 
 const priceInput = useTemplateRef<HTMLInputElement>('priceInput')
@@ -520,7 +544,21 @@ const numberClass = `${ENTRY_FIELD_CLASS} font-display text-end tabular-nums`
     confirm-label="Guardar igualmente"
     :symbol="form.symbol.trim().toUpperCase()"
     offer-opening
-    @confirm="saveAnyway"
+    @confirm="saveAnyway()"
     @opening="registerOpening"
   />
+
+  <NeonConfirmDialog
+    :open="imported !== null"
+    :title="importedTitle"
+    @update:open="imported = null"
+  >
+    Si la apuntas, contará dos veces.
+    <template #actions>
+      <div class="gap-sibling pbs-item flex flex-wrap justify-end">
+        <NeonButton variant="primary" @click="skipImported">No apuntarla</NeonButton>
+        <NeonButton @click="addImportedAnyway">Apuntar igualmente</NeonButton>
+      </div>
+    </template>
+  </NeonConfirmDialog>
 </template>

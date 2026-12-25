@@ -256,6 +256,8 @@ export interface GridCell {
   /** What was recorded; null for a month still to come. */
   actual: number | null
   plan: number
+  /** Whether the plan is not the one of the month before it in the grid; the first month's always counts. */
+  planChanged: boolean
   tone: Tone | null
   /** The month in progress, shaded. */
   current: boolean
@@ -291,7 +293,7 @@ export function gridCell(
   cell: BudgetCell,
   currentMonth: number,
   currency: string,
-): GridCell {
+): Omit<GridCell, 'planChanged'> {
   return {
     month: cell.month,
     actual: cell.actual,
@@ -354,8 +356,12 @@ export interface Grid {
   statuses: Record<number, string>
   rows: GridRow[]
   /** The «Total» row: one aggregate per month, and the grand total. */
-  monthTotals: (Aggregate & { month: Month; current: boolean })[]
+  monthTotals: (Aggregate & { month: Month; current: boolean; planChanged: boolean })[]
   total: Aggregate
+}
+
+function differsFromPrevious(plans: readonly number[], index: number): boolean {
+  return index === 0 || isChange(plans[index - 1], plans[index])
 }
 
 const STATUS_WORD = { closed: 'cerrado', current: 'en curso', planned: 'previsto' } as const
@@ -372,17 +378,30 @@ export function buildGrid(
     return {
       categoryId: row.categoryId,
       category: row.category,
-      cells: cells.map((cell) => gridCell(type, row.category, cell, currentMonth, currency)),
+      cells: cells.map((cell, index) => ({
+        ...gridCell(type, row.category, cell, currentMonth, currency),
+        planChanged: differsFromPrevious(
+          cells.map((c) => c.planned),
+          index,
+        ),
+      })),
       total: aggregate(type, cells, true),
     }
   })
-  const monthTotals = months.map((month) => ({
-    month,
-    current: month === currentMonth,
-    ...aggregate(
+  const totals = months.map((month) =>
+    aggregate(
       type,
       view.rows.map((row) => atMonth(row.cells, month)),
       month < currentMonth,
+    ),
+  )
+  const monthTotals = totals.map((total, index) => ({
+    ...total,
+    month: months[index],
+    current: months[index] === currentMonth,
+    planChanged: differsFromPrevious(
+      totals.map((t) => t.planAll),
+      index,
     ),
   }))
   const every = view.rows.flatMap((row) => months.map((month) => atMonth(row.cells, month)))
@@ -400,7 +419,9 @@ export function gridLegend(type: BudgetType, view: YearView): string {
     : 'En rojo, lo que se pasa.'
   return (
     `Arriba, lo ${PAST_LABEL[type].toLowerCase()}; debajo, el presupuesto. ${tones}` +
-    (view === 'quarter' ? ' La raya marca el presupuesto.' : '')
+    (view === 'quarter'
+      ? ' La raya marca el presupuesto.'
+      : ' Si no se ve, es el mismo del mes anterior.')
   )
 }
 

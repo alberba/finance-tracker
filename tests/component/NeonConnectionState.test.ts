@@ -11,6 +11,7 @@ const base: IntegrationConnectionState = {
   settings: { timeZone: 'Europe/Madrid' },
   cursor: null,
   imported: true,
+  syncsAutomatically: true,
   needsAttention: false,
   lastAttemptAt: '2026-09-26T08:42:00.000Z',
   lastAttemptStatus: 'warning',
@@ -41,6 +42,13 @@ const base: IntegrationConnectionState = {
 }
 
 describe('estado genérico de conexión (#664)', () => {
+  it('says it syncs by itself only when the server does it', () => {
+    const text = (syncsAutomatically: boolean) =>
+      mount(NeonConnectionState, { props: { connection: { ...base, syncsAutomatically } } }).text()
+    expect(text(true)).toContain('Se sincroniza sola cada 15 minutos.')
+    expect(text(false)).not.toContain('Se sincroniza sola')
+  })
+
   it('disables syncing while attention is required and passes attributes to the status', () => {
     const wrapper = mount(NeonConnectionState, {
       props: {

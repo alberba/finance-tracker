@@ -57,6 +57,14 @@ export class BitvavoPage {
   get status() {
     return this.panel.locator('[data-bitvavo-status]')
   }
+  /** What Conexiones says the service needs; there is none when all is in order. */
+  get cardAttention() {
+    return this.page.locator('[data-provider-card="bitvavo"] [data-provider-attention]')
+  }
+  /** The same, on the line of Inversión. */
+  get investmentAttention() {
+    return this.page.locator('[data-investment-attention]')
+  }
   async syncNow() {
     await this.panel.getByRole('button', { name: 'Sincronizar ahora' }).click()
   }
@@ -68,7 +76,7 @@ export class BitvavoPage {
     skipped?: number
   }) {
     await expect(this.notice).toContainText('Sincronización completada')
-    const counters = this.panel.getByLabel('En la última sincronización')
+    const counters = this.panel.getByLabel('Último recuento de sincronización')
     if (!(await counters.isVisible()))
       await this.panel.getByText('Detalles', { exact: true }).click()
     const labels = {

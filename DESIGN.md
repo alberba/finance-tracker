@@ -424,6 +424,7 @@ Ocupa el sitio de la sección cuando sus datos o su código no llegan: tarjeta `
 - Da a botones y campos al menos 44px de alto
 - Anima con `anim-rise` escalonado (70ms por bloque) al entrar y respeta `prefers-reduced-motion`
 - Enseña solo lo que hace falta para decidir: una frase corta a la vista, y los recuentos, desgloses y explicaciones a demanda (desplegable, detalle de la fila, menú)
+- En una lista densa, deja en reposo el nombre y la cifra; lo demás aparece al entrar en la fila o celda con el ratón o el foco (`on-demand` dentro de `data-demand`), con su hueco ya reservado para que nada salte. Sin ratón se ve siempre
 - Escribe títulos en tipo frase («Gasto por categoría»); las mayúsculas son solo para etiquetas de 12px con tracking de 0.08em
 
 ### Don't
@@ -476,6 +477,10 @@ Escritorio (desde 981px, `--breakpoint-frame`): fila con la barra lateral fija d
 **Portada de Patrimonio en escritorio.** El patrimonio de hoy sale en grande una sola vez, en la barra de balance. «Evolución del patrimonio» lleva en la línea del título, a la derecha, las dos variaciones; a su izquierda aparece la cifra solo al recorrer la gráfica o fijar un mes anterior, con el hueco reservado para que nada salte. «Dónde está» es una línea por activo: nombre, barra y porcentaje. «Lo que tienes» da el nombre y el importe de cada cuenta, y bajo el nombre solo «Apuntado en {mes}»; la hora de las cotizaciones va una vez, bajo el título de Inversión. El peso en el grupo y la procedencia del saldo están en el detalle de la cuenta.
 
 **Balance por meses.** El H1 va solo, sin etiqueta ni lede, y lleva el año («Balance por meses de 2025») únicamente si no es el actual. En móvil, el patrimonio y el estado del mes caben en una línea, y el historial es una línea por mes: punto, nombre y neto, con «Sin cerrar» solo en los abiertos. El cuadrado de color va en el grupo, no en cada cuenta. Un mes cerrado se titula «Saldos de {mes}» y no tiene botón hasta que cambia un saldo. La tabla de escritorio abre desplazada hasta el mes elegido y explica los colores solo si hay alguno.
+
+**Conexión que pide atención.** Con una clave rechazada u operaciones por revisar, y solo entonces: la tarjeta de Conexiones lo dice bajo su descripción en `--text-note` y `--color-loss` («Clave rechazada · 2 operaciones por revisar»); el panel añade «2 operaciones por revisar» como enlace subrayado a Datos; e Inversión lleva una sola línea subrayada de 44px («Bitvavo · 2 operaciones por revisar»), bajo el título en escritorio y sobre la lista de la hoja en móvil. Esa línea dice una cosa, la clave antes que las revisiones, y lleva a donde se resuelve.
+
+**Compra que el proveedor ya trajo.** Guardar a mano una compra o una venta nueva igual a una importada abre un `NeonConfirmDialog` («Bitvavo ya trajo esta compra», «Si la apuntas, contará dos veces.») con «No apuntarla» como botón primario, que cierra la hoja, y «Apuntar igualmente». Escape vuelve a lo escrito. No sale al editar ni si la importada ya está vinculada a un movimiento apuntado a mano.
 
 **Venta sin títulos.** Guardar una venta de más títulos de los que había ese día abre un `NeonConfirmDialog` con una frase («Tienes 6 títulos de VWCE el 12 de marzo.»), «Guardar igualmente» y, debajo de la frase, el enlace subrayado «Registrar la apertura que falta», que cambia la hoja a «Apertura» y, al guardarla, vuelve a la venta escrita. El enlace no sale si la cuenta tiene un saldo inicial o un cierre anterior sin apertura: esos títulos ya estaban dentro. Lo mismo al editar o eliminar un movimiento que deja sin títulos una venta posterior («Faltarían 4 títulos de…»); al eliminar varios, la frase va en su confirmación, sin enlace.
 

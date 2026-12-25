@@ -65,6 +65,24 @@ export function reportApiRouteFailure(error: unknown, failure: ApiRouteFailure):
   }
 }
 
+/**
+ * A failure outside any request. Same privacy contract as `reportApiRouteFailure`; the scope is
+ * emptied because a timer inherits the one of the request that started it.
+ */
+export function reportBackgroundFailure(error: unknown, task: string): void {
+  const reported = withoutQueryParameters(error)
+  console.error(`[${task}] Unhandled error`, reported)
+  try {
+    Sentry.withScope((scope) => {
+      isolatePrivateReportEvent(scope)
+      scope.setTag('background.task', task)
+      Sentry.captureException(reported)
+    })
+  } catch {
+    console.error(`[${task}] No se pudo reportar el fallo a Sentry.`)
+  }
+}
+
 let initialized = false
 
 /**
