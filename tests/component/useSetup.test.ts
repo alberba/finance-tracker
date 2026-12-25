@@ -34,6 +34,9 @@ beforeEach(() => {
     onboardingDismissed: false,
     onboardingCompleted: false,
     onboardingStep: 0,
+    tourDesktopSeen: false,
+    tourMobileSeen: false,
+    transactions: [],
   })
 })
 
@@ -101,6 +104,47 @@ describe('useSetup', () => {
     wrapper.vm.finish()
     expect(useUiStore().setupOpen).toBe(false)
     expect(useFinancialStateStore().state.onboardingCompleted).toBe(true)
+    wrapper.unmount()
+  })
+
+  const manual = { id: 'm', type: 'expense', provenance: undefined }
+  const imported = { ...manual, provenance: { provider: 'bitvavo', recurring: false } }
+  it.each([
+    { user: 'a medias', state: {}, open: true },
+    {
+      user: 'a medias, con lo importado en el asistente',
+      state: { transactions: [imported] },
+      open: true,
+    },
+    { user: 'a medias, con un movimiento a mano', state: { transactions: [manual] }, open: false },
+    {
+      user: 'a medias, con una suscripción',
+      state: { subscriptions: [{ id: 'netflix' }] },
+      open: false,
+    },
+    {
+      user: 'a medias, con el recorrido de escritorio visto',
+      state: { tourDesktopSeen: true },
+      open: false,
+    },
+    {
+      user: 'a medias, con el recorrido del móvil visto',
+      state: { tourMobileSeen: true },
+      open: false,
+    },
+    { user: 'que pulsó «Ahora no»', state: { onboardingDismissed: true }, open: false },
+    {
+      user: 'que pulsó «Ahora no» en «Listo»',
+      state: { onboardingDismissed: true, onboardingStep: SETUP_LAST_STEP },
+      open: false,
+    },
+    { user: 'que terminó', state: { onboardingCompleted: true }, open: false },
+  ])('al recargar, a alguien $user: abierto $open', async ({ state, open }) => {
+    settle({ onboardingPresented: true, onboardingStep: 3, ...(state as object) })
+    const wrapper = mount(Host)
+    await nextTick()
+    expect(useUiStore().setupOpen).toBe(open)
+    expect(wrapper.vm.step).toBe(useFinancialStateStore().state.onboardingStep)
     wrapper.unmount()
   })
 
