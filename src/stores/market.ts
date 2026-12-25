@@ -231,7 +231,7 @@ export const useMarketStore = defineStore('market', () => {
       quoteSymbol: input.quoteSymbol ?? undefined,
     })
     if (!added) return null
-    await persistConfiguration(added, true)
+    await syncStore.queueShown('instruments', [added.id], () => persistConfiguration(added, true))
     return added
   }
 
