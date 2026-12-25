@@ -3,8 +3,6 @@ import { defineStore, getActivePinia } from 'pinia'
 import { computed, onScopeDispose, shallowRef } from 'vue'
 
 import { DEMO_USER_ID, isReadOnlyDemoActive } from '../lib/client/demo-source'
-import { demoBootstrapAt } from '../lib/client/demo-bootstrap'
-import demoBootstrap from '../data/demo-bootstrap.json'
 import {
   addUnsaved,
   rowKey,
@@ -464,7 +462,12 @@ export const useSyncStore = defineStore('sync', () => {
     return userId.value === DEMO_USER_ID
   }
 
-  function demoReadModel(): SyncBootstrap {
+  async function demoReadModel(): Promise<SyncBootstrap> {
+    // Only the demo downloads its 230 KB of sample data.
+    const [{ demoBootstrapAt }, { default: demoBootstrap }] = await Promise.all([
+      import('../lib/client/demo-bootstrap'),
+      import('../data/demo-bootstrap.json'),
+    ])
     // The demo adapter enters by the same decoder as the network (#620).
     return parseSyncBootstrap(demoBootstrapAt(demoBootstrap, new Date()))
   }
@@ -877,10 +880,11 @@ export const useSyncStore = defineStore('sync', () => {
    */
   async function resetDemo(): Promise<void> {
     if (!isLocalDemo() || !isReady()) return
+    const sample = await demoReadModel()
     await run(clearOutbox())
     pendingCount.value = 0
     intents.value = []
-    readModel = demoReadModel()
+    readModel = sample
     await run(renderReadModel())
   }
 
@@ -1052,7 +1056,7 @@ export const useSyncStore = defineStore('sync', () => {
         // ejemplo versionado, guardado en la caché del usuario demo para que
         // las referencias se resuelvan igual que en una cuenta real. Los
         // comandos pendientes de la cola se le aplican al renderizar.
-        readModel = await run(saveReadModel(demoReadModel()))
+        readModel = await run(saveReadModel(await demoReadModel()))
         revision.value = readModel.revision
         pendingCount.value = await run(countDurableWork())
         await run(renderReadModel())
