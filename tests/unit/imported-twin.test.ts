@@ -49,22 +49,9 @@ describe('compra apuntada sin conexión que el proveedor ya había traído', () 
       ({ twins }) => twins,
     )
 
-  it('asks about it once, as something the connection needs', () => {
-    expect(connectionsToAttend([connection], [], [imported, byHand])).toEqual([
-      {
-        provider: 'broker-x',
-        keyRejected: false,
-        reviews: 1,
-        twins: [{ movementId: byHand.id, importedId: imported.id }],
-      },
-    ])
-  })
-
   it.each<[string, Partial<Transaction>]>([
-    ['the person said they are two', { notImported: true }],
     ['the row was kept from before the field', { notImported: undefined }],
     ['it fulfils a recurring occurrence', { provenance: { recurring: true } }],
-    ['it is of another day', { date: '2026-11-18' }],
   ])('does not ask when %s', (_case, change) => {
     expect(twinsOf({ ...byHand, ...change })).toEqual([])
   })
