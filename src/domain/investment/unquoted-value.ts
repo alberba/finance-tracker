@@ -14,7 +14,7 @@ import type { CloseParts } from '../../lib/wealth-snapshots'
 export interface AccountMove {
   /** The instrument it moves units of; null when it forms no position. */
   instrumentId: string | null
-  /** ISO day; empty for what the account began with. */
+  /** ISO day; empty for an opening and for what the account began with. */
   date: string
   /** The month end it counts from (`monthEnd`). */
   at: number

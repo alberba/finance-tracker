@@ -584,6 +584,21 @@
   }
 }
 
+/* Detail on demand (DESIGN.md, Do's): out of sight, in its place and still read
+   aloud, until the pointer or the focus enters its `data-demand` row or cell.
+   Without a pointer that hovers, it always shows. */
+@utility on-demand {
+  @media (hover: hover) and (pointer: fine) {
+    [data-demand]:not(:hover, :focus-within) & {
+      opacity: 0;
+    }
+
+    @media (prefers-reduced-motion: no-preference) {
+      transition: opacity 140ms ease-out;
+    }
+  }
+}
+
 /* The browser's own bars, where the thin one (`NeonScrollArea`) is not drawn:
    touch, small boxes, selects and text areas. In the palette, thin, no track, a thumb in the control line that darkens while the pointer is over
    the box it scrolls. `scrollbar-color` inherits; the width does not, so it goes

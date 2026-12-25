@@ -3,8 +3,8 @@
  * Production entrypoint for the Node build: `node server/node.mjs [dist]`.
  *
  * Starts the `@astrojs/node` standalone server (same host, port, TLS and logs) and puts
- * `createRequestListener` in front of its handler: precompressed client files with their cache
- * policy, compressed rendered responses and module preloads in the HTML.
+ * `createRequestListener` in front of its handler: protection headers, body limits, precompressed
+ * client files with their cache policy and compressed rendered responses.
  */
 import { resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -18,7 +18,14 @@ const { server, done } = entry.startServer()
 const httpServer = server.server
 const [astro] = httpServer.listeners('request')
 httpServer.removeAllListeners('request')
-httpServer.on('request', createRequestListener({ clientDir: resolve(dist, 'client'), app: astro }))
+httpServer.on(
+  'request',
+  createRequestListener({
+    clientDir: resolve(dist, 'client'),
+    app: astro,
+    publicUrl: process.env.BETTER_AUTH_URL,
+  }),
+)
 
 done.catch((/** @type {unknown} */ error) => {
   console.error(error)

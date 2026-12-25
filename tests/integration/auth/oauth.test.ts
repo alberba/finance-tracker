@@ -16,6 +16,7 @@ let auth: ReturnType<typeof createAuthentication>
 let email: string
 let verified: boolean
 let code: string
+let link: string
 const baseURL = 'http://localhost:4321'
 beforeEach(async () => {
   database = createTestDb()
@@ -74,6 +75,7 @@ beforeEach(async () => {
     },
     async ({ text }) => {
       code = text.match(/\b\d{6}\b/)?.[0] ?? ''
+      link = text.match(/https?:\S+/)?.[0] ?? link
     },
   )
 })
@@ -137,6 +139,50 @@ for (const provider of ['google', 'github']) {
     expect(
       await runWithDb(database.db as unknown as Db, authenticatedPrincipal(session!.user.id)),
     ).toBeNull()
+  })
+}
+for (const { browser, kept } of [
+  { browser: 'the browser that signed up', kept: true },
+  { browser: 'another browser', kept: false },
+]) {
+  it(`verifying an unverified provider email from ${browser} ${kept ? 'keeps' : 'drops'} its access`, async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    verified = false
+    await runWithDb(database.db as unknown as Db, updateRegistrationPolicy(true))
+    const { cookie } = await oauth('github')
+
+    await auth.handler(new Request(link, { headers: { cookie: kept ? cookie : '' } }))
+
+    const session = await auth.api.getSession({ headers: new Headers({ cookie }) })
+    expect(session?.user.emailVerified).toBe(kept ? true : undefined)
+    const { response } = await oauth('github')
+    expect(response.headers.get('location')).toBe(kept ? '/' : '/login?error=account_not_linked')
+  })
+}
+for (const { account, browser, kept } of [
+  { account: 'a verified account', browser: 'another browser', kept: true },
+  { account: 'an unverified account', browser: 'the browser that signed up', kept: true },
+  { account: 'an unverified account', browser: 'another browser', kept: false },
+]) {
+  it(`recovering ${account} from ${browser} ${kept ? 'keeps' : 'drops'} its provider`, async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    verified = account === 'a verified account'
+    await runWithDb(database.db as unknown as Db, updateRegistrationPolicy(true))
+    const { cookie } = await oauth('github')
+    await post('/email-otp/send-verification-otp', { email, type: 'forget-password' })
+
+    const recovered = await post(
+      '/email-otp/reset-password',
+      { email, otp: code, password: 'recovered-password' },
+      browser === 'another browser' ? '' : cookie,
+    )
+
+    expect(recovered.status).toBe(200)
+    expect((await post('/sign-in/email', { email, password: 'recovered-password' })).status).toBe(
+      200,
+    )
+    const { response } = await oauth('github')
+    expect(response.headers.get('location')).toBe(kept ? '/' : '/login?error=account_not_linked')
   })
 }
 it('rejects implicit matching-email linking and allows deliberate verified linking', async () => {

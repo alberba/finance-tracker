@@ -25,6 +25,14 @@ const BUILD_HEADER = 'X-Build'
 // On a stored page: the server had another one, and its build could not be stored.
 const BEHIND_HEADER = 'X-Behind'
 
+// The proxy's answers while the app is down, and the maintenance notice.
+const SERVER_DOWN = [502, 503, 504]
+
+const SERVER_TIMEOUT_MS = 5000
+
+// Another person's case, open only while the permission lasts: it never stays on this device.
+const isSupportPage = (url) => url.pathname.startsWith('/soporte/')
+
 // Cache reads ignore `Vary`: static assets can answer `Vary: Origin`, and the request that filled an entry need not carry
 // the same headers as the CORS font request that reads it. Entries are keyed by
 // URL.
@@ -47,6 +55,8 @@ self.addEventListener('activate', (event) => {
         .then((keys) =>
           Promise.all(keys.filter((key) => key !== CACHE_VERSION).map((key) => caches.delete(key))),
         ),
+      // Earlier workers stored them. A new CACHE_VERSION would also drop the pages the app opens offline.
+      forgetSupportPages(),
       // The browser asks for the page while this worker is still starting up.
       self.registration.navigationPreload?.enable(),
     ]),
@@ -65,7 +75,7 @@ self.addEventListener('fetch', (event) => {
 
   if (request.method !== 'GET' || url.origin !== self.location.origin) return
 
-  if (url.pathname.startsWith('/api/') || url.pathname === '/login') {
+  if (url.pathname.startsWith('/api/') || isNeverKept(url)) {
     // Never cached. A navigation still takes the preloaded answer: left alone, the
     // browser asks again, and an OAuth callback or a mailed link only works once.
     if (request.mode === 'navigate') event.respondWith(fromNetwork(event))
@@ -94,6 +104,10 @@ self.addEventListener('message', (event) => {
   event.waitUntil(cacheResourceUrls(event.data.urls))
 })
 
+function isNeverKept(url) {
+  return url.pathname === '/login' || isSupportPage(url)
+}
+
 async function cacheResourceUrls(urls) {
   const cache = await caches.open(CACHE_VERSION)
   const sameOriginUrls = [...new Set(urls)]
@@ -103,7 +117,7 @@ async function cacheResourceUrls(urls) {
       (url) =>
         url.origin === self.location.origin &&
         !url.pathname.startsWith('/api/') &&
-        url.pathname !== '/login' &&
+        !isNeverKept(url) &&
         !url.searchParams.has('invitation'),
     )
 
@@ -112,9 +126,10 @@ async function cacheResourceUrls(urls) {
       const request = new Request(url, { credentials: 'same-origin' })
       const cached = await cache.match(request, { ignoreVary: true })
       if (cached && (!isPage(cached) || isComplete(cached))) return
+      const forgotten = pagesForgotten
       const response = await fetch(request)
       if (response.ok && !response.redirected) {
-        await store(cache, request, response)
+        await store(cache, request, response, forgotten)
       }
     }),
   )
@@ -138,16 +153,20 @@ function isComplete(page) {
   return page.headers.has(BUILD_HEADER)
 }
 
-function store(cache, request, response) {
-  return isPage(response) ? storePage(cache, request, response) : cache.put(request, response)
+function store(cache, request, response, forgotten) {
+  return isPage(response)
+    ? storePage(cache, request, response, forgotten)
+    : cache.put(request, response)
 }
 
 let pagesForgotten = 0
 let lastPageStored = Promise.resolve()
 
-/** One page at a time: during a deploy, two launches can bring different builds. */
-function storePage(cache, request, response) {
-  const forgotten = pagesForgotten
+/**
+ * One page at a time: during a deploy, two launches can bring different builds.
+ * `forgotten` is the value of `pagesForgotten` when the page was requested.
+ */
+function storePage(cache, request, response, forgotten) {
   const stored = lastPageStored.then(async () => {
     const html = await response.text()
     const build = await (await fetch(BUILD_FILES, { cache: 'no-cache' })).json()
@@ -240,10 +259,20 @@ async function forgetPages() {
   )
 }
 
+async function forgetSupportPages() {
+  const cache = await caches.open(CACHE_VERSION)
+  const requests = await cache.keys()
+  await Promise.all(
+    requests
+      .filter((request) => isSupportPage(new URL(request.url)))
+      .map((request) => cache.delete(request)),
+  )
+}
+
 /** Stores a copy without holding the response back until it is written. */
-function keepCopy(event, cache, response) {
+function keepCopy(event, cache, response, forgotten) {
   if (response.ok && !response.redirected) {
-    event.waitUntil(store(cache, event.request, response.clone()).catch(() => undefined))
+    event.waitUntil(store(cache, event.request, response.clone(), forgotten).catch(() => undefined))
   }
 }
 
@@ -251,15 +280,29 @@ async function fromNetwork(event) {
   return (await event.preloadResponse) || fetch(event.request)
 }
 
+/** The stored copy of the page is for when the server is down, hung or out of reach; any other answer is shown. */
 async function networkFirst(event) {
   const { request } = event
+  const forgotten = pagesForgotten
+  const network = fromNetwork(event)
+  const timeout = new Promise((resolve) => setTimeout(resolve, SERVER_TIMEOUT_MS))
+  const response = await Promise.race([network, timeout]).catch(() => undefined)
   const cache = await caches.open(CACHE_VERSION)
+
+  if (!response || SERVER_DOWN.includes(response.status)) {
+    const stored = await cache.match(request, { ignoreVary: true })
+    if (stored) {
+      event.waitUntil(refreshPage(event, cache, network, forgotten).catch(() => undefined))
+      return stored
+    }
+  }
+
   try {
-    const response = await fromNetwork(event)
-    keepCopy(event, cache, response)
-    return response
+    const answer = await network
+    keepCopy(event, cache, answer, forgotten)
+    return answer
   } catch {
-    return (await cache.match(request)) || (await cache.match('/'))
+    return cache.match('/')
   }
 }
 
@@ -270,22 +313,23 @@ async function launchPage(event) {
   // A copy that may lack files, or that is behind the server, is only for when there is no network.
   if (!cached || !isComplete(cached) || cached.headers.has(BEHIND_HEADER))
     return networkFirst(event)
-  event.waitUntil(refreshLaunchPage(event, cache).catch(() => undefined))
+  event.waitUntil(
+    refreshPage(event, cache, fromNetwork(event), pagesForgotten).catch(() => undefined),
+  )
   return cached
 }
 
-async function refreshLaunchPage(event, cache) {
-  const { request } = event
-  const response = await fromNetwork(event)
+/** Updates the copy of a page already shown from that copy. */
+async function refreshPage({ request }, cache, network, forgotten) {
+  const response = await network
   if (response.type === 'opaqueredirect') {
-    // The session is over: drop the copy and let the open page follow the server to the login.
-    await cache.delete(request, { ignoreVary: true })
-    const client = await self.clients.get(event.resultingClientId)
-    await client?.navigate(request.url)
+    // The session is over: whoever signs in next must not get these pages. The open one stays, since
+    // it may hold a half-written form; its data requests get a 401 and it shows the notice.
+    await forgetPages()
     return
   }
   if (!response.ok || response.redirected) return
-  await store(cache, request, response).catch(() => markBehind(cache, request))
+  await store(cache, request, response, forgotten).catch(() => markBehind(cache, request))
 }
 
 /** A file that never arrives must not hold the app on an old version. */
@@ -301,8 +345,9 @@ async function cacheFirst(event) {
   const cache = await caches.open(CACHE_VERSION)
   const cached = await cache.match(event.request, { ignoreVary: true })
   if (cached) return cached
+  const forgotten = pagesForgotten
   const response = await fetch(event.request)
-  keepCopy(event, cache, response)
+  keepCopy(event, cache, response, forgotten)
   return response
 }
 
@@ -310,9 +355,10 @@ async function staleWhileRevalidate(event) {
   const { request } = event
   const cache = await caches.open(CACHE_VERSION)
   const cached = await cache.match(request, { ignoreVary: true })
+  const forgotten = pagesForgotten
   const network = fetch(request)
     .then((response) => {
-      keepCopy(event, cache, response)
+      keepCopy(event, cache, response, forgotten)
       return response
     })
     .catch(() => null)

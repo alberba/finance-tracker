@@ -1,11 +1,11 @@
 import {
   deriveContributionFlow,
-  deriveDefaultLiquidityAccountIds,
   sanitizeFlowAllocations,
 } from '../../scripts/contribution-workflow'
 import { connectionsToAttend } from '../../domain/integrations/attention'
 import { getFirstUpcomingChargeDate } from '../../scripts/subscriptions'
 import { carriesDestination } from '../../domain/transactions/movement-types'
+import { oldestFirst } from '../../domain/transactions/order'
 import {
   isInstrumentType,
   isSubscriptionFrequency,
@@ -167,19 +167,13 @@ export function projectSyncState(bootstrap: SyncBootstrap, year = new Date().get
   projected.accounts = bootstrap.accounts.map((account) => ({ ...account }))
   {
     const validAccountIds = new Set(projected.accounts.map((account) => account.id))
-    const configured = [
+    projected.twrLiquidityAccountIds = [
       ...new Set(
         (bootstrap.twrLiquidityAccounts || [])
           .map((entry) => entry.accountId.trim())
           .filter((accountId) => validAccountIds.has(accountId)),
       ),
     ]
-    projected.twrLiquidityAccountIds =
-      configured.length > 0
-        ? configured
-        : deriveDefaultLiquidityAccountIds(
-            projected.accounts.filter((account) => account.kind === 'cash'),
-          ).filter((accountId) => validAccountIds.has(accountId))
   }
 
   // Categories keep the server's own id (#607): the lists by type and the
@@ -579,7 +573,7 @@ export function projectSyncState(bootstrap: SyncBootstrap, year = new Date().get
     }),
   )
 
-  projected.transactions.sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id))
+  projected.transactions.sort(oldestFirst)
   projected.contributions.sort(
     (a, b) =>
       (a.portfolioDate || a.date).localeCompare(String(b.portfolioDate || b.date)) ||

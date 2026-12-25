@@ -1,7 +1,6 @@
 import { accountsOfKind } from '../../lib/accounts'
 import { categoryNamed } from '../../lib/categories'
 import type { MonthOrStart } from '../../lib/month'
-import { findLiquidityTargets } from '../../scripts/contribution-workflow'
 import type { Entity, State } from '../../scripts/types'
 import { round2 } from '../../scripts/utils'
 import { accountLedgers, bookValue, monthEnd, type AccountLedgers } from './account-ledger'
@@ -39,10 +38,10 @@ export function resolveInvestmentCategory(
   return categoryNamed(state.categories, 'investment', fallbackCategory)?.id ?? null
 }
 
-/** The cash accounts the TWR portfolio counts besides the investment ones. */
+/** The cash accounts marked as liquidity, which the TWR portfolio counts besides the investment ones. */
 export function twrLiquidityAccounts(state: State): Entity[] {
-  return findLiquidityTargets(accountsOfKind(state.accounts, 'cash'), state.twrLiquidityAccountIds)
-    .matched
+  const marked = new Set(state.twrLiquidityAccountIds)
+  return accountsOfKind(state.accounts, 'cash').filter(({ id }) => marked.has(id))
 }
 
 /** The liquidity the TWR portfolio adds to the investment, at any month end. */

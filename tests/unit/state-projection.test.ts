@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
+import { buildInvestmentToday } from '../../src/domain/investment/positions'
+import { buildInvestmentDashboardViewModel } from '../../src/domain/investment/view-model'
 import { accountsOfKind } from '../../src/lib/accounts'
 import { projectSyncState, type SyncBootstrap } from '../../src/lib/client/state-projection'
 
@@ -263,5 +265,69 @@ describe('projectSyncState', () => {
     )
     expect(state.quotes['local-catalog']).toBeUndefined()
     expect(state.transactions[0].instrumentId).toBe('catalog-1')
+  })
+})
+
+describe('la cartera de la TWR, desde lo que guarda el servidor', () => {
+  /** 10.000 € en «ING» y 10 títulos comprados a 100 € desde ella, que hoy cotizan a 120 €. */
+  function twrToday() {
+    const data = bootstrap()
+    data.settings = { currency: 'EUR' }
+    data.accounts = [
+      { id: 'ing', name: 'ING', kind: 'cash', openingBalance: 10000 },
+      { id: 'fund', name: 'Fondos', kind: 'investment', openingBalance: 0 },
+    ]
+    data.twrLiquidityAccounts = []
+    data.transactions = [
+      {
+        ...data.transactions[0],
+        id: 'buy',
+        type: 'investment',
+        accountId: 'ing',
+        destinationAccountId: 'fund',
+        categoryId: null,
+        date: '2026-01-10',
+        amount: 1000,
+        side: 'buy',
+        units: 10,
+        unitPrice: 100,
+        instrumentId: 'vwce',
+      },
+    ]
+    const state = projectSyncState(data, 2026)
+    state.instruments = [
+      {
+        id: 'vwce',
+        type: 'etf',
+        symbol: 'VWCE',
+        market: 'XETRA',
+        currency: 'EUR',
+        provider: 'yahoo',
+        active: true,
+      },
+    ]
+    state.quotes = {
+      vwce: {
+        instrumentId: 'vwce',
+        price: 120,
+        currency: 'EUR',
+        timestamp: '2026-03-20T10:00:00Z',
+        fetchedAt: '2026-03-20T10:00:00Z',
+        dataType: 'unknown',
+        source: 'yahoo',
+        status: 'fresh',
+        isStale: false,
+        previousClose: null,
+        changePercent: null,
+      },
+    }
+    const today = buildInvestmentToday(state, { date: '2026-03-20' })
+    return buildInvestmentDashboardViewModel(state, 3, 'twr', today)
+  }
+
+  it('una cuenta «ING» sin marcar no entra en la cartera por su nombre', () => {
+    const vm = twrToday()
+    expect(vm.portfolioValue).toBe(1200)
+    expect(vm.displayReturn).toBeCloseTo(20, 6)
   })
 })

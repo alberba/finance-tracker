@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { computed, shallowRef } from 'vue'
 
+import { oldestFirst } from '../domain/transactions/order'
 import { accountsOfKind } from '../lib/accounts'
 import { DEFAULT_INVESTMENT_GROUPING } from '../lib/investment-grouping'
 import { roundMoney } from '../lib/money'
@@ -76,7 +77,7 @@ export function createEmptyState(year = new Date().getFullYear()): State {
   }
 }
 
-export function byDateThenId(
+function byDateThenId(
   left: { date: string; id: string },
   right: { date: string; id: string },
 ): number {
@@ -151,7 +152,7 @@ export const useFinancialStateStore = defineStore('financial-state', () => {
   function commitState(mutator: (draft: State) => void): State {
     const draft = structuredClone(state.value)
     mutator(draft)
-    draft.transactions.sort(byDateThenId)
+    draft.transactions.sort(oldestFirst)
     draft.contributions.sort((a, b) =>
       byDateThenId(
         { date: a.portfolioDate || a.date, id: a.id },

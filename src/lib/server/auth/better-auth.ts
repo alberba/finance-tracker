@@ -14,6 +14,7 @@ import {
   registrationInvitation,
 } from '../../../db/repositories/authentication'
 import type { RuntimeEnv } from '../runtime-env'
+import { accountCreatorPlugin } from './account-creator'
 import { runWithDb } from '../../../db/database'
 
 export interface AuthenticationEmail {
@@ -113,7 +114,12 @@ export function createAuthentication(
         rateLimit: schema.authRateLimit,
       },
     }),
-    user: { additionalFields: { invitationId: { type: 'string', required: false, input: false } } },
+    user: {
+      additionalFields: {
+        // Not returned: a sign-up for an existing email cannot answer with the same value.
+        invitationId: { type: 'string', required: false, input: false, returned: false },
+      },
+    },
     session: { expiresIn: 30 * 86400, updateAge: 3600, cookieCache: { enabled: false } },
     account: {
       accountLinking: {
@@ -202,6 +208,7 @@ export function createAuthentication(
           ],
         },
       },
+      accountCreatorPlugin(db, env),
       emailOTP({
         otpLength: 6,
         expiresIn: 600,
