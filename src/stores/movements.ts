@@ -901,8 +901,8 @@ export const useMovementsStore = defineStore('movements', () => {
   }
 
   /**
-   * The subscription about to change, with what it already owes charged as it was: its new dates
-   * would leave that charge behind.
+   * The subscription about to change or be deleted, with what it already owes charged as it was:
+   * otherwise that charge would be left behind.
    */
   async function chargedUpToToday(
     seen: Subscription,
@@ -986,15 +986,20 @@ export const useMovementsStore = defineStore('movements', () => {
     })
   }
 
-  function deleteSubscription(id: string): Promise<boolean> {
-    const version = financialStateStore.subscriptions.find((item) => item.id === id)?.version
+  async function deleteSubscription(id: string): Promise<boolean> {
+    const seen = financialStateStore.subscriptions.find((item) => item.id === id)
+    const { known, charges } =
+      seen && isDue(seen) ? await chargedUpToToday(seen) : { known: seen, charges: 0 }
     financialStateStore.commitState((draft) => {
       draft.subscriptions = draft.subscriptions.filter((item) => item.id !== id)
     })
-    return confirmSaved(publishShownSubscription(id, publishSubscriptionRemove(id, version)), {
-      saved: 'Suscripción eliminada.',
-      failed: 'No se pudo eliminar la suscripción. Inténtalo de nuevo.',
-    })
+    return confirmSaved(
+      publishShownSubscription(id, publishSubscriptionRemove(id, known?.version)),
+      {
+        saved: withCharges('Suscripción eliminada', charges),
+        failed: 'No se pudo eliminar la suscripción. Inténtalo de nuevo.',
+      },
+    )
   }
 
   return {

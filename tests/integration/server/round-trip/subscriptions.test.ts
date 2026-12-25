@@ -389,6 +389,22 @@ describe('round trip: subscriptions', () => {
         nextChargeDate: '2026-10-14',
       })
     })
+
+    it('al borrarla antes de que se apunte, queda el gasto sin ella y lo dice', async () => {
+      const { useMovementsStore } = await import('../../../../src/stores/movements')
+      const { subscription } = await createNetflix('2026-09-14')
+      vi.setSystemTime('2026-09-15T10:00:00Z')
+      const toast = document.createElement('div')
+      toast.id = 'toast'
+      document.body.append(toast)
+      expect(await useMovementsStore().deleteSubscription(subscription.id)).toBe(true)
+      expect(toast.textContent).toContain('Suscripción eliminada y 1 gasto generado.')
+      toast.remove()
+
+      const reloaded = await trip.reload()
+      expect(chargesOf(reloaded)).toEqual([['2026-09-14', 13.99]])
+      expect(reloaded.subscriptions).toEqual([])
+    })
   })
 
   it('una fecha vacía o inválida impide guardar y no altera la suscripción', async () => {
