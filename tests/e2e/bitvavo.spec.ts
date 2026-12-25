@@ -595,9 +595,10 @@ test('resolves an ambiguous operation from the reconciliation inbox without dupl
     await inbox
       .getByRole('button', { name: /^Vincular a la ocurrencia/ })
       .first()
-      .click()
+      .press('Enter')
     await expect(page.locator('[data-reconciliation-item]')).toHaveCount(0)
     await expect(page.locator('[data-reconciliation-notice]')).toContainText('conciliada')
+    await expect(page.getByRole('heading', { name: 'Conciliación' })).toBeFocused()
     await bitvavo.tracker.openInvestment()
     await expect(bitvavo.investmentAttention).toHaveCount(0)
 
@@ -815,12 +816,14 @@ test('asks in Conciliación about purchases written offline that Bitvavo had bro
     await expect(bitvavo.possibleTwins).toHaveCount(2)
     await bitvavo.possibleTwins
       .getByRole('button', { name: /^Es la misma: Compra BTC del 2 ene/ })
-      .click()
+      .press('Enter')
     await expect(bitvavo.possibleTwins).toHaveCount(1)
+    await expect(bitvavo.possibleTwins.getByRole('heading')).toBeFocused()
     await bitvavo.possibleTwins
       .getByRole('button', { name: /^Son dos: Compra BTC del 3 ene/ })
-      .click()
+      .press('Enter')
     await expect(bitvavo.possibleTwins).toHaveCount(0)
+    await expect(page.getByRole('heading', { name: 'Conciliación' })).toBeFocused()
     await tracker.waitForSync()
 
     await tracker.reload()

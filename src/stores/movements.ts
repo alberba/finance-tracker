@@ -655,7 +655,7 @@ export const useMovementsStore = defineStore('movements', () => {
     })
   }
 
-  /** «Son dos»: this movement is not the one a provider brought, and is not asked about again. */
+  /** «Son dos»: it is not the one a provider brought, nor asked about again. Conciliación says so. */
   async function keepBoth(id: string): Promise<boolean> {
     const known = financialStateStore.transactions.find((item) => item.id === id)
     if (!known) return false
@@ -671,7 +671,6 @@ export const useMovementsStore = defineStore('movements', () => {
       })
     })
     return confirmSaved(publishShown([id], publishMovementUpdate(id, known)), {
-      saved: 'Se quedan los dos movimientos.',
       failed: RETRY_MOVEMENT,
     })
   }

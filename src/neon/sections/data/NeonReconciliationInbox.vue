@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { storeToRefs } from 'pinia'
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 
+import { recoverFocus } from '../../../lib/client/focus'
 import type { ReconciliationReviewDecision } from '../../../lib/integration-types'
 import { useFinancialStateStore } from '../../../stores/financial-state'
 import { useMovementsStore } from '../../../stores/movements'
@@ -16,7 +17,7 @@ import { possibleTwinViews, reconciliationReviewViews } from './reconciliation-v
 // Each one shows the provider, its canonical operation and the candidates
 // (recurring occurrences with rule/date/planned amount, manual Movements);
 // linking or creating goes through the common reconciliation service. With
-// nothing to decide, no error and nothing just resolved, there is no block.
+// nothing to decide, no error and nothing being or just resolved, there is no block.
 const store = useReconciliationStore()
 const financialStateStore = useFinancialStateStore()
 const { connection, lastCheckedAt, revision } = storeToRefs(useSyncStore())
@@ -45,21 +46,48 @@ watch(lastCheckedAt, () => {
   if (loadError.value) void store.load()
 })
 
-function resolve(operationId: string, decision: ReconciliationReviewDecision): void {
-  void store.resolve(operationId, decision)
+/** An answered row leaves with its button: the focus goes on to the next one, or to the block's title. */
+async function answer(event: MouseEvent, send: () => Promise<unknown>): Promise<void> {
+  const button = event.currentTarget as HTMLElement
+  const block = button.closest('[data-reconciliation]')
+  const rows = () => [
+    ...(block?.querySelectorAll('[data-possible-twin], [data-reconciliation-item]') ?? []),
+  ]
+  const index = rows().findIndex((row) => row.contains(button))
+  await send()
+  await nextTick()
+  const left = rows()
+  const title = (left[index] ?? left.at(-1) ?? block)?.querySelector<HTMLElement>('h2, h3')
+  title?.setAttribute('tabindex', '-1')
+  recoverFocus(title)
 }
 
-async function keepBoth(movementId: string): Promise<void> {
-  keeping.value = true
-  await useMovementsStore()
-    .keepBoth(movementId)
-    .finally(() => (keeping.value = false))
+function resolve(
+  event: MouseEvent,
+  operationId: string,
+  decision: ReconciliationReviewDecision,
+): Promise<void> {
+  return answer(event, () => store.resolve(operationId, decision))
+}
+
+function keepBoth(event: MouseEvent, movementId: string): Promise<void> {
+  return answer(event, async () => {
+    keeping.value = true
+    error.value = ''
+    notice.value = ''
+    try {
+      const saved = await useMovementsStore().keepBoth(movementId)
+      if (saved) notice.value = 'Se quedan los dos movimientos.'
+    } finally {
+      keeping.value = false
+    }
+  })
 }
 </script>
 
 <template>
   <NeonCard
-    v-if="views.length || twins.length || message || notice"
+    v-if="views.length || twins.length || message || notice || busy"
     title="Conciliación"
     title-id="data-reconciliation-title"
     data-reconciliation
@@ -109,7 +137,10 @@ async function keepBoth(movementId: string): Promise<void> {
             :aria-busy="busyOperationId === twin.operationId"
             :aria-label="`Es la misma: ${twin.title} del ${twin.dateLabel}`"
             @click="
-              resolve(twin.operationId, { kind: 'mergeTwin', transactionId: twin.movementId })
+              resolve($event, twin.operationId, {
+                kind: 'mergeTwin',
+                transactionId: twin.movementId,
+              })
             "
           >
             Es la misma
@@ -117,7 +148,7 @@ async function keepBoth(movementId: string): Promise<void> {
           <NeonButton
             :disabled="busy"
             :aria-label="`Son dos: ${twin.title} del ${twin.dateLabel}`"
-            @click="keepBoth(twin.movementId)"
+            @click="keepBoth($event, twin.movementId)"
           >
             Son dos
           </NeonButton>
@@ -177,7 +208,7 @@ async function keepBoth(movementId: string): Promise<void> {
               :disabled="busy"
               :aria-busy="busyOperationId === review.id"
               :aria-label="review.linked.actionLabel"
-              @click="resolve(review.id, review.linked.decision)"
+              @click="resolve($event, review.id, review.linked.decision)"
             >
               Mantener
             </NeonButton>
@@ -205,7 +236,7 @@ async function keepBoth(movementId: string): Promise<void> {
                 :disabled="busy"
                 :aria-label="candidate.actionLabel"
                 :data-reconcile-candidate="candidate.id"
-                @click="resolve(review.id, candidate.decision)"
+                @click="resolve($event, review.id, candidate.decision)"
               >
                 Vincular
               </NeonButton>
@@ -220,7 +251,7 @@ async function keepBoth(movementId: string): Promise<void> {
             :aria-busy="busyOperationId === review.id"
             :aria-label="`Crear un movimiento nuevo para ${review.title}`"
             :data-reconcile-create="review.id"
-            @click="resolve(review.id, review.createDecision)"
+            @click="resolve($event, review.id, review.createDecision)"
           >
             Crear movimiento nuevo
           </NeonButton>
