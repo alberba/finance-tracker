@@ -3,6 +3,7 @@ import { shallowRef, watch, type ShallowRef } from 'vue'
 import { suggestYahooTicker } from '../../../domain/investment/ticker-suggestion'
 import { runClientHttp } from '../../../lib/client/runtime'
 import { fetchSymbolCandidates } from '../../../services/market-api'
+import { useFinancialStateStore } from '../../../stores/financial-state'
 
 /**
  * The Yahoo ticker proposed for each movement symbol (`XDWH` → `XDWH.DE`) of
@@ -12,6 +13,7 @@ import { fetchSymbolCandidates } from '../../../services/market-api'
 export function useTickerSuggestions(
   symbols: () => readonly string[],
 ): ShallowRef<Readonly<Record<string, string>>> {
+  const financialStateStore = useFinancialStateStore()
   const suggestions = shallowRef<Record<string, string>>({})
   const asked = new Set<string>()
   let queue = Promise.resolve()
@@ -27,6 +29,7 @@ export function useTickerSuggestions(
             const ticker = suggestYahooTicker(
               symbol,
               await runClientHttp(fetchSymbolCandidates(symbol)),
+              financialStateStore.currency,
             )
             if (ticker) suggestions.value = { ...suggestions.value, [symbol]: ticker }
           } catch {

@@ -15,21 +15,24 @@ const SUFFIX_ORDER = ['DE', 'MI', 'AS', 'PA', 'MC', 'BR', 'LS', 'VI', 'HE', 'IR'
 /**
  * The Yahoo ticker to propose for an asset whose movements carry `symbol`
  * (XDWH → XDWH.DE, BTC → BTC-EUR, AMZN → AMZN), from the search results; null
- * when no result is that same symbol on some exchange.
+ * when no result is that same symbol on some exchange. A cryptocurrency is quoted in `currency` when
+ * the search has that pair, and in euros otherwise: Yahoo has no BTC-CHF.
  */
 export function suggestYahooTicker(
   symbol: string,
   candidates: readonly SymbolCandidate[],
-  currency = 'EUR',
+  currency: string,
 ): string | null {
   const base = normalizeSymbol(symbol)
   if (!base) return null
-  const crypto = candidates.find(
-    (candidate) =>
-      candidate.type.toUpperCase() === 'CRYPTOCURRENCY' &&
-      normalizeSymbol(candidate.symbol).split('-')[0] === base,
-  )
-  if (crypto) return `${base}-${normalizeSymbol(currency) || 'EUR'}`
+  const pairs = candidates
+    .filter((candidate) => candidate.type.toUpperCase() === 'CRYPTOCURRENCY')
+    .map((candidate) => normalizeSymbol(candidate.symbol))
+    .filter((pair) => pair.split('-')[0] === base)
+  if (pairs.length) {
+    const own = `${base}-${normalizeSymbol(currency)}`
+    return pairs.includes(own) ? own : `${base}-EUR`
+  }
 
   const ranked = candidates
     .map((candidate) => normalizeSymbol(candidate.symbol))

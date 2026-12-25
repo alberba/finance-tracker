@@ -12,25 +12,33 @@ describe('símbolo de Yahoo propuesto a partir del de los movimientos', () => {
       suggestYahooTicker(
         'IQQI',
         candidates(['IQQI', 'ETF'], ['IQQI.MU', 'ETF'], ['IQQI.DE', 'ETF'], ['IQQID.XD', 'ETF']),
+        'EUR',
       ),
     ).toBe('IQQI.DE')
-    expect(suggestYahooTicker('AGED', candidates(['AGED.L', 'ETF'], ['AGED.MI', 'ETF']))).toBe(
-      'AGED.MI',
-    )
+    expect(
+      suggestYahooTicker('AGED', candidates(['AGED.L', 'ETF'], ['AGED.MI', 'ETF']), 'EUR'),
+    ).toBe('AGED.MI')
     expect(
       suggestYahooTicker(
         'AMZN',
         candidates(['AMZU', 'ETF'], ['AMZN', 'EQUITY'], ['AMZN.TO', 'EQUITY']),
+        'EUR',
       ),
     ).toBe('AMZN')
   })
 
-  it('propone una criptomoneda en euros aunque Yahoo dé primero el par en dólares', () => {
+  it.each([
+    ['EUR', 'BTC-EUR'],
+    ['USD', 'BTC-USD'],
+    // Yahoo no tiene BTC-CHF.
+    ['CHF', 'BTC-EUR'],
+  ])('con la moneda base %s propone %s para una criptomoneda', (currency, ticker) => {
     expect(
       suggestYahooTicker(
         'BTC',
         candidates(['BTC-USD', 'CRYPTOCURRENCY'], ['BTC=F', 'FUTURE'], ['GBTC', 'ETF']),
+        currency,
       ),
-    ).toBe('BTC-EUR')
+    ).toBe(ticker)
   })
 })
