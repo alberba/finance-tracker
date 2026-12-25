@@ -39,7 +39,7 @@ function syncedCell(
 }
 
 /**
- * Upserts one budget cell. Its identity never travels in the update patch —
+ * Upserts one budget cell; false when it was not queued. Its identity never travels in the update patch —
  * `entityUpdateSchemas.budgetEntry` only declares `amount`/`currency`.
  */
 export function publishBudgetCellSet(
@@ -48,10 +48,10 @@ export function publishBudgetCellSet(
   month: Month,
   amount: number,
   currency: string,
-): Effect.Effect<void, IntentionError, ClientRuntimeServices> {
+): Effect.Effect<boolean, IntentionError, ClientRuntimeServices> {
   return Effect.gen(function* () {
     yield* awaitQueuedCreate('category', categoryId)
-    yield* syncUpsertByKey(
+    return yield* syncUpsertByKey(
       'budgetEntry',
       syncedCell(categoryId, year, month),
       (entry) => entry.categoryId === categoryId && entry.year === year && entry.month === month,
@@ -62,19 +62,19 @@ export function publishBudgetCellSet(
 }
 
 /**
- * Upserts several budget cells, all in the queue or none: closing the app halfway never leaves part
+ * Upserts several budget cells, all in the queue or none (then false): closing the app halfway never leaves part
  * of a plan. With `onlyIfMissing`, a new cell that another device already created keeps its amount.
  */
 export function publishBudgetCells(
   cells: readonly BudgetCell[],
   currency: string,
   { onlyIfMissing = false }: { onlyIfMissing?: boolean } = {},
-): Effect.Effect<void, IntentionError, ClientRuntimeServices> {
+): Effect.Effect<boolean, IntentionError, ClientRuntimeServices> {
   return Effect.gen(function* () {
     for (const categoryId of new Set(cells.map((cell) => cell.categoryId))) {
       yield* awaitQueuedCreate('category', categoryId)
     }
-    yield* syncUpsertAllByKey(
+    return yield* syncUpsertAllByKey(
       'budgetEntry',
       cells.map(({ categoryId, year, month, amount }) => ({
         existing: syncedCell(categoryId, year, month),

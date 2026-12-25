@@ -20,11 +20,14 @@ import NeonScrollArea from '../../ui/NeonScrollArea.vue'
 
 // The categories × months grid of «El año» (year or quarter): per cell what
 // was recorded and, under it, the plan, which a click turns into a field.
-defineProps<{ type: BudgetType; view: Exclude<YearView, 'month'>; grid: Grid }>()
-const emit = defineEmits<{
-  plan: [categoryId: string]
-  update: [categoryId: string, month: Month, value: number]
+const props = defineProps<{
+  type: BudgetType
+  view: Exclude<YearView, 'month'>
+  grid: Grid
+  /** Saves one month of a category; false when it was not saved. */
+  update: (categoryId: string, month: Month, value: number) => Promise<boolean>
 }>()
+const emit = defineEmits<{ plan: [categoryId: string] }>()
 
 const editing = ref<string | null>(null)
 
@@ -32,9 +35,10 @@ function keyOf(categoryId: string, month: Month): string {
   return `${categoryId}|${month}`
 }
 
-function save(categoryId: string, cell: GridCell, value: number): void {
-  editing.value = null
-  emit('update', categoryId, cell.month, value)
+async function save(categoryId: string, cell: GridCell, value: number): Promise<boolean> {
+  const saved = await props.update(categoryId, cell.month, value)
+  if (saved && editing.value === keyOf(categoryId, cell.month)) editing.value = null
+  return saved
 }
 
 const TONE_TEXT = { gain: 'text-gain', loss: 'text-loss' } as const
@@ -140,7 +144,7 @@ function figureClass(tone: 'gain' | 'loss' | null, actual: number | null): strin
                   :plan="cell.plan"
                   :label="cell.editLabel"
                   :save-label="saveLabel(row.category, cell.month)"
-                  @save="(value) => save(row.categoryId, cell, value)"
+                  :save="(value) => save(row.categoryId, cell, value)"
                   @cancel="editing = null"
                 />
                 <button

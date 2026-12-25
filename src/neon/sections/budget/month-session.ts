@@ -101,18 +101,24 @@ export function useMonthCover() {
   )
 
   /** Repeats last year's plan in the months of this one that have none. */
-  function copyPlan(): void {
+  async function copyPlan(): Promise<void> {
     const { year } = viewModel.value
     const { writes } = copy.value
-    budgetStore.saveBudgetPlans(
+    const saved = await budgetStore.saveBudgetPlans(
       writes.map(({ categoryId, after }) => ({ categoryId, plan: after })),
       year,
       { onlyIfMissing: true },
     )
-    screens.copied = {
+    if (!saved) return
+    const copied = {
       message: `Plan de ${year - 1} copiado`,
-      undo: () => undoPlanWrites(writes, year, { onlyIfMissing: true }),
+      async undo() {
+        const undone = await undoPlanWrites(writes, year, { onlyIfMissing: true })
+        // The notice closed with the press. A new one offers to try again, over the failure's: it tells it too.
+        if (!undone) screens.copied = { ...copied, message: 'No se pudo deshacer la copia' }
+      },
     }
+    screens.copied = copied
   }
 
   // The panel keeps the last category while it slides out.

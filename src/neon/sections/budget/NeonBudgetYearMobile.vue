@@ -85,11 +85,9 @@ function openPlan(categoryId: string): void {
   planOpen.value = true
 }
 
-function savePlan(plan: number[]): void {
-  if (planCategoryId.value && !needsCategories.value) {
-    budgetStore.saveBudgetPlan(planCategoryId.value, viewModel.value.year, plan)
-  }
-  planOpen.value = false
+async function savePlan(plan: number[]): Promise<boolean> {
+  if (!planCategoryId.value || needsCategories.value) return true
+  return budgetStore.saveBudgetPlan(planCategoryId.value, viewModel.value.year, plan)
 }
 
 const circle =
@@ -277,6 +275,6 @@ const circle =
     :row="planRow"
     :year="viewModel.year"
     :current-month="viewModel.currentMonth"
-    @save="savePlan"
+    :save="savePlan"
   />
 </template>

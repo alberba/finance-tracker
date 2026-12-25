@@ -23,6 +23,7 @@ import {
 } from '../operation'
 import type { MovementCommandPlan, MovementPublicationInput } from './movement-publication'
 import type { ClientRuntimeServices } from './runtime'
+import { nothingToSend } from './unsaved-rows'
 
 /**
  * Movement writes as domain intentions (#611, following the pattern #607
@@ -90,13 +91,16 @@ export function publishMovementsUpdate(
 ): MovementEffect<boolean> {
   return Effect.gen(function* () {
     const publications: (MovementPublicationInput | null)[] = []
+    let allSaved = true
     for (const id of ids) {
       // Re-read on every step: another command may have edited or deleted the
       // movement while this one was resolving references.
       const publication = yield* buildMovementSavePublication(id, 'update', knownById?.get(id))
-      if (liveMovement(id) && !changesNothing(publication)) publications.push(publication)
+      if (!liveMovement(id)) continue
+      if (!changesNothing(publication)) publications.push(publication)
+      else if (!(yield* nothingToSend(id))) allSaved = false
     }
-    return yield* publishSavePublications(publications)
+    return (yield* publishSavePublications(publications)) && allSaved
   })
 }
 

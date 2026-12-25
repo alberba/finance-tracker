@@ -48,7 +48,7 @@ describe('round trip: categorías por id', () => {
     const budgetYear = useFinancialStateStore().state.year
     useBudgetStore().updateBudgetValue(expense!.id, budgetYear, 1, 100)
     expect(
-      useGoalsStore().addSavingGoal({
+      await useGoalsStore().addSavingGoal({
         name: 'Viaje',
         categoryId: saving!.id,
         targetAmount: 500,

@@ -26,6 +26,7 @@ import { publishMovementCreate } from '../lib/client/movement-commands'
 import type { Transaction } from '../scripts/types'
 import { isTrade } from '../domain/transactions/movement-types'
 import { monthFromISO, todayISO, uid } from '../scripts/utils'
+import { confirmSaved } from './confirm-saved'
 import { useFinancialStateStore } from './financial-state'
 import { useSyncStore } from './sync'
 import { useStockEventsStore } from './stockevents'
@@ -139,11 +140,14 @@ export const useInvestmentStore = defineStore('investment', () => {
     )
   }
 
-  /** Saves an operation; with `askIfShort`, one that sells units not held is asked about instead. */
-  function addMovement(
+  /**
+   * Saves an operation; with `askIfShort`, one that sells units not held is asked about instead.
+   * False when it was not saved.
+   */
+  async function addMovement(
     input: NewInvestmentMovementInput,
     { askIfShort }: { askIfShort?: (shortfall: UnitShortfall) => void } = {},
-  ): boolean {
+  ): Promise<boolean> {
     const side = normalizeInvestmentSide(input.side)
     const symbol = normalizeInvestmentSymbol(input.symbol)
     const date = input.date.trim() || todayISO()
@@ -264,18 +268,20 @@ export const useInvestmentStore = defineStore('investment', () => {
     financialStateStore.commitState((draft) => {
       draft.transactions.push(transaction)
     })
-    const warnIfInvestmentNotSaved = (published: Promise<boolean>) =>
-      void published.then((saved) => {
-        if (!saved) showToast('No se pudo guardar el movimiento de inversión.')
-      })
     const syncStore = useSyncStore()
     const published = syncStore.queueShown('transactions', [transaction.id], async () => {
-      if (createdInstrument) await marketStore.queueInstrumentCreate(createdInstrument)
+      if (createdInstrument)
+        await syncStore.queueShown('instruments', [createdInstrument.id], () =>
+          marketStore.queueInstrumentCreate(createdInstrument),
+        )
       return syncStore.runIntention(publishMovementCreate(transaction.id, transaction), false)
     })
-    warnIfInvestmentNotSaved(published)
-    void published.then(() => marketStore.adoptPriceSource(instrumentId))
-    showToast('Movimiento de inversión guardado.')
+    const saved = await confirmSaved(published, {
+      saved: 'Movimiento de inversión guardado.',
+      failed: 'No se pudo guardar el movimiento de inversión. Inténtalo de nuevo.',
+    })
+    if (!saved) return false
+    void marketStore.adoptPriceSource(instrumentId)
     void stockEventsStore.syncMovement(transaction, { toCash: input.toCash })
     return true
   }

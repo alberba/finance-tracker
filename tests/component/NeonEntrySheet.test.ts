@@ -65,6 +65,12 @@ afterEach(() => {
   wrappers.splice(0).forEach((wrapper) => wrapper.unmount())
 })
 
+/** Submits and waits for the queue's answer. */
+async function submit(wrapper: Awaited<ReturnType<typeof openSheet>>): Promise<void> {
+  await wrapper.get('form').trigger('submit')
+  await flushPromises()
+}
+
 async function openSheet(open = () => useEntrySheet().openEntrySheet()) {
   const wrapper = mount(NeonEntrySheet, { attachTo: document.body, global: { plugins: [pinia] } })
   wrappers.push(wrapper)
@@ -85,7 +91,7 @@ describe('NeonEntrySheet', () => {
     const wrapper = await openSheet()
     await wrapper.get(`[data-entry-type="${type}"]`).trigger('click')
     await wrapper.get('[name="amount"]').setValue('12,5')
-    await wrapper.get('form').trigger('submit')
+    await submit(wrapper)
 
     expect(transactions()).toHaveLength(1)
     expect(transactions()[0]).toMatchObject({ type, categoryId: category, amount: 12.5 })
@@ -95,7 +101,7 @@ describe('NeonEntrySheet', () => {
   it('guarda «1.250» como mil doscientos cincuenta en el escritorio', async () => {
     const wrapper = await openSheet()
     await wrapper.get('[name="amount"]').setValue('1.250')
-    await wrapper.get('form').trigger('submit')
+    await submit(wrapper)
 
     expect(transactions()).toMatchObject([{ amount: 1250 }])
   })
@@ -114,7 +120,7 @@ describe('NeonEntrySheet', () => {
     await wrapper.get('[name="symbol"]').setValue('VWCE')
     await wrapper.get('[name="units"]').setValue('2')
     await wrapper.get('[name="unitPrice"]').setValue('100')
-    await wrapper.get('form').trigger('submit')
+    await submit(wrapper)
 
     expect(transactions()).toMatchObject([
       {
@@ -133,7 +139,7 @@ describe('NeonEntrySheet', () => {
     const amount = wrapper.get<HTMLInputElement>('[name="amount"]')
     await new Promise((resolve) => requestAnimationFrame(resolve))
     wrapper.get<HTMLInputElement>('[name="description"]').element.focus()
-    await wrapper.get('form').trigger('submit')
+    await submit(wrapper)
     await nextTick()
 
     const error = wrapper.get('[role="alert"]')
@@ -152,14 +158,14 @@ describe('NeonEntrySheet', () => {
 
     // Another type has other fields: the error does not stay behind.
     await amount.setValue('')
-    await wrapper.get('form').trigger('submit')
+    await submit(wrapper)
     expect(wrapper.findAll('[role="alert"]')).toHaveLength(1)
     await wrapper.get('[data-entry-type="investment"]').trigger('click')
     expect(wrapper.find('[role="alert"]').exists()).toBe(false)
 
     // Nor does it wait for the next opening.
     await wrapper.get('[data-entry-type="expense"]').trigger('click')
-    await wrapper.get('form').trigger('submit')
+    await submit(wrapper)
     expect(wrapper.findAll('[role="alert"]')).toHaveLength(1)
     await wrapper.get('[aria-label="Cerrar"]').trigger('click')
     await nextTick()
@@ -266,7 +272,7 @@ describe('NeonEntrySheet: compra desde Inversión', () => {
     const wrapper = await openSheet()
     await fillPurchase(wrapper, 'eth')
     await wrapper.get('[name="unitPrice"]').setValue('')
-    await wrapper.get('form').trigger('submit')
+    await submit(wrapper)
     expect(wrapper.get('[role="alert"]').text()).toBe('Indica el precio.')
 
     const opening = wrapper.findAll('[role="radio"]').find((item) => item.text() === 'Apertura')!
@@ -280,7 +286,7 @@ describe('NeonEntrySheet: compra desde Inversión', () => {
 
     expect(picker(wrapper, 'Cuenta de inversión')?.props('modelValue')).toBe('crypto')
 
-    await wrapper.get('form').trigger('submit')
+    await submit(wrapper)
 
     expect(transactions()[0]).toMatchObject({
       type: 'investment',
@@ -323,7 +329,7 @@ describe('NeonEntrySheet: compra desde Inversión', () => {
 
     await fillPurchase(wrapper, 'ETH')
     expect(details()).toContain('Corriente → Crypto · Cripto')
-    await wrapper.get('form').trigger('submit')
+    await submit(wrapper)
 
     expect(transactions().map((tx) => tx.categoryId)).toEqual(['Cripto', 'Cripto'])
   })
@@ -333,7 +339,7 @@ describe('NeonEntrySheet: compra desde Inversión', () => {
     const wrapper = await openSheet()
     picker(wrapper, 'Categoría')!.vm.$emit('update:modelValue', 'Fondos')
     await fillPurchase(wrapper, 'ETH')
-    await wrapper.get('form').trigger('submit')
+    await submit(wrapper)
 
     expect(transactions().find((tx) => tx.id !== 'eth-1')?.categoryId).toBe('Fondos')
   })
@@ -363,7 +369,7 @@ describe('NeonEntrySheet: compra desde Inversión', () => {
     await wrapper.get('[name="time"]').setValue('')
     await details.trigger('click')
     expect(details.attributes('aria-expanded')).toBe('false')
-    await wrapper.get('form').trigger('submit')
+    await submit(wrapper)
 
     expect(details.attributes('aria-expanded')).toBe('true')
     expect(transactions()).toHaveLength(0)
@@ -380,7 +386,7 @@ describe('NeonEntrySheet: compra desde Inversión', () => {
       .findAll('[data-picker-option]')
       .find((option) => option.text() === 'Bitvavo')!
     await bitvavo.trigger('click')
-    await wrapper.get('form').trigger('submit')
+    await submit(wrapper)
     delete (HTMLElement.prototype as { hidePopover?: () => void }).hidePopover
 
     expect(transactions()[0]).toMatchObject({
@@ -431,7 +437,7 @@ describe('NeonEntrySheet: apertura desde el cierre (#703)', () => {
     const sync = vi.spyOn(stockEvents, 'syncMovement').mockResolvedValue('synced')
     const wrapper = await openOpening()
     expect(wrapper.text()).not.toContain('efectivo en Stock Events')
-    await wrapper.get('form').trigger('submit')
+    await submit(wrapper)
 
     expect(useFinancialStateStore().instruments).toHaveLength(2)
     expect(transactions()).toMatchObject([
@@ -443,7 +449,7 @@ describe('NeonEntrySheet: apertura desde el cierre (#703)', () => {
   it('con otro símbolo escrito ya no es el instrumento pedido', async () => {
     const wrapper = await openOpening()
     await wrapper.get('[name="symbol"]').setValue('BBB')
-    await wrapper.get('form').trigger('submit')
+    await submit(wrapper)
 
     expect(transactions()).toHaveLength(1)
     expect(transactions()[0].instrumentId).not.toBe('aaa-2')
@@ -478,7 +484,7 @@ describe('NeonEntrySheet: cuentas de inversión archivadas', () => {
     await wrapper.get('[name="symbol"]').setValue('XYZ')
     await wrapper.get('[name="units"]').setValue('2')
     await wrapper.get('[name="unitPrice"]').setValue('100')
-    await wrapper.get('form').trigger('submit')
+    await submit(wrapper)
 
     expect(transactions()[0]).toMatchObject({ symbol: 'XYZ', destinationAccountId: 'tr' })
   })
@@ -522,7 +528,7 @@ describe('NeonEntrySheet: vender más títulos de los que hay', () => {
     await wrapper.get('input[placeholder="DD/MM/AAAA"]').setValue('12/03/2020')
     await wrapper.get('input[placeholder="DD/MM/AAAA"]').trigger('change')
     await prepare?.(wrapper)
-    await wrapper.get('form').trigger('submit')
+    await submit(wrapper)
     return wrapper
   }
 
@@ -535,12 +541,12 @@ describe('NeonEntrySheet: vender más títulos de los que hay', () => {
     await buttonByText(wrapper, 'Registrar la apertura que falta').trigger('click')
     await wrapper.get('[name="unitPrice"]').setValue('80')
     await wrapper.get('[name="exchangeRate"]').setValue('0,8')
-    await wrapper.get('form').trigger('submit')
+    await submit(wrapper)
     // The catalog has not come back yet: the instrument is there without its symbol.
     useFinancialStateStore().commitState((draft) => {
       draft.instruments[0].symbol = ''
     })
-    await wrapper.get('form').trigger('submit')
+    await submit(wrapper)
 
     expect(saved('sell')).toMatchObject({
       instrumentId: 'vwce',
@@ -578,7 +584,10 @@ describe('NeonEntrySheet: vender más títulos de los que hay', () => {
     expect(transactions()).toHaveLength(1)
     expect(useEntrySheet().open.value).toBe(true)
 
-    await buttonByText(wrapper, 'Guardar igualmente').trigger('click')
+    const confirm = buttonByText(wrapper, 'Guardar igualmente')
+    await Promise.all([confirm.trigger('click'), confirm.trigger('click')])
+    await flushPromises()
+    expect(transactions()).toHaveLength(2)
     expect(saved('sell')).toMatchObject({ units: 10, date: '2020-03-12' })
     expect(useEntrySheet().open.value).toBe(false)
   })
@@ -587,12 +596,12 @@ describe('NeonEntrySheet: vender más títulos de los que hay', () => {
     const wrapper = await sellTen()
     await buttonByText(wrapper, 'Registrar la apertura que falta').trigger('click')
     await wrapper.get('[name="unitPrice"]').setValue('80')
-    await wrapper.get('form').trigger('submit')
+    await submit(wrapper)
 
     expect(saved('opening')).toMatchObject({ units: 4, date: '2020-01-01' })
     expect(useEntrySheet().open.value).toBe(true)
 
-    await wrapper.get('form').trigger('submit')
+    await submit(wrapper)
     expect(saved('sell')).toMatchObject({
       units: 10,
       unitPrice: 200,
@@ -619,7 +628,7 @@ describe('NeonEntrySheet: teclado del móvil', () => {
     for (const key of ['2', 'Sumar', '3', 'Multiplicar', '4']) {
       await wrapper.get(`button[aria-label="${key}"]`).trigger('click')
     }
-    await wrapper.get('form').trigger('submit')
+    await submit(wrapper)
 
     expect(transactions()).toHaveLength(1)
     expect(transactions()[0]).toMatchObject({ type: 'expense', amount: 20 })
@@ -631,7 +640,7 @@ describe('NeonEntrySheet: teclado del móvil', () => {
   ])('un importe pegado como «%s» se guarda como en el escritorio', async (text, amount) => {
     const wrapper = await openSheet()
     await wrapper.get('[name="amount"]').setValue(text)
-    await wrapper.get('form').trigger('submit')
+    await submit(wrapper)
 
     expect(transactions()).toMatchObject([{ amount }])
   })
@@ -654,7 +663,7 @@ describe('NeonEntrySheet: mes contable visible y en todos los flujos (#573)', ()
     await wrapper.get('input[placeholder="DD/MM/AAAA"]').trigger('change')
     await select!.setValue('9')
     await wrapper.get('[name="amount"]').setValue('50')
-    await wrapper.get('form').trigger('submit')
+    await submit(wrapper)
 
     expect(transactions()[0]).toMatchObject({ date: '2026-08-28', month: 9 })
   })
@@ -678,7 +687,7 @@ describe('NeonEntrySheet: mes contable visible y en todos los flujos (#573)', ()
     const select = accountingMonthSelect(wrapper)
     expect(select).toBeDefined()
     await select!.setValue('9')
-    await wrapper.get('form').trigger('submit')
+    await submit(wrapper)
 
     expect(transactions()[0]).toMatchObject({ type: 'investment', date: '2026-08-28', month: 9 })
   })
@@ -715,7 +724,7 @@ describe('NeonEntrySheet: mes contable visible y en todos los flujos (#573)', ()
     const select = accountingMonthSelect(wrapper)
     expect(select).toBeDefined()
     await select!.setValue('3')
-    await wrapper.get('form').trigger('submit')
+    await submit(wrapper)
 
     await vi.waitFor(() => expect(transactions()).toHaveLength(1))
     expect(transactions()[0]).toMatchObject({ date: '2026-02-01', month: 3 })
@@ -751,7 +760,7 @@ describe('NeonEntrySheet: mes contable visible y en todos los flujos (#573)', ()
     await nextTick()
 
     await wrapper.get('[name="amount"]').setValue('')
-    await wrapper.get('form').trigger('submit')
+    await submit(wrapper)
     await nextTick()
 
     expect(wrapper.get('[role="alert"]').text()).toBe('El importe debe ser mayor que 0.')
@@ -768,7 +777,7 @@ describe('NeonEntrySheet: lo que falta para apuntar una inversión (#330)', () =
 
   async function create(wrapper: Awaited<ReturnType<typeof openSheet>>, name?: string) {
     if (name) await wrapper.get('[name="requirementName"]').setValue(name)
-    await wrapper.get('form').trigger('submit')
+    await submit(wrapper)
     await flushPromises()
   }
 
@@ -779,7 +788,7 @@ describe('NeonEntrySheet: lo que falta para apuntar una inversión (#330)', () =
     await wrapper.get('[name="symbol"]').setValue('VWCE')
     await wrapper.get('[name="units"]').setValue('2')
     await wrapper.get('[name="unitPrice"]').setValue('100')
-    await wrapper.get('form').trigger('submit')
+    await submit(wrapper)
   }
 
   beforeEach(() => {
@@ -966,7 +975,7 @@ describe('NeonEntrySheet: editar un pendiente de inversión (#654)', () => {
     expect(instrument.value).toBe('i-eth')
     await wrapper.get('[name="units"]').setValue('3')
     await wrapper.get('[name="unitPrice"]').setValue('120')
-    await wrapper.get('form').trigger('submit')
+    await submit(wrapper)
 
     await vi.waitFor(() => expect(transactions()).toHaveLength(1))
     expect(transactions()[0]).toMatchObject({

@@ -724,11 +724,11 @@ describe('editar con la sesión caducada', () => {
     return store
   }
 
-  function editEverything(): void {
+  async function editEverything(): Promise<void> {
     useBudgetStore().updateBudgetValue('food', 2026, 12, 300)
     useSettingsStore().renameCategory('leisure', 'Planes')
     expect(
-      useMovementsStore().addTransaction({
+      await useMovementsStore().addTransaction({
         date: '2026-12-09',
         month: 12,
         type: 'expense',
@@ -739,7 +739,7 @@ describe('editar con la sesión caducada', () => {
       }),
     ).toBe(true)
     expect(
-      useMovementsStore().addSubscription({
+      await useMovementsStore().addSubscription({
         name: 'Música',
         amount: 10,
         accountId: 'account-1',
@@ -749,7 +749,11 @@ describe('editar con la sesión caducada', () => {
       }),
     ).toBe(true)
     expect(
-      useGoalsStore().addSavingGoal({ name: 'Japón', categoryId: 'trip', targetAmount: 3000 }),
+      await useGoalsStore().addSavingGoal({
+        name: 'Japón',
+        categoryId: 'trip',
+        targetAmount: 3000,
+      }),
     ).toBe(true)
   }
 
@@ -758,7 +762,7 @@ describe('editar con la sesión caducada', () => {
   it('guarda los cambios sin pedir nada al servidor y los envía al volver a entrar', async () => {
     const store = await startWithExpiredSession('expired-edits')
 
-    editEverything()
+    await editEverything()
 
     await vi.waitFor(async () =>
       expect((await queuedTypes('expired-edits')).sort()).toEqual(EDITED),
@@ -782,7 +786,7 @@ describe('editar con la sesión caducada', () => {
 
   it('si entra otro usuario, los cambios del primero esperan en su cola y salen solo con él', async () => {
     const store = await startWithExpiredSession('expired-owner')
-    editEverything()
+    await editEverything()
     await vi.waitFor(async () => expect(await queuedTypes('expired-owner')).toHaveLength(5))
 
     expired = false
@@ -802,7 +806,7 @@ describe('editar con la sesión caducada', () => {
   it('al volver a la pestaña se recupera si se entró desde otra, y envía lo guardado', async () => {
     vi.stubGlobal('window', new EventTarget())
     const store = await startWithExpiredSession('expired-return')
-    editEverything()
+    await editEverything()
     await vi.waitFor(async () => expect(await queuedTypes('expired-return')).toHaveLength(5))
 
     expired = false
@@ -822,7 +826,7 @@ describe('editar con la sesión caducada', () => {
   it('al volver a la pestaña sigue caducada si entró otro usuario o no hay red', async () => {
     vi.stubGlobal('window', new EventTarget())
     const store = await startWithExpiredSession('expired-other-user')
-    editEverything()
+    await editEverything()
     await vi.waitFor(async () => expect(await queuedTypes('expired-other-user')).toHaveLength(5))
 
     expired = false

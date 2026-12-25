@@ -233,7 +233,6 @@ describe('round trip: dos dispositivos cambian lo mismo', () => {
   it('el aviso no dice que se ha combinado si uno de los cambios del envío pisó al otro', async () => {
     await offline(() =>
       useWealthStore().saveSnapshot([{ id: 'banco', value: 800 }], {
-        notify: false,
         year: YEAR,
         month: 6,
       }),
@@ -391,7 +390,7 @@ describe('round trip: dos dispositivos cambian lo mismo', () => {
 
   describe('el cierre de un mes', () => {
     const close = (edits: Parameters<ReturnType<typeof useWealthStore>['saveSnapshot']>[0]) =>
-      useWealthStore().saveSnapshot(edits, { notify: false, year: YEAR, month: 6 })
+      useWealthStore().saveSnapshot(edits, { year: YEAR, month: 6 })
     const balances = async () =>
       wealthSnapshotOf((await reconnect()).wealthSnapshots, YEAR, 6)?.balances
     const inEuros = (accountId: string, balance: number | null) => ({
