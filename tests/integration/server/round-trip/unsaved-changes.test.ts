@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 /** Lo que el servidor rechaza se dice una vez, con cuántos cambios son y cuáles. */
 
+import { getActivePinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as accounts from '../../../../src/db/repositories/accounts'
 import * as transactions from '../../../../src/db/repositories/transactions'
@@ -8,6 +9,8 @@ import { runWithDb } from '../../../../src/db/database'
 import type { SyncEntityType } from '../../../../src/lib/server/sync/command-schemas'
 import { useFinancialStateStore } from '../../../../src/stores/financial-state'
 import { useMovementsStore } from '../../../../src/stores/movements'
+import { useSyncStore } from '../../../../src/stores/sync'
+import { createTestPinia } from '../../../helpers/pinia'
 import { startRoundTrip, type RoundTrip } from './harness'
 
 describe('round trip: cambios que el servidor rechaza', () => {
@@ -107,6 +110,35 @@ describe('round trip: cambios que el servidor rechaza', () => {
 
     trip.syncStore.dismissUnsaved()
     expect(trip.syncStore.unsavedNotice).toBe('')
+  })
+
+  it('lo que otra pestaña borró mientras se editaba no se da a la vez por guardado', async () => {
+    const toast = document.createElement('div')
+    toast.id = 'toast'
+    document.body.append(toast)
+    const mine = getActivePinia()!
+    const [movement] = useFinancialStateStore().transactions
+    const otherPinia = createTestPinia()
+    const otherTab = useSyncStore(otherPinia)
+    await otherTab.init(trip.userId)
+    const removal = trip.holdSync()
+    void useMovementsStore(otherPinia).deleteTransaction('gasto', { notify: false })
+    await removal.entered
+
+    setActivePinia(mine)
+    await useMovementsStore().saveEdit('gasto', { ...movement, amount: '75' })
+    expect(toast.textContent).toBe('Movimiento actualizado.')
+    expect(toast.dataset.visible).toBeDefined()
+    removal.release()
+    await vi.waitFor(async () => {
+      await trip.syncStore.syncNow()
+      expect(await trip.pending()).toEqual([])
+    })
+
+    expect(trip.syncStore.unsavedNotice).toContain('No se ha guardado un cambio: Super')
+    expect(toast.dataset.visible).toBeUndefined()
+    await otherTab.dispose()
+    toast.remove()
   })
 
   it('no avisa al borrar aquí lo que otro dispositivo ya había borrado', async () => {
