@@ -11,7 +11,13 @@ import {
 } from '../../lib/format'
 import { monthFromDate } from '../../lib/month'
 import { exactProduct, roundMoney, toUnitPriceDecimal } from '../../lib/money'
-import { formatDecimalInput, parseDecimal, parseMoneyInput, parseUnitPrice } from '../../lib/number'
+import {
+  formatDecimalInput,
+  parseDecimal,
+  parseMoneyInput,
+  parseUnitPrice,
+  withoutCurrency,
+} from '../../lib/number'
 import { categoryNameOf } from '../../lib/categories'
 import { computeInvestmentMovement } from '../../scripts/investment-movements'
 import type { InvestmentSide, PendingMovement, TransactionType } from '../../scripts/types'
@@ -457,7 +463,7 @@ export function useEntryForm(hooks: EntryFormHooks) {
    * when no figure follows it: it is then the key of the sum.
    */
   function bareAmount(text: string, before = ''): string {
-    const amount = text.replace(/[\s€]|EUR/gi, '')
+    const amount = withoutCurrency(text).replace(/[\s€]|EUR/gi, '')
     return before || calcTerms.value.length ? amount : amount.replace(/^[-−+](?=\d)/, '')
   }
 
