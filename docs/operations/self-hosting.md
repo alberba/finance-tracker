@@ -170,7 +170,7 @@ docker compose up -d
 NPM devuelve 502 cuando el contenedor no responde en `<ip-tailscale>:4321`; casi siempre es que
 la app está en bucle de reinicio al arrancar, no un fallo de una pantalla. Un dispositivo con la
 página guardada no lo ve: ante 502, 503 o 504, o tras 5 s sin respuesta, el service worker
-(`public/sw.js`) abre la copia. Antes de mirar código:
+(`public/sw.js`) abre la copia, o la de `/` si esa sección no tiene. Antes de mirar código:
 
 ```sh
 ssh servidor 'docker ps -a --filter name=finance-prod --format "{{.Names}} {{.Status}}"'

@@ -116,7 +116,12 @@ describe('service worker page cache', () => {
 describe('launch of the installed app', () => {
   const HTML = { headers: { 'Content-Type': 'text/html; charset=utf-8' } }
 
-  async function launch(network: () => Promise<Response>, mode: RequestCache = 'default') {
+  /** Only `/` is stored: opening a section from the menu stores no page. */
+  async function launch(
+    network: () => Promise<Response>,
+    mode: RequestCache = 'default',
+    path = '/',
+  ) {
     const worker = startServiceWorker()
     vi.stubGlobal('fetch', network)
     const cache = await caches.open('any')
@@ -127,7 +132,7 @@ describe('launch of the installed app', () => {
     let response: Promise<Response> | undefined
     const work: Promise<unknown>[] = []
     worker.get('fetch')?.({
-      request: { url: `${ORIGIN}/`, method: 'GET', mode: 'navigate', cache: mode } as Request,
+      request: { url: `${ORIGIN}${path}`, method: 'GET', mode: 'navigate', cache: mode } as Request,
       respondWith: (promise) => {
         response = promise
       },
@@ -161,6 +166,26 @@ describe('launch of the installed app', () => {
 
     expect((await reload).page).toBe('stored')
   })
+
+  it.each([
+    ['is down', async () => new Response('Bad Gateway', { status: 502 }), 'stored'],
+    ['does not answer', () => new Promise<Response>(() => undefined), 'stored'],
+    [
+      'answers an error of the app itself',
+      async () => new Response('error', { status: 500 }),
+      'error',
+    ],
+    ['does not have the page', async () => new Response('missing', { status: 404 }), 'missing'],
+  ])(
+    'a section opened from the menu, reloaded when the server %s',
+    async (_name, network, shown) => {
+      vi.useFakeTimers()
+      const reload = launch(network, 'no-cache', '/presupuesto')
+      await vi.advanceTimersByTimeAsync(5_000)
+
+      expect((await reload).page).toBe(shown)
+    },
+  )
 
   it('a reload shows an error of the app itself, not the stored page', async () => {
     const { page } = await launch(async () => new Response('error', { status: 500 }), 'no-cache')
