@@ -168,6 +168,23 @@ test.describe('Mini modal de alta', () => {
       month: 6,
     })
   })
+
+  test('un importe largo se encoge hasta caber entero en el móvil, con su moneda', async ({
+    page,
+    tracker,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 640 })
+    await tracker.goto()
+    await page.locator('[data-fab-apuntar]').click()
+
+    const amount = sheet(page).getByRole('textbox', { name: 'Importe' })
+    await amount.pressSequentially('1234567.89')
+    await expect(amount).toHaveValue('1.234.567,89')
+    const currency = amount.locator('xpath=preceding-sibling::span')
+    await expect.poll(async () => (await currency.boundingBox())!.x).toBeGreaterThanOrEqual(0)
+    // Nothing is left out, so its start does not fade.
+    await expect(amount.locator('xpath=..')).toHaveCSS('mask-image', 'none')
+  })
 })
 
 test.describe('Editar y confirmar un pendiente', () => {
