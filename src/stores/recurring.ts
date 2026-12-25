@@ -15,9 +15,7 @@ import {
   type PendingMovementEdit,
 } from '../domain/recurring/pending'
 import { carriesDestination, isTrade } from '../domain/transactions/movement-types'
-import { categoriesOfKind } from '../lib/categories'
-import { publishCategoryCreate } from '../lib/client/category-write'
-import { newId } from '../lib/client/ids'
+import { publishCategoryCreate, reuseOrCreateCategory } from '../lib/client/category-write'
 import {
   openPendingMovements as openPendingMovementsOf,
   pendingMovementsOfRule,
@@ -42,7 +40,6 @@ import {
   type RecurringRuleWriteStatus,
 } from '../lib/client/recurring-rule-write'
 import type {
-  Category,
   PendingMovement,
   RecurringFrequency,
   RecurringRule,
@@ -160,17 +157,17 @@ export const useRecurringStore = defineStore('recurring', () => {
   }
 
   /**
-   * Creates the category a new rule goes to and returns its id. It is queued
-   * before it is shown: a rule cannot hang off a category that the server will
+   * The id of the category a new rule goes to, created if there is none with that name.
+   * It is queued before it is shown: a rule cannot hang off a category that the server will
    * never receive.
    */
   async function createCategory(kind: TransactionType, name: string): Promise<string | null> {
-    const category: Category = {
-      id: newId(),
+    const { category, isNew } = reuseOrCreateCategory(
+      financialStateStore.state.categories,
       kind,
-      name: name.trim(),
-      sortOrder: categoriesOfKind(financialStateStore.state.categories, kind).length,
-    }
+      name,
+    )
+    if (!isNew) return category.id
     const queued = await syncStore.runIntention(
       publishCategoryCreate(category).pipe(Effect.as(true)),
       false,

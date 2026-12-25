@@ -8,7 +8,6 @@ import {
   type RemovalBlock,
 } from '../domain/settings/removal'
 import { buildSettingsViewModel } from '../domain/settings/view-model'
-import { MOVEMENT_TYPES } from '../domain/transactions/movement-types'
 import { useToast } from '../composables/useToast'
 import { newId } from '../lib/client/ids'
 import {
@@ -17,6 +16,7 @@ import {
   publishCategoryOrder,
   publishCategoryRemove,
   publishCategoryRename,
+  reuseOrCreateCategory,
 } from '../lib/client/category-write'
 import {
   publishAccountCreate,
@@ -30,9 +30,9 @@ import { syncSettingsUpdate } from '../lib/client/command-mapping'
 import { runClientHttp } from '../lib/client/runtime'
 import { nothingToSend } from '../lib/client/unsaved-rows'
 import { accountsOfKind } from '../lib/accounts'
-import { categoriesOfKind } from '../lib/categories'
+import { categoriesOfKind, categoryById } from '../lib/categories'
 import type { Account, AccountKind, BudgetType, Category, State } from '../scripts/types'
-import { parseFloatSafe, slug } from '../scripts/utils'
+import { isSameName, parseFloatSafe } from '../scripts/utils'
 import { confirmSaved, refuseDeleted } from './confirm-saved'
 import { useFinancialStateStore } from './financial-state'
 import { useSyncStore } from './sync'
@@ -52,16 +52,8 @@ export type EntityField = 'name' | 'openingBalance'
 function syncInvestmentCategoriesWithAssets(draft: State): Category[] {
   const created: Category[] = []
   for (const asset of accountsOfKind(draft.accounts, 'investment')) {
-    const exists = draft.categories.some(
-      (category) => MOVEMENT_TYPES[category.kind].trade && category.name === asset.name,
-    )
-    if (exists) continue
-    const category: Category = {
-      id: newId(),
-      kind: 'investment',
-      name: asset.name,
-      sortOrder: draft.categories.filter((item) => MOVEMENT_TYPES[item.kind].trade).length,
-    }
+    const { category, isNew } = reuseOrCreateCategory(draft.categories, 'investment', asset.name)
+    if (!isNew) continue
     draft.categories.push(category)
     created.push(category)
   }
@@ -191,16 +183,14 @@ export const useSettingsStore = defineStore('settings', () => {
   }
 
   /**
-   * What is wrong with a name for an account of `kind`, or null. The duplicate check compares normalized names among the
-   * accounts of that kind, so `Revolut` and `revolut` keep colliding exactly
-   * as they did when the slug was the id.
+   * What is wrong with a name for an account of `kind`, or null: `Revolut` and
+   * `revolut` are the same one within a kind.
    */
   function entityNameProblem(kind: AccountKind, name: string, exceptId?: string): string | null {
     const trimmedName = name.trim()
     if (!trimmedName) return MISSING_NAME
-    const normalized = slug(trimmedName)
     const taken = accountsOfKind(financialStateStore.state.accounts, kind).some(
-      (item) => item.id !== exceptId && slug(item.name) === normalized,
+      (item) => item.id !== exceptId && isSameName(item.name, trimmedName),
     )
     return taken ? TAKEN_NAME : null
   }
@@ -401,12 +391,17 @@ export const useSettingsStore = defineStore('settings', () => {
     return confirmSaved(removed, { saved: 'Elemento eliminado.', failed: NOT_REMOVED })
   }
 
-  /** What is wrong with a name for a category of `kind`, or null. */
+  /**
+   * What is wrong with a name for a category of `kind`, or null. The one it already has is fine
+   * even if another repeats it: such pairs were allowed before.
+   */
   function categoryNameProblem(kind: BudgetType, name: string, exceptId?: string): string | null {
     const trimmedName = name.trim()
     if (!trimmedName) return MISSING_NAME
-    const taken = categoriesOfKind(financialStateStore.state.categories, kind).some(
-      (category) => category.id !== exceptId && category.name === trimmedName,
+    const { categories } = financialStateStore.state
+    if (exceptId && categoryById(categories, exceptId)?.name === trimmedName) return null
+    const taken = categoriesOfKind(categories, kind).some(
+      (category) => category.id !== exceptId && isSameName(category.name, trimmedName),
     )
     return taken ? TAKEN_NAME : null
   }
@@ -414,27 +409,18 @@ export const useSettingsStore = defineStore('settings', () => {
   /**
    * Adds a category of `kind`, minted with its own id at acceptance: the id
    * is the server row's primary key, so every later reference (a movement,
-   * a budget cell) carries it from the start. Returns the category — the
-   * existing one when the name is already taken in that kind — or null when
-   * there is no name or it could not be saved.
+   * a budget cell) carries it from the start. Null, after telling why, when the
+   * name is missing or taken in that kind, or it could not be saved.
    */
   async function addCategory(kind: BudgetType, name: string): Promise<Category | null> {
-    const trimmedName = name.trim()
-    if (!trimmedName) {
+    const problem = categoryNameProblem(kind, name)
+    if (problem) {
+      showToast(problem)
       observeReportOutcome('settings', 'settings-rejected', 'categories')
       return null
     }
-    const existing = categoriesOfKind(financialStateStore.state.categories, kind).find(
-      (category) => category.name === trimmedName,
-    )
-    if (existing) return existing
 
-    const category: Category = {
-      id: newId(),
-      kind,
-      name: trimmedName,
-      sortOrder: categoriesOfKind(financialStateStore.state.categories, kind).length,
-    }
+    const { category } = reuseOrCreateCategory(financialStateStore.state.categories, kind, name)
     financialStateStore.commitState((draft) => {
       draft.categories.push(category)
     })

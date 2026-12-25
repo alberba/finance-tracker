@@ -137,6 +137,16 @@ function isDue({ active, nextChargeDate }: Subscription): boolean {
   return active && nextChargeDate <= todayISO()
 }
 
+/** Its due charge was made, and nobody changed its schedule, since it was `opened`. */
+function chargedSince(opened: Subscription, current: Subscription): boolean {
+  return (
+    isDue(opened) &&
+    opened.startDate === current.startDate &&
+    opened.frequency === current.frequency &&
+    opened.nextChargeDate < current.nextChargeDate
+  )
+}
+
 export interface NewTransactionInput {
   date: string
   month: Month
@@ -976,8 +986,12 @@ export const useMovementsStore = defineStore('movements', () => {
     }
   }
 
-  /** False when it was not saved. */
-  async function updateSubscription(id: string, input: EditedSubscriptionInput): Promise<boolean> {
+  /** Saves an edit made over `opened`, the row as the form showed it. False when it was not saved. */
+  async function updateSubscription(
+    id: string,
+    input: EditedSubscriptionInput,
+    opened?: Subscription,
+  ): Promise<boolean> {
     const seen = financialStateStore.subscriptions.find((item) => item.id === id)
     if (!seen) return refuseDeleted()
     const name = input.name.trim()
@@ -996,9 +1010,12 @@ export const useMovementsStore = defineStore('movements', () => {
     if (!charged) return false
     const { known, charges } = charged
     if (!known) return refuseDeleted()
+    const before =
+      opened?.nextChargeDate === input.nextChargeDate && chargedSince(opened, seen) ? opened : seen
     // A date left as it was follows the charge just made, and the schedule keeps its anchor.
     const followsCharge =
-      input.nextChargeDate === seen.nextChargeDate && known.nextChargeDate !== seen.nextChargeDate
+      input.nextChargeDate === before.nextChargeDate &&
+      known.nextChargeDate !== before.nextChargeDate
 
     financialStateStore.commitState((draft) => {
       const subscription = draft.subscriptions.find((item) => item.id === id)
@@ -1011,7 +1028,7 @@ export const useMovementsStore = defineStore('movements', () => {
       subscription.categoryId = input.categoryId
       subscription.frequency = input.frequency
       if (followsCharge) {
-        subscription.nextChargeDate = nextChargeAfter(seen, known, input.frequency)
+        subscription.nextChargeDate = nextChargeAfter(before, known, input.frequency)
         return
       }
       const dates = editedSubscriptionDates(subscription, input.nextChargeDate, todayISO())

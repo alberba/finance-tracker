@@ -22,6 +22,7 @@ import {
   InvalidCommandError,
   isRebasable,
   listAll as listOutbox,
+  markBeforeRestore,
   mayHaveLeft,
   peekBatch,
   rebase as rebaseOutbox,
@@ -104,8 +105,10 @@ import {
   applyPendingCommands,
   applyRemoteChanges,
   emptyReadModel,
+  heldSettings,
   holdsSameRows,
   parseSyncBootstrap,
+  settingsStillHold,
   stillHolds,
   SYNC_COLLECTIONS,
   type RemoteChange,
@@ -170,6 +173,8 @@ interface SyncCommandResult {
   occurrenceId?: string
   transactionId?: string
   resolution?: CommandResolution
+  /** The server had already applied it: `entity` is the row as it was then. */
+  replayed?: boolean
 }
 
 /** A decoded Movement row plus whether its provider owns its financial fields. */
@@ -407,6 +412,8 @@ export const useSyncStore = defineStore('sync', () => {
   let advancesDue = false
   /** The day whose due charges are already made: with the app open, the next one brings its own. */
   let chargedOn = ''
+  /** The same for the rules. Opening the app generates its own once it has loaded (`app.ts`). */
+  let rulesRefreshedOn = ''
   let stopConnection: (() => void) | null = null
   let recheckingSession = false
 
@@ -700,6 +707,19 @@ export const useSyncStore = defineStore('sync', () => {
     return readModel?.recurringRules.find((rule) => rule.id === ruleId)?.version
   }
 
+  /** Whether the server's copy on this device has this row, or its `create` is still queued here. */
+  function serverMayHaveEffect(
+    entityType: SyncEntityType,
+    id: string | null | undefined,
+  ): SyncEffect<boolean, ClientStorageError> {
+    return Effect.gen(function* () {
+      if (!readModel || !id) return true
+      const rows = readModel[SYNC_COLLECTIONS[entityType]] as unknown as Array<{ id?: string }>
+      if (rows.some((row) => row.id === id)) return true
+      return (yield* peekPendingCreateEffect(entityType, (data) => data.id === id)) !== null
+    })
+  }
+
   /** Reads the durable intents and their work count without rendering anything. */
   function refreshIntentState(): SyncEffect<void, ClientStorageError> {
     return Effect.gen(function* () {
@@ -805,12 +825,12 @@ export const useSyncStore = defineStore('sync', () => {
           import('../lib/client/recurring-rule-write'),
         ]),
       )
-      yield* resumeInstrumentLinks()
+      yield* resumeInstrumentLinks({ downloaded: options.downloaded === true })
       yield* resumePendingConfirmations({
         publish: options.publishPendingConfirmations !== false,
         downloaded: options.downloaded === true,
       })
-      yield* resumeRecurringRuleWrites()
+      yield* resumeRecurringRuleWrites({ downloaded: options.downloaded === true })
     }).pipe(
       Effect.catchCause((cause): Effect.Effect<void> =>
         Cause.hasInterruptsOnly(cause)
@@ -930,8 +950,9 @@ export const useSyncStore = defineStore('sync', () => {
       // A copy recovered from this device, or older than what was just sent, proves nothing.
       const downloaded = () => downloads > downloadsBefore && postedAtDownload === postedBatches
       // Before sending what was waiting here, the changes tell whether the
-      // user has started from scratch since; a bootstrap does not say.
-      if (readModel && (!readModelStale || pendingCount.value > 0)) yield* pullUnlocked()
+      // user has started from scratch or restored a backup since; a bootstrap does not say.
+      const waiting = pendingCount.value > 0 || droppedAdvances.length > 0
+      if (readModel && (!readModelStale || waiting)) yield* pullUnlocked()
       if (!readModel || readModelStale) yield* bootstrapUnlocked()
       // Publish whatever is ready before the flush, so a link accepted
       // offline reaches the queue in this same cycle.
@@ -959,6 +980,7 @@ export const useSyncStore = defineStore('sync', () => {
         advancesDue = false
         yield* refreshLoadedSubscriptions(readModel)
       }
+      if (readModel && rulesRefreshedOn !== todayISO()) yield* refreshLoadedRules()
     })
   }
 
@@ -1076,7 +1098,11 @@ export const useSyncStore = defineStore('sync', () => {
       // server-confirmed resolution before publishing their movement (#658).
       await run(resumeIntents({ publishPendingConfirmations: false }))
       installConnectionWatcher()
+      rulesRefreshedOn = todayISO()
+      const checkedAt = lastCheckedAt.value
       await syncNow({ full: true })
+      // The server did not answer: what `app.ts` generates now may lack its rules.
+      if (lastCheckedAt.value === checkedAt) rulesRefreshedOn = ''
       initialized = true
     })()
     try {
@@ -1155,9 +1181,17 @@ export const useSyncStore = defineStore('sync', () => {
   /**
    * Leaves a dropped advance to be worked out after the pull. Only once per version of the row: if
    * it conflicts again over the same one, it waits for the next startup instead of going round.
+   * After a restore it proves no charge: only the rows tell which ones are still there.
    */
-  function dropAdvance({ command, seen }: OutboxEntry, version: number | undefined): void {
+  function dropAdvance(
+    { command, seen, beforeRestore }: OutboxEntry,
+    version: number | undefined,
+  ): void {
     if (command.action !== 'update' || !seen) return
+    if (beforeRestore) {
+      advancesDue = true
+      return
+    }
     const { entityId: subscriptionId, patch } = command
     advancesDue ||= !droppedAdvances.some(
       (dropped) => dropped.subscriptionId === subscriptionId && dropped.version === version,
@@ -1186,6 +1220,16 @@ export const useSyncStore = defineStore('sync', () => {
         useMovementsStore(ownPinia).refreshSubscriptions(recoveredSubscriptionIds, droppedAdvances),
       )
       chargedOn = day
+    })
+  }
+
+  /** Generates the occurrences that fell due since the last time. */
+  function refreshLoadedRules(): SyncEffect<void> {
+    return Effect.gen(function* () {
+      const day = todayISO()
+      const { useRecurringStore } = yield* Effect.promise(() => import('./recurring'))
+      yield* Effect.promise(() => useRecurringStore(ownPinia).refreshPending())
+      rulesRefreshedOn = day
     })
   }
 
@@ -1597,6 +1641,24 @@ export const useSyncStore = defineStore('sync', () => {
   }
 
   /**
+   * Forgets an intent that can never be saved, because the server no longer has what it depends on
+   * (a restored backup took it away), and says what was `lost`. False while a request may be on its way.
+   */
+  function abandonIntentEffect(
+    id: string,
+    lost: readonly UnsavedChange[],
+  ): SyncEffect<boolean, ClientStorageError> {
+    return Effect.gen(function* () {
+      const discarded = yield* discardIntentEffect(id)
+      if (!discarded?.finalized) return false
+      unsavedChanges.value = addUnsaved(unsavedChanges.value, lost)
+      yield* deleteIntentEffect(id)
+      yield* renderReadModel()
+      return true
+    })
+  }
+
+  /**
    * Cancels what is still cancellable. An already-claimed request is
    * reconciled by the normal flush before the discard is reported as final.
    */
@@ -1786,11 +1848,16 @@ export const useSyncStore = defineStore('sync', () => {
             flushing = false
           }),
         ),
+        Effect.andThen(
+          Effect.suspend(() => {
+            if (!flushAgainRequested) return Effect.void
+            flushAgainRequested = false
+            return flushEffect()
+          }),
+        ),
+        // Once nothing else goes out, or it failed: all the batches are told at once.
+        Effect.ensuring(Effect.sync(sayVersionNotice)),
       )
-      if (flushAgainRequested) {
-        flushAgainRequested = false
-        yield* flushEffect()
-      }
     })
   }
 
@@ -1798,7 +1865,7 @@ export const useSyncStore = defineStore('sync', () => {
    * Cuts the batch before a change to a charge, budget cell or snapshot created in it: the server
    * may answer that create with the row another device stored, and the change must go to that one.
    * Also before a second change to the same version of a row, which goes on top of the first
-   * (`appliedEdits`).
+   * (`appliedEdits`), and before a second one to the settings, compared with what the first left.
    */
   function beforeDependentChange(entries: OutboxEntry[]): OutboxEntry[] {
     const created = new Set<unknown>()
@@ -1810,6 +1877,10 @@ export const useSyncStore = defineStore('sync', () => {
         (isSubscriptionCharge(entry) || NATURAL_KEYS[command.entityType])
       ) {
         created.add(command.data.id)
+      }
+      if (command.action === 'settingsUpdate') {
+        if (edited.has('settings')) return true
+        edited.add('settings')
       }
       if (!('entityId' in command)) return false
       const edit = JSON.stringify([command.entityType, command.entityId, command.baseVersion])
@@ -1844,6 +1915,31 @@ export const useSyncStore = defineStore('sync', () => {
     return true
   }
 
+  /** Whether this change, or one made here after it, skips, confirms or removes its pending. */
+  function closesPending({ seq, command }: OutboxEntry): SyncEffect<boolean, ClientStorageError> {
+    return Effect.gen(function* () {
+      if (command.action !== 'update') return false
+      const { entityId, patch } = command
+      const closed = (yield* listOutbox()).some(
+        ({ seq: later, command: next }) =>
+          later >= seq &&
+          ((next.action === 'update' &&
+            next.entityId === entityId &&
+            ['skipped', 'cancelled'].includes(String(next.patch.status))) ||
+            (next.action === 'remove' && next.entityId === patch.recurringRuleId)),
+      )
+      if (closed) return true
+      return (yield* listDurableIntents()).some(
+        ({ intent, steps }) =>
+          intent.kind === 'pendingConfirmation' &&
+          intent.targetIds.includes(entityId) &&
+          steps.some(
+            ({ step, state }) => step === 'movement' && !['failed', 'cancelled'].includes(state),
+          ),
+      )
+    })
+  }
+
   /** Sends the outbox head; runs under the sync lock so no other client resends it. */
   function sendBatch(): SyncEffect<void, SyncFailure> {
     return Effect.gen(function* () {
@@ -1855,7 +1951,7 @@ export const useSyncStore = defineStore('sync', () => {
       const peeked = beforeDependentChange(head && head.attempts > 0 ? [head] : yield* peekBatch(5))
       if (peeked.length === 0) {
         // Another tab sent what this one was waiting for.
-        sayVersionNotice()
+        if (pendingCount.value > 0) yield* refreshIntentState()
         return
       }
       if (userId.value !== sendingUserId || runtime !== sendingRuntime) return
@@ -1957,15 +2053,32 @@ export const useSyncStore = defineStore('sync', () => {
           result.status === 'conflict' && resolution !== undefined && resolution.transactionId
         if (result.status === 'applied' || result.status === 'noop' || resolvedConflict) {
           const command = entry.command
+          // Applied before a restore: the row just downloaded, or its absence, is what counts.
+          const outdated = entry.beforeRestore && result.replayed
           if (entry.reapplied) noteVersion(entry.reapplied)
           if (result.status === 'applied') {
-            confirmed.push(confirmedChange(command, result.entity))
-            if ('entityType' in command && command.entityType === 'userInstrument')
-              configurationConfirmed = true
+            const tracksInstrument =
+              'entityType' in command && command.entityType === 'userInstrument'
+            // The link to an instrument waits for its row, even if the restore took it away.
+            if (!outdated || tracksInstrument)
+              confirmed.push(confirmedChange(command, result.entity))
+            if (tracksInstrument) configurationConfirmed = true
             if (command.action === 'update' && result.entity) {
               appliedEdits.push({
                 entityType: command.entityType,
                 entityId: command.entityId,
+                baseVersion: command.baseVersion,
+                version: (result.entity as { version: number }).version,
+              })
+            }
+            if (
+              command.action === 'settingsUpdate' &&
+              command.baseVersion !== undefined &&
+              result.entity
+            ) {
+              appliedEdits.push({
+                entityType: 'userSettings',
+                entityId: '',
                 baseVersion: command.baseVersion,
                 version: (result.entity as { version: number }).version,
               })
@@ -1976,7 +2089,7 @@ export const useSyncStore = defineStore('sync', () => {
             // cache to that row (#658).
             confirmed.push(confirmedChange(command, result.entity))
           }
-          if (result.entity !== undefined && command.action === 'settingsUpdate') {
+          if (!outdated && result.entity !== undefined && command.action === 'settingsUpdate') {
             // Keeps this device's `user_settings.version` current, so the next
             // settings command sends the right `baseVersion` (audit §6.4).
             // `pullChanges` deliberately skips `userSettings` (it has no
@@ -2109,18 +2222,18 @@ export const useSyncStore = defineStore('sync', () => {
             // ADR 0003 for the settings singleton: rebase over the server's
             // version instead of leaving the entry queued, where a stale
             // `baseVersion` would conflict forever.
-            // Two settings changes queued back to back (the setup wizard
-            // saves one per step) both read the same cached version, so the
-            // later one conflicts with this device's own earlier one. When
-            // the server is at the version this device already holds,
-            // nobody else touched the settings: reapply without the notice.
-            const cached = yield* getCachedSettings<{ version?: unknown } | null>()
-            const others =
-              result.currentVersion === undefined || cached?.version !== result.currentVersion
+            // This device's own earlier change is no conflict (`appliedEdits`). The answer does
+            // not bring the settings: they are the read model's, pulled before sending.
+            const combined =
+              entry.reapplied !== 'replaced' &&
+              entry.seen !== undefined &&
+              readModel !== null &&
+              readModel.settings?.version === result.currentVersion &&
+              settingsStillHold(readModel, entry.seen)
             retries.push({
               seq: entry.seq,
               baseVersion: result.currentVersion ?? command.baseVersion,
-              reapplied: others ? 'replaced' : entry.reapplied,
+              reapplied: combined ? 'combined' : 'replaced',
             })
           }
         } else {
@@ -2132,15 +2245,14 @@ export const useSyncStore = defineStore('sync', () => {
           //
           // A pending movement's rule can be removed elsewhere (another tab or
           // device): the server deletes its open unfulfilled occurrences (#656),
-          // so the queued update has nothing left to address. Treat that
-          // specific `not_found` as a settled dependency instead of a
-          // user-facing error (#493): an intent still records its failure so
-          // its status surface explains the partial result, but the global
-          // toast is not shown for a change the user cannot act on.
+          // so the queued update has nothing left to address. An intent records
+          // its own failure (#493); an edit is lost, and it is said, unless the
+          // pending was closed by it or by something done here afterwards.
           const removedDependency =
             result.status === 'not_found' &&
             'entityType' in entry.command &&
-            entry.command.entityType === 'pendingMovement'
+            entry.command.entityType === 'pendingMovement' &&
+            (entry.intent !== undefined || (yield* closesPending(entry)))
           // Removing what another device already removed loses nothing either.
           const alreadyRemoved = result.status === 'not_found' && entry.command.action === 'remove'
           if (entry.intent) {
@@ -2210,8 +2322,6 @@ export const useSyncStore = defineStore('sync', () => {
       lastError.value = lastDropMessage
       syncStatus.value = lastDropMessage ? 'error' : 'idle'
 
-      // What goes again right away is waited for, to say it all at once; a failed send does not wait.
-      if (retries.length === 0) sayVersionNotice()
       if (linkConflicts.length > 0) {
         // Fire-and-forget on purpose: the recovery must wait for this sync
         // cycle (and its lock) to finish before pulling and republishing.
@@ -2245,7 +2355,6 @@ export const useSyncStore = defineStore('sync', () => {
     reachedServer = false,
   ): SyncEffect<void> {
     return Effect.gen(function* () {
-      sayVersionNotice()
       syncStatus.value = 'error'
       lastError.value = message
       // A transient server failure cannot invalidate an accepted local edit.
@@ -2311,6 +2420,10 @@ export const useSyncStore = defineStore('sync', () => {
         }
         // After a restore the queue stays, even if the user started from scratch before it.
         const lastReset = body.changes.findLast((change) => change.entityType === 'reset')
+        if (lastReset) {
+          droppedAdvances = []
+          yield* markBeforeRestore()
+        }
         if (lastReset?.changeType === 'remove') {
           yield* forgetWipedData(lastReset.createdAt ?? '', body.serverTime)
         }
@@ -2364,6 +2477,18 @@ export const useSyncStore = defineStore('sync', () => {
       const settings = yield* getCachedSettings<{ version?: unknown } | null>()
       const version = settings?.version
       return typeof version === 'number' ? version : null
+    })
+  }
+
+  /** What the settings in `patch` held here, with what is still queued (`OutboxEntry.seen`). */
+  function seenSettingsEffect(
+    patch: Record<string, unknown>,
+  ): SyncEffect<Record<string, unknown> | undefined, ClientStorageError> {
+    return Effect.gen(function* () {
+      if (!isReady() || !readModel) return undefined
+      const queued = (yield* listOutbox()).map(({ command }) => command)
+      const settings = queued.filter(({ action }) => action === 'settingsUpdate')
+      return heldSettings(applyPendingCommands(readModel, settings), patch)
     })
   }
 
@@ -2563,6 +2688,7 @@ export const useSyncStore = defineStore('sync', () => {
     revision,
     pendingCount,
     lastError,
+    unsavedChanges,
     unsavedNotice,
     dismissUnsaved,
     sessionExpired,
@@ -2620,8 +2746,11 @@ export const useSyncStore = defineStore('sync', () => {
     discardIntentEffect,
     deleteIntentEffect,
     getSettingsVersionEffect,
+    seenSettingsEffect,
     peekPendingCreateEffect,
     confirmedRuleVersion,
+    serverMayHaveEffect,
+    abandonIntentEffect,
     peekPendingCreateIdEffect,
     sentCreateIdEffect,
     mergeIntoPendingCreateEffect,

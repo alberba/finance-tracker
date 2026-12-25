@@ -503,6 +503,38 @@ export function stillHolds(
   )
 }
 
+/** What the settings named in `patch` hold in `model`, to compare it with what another device left. */
+export function heldSettings(
+  model: SyncBootstrap,
+  patch: Record<string, unknown>,
+): Record<string, unknown> {
+  const settings = (model.settings ?? {}) as Record<string, unknown>
+  return Object.fromEntries(
+    Object.keys(patch).map((key) => {
+      // The two lists the model keeps in rows of their own, in no particular order.
+      if (key === 'twrLiquidityAccountIds') {
+        return [
+          key,
+          (model.twrLiquidityAccounts ?? []).map(({ accountId }) => accountId).toSorted(),
+        ]
+      }
+      if (key === 'stockeventsCashMappings') {
+        const mappings =
+          model.settings?.stockeventsCashMappings ?? model.stockeventsCashMappings ?? []
+        return [
+          key,
+          mappings.map(({ accountId, watchlistId }) => [watchlistId, accountId ?? null]).toSorted(),
+        ]
+      }
+      return [key, settings[key] ?? null]
+    }),
+  )
+}
+
+/** Whether the server's settings still hold what the person saw when changing them (`seen`). */
+export const settingsStillHold = (model: SyncBootstrap, seen: Record<string, unknown>): boolean =>
+  sameContent(heldSettings(model, seen), seen)
+
 /**
  * Returns a copy of `model` with every pending command applied in queue
  * order. Never mutates its arguments; unknown command shapes are skipped.

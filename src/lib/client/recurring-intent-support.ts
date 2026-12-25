@@ -17,6 +17,7 @@ import { Effect } from 'effect'
 
 import type { InvestmentSide } from '../../scripts/types'
 import { useFinancialStateStore } from '../../stores/financial-state'
+import { useSyncStore } from '../../stores/sync'
 import type { IntentionError } from './command-mapping'
 import type { DurableIntentView, IntentPayload, IntentProgressRecord } from './durable-intents'
 import type { ClientRuntimeServices } from './runtime'
@@ -82,6 +83,31 @@ export function awaitInstrumentTracking(
       const { useMarketStore } = await import('../../stores/market')
       await useMarketStore().persistInstrumentIfNeeded(instrument)
     })
+  })
+}
+
+/** A change the server refused, or one discarded halfway: it does not go again by itself. */
+export function needsExplicitRetry(view: DurableIntentView): boolean {
+  if (view.intent.discardRequested) return false
+  return (
+    view.intent.failure !== null ||
+    view.steps.some((step) => step.state === 'failed' || step.state === 'cancelled')
+  )
+}
+
+/** Whether the server still has, or is about to get, the accounts and category of a template. */
+export function hasTemplateReferences(template: {
+  accountId?: string | null
+  destinationAccountId?: string | null
+  categoryId?: string | null
+}): Effect.Effect<boolean, IntentionError, ClientRuntimeServices> {
+  return Effect.gen(function* () {
+    const { serverMayHaveEffect } = useSyncStore()
+    return (
+      (yield* serverMayHaveEffect('account', template.accountId)) &&
+      (yield* serverMayHaveEffect('account', template.destinationAccountId)) &&
+      (yield* serverMayHaveEffect('category', template.categoryId))
+    )
   })
 }
 
