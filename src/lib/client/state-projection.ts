@@ -340,6 +340,7 @@ export function projectSyncState(bootstrap: SyncBootstrap, year = new Date().get
       categoryId,
       name: goal.name,
       targetAmount: goal.targetAmount,
+      ...(goal.createdAt ? { createdAt: goal.createdAt } : {}),
       ...(categoryId
         ? {
             // The savings plan travels only whole and valid: a deadline
