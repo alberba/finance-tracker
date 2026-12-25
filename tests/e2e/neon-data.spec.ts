@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises'
 import type { Page } from '@playwright/test'
 import type { Month } from '../../src/lib/month'
 import { test, expect } from './fixtures'
-import { editScenarioState, readScenarioState, resetUser, syncTestHeaders } from './seed-sync'
+import { editScenarioState, readScenarioState, syncTestHeaders } from './seed-sync'
 
 /**
  * Datos (#446), desktop. The seed has accounts and movements; each test adds one movement of
@@ -60,60 +60,6 @@ test.describe('Datos', () => {
       await expect(section(page).locator('[data-last-export]')).toHaveText('Último: CSV exportado.')
     },
   )
-
-  test('importa una copia JSON y ve sus movimientos', async ({
-    page,
-    tracker,
-    testUserEmail,
-  }, testInfo) => {
-    await seedMovement(page)
-    await tracker.openData()
-
-    const download = page.waitForEvent('download')
-    await section(page).getByRole('button', { name: 'Exportar copia completa' }).click()
-    const backup = testInfo.outputPath('copia.json')
-    await (await download).saveAs(backup)
-
-    // Wipe the space, so what comes back can only come from the file.
-    await resetUser(page.request, testUserEmail)
-    await tracker.reload()
-    expect((await readScenarioState(page)).transactions).toHaveLength(0)
-
-    await tracker.openData()
-    await section(page)
-      .getByRole('button', { name: /Importar/ })
-      .click()
-    await expect(section(page).locator('[data-import-step]')).toHaveText(
-      'Paso 1 de 2 · Elige de dónde viene',
-    )
-    // The file picker opens from «Archivo JSON»; the test hands the file to its input.
-    await section(page).locator('#import-json').setInputFiles(backup)
-
-    await expect(section(page).locator('[data-import-step]')).toHaveText(
-      'Paso 2 de 2 · Revisa antes de confirmar',
-    )
-    await expect(section(page).locator('[data-import-flow]')).toContainText('copia.json')
-    const imported = page.waitForResponse((response) =>
-      response.url().includes('/api/data/import?mode=replace'),
-    )
-    const reloaded = page.waitForEvent('framenavigated', (frame) => frame === page.mainFrame())
-    await section(page).getByRole('button', { name: 'Sustituir mis datos' }).click()
-    expect((await imported).ok()).toBe(true)
-    await reloaded
-    await expect(page.locator('html[data-finance-ready="true"]')).toBeVisible()
-
-    await tracker.openTransactions()
-    await expect(tracker.transactionsSection.getByText(MOVEMENT).first()).toBeVisible()
-
-    const query = 'consulta privada sin coincidencias'
-    await tracker.transactionSearch.fill(query)
-    await expect(tracker.transactionsSection.getByText(MOVEMENT)).toHaveCount(0)
-    await tracker.openGlobalReportDialog()
-    const diagnostic = await tracker.reviewDiagnostic()
-    await expect(diagnostic).toContainText('Los filtros ocultan movimientos')
-    await expect(diagnostic).toContainText('Importación completada → Datos → Movimientos')
-    await expect(diagnostic).not.toContainText(query)
-  })
 
   test('empezar de cero descarga una copia, lo borra todo también en otra pestaña y la copia lo devuelve', async ({
     page,

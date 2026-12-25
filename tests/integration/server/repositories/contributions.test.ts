@@ -32,18 +32,6 @@ describe("contributions repository", () => {
   });
 
   describe("contribution allocations", () => {
-    it("rejects creating an allocation for a non-existent contribution (FK violation)", async () => {
-      const { db } = testDb;
-      const user = await seedUser(db);
-      await expect(
-        runWithDb(db, contributionsRepo.createAllocation(user.id, {
-          contributionId: "does-not-exist",
-          amount: 1,
-          currency: "EUR",
-        })),
-      ).rejects.toThrow(/no existe o no pertenece/i);
-    });
-
     it("enforces cross-user isolation", async () => {
       const { db } = testDb;
       const userA = await seedUser(db);

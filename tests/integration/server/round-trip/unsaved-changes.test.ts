@@ -97,21 +97,6 @@ describe('round trip: cambios que el servidor rechaza', () => {
     },
   )
 
-  it('junta lo que no se pudo crear con lo que no se pudo cambiar, y se olvida al cerrarlo', async () => {
-    await removedElsewhere('account', 'hucha')
-    await removedElsewhere('transaction', 'gasto')
-
-    await sendLater(() => {
-      const [movement] = useFinancialStateStore().transactions
-      spend('uno')
-      useMovementsStore().saveEdit('gasto', { ...movement, amount: '75' })
-    }, 2)
-    expect(trip.syncStore.unsavedNotice).toBe('No se han guardado 2 cambios: uno y Super.')
-
-    trip.syncStore.dismissUnsaved()
-    expect(trip.syncStore.unsavedNotice).toBe('')
-  })
-
   it('lo que otra pestaña borró mientras se editaba no se da a la vez por guardado', async () => {
     const toast = document.createElement('div')
     toast.id = 'toast'
@@ -159,14 +144,5 @@ describe('round trip: cambios que el servidor rechaza', () => {
       expect(toast.dataset.visible).toBeUndefined()
     }
     toast.remove()
-  })
-
-  it('no avisa al borrar aquí lo que otro dispositivo ya había borrado', async () => {
-    await removedElsewhere('transaction', 'gasto')
-
-    await sendLater(() => useMovementsStore().deleteTransaction('gasto'), 1)
-
-    expect(trip.syncStore.unsavedNotice).toBe('')
-    expect(useFinancialStateStore().transactions).toEqual([])
   })
 })

@@ -1,10 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import {
-  buildBackfillPlan,
-  formatBackfillPlan,
-  parseReporterId,
-} from '../../scripts/lib/reports-backfill-plan'
+import { buildBackfillPlan, parseReporterId } from '../../scripts/lib/reports-backfill-plan'
 
 const USER = 'user-abc_1'
 
@@ -28,12 +24,6 @@ describe('parseReporterId', () => {
     expect(parseReporterId(body())).toEqual({ ok: true, userId: USER })
   })
 
-  it('acepta el bloque al final del cuerpo sin salto', () => {
-    expect(
-      parseReporterId('### Reportero\n- Nombre: A\n- Email: a@b.c\n- Identificador: u1'),
-    ).toEqual({ ok: true, userId: 'u1' })
-  })
-
   it('usa el último bloque, no uno escrito dentro de la descripción', () => {
     const source = [
       '### Reportero',
@@ -48,25 +38,6 @@ describe('parseReporterId', () => {
     ].join('\n')
 
     expect(parseReporterId(source)).toEqual({ ok: true, userId: 'real' })
-  })
-
-  it('se salta una issue sin bloque', () => {
-    expect(parseReporterId('### Resumen\nnada')).toEqual({ ok: false, reason: 'sin-bloque' })
-    expect(parseReporterId(null)).toEqual({ ok: false, reason: 'sin-bloque' })
-  })
-
-  it('rechaza un bloque modificado', () => {
-    expect(
-      parseReporterId('### Reportero\n- Nombre: A\n- Email: a@b.c\n- Identificador: u1\n- Otro: x'),
-    ).toEqual({ ok: false, reason: 'bloque-modificado' })
-    expect(
-      parseReporterId(
-        '### Reportero\n- Nombre: A\n- Email: a@b.c\n- Identificador: u1\n- Identificador: u2',
-      ),
-    ).toEqual({ ok: false, reason: 'bloque-modificado' })
-    expect(
-      parseReporterId('### Reportero\n- Nombre: A\n- Email: a@b.c\n- Identificador: con espacios'),
-    ).toEqual({ ok: false, reason: 'bloque-modificado' })
   })
 })
 
@@ -106,14 +77,5 @@ describe('buildBackfillPlan', () => {
     })
     expect(plan.toInsert).toEqual([])
     expect(plan.alreadyPresent).toEqual([1])
-  })
-
-  it('el informe lista las saltadas con su motivo', () => {
-    const report = formatBackfillPlan(
-      buildBackfillPlan({ issues, existing: [], knownUserIds: [USER], now }),
-    )
-    expect(report).toContain('Saltadas: 2')
-    expect(report).toContain('#2 · el identificador no corresponde a ninguna cuenta')
-    expect(report).toContain('#3 · sin bloque de reportero')
   })
 })

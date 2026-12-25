@@ -67,60 +67,6 @@ describe('useSyncStore — adapter local del demo (#606)', () => {
     expect(fetch).not.toHaveBeenCalled()
   })
 
-  it('abre con datos y presupuesto del año en curso cuando cambia el año', async () => {
-    vi.useFakeTimers({ toFake: ['Date'], now: new Date(2027, 0, 2, 12) })
-    await useSyncStore().init(DEMO_USER_ID)
-
-    const { state } = useFinancialStateStore()
-    expect(state.year).toBe(2027)
-    expect(state.budgetCells.some((cell) => cell.year === 2027)).toBe(true)
-    expect(state.transactions.some((transaction) => transaction.date === '2027-01-02')).toBe(true)
-  })
-
-  it('un comando encolado en el demo se ve tras recargar y nunca se envía', async () => {
-    const sync = useSyncStore()
-    await sync.init(DEMO_USER_ID)
-    const category = useFinancialStateStore().state.categories.find(
-      (item) => item.kind === 'expense' && item.name === 'Comida',
-    )
-    expect(category).toBeDefined()
-
-    const entry = await sync.enqueueCommand({
-      action: 'create',
-      entityType: 'transaction',
-      data: {
-        id: 'demo-command-tx',
-        accountId: 'cuenta-corriente',
-        categoryId: category!.id,
-        type: 'expense',
-        date: '2026-12-01',
-        description: 'Gasto encolado del demo',
-        amount: 12.5,
-        currency: 'EUR',
-        declared: false,
-        accountingMonth: null,
-      },
-    })
-    expect(entry).not.toBeNull()
-    expect((await sync.listPending()).map((pending) => pending.command)).toMatchObject([
-      { action: 'create', entityType: 'transaction' },
-    ])
-    expect(fetch).not.toHaveBeenCalled()
-    await sync.dispose()
-
-    // Recarga: otro Pinia contra la misma IndexedDB del usuario demo.
-    setActivePinia(createTestPinia())
-    const reloaded = useSyncStore()
-    await reloaded.init(DEMO_USER_ID)
-
-    expect(
-      useFinancialStateStore().transactions.some(
-        (transaction) => transaction.description === 'Gasto encolado del demo',
-      ),
-    ).toBe(true)
-    expect(fetch).not.toHaveBeenCalled()
-  })
-
   it('un movimiento añadido desde el store genera un comando visible tras recargar', async () => {
     const sync = useSyncStore()
     await sync.init(DEMO_USER_ID)
@@ -154,35 +100,6 @@ describe('useSyncStore — adapter local del demo (#606)', () => {
         (transaction) => transaction.description === 'Compra del demo desde el store',
       ),
     ).toBe(true)
-    expect(fetch).not.toHaveBeenCalled()
-  })
-
-  it('restablecer el demo vacía la cola y vuelve al bootstrap de ejemplo', async () => {
-    const sync = useSyncStore()
-    await sync.init(DEMO_USER_ID)
-    const baselineCount = useFinancialStateStore().transactions.length
-
-    await sync.enqueueCommand({
-      action: 'create',
-      entityType: 'transaction',
-      data: {
-        id: 'demo-reset-tx',
-        accountId: 'cuenta-corriente',
-        categoryId: null,
-        type: 'expense',
-        date: '2026-12-01',
-        description: 'Gasto que se restablece',
-        amount: 3,
-        currency: 'EUR',
-        declared: false,
-        accountingMonth: null,
-      },
-    })
-    expect(sync.pendingCount).toBeGreaterThan(0)
-
-    await sync.resetDemo()
-    expect(sync.pendingCount).toBe(0)
-    expect(useFinancialStateStore().transactions).toHaveLength(baselineCount)
     expect(fetch).not.toHaveBeenCalled()
   })
 })

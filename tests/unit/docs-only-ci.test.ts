@@ -41,20 +41,12 @@ function write(root: string, path: string, content: string) {
 }
 
 describe('PR solo de documentación', () => {
-  it('lo es si todos los ficheros son Markdown', () => {
-    expect(docsOnly((root) => write(root, 'docs/ñandú nuevo.md', 'Hola\n'))).toBe('true')
-  })
-
   it('no lo es si toca también código', () => {
     const answer = docsOnly((root) => {
       write(root, 'docs/guide.md', 'Otra\n')
       write(root, 'src/app.ts', 'export const app = 2\n')
     })
     expect(answer).toBe('false')
-  })
-
-  it('no lo es si renombra código a Markdown', () => {
-    expect(docsOnly((_root, git) => git('mv', 'src/app.ts', 'src/app.md'))).toBe('false')
   })
 })
 

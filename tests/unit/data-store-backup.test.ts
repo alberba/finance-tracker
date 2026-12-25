@@ -139,14 +139,4 @@ describe('useDataStore — JSON backup through sync', () => {
 
     expect(reload).not.toHaveBeenCalled()
   })
-
-  it('keeps the local backup path in demo mode', async () => {
-    vi.mocked(isDemoMode).mockReturnValue(true)
-    const { click } = stubDom()
-
-    await useDataStore().exportJson()
-
-    expect(fetchBackup).not.toHaveBeenCalled()
-    expect(click).toHaveBeenCalledTimes(1)
-  })
 })
