@@ -102,6 +102,8 @@ expone la app a Internet.
   Las migraciones pendientes se aplican al arrancar.
 - **Mantenimiento**: `MAINTENANCE_MODE=true` en el `.env` y recrear el contenedor responde 503
   a todo (el healthcheck de `/login` marcará el contenedor como no saludable, sin reiniciarlo).
+  El aviso solo lo ve quien no tiene esa página guardada en el dispositivo: con copia, el service
+  worker abre la app, que guarda los cambios en local y los envía al terminar.
   Quítalo antes de desplegar: con él, la imagen nueva no pasa la prueba y no se sustituye nada.
 - **Copias**: un timer de systemd (`finance-backup.timer`) ejecuta cada día
   `sqlite3 .backup` sobre el volumen, comprueba la integridad y guarda 14 copias comprimidas en
@@ -158,7 +160,9 @@ docker compose up -d
 ### Un 502 en el dominio
 
 NPM devuelve 502 cuando el contenedor no responde en `<ip-tailscale>:4321`; casi siempre es que
-la app está en bucle de reinicio al arrancar, no un fallo de una pantalla. Antes de mirar código:
+la app está en bucle de reinicio al arrancar, no un fallo de una pantalla. Un dispositivo con la
+página guardada no lo ve: ante 502, 503 o 504, o tras 5 s sin respuesta, el service worker
+(`public/sw.js`) abre la copia. Antes de mirar código:
 
 ```sh
 ssh servidor 'docker ps -a --filter name=finance-prod --format "{{.Names}} {{.Status}}"'
