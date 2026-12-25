@@ -1845,11 +1845,16 @@ export const useSyncStore = defineStore('sync', () => {
             flushing = false
           }),
         ),
+        Effect.andThen(
+          Effect.suspend(() => {
+            if (!flushAgainRequested) return Effect.void
+            flushAgainRequested = false
+            return flushEffect()
+          }),
+        ),
+        // Once nothing else goes out, or it failed: all the batches are told at once.
+        Effect.ensuring(Effect.sync(sayVersionNotice)),
       )
-      if (flushAgainRequested) {
-        flushAgainRequested = false
-        yield* flushEffect()
-      }
     })
   }
 
@@ -1918,7 +1923,6 @@ export const useSyncStore = defineStore('sync', () => {
       const peeked = beforeDependentChange(head && head.attempts > 0 ? [head] : yield* peekBatch(5))
       if (peeked.length === 0) {
         // Another tab sent what this one was waiting for.
-        sayVersionNotice()
         if (pendingCount.value > 0) yield* refreshIntentState()
         return
       }
@@ -2292,8 +2296,6 @@ export const useSyncStore = defineStore('sync', () => {
       lastError.value = lastDropMessage
       syncStatus.value = lastDropMessage ? 'error' : 'idle'
 
-      // What goes again right away is waited for, to say it all at once; a failed send does not wait.
-      if (retries.length === 0) sayVersionNotice()
       if (linkConflicts.length > 0) {
         // Fire-and-forget on purpose: the recovery must wait for this sync
         // cycle (and its lock) to finish before pulling and republishing.
@@ -2327,7 +2329,6 @@ export const useSyncStore = defineStore('sync', () => {
     reachedServer = false,
   ): SyncEffect<void> {
     return Effect.gen(function* () {
-      sayVersionNotice()
       syncStatus.value = 'error'
       lastError.value = message
       // A transient server failure cannot invalidate an accepted local edit.
