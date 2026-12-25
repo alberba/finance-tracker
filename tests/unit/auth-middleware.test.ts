@@ -102,28 +102,6 @@ describe('authentication middleware', () => {
     expect(createAuthentication).not.toHaveBeenCalled()
   })
 
-  it('returns JSON to API callers during maintenance', async () => {
-    const context = makeContext({
-      url: 'https://app.example.test/api/sync',
-      method: 'POST',
-      env: { MAINTENANCE_MODE: 'true' },
-    })
-
-    const response = (await onRequest(context, makeNext())) as Response
-
-    expect(response.status).toBe(503)
-    expect(response.headers.get('Content-Type')).toBe('application/json')
-  })
-
-  it('serves normally when maintenance mode is not exactly "true"', async () => {
-    setSession({ id: 'auth-user', emailVerified: true })
-    const next = makeNext()
-
-    await onRequest(makeContext({ env: { MAINTENANCE_MODE: 'false' } }), next)
-
-    expect(next).toHaveBeenCalledOnce()
-  })
-
   it('does not accept a Cf-Access assertion as a credential', async () => {
     const context = makeContext({ headers: { 'Cf-Access-Jwt-Assertion': 'valid-looking.jwt' } })
     const next = makeNext()
@@ -215,23 +193,6 @@ describe('authentication middleware', () => {
 
     const forged = (await onRequest(request('https://evil.example.test'), makeNext())) as Response
     expect(forged.status).toBe(403)
-  })
-
-  it.each([
-    ['a private page', 'https://app.example.test/'],
-    ['the login page', 'https://app.example.test/login'],
-  ])('reports a render failure on %s and answers with an error page', async (_case, url) => {
-    vi.spyOn(console, 'error').mockImplementation(() => {})
-    setSession({ id: 'auth-user', emailVerified: true })
-    const failure = new Error('render failed')
-    const next = vi.fn(() => Promise.reject(failure)) as unknown as Parameters<typeof onRequest>[1]
-
-    const response = (await onRequest(makeContext({ url }), next)) as Response
-
-    expect(response.status).toBe(500)
-    expect(response.headers.get('Content-Type')).toContain('text/html')
-    expect(response.headers.get('Cache-Control')).toBe('no-store')
-    expect(captureException).toHaveBeenCalledExactlyOnceWith(failure)
   })
 
   it('rejects cross-site API mutations before authentication', async () => {

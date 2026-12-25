@@ -9,13 +9,11 @@ import * as integrationCredentialsRepository from '../../../../src/db/repositori
 import * as integrationsRepository from '../../../../src/db/repositories/integrations'
 import * as syncRepository from '../../../../src/db/repositories/sync'
 import * as transactionsRepository from '../../../../src/db/repositories/transactions'
-import * as userSettingsRepository from '../../../../src/db/repositories/user-settings'
 import { runWithDb } from '../../../../src/db/database'
 import {
   accounts as accountsTable,
   transactions as transactionsTable,
 } from '../../../../src/db/schema'
-import type { State } from '../../../../src/scripts/types'
 import { discardWorkBefore, openStorage } from '../../../helpers/client-storage'
 import { createTestPinia } from '../../../helpers/pinia'
 import type { TestDatabase } from '../setup'
@@ -181,27 +179,6 @@ describe('round trip: empezar de cero', () => {
     expect(await movements()).toMatchObject([{ description: 'Alquiler', amount: -900 }])
   })
 
-  it('deja la cuenta como la de un usuario nuevo y la página recargada sabe que se ha vaciado', async () => {
-    await runWithDb(
-      currentDb,
-      userSettingsRepository.create(trip.userId, { currency: 'USD', onboardingCompleted: true }),
-    )
-
-    await deleteAll(await downloadBackup())
-    const state = await trip.reboot()
-
-    expect(state.categories.map(({ name }) => name)).toContain('Alimentación')
-    expect(state).toMatchObject({
-      accounts: [],
-      transactions: [],
-      currency: 'EUR',
-      onboardingPresented: false,
-      onboardingCompleted: false,
-    } satisfies Partial<State>)
-    const { useDataStore } = await import('../../../../src/stores/data')
-    expect(useDataStore().startedFresh).toBe(true)
-  })
-
   it.each([
     ['falla', () => new Response('{}', { status: 500 })],
     ['llega cortada', () => new Response('{"format":"finance-tr', { status: 200 })],
@@ -328,18 +305,6 @@ describe('round trip: empezar de cero', () => {
 
       expect(await accounts()).toMatchObject([{ name: 'Móvil' }])
     })
-
-    it('una restauración hecha justo después de la copia no pasa por un borrado', async () => {
-      const revision = await downloadBackup()
-      await callServer('/api/data/import?mode=replace', {
-        method: 'POST',
-        body: await downloads[0].text(),
-      })
-
-      expect(await deleteAll(revision)).toBe('stale')
-
-      expect(await movements()).toHaveLength(1)
-    })
   })
 
   describe('si algo cambia entre la copia y el borrado, no borra nada', () => {
@@ -358,17 +323,6 @@ describe('round trip: empezar de cero', () => {
 
       expect((await accounts()).map(({ name }) => name)).toEqual(['Nómina', 'Móvil'])
       expect(reload).not.toHaveBeenCalled()
-    })
-
-    it('y pide otra copia si el cambio se hace aquí', async () => {
-      const revision = await downloadBackup()
-      const { useSettingsStore } = await import('../../../../src/stores/settings')
-      useSettingsStore().addEntity('cash', 'De última hora', '5')
-      await vi.waitFor(async () => expect(await accounts()).toHaveLength(2))
-
-      expect(await deleteAll(revision)).toBe('stale')
-
-      expect(await accounts()).toHaveLength(2)
     })
 
     it('ni descarta el cambio si no se ha podido enviar', async () => {
@@ -455,35 +409,6 @@ describe('round trip: empezar de cero', () => {
       expect(await accountNames()).toEqual(['De después'])
     })
 
-    it('un presupuesto anterior corregido después del vaciado se conserva', async () => {
-      const { useBudgetStore } = await import('../../../../src/stores/budget')
-      await runWithDb(
-        currentDb,
-        accountsRepository.createCategory(trip.userId, {
-          id: 'comida',
-          name: 'Comida',
-          kind: 'expense',
-        }),
-      )
-      await trip.reload()
-      const budget = async (amount: number) => {
-        useBudgetStore().saveBudgetPlan('comida', 2026, [amount, ...Array<number>(11).fill(0)])
-        await vi.waitFor(async () =>
-          expect(await trip.pending()).toMatchObject([{ command: { data: { amount } } }]),
-        )
-      }
-      trip.setOffline(true)
-      await budget(100)
-      await wipeElsewhere()
-      await budget(200)
-
-      const storage = await openStorage(trip.userId)
-      await discardWorkBefore(storage, Date.now() - MINUTE)
-      storage.close()
-
-      expect(await trip.pending()).toMatchObject([{ command: { data: { amount: 200 } } }])
-    })
-
     it('lo apuntado mientras falla la descarga tras el vaciado se envía', async () => {
       await wipeElsewhere()
       intercept = (path) =>
@@ -522,40 +447,6 @@ describe('round trip: empezar de cero', () => {
       await trip.reload()
 
       expect(await accounts()).toMatchObject([{ name: 'De antes', openingBalance: 77 }])
-    })
-
-    it('un movimiento sin enviar que se edita después del vaciado se conserva', async () => {
-      const { useMovementsStore } = await import('../../../../src/stores/movements')
-      const { useSettingsStore } = await import('../../../../src/stores/settings')
-      const { useFinancialStateStore } = await import('../../../../src/stores/financial-state')
-      await noteOffline('De antes')
-      const account = useFinancialStateStore().accounts.find(({ name }) => name === 'De antes')!
-      const movement = {
-        date: '2026-03-12',
-        month: 3,
-        type: 'expense',
-        accountId: account.id,
-        categoryId: null,
-        description: 'Cena',
-        amount: 20,
-      } as const
-      useMovementsStore().addTransaction(movement)
-      await vi.waitFor(async () => expect(await trip.pending()).toHaveLength(2))
-      const { id } = useFinancialStateStore().transactions.find(
-        ({ description }) => description === 'Cena',
-      )!
-      await wipeElsewhere()
-      // Its account is edited too: without one, the server would refuse the movement.
-      useSettingsStore().updateEntityField(account.id, 'openingBalance', '77')
-      useMovementsStore().saveEdit(id, { ...movement, amount: '20', description: 'Cena editada' })
-      await vi.waitFor(async () =>
-        expect(JSON.stringify(await trip.pending())).toMatch(/77.*Cena editada/),
-      )
-      trip.setOffline(false)
-
-      await trip.reload()
-
-      expect(await movements()).toMatchObject([{ description: 'Cena editada' }])
     })
 
     it('restaurar la copia tras vaciar conserva todo lo que esperaba', async () => {

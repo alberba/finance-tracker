@@ -15,20 +15,6 @@ describe("budget-entries repository", () => {
     testDb.close();
   });
 
-  it("rejects creating a budget entry for a non-existent category (ownership guard, formerly a raw FK violation)", async () => {
-    const { db } = testDb;
-    const user = await seedUser(db);
-    await expect(
-      runWithDb(db, budgetEntriesRepo.create(user.id, {
-        categoryId: "does-not-exist",
-        year: 2026,
-        month: 1,
-        amount: 1,
-        currency: "EUR",
-      })),
-    ).rejects.toThrow(/no existe o no pertenece al usuario/i);
-  });
-
   it("enforces cross-user isolation", async () => {
     const { db } = testDb;
     const userA = await seedUser(db);

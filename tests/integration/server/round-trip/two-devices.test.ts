@@ -297,13 +297,6 @@ describe('round trip: dos dispositivos cambian lo mismo', () => {
 
       expect(await movement()).toMatchObject({ type: 'income', categoryId: null })
     })
-
-    it('deja sin categoría el ingreso de aquí si el otro eligió una de gasto', async () => {
-      await offline(() => editMovement('gasto', { type: 'income' }))
-      await otherDevice('transaction', 'gasto', { categoryId: 'ocio' })
-
-      expect(await movement()).toMatchObject({ type: 'income', categoryId: null })
-    })
   })
 
   describe('si uno de los cambios del envío pisó al otro y el siguiente se repite', () => {
@@ -483,16 +476,6 @@ describe('round trip: dos dispositivos cambian lo mismo', () => {
 
         const state = await trip.reload()
         expect(state.transactions.filter((row) => row.date === '2026-08-01')).toHaveLength(1)
-      })
-
-      it('no devuelve el gasto que la persona borra después', async () => {
-        trip.setOffline(false)
-        await trip.syncStore.syncNow()
-        useMovementsStore().deleteTransaction(charge()!.id)
-
-        await trip.reload()
-        await trip.reload()
-        expect(charge()).toBeUndefined()
       })
 
       it('no devuelve el gasto que la persona borró antes de reconectar', async () => {

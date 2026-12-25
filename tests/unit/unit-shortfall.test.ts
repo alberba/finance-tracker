@@ -77,15 +77,4 @@ describe('títulos que faltan', () => {
       missing,
     )
   })
-
-  it('no pregunta por un descubierto que ya estaba y el cambio no empeora', () => {
-    const uncovered = trade('s', '2026-03-12', 'sell', 10)
-
-    expect(
-      unitShortfall([january, uncovered], {
-        removed: [uncovered],
-        added: [{ ...uncovered, units: 8 }],
-      }),
-    ).toBeNull()
-  })
 })

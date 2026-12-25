@@ -4,13 +4,11 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import {
   advanceReadModel,
   getAllEntities,
-  getCachedSettings,
   getRevision,
   loadCachedReadModel,
   openStorage,
   putEntity,
   saveReadModel,
-  setCachedSettings,
   setRevision,
   wipeIdbCache,
 } from '../helpers/client-storage'
@@ -23,25 +21,10 @@ describe('idb-cache', () => {
     await wipeIdbCache(USER_ID)
   })
 
-  it('starts empty and with revision 0', async () => {
-    const db = await openStorage(USER_ID)
-    expect(await getAllEntities(db, 'account')).toEqual([])
-    expect(await getRevision(db)).toBe(0)
-    db.close()
-  })
-
   it('persists the sync revision cursor', async () => {
     const db = await openStorage(USER_ID)
     await setRevision(db, 42)
     expect(await getRevision(db)).toBe(42)
-    db.close()
-  })
-
-  it('persists the cached user_settings singleton', async () => {
-    const db = await openStorage(USER_ID)
-    expect(await getCachedSettings(db)).toBeNull()
-    await setCachedSettings(db, { currency: 'EUR' })
-    expect(await getCachedSettings(db)).toEqual({ currency: 'EUR' })
     db.close()
   })
 

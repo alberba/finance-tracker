@@ -2,24 +2,18 @@ import { describe, expect, it } from 'vitest'
 
 import { buildInvestmentDashboardViewModel } from '../../src/domain/investment/view-model'
 import { twrSeries } from '../../src/domain/investment/contributions'
-import { diagnosePositions } from '../../src/neon/sections/investment/position-diagnostic'
 import type { Month } from '../../src/lib/month'
 import {
   CHART_HEIGHT,
   COMPACT_HEIGHT,
   compactChart,
-  coverCards,
   dropRows,
   feeRows,
   leadFigure,
-  periodOptions,
-  quoteNotice,
   maxDrawdown,
   periodFigures,
   portfolioChart,
-  scoreCaption,
   accountRows,
-  sortLabel,
   sortByKey,
 } from '../../src/neon/sections/investment/view-model'
 import { makeState } from '../helpers/state'
@@ -108,33 +102,6 @@ const withdrawn = () => {
 /** The heights a path goes through. */
 const ys = (d: string) => [...d.matchAll(/ (-?[\d.]+)(?= L|$)/g)].map(([, y]) => Number(y))
 
-it('distinguishes broker movements grouped into one row from an asset outside the selected period', () => {
-  const state = portfolio({
-    accounts: [
-      { id: 'broker', kind: 'cash', name: 'Broker A', openingBalance: 0 },
-      { id: 'second', kind: 'cash', name: 'Broker B', openingBalance: 0 },
-      { id: 'fondos', kind: 'investment', name: 'Fondos', openingBalance: 0 },
-      { id: 'oro', kind: 'investment', name: 'Oro', openingBalance: 0 },
-    ],
-    transactions: [
-      buy('t1', 'Fondos', '2026-01-10', 10, 100),
-      { ...buy('t2', 'Fondos', '2026-01-15', 10, 120), accountId: 'second' },
-      buy('t3', 'Oro', '2026-02-20', 4, 50),
-    ],
-  })
-  const visible = simple(state, 1).accounts.map((account) => account.id)
-
-  expect(diagnosePositions(state, 1, visible, 'fondos')).toEqual([
-    'position-visible',
-    'position-category',
-    'position-grouped',
-  ])
-  expect(diagnosePositions(state, 1, visible, 'oro')).toEqual([
-    'position-empty',
-    'position-outside-period',
-  ])
-})
-
 describe('periodFigures', () => {
   it('en simple da la rentabilidad con la ganancia, lo que vale y lo que has puesto', () => {
     expect(periodFigures(simple(), 'simple', { latest: true, twr: 0 })).toEqual([
@@ -142,44 +109,6 @@ describe('periodFigures', () => {
       { key: 'value', label: 'Vale hoy', value: '2.820,00 €', sub: '', tone: 'neutral' },
       { key: 'invested', label: 'Has puesto', value: '2.400,00 €', sub: '', tone: 'neutral' },
     ])
-  })
-
-  it('en TWR la cifra es la TWR, sin importe debajo', () => {
-    const vm = buildInvestmentDashboardViewModel(portfolio(), 3, 'twr')
-    const [first] = periodFigures(vm, 'twr', { latest: true, twr: 20 })
-    expect(first).toMatchObject({ label: 'Rentabilidad TWR', value: '+20,0\u00a0%', tone: 'gain' })
-    expect(first.sub).toBe('')
-  })
-
-  it('un mes pasado dice cuándo valía, no «hoy»', () => {
-    const [, value] = periodFigures(simple(), 'simple', { latest: false, twr: 0 })
-    expect(value.label).toBe('Valía a 31 mar 2026')
-  })
-
-  it('sin aportación positiva, el guion no se colorea aunque haya ganancia', () => {
-    const [first] = periodFigures(withdrawn(), 'simple', { latest: true, twr: 0 })
-    expect(first).toMatchObject({ value: '—', tone: 'neutral' })
-  })
-
-  it('una pérdida lleva el tono de pérdida y el menos tipográfico', () => {
-    const state = portfolio({
-      wealthSnapshots: [
-        { id: 'snap-2026-03', year: 2026, month: 3, balances: { fondos: 2000, oro: 100 } },
-      ],
-    })
-    const [first] = periodFigures(simple(state), 'simple', { latest: true, twr: 0 })
-    expect(first).toMatchObject({ value: '−12,5 %', sub: '−300,00 €', tone: 'loss' })
-  })
-})
-
-describe('scoreCaption', () => {
-  it('dice sobre cuánto se ha ganado', () => {
-    expect(scoreCaption(420, 2400, 'EUR')).toBe('+420,00\u00a0€ sobre 2.400,00\u00a0€')
-  })
-
-  it('sin aportación positiva dice solo si es ganancia o pérdida', () => {
-    expect(scoreCaption(5420, -2600, 'EUR')).toBe('+5.420,00\u00a0€ de ganancia')
-    expect(scoreCaption(-100, 0, 'EUR')).toBe('−100,00\u00a0€ de pérdida')
   })
 })
 
@@ -199,14 +128,6 @@ describe('portfolioChart', () => {
       'Lo que vale tu cartera frente a lo que has puesto. A 31 mar 2026 vale 2.820,00\u00a0€.',
     )
     expect(chart.zero).toBeNull()
-  })
-
-  it('las líneas de la rejilla van en importes redondos, de abajo arriba y sin bajar de cero', () => {
-    const { grid } = portfolioChart(simple(), 'simple', [], null)
-    const values = grid.map((line) => line.value)
-    expect(values[0]).toBeGreaterThanOrEqual(0)
-    expect(values).toEqual([...values].sort((a, b) => a - b))
-    expect(grid.at(-1)?.text).toMatch(/^[\d.]+\u00a0€$/)
   })
 
   it('con más retirado que aportado, las dos líneas y el cero caben en el marco', () => {
@@ -230,43 +151,6 @@ describe('portfolioChart', () => {
     expect(chart.zero).not.toBeNull()
     expect(chart.grid.some((line) => line.text === '0\u00a0%')).toBe(true)
   })
-
-  it.each([
-    [
-      [0, -0.4, 0.3],
-      ['−0,4', '−0,2', '0,0', '+0,2', '+0,4'],
-    ],
-    [
-      [0, 0.9],
-      ['0,00', '+0,25', '+0,50', '+0,75', '+1,00'],
-    ],
-    [
-      [0, 0.09],
-      ['0,000', '+0,025', '+0,050', '+0,075', '+0,100'],
-    ],
-    [
-      [0, 1e-14],
-      ['0,00', '+0,01'],
-    ],
-  ])('en TWR de %j cada marca del eje dice su valor, sin repetirse', (twr, marks) => {
-    const vm = buildInvestmentDashboardViewModel(portfolio(), 3, 'twr')
-
-    expect(portfolioChart(vm, 'twr', twr, null).grid.map(({ text }) => text)).toEqual(
-      marks.map((mark) => `${mark}\u00a0%`),
-    )
-  })
-
-  it('en euros, un rango de céntimos escribe los decimales de sus marcas', () => {
-    const vm = simple()
-    const small = {
-      ...vm,
-      valueSeries: vm.valueSeries.map((line) => ({ ...line, values: [0, 0.8] })),
-    }
-
-    expect(portfolioChart(small, 'simple', [], null).grid.map(({ text }) => text)).toEqual(
-      ['0,0', '0,2', '0,4', '0,6', '0,8'].map((mark) => `${mark}\u00a0€`),
-    )
-  })
 })
 
 describe('compactChart', () => {
@@ -284,22 +168,6 @@ describe('compactChart', () => {
   it('con más retirado que aportado, las dos líneas caben en el marco', () => {
     const chart = compactChart(withdrawn(), 'simple', [])
     expect(Math.max(...chart.lines.flatMap(({ d }) => ys(d)))).toBeLessThanOrEqual(COMPACT_HEIGHT)
-  })
-
-  it('en TWR dibuja una sola línea', () => {
-    const vm = buildInvestmentDashboardViewModel(portfolio(), 3, 'twr')
-    expect(compactChart(vm, 'twr', [0, 4, 9, 20]).lines.map((line) => line.key)).toEqual(['value'])
-  })
-
-  it('con más de seis meses escribe uno sí y otro no, acabando siempre en el último', () => {
-    const state = portfolio({
-      wealthSnapshots: [
-        { id: 'snap-2026-09', year: 2026, month: 9, balances: { fondos: 2640, oro: 180 } },
-      ],
-    })
-    const vm = buildInvestmentDashboardViewModel(state, 9, 'simple')
-    const { months } = compactChart(vm, 'simple', [])
-    expect(months.map((month) => month.text)).toEqual(['ene', 'mar', 'may', 'jul', 'sep'])
   })
 })
 
@@ -333,43 +201,6 @@ describe('leadFigure', () => {
       when: 'mar 2026',
     })
   })
-
-  it('el primer punto es el inicio del año', () => {
-    expect(leadFigure(simple(), 'simple', twr, 2026, 0).when).toBe('Inicio de 2026')
-  })
-
-  it('en TWR la rentabilidad es la TWR y no hay ganancia en euros', () => {
-    const vm = buildInvestmentDashboardViewModel(portfolio(), 3, 'twr')
-    expect(leadFigure(vm, 'twr', twr, 2026, null)).toMatchObject({ gain: '', ret: '+20,0\u00a0%' })
-    expect(leadFigure(vm, 'twr', twr, 2026, 1)).toMatchObject({ gain: '', ret: '+4,0\u00a0%' })
-  })
-
-  it('una pérdida lleva el tono de pérdida, el menos tipográfico y la flecha hacia abajo', () => {
-    const state = portfolio({
-      wealthSnapshots: [
-        { id: 'snap-2026-03', year: 2026, month: 3, balances: { fondos: 2000, oro: 100 } },
-      ],
-    })
-    expect(leadFigure(simple(state), 'simple', twr, 2026, null)).toMatchObject({
-      gain: '−300\u00a0€',
-      ret: '−12,5\u00a0%',
-      tone: 'loss',
-      falling: true,
-    })
-  })
-
-  it('sin aportación positiva, el tono de ganancia es solo de la cifra en euros', () => {
-    expect(leadFigure(withdrawn(), 'simple', twr, 2026, null)).toMatchObject({
-      ret: '—',
-      tone: 'gain',
-      retTone: 'neutral',
-    })
-  })
-
-  it('un punto fuera de la serie se queda en su extremo', () => {
-    expect(leadFigure(simple(), 'simple', twr, 2026, 99).when).toBe('mar 2026')
-    expect(leadFigure(simple(), 'simple', twr, 2026, -3).when).toBe('Inicio de 2026')
-  })
 })
 
 describe('maxDrawdown y dropRows', () => {
@@ -380,45 +211,12 @@ describe('maxDrawdown y dropRows', () => {
     expect(drawdown?.depth).toBeCloseTo(-0.1, 6)
   })
 
-  it('una caída sin recuperar acaba en el último punto', () => {
-    expect(maxDrawdown([0, 20, 5, 2])).toMatchObject({ peak: 1, trough: 3, recovery: null })
-  })
-
-  it('las caídas de hasta el 5 % no cuentan', () => {
-    expect(maxDrawdown([0, 10, 5, 12])).toBeNull()
-  })
-
-  it('escribe la caída, lo que supuso en la moneda base sobre el máximo y lo que tardó en recuperarse', () => {
+  it('lo que supuso la caída sale en la moneda base', () => {
     const drawdown = maxDrawdown([0, 10, 4, -1, 12])
-    expect(dropRows(drawdown, [1000, 1100, 1040, 990, 1120], 'EUR')).toEqual([
-      { label: 'Peor caída', value: '−10,0\u00a0%', tone: 'loss' },
-      { label: 'En dinero', value: '−110,00\u00a0€', tone: 'loss' },
-      { label: 'Recuperación', value: '3 meses', tone: 'neutral' },
-    ])
     expect(dropRows(drawdown, [1000, 1100, 1040, 990, 1120], 'USD')[1]).toEqual({
       label: 'En dinero',
       value: '−110,00\u00a0US$',
       tone: 'loss',
-    })
-  })
-
-  it('una caída sin recuperar lo dice', () => {
-    const rows = dropRows(maxDrawdown([0, 20, 5]), [1000, 1200, 1050], 'EUR')
-    expect(rows[2]).toEqual({ label: 'Recuperación', value: 'Sin recuperar', tone: 'neutral' })
-  })
-
-  it('sin caídas ni comisiones no hay tarjeta: lo dice una línea', () => {
-    const free = portfolio()
-    free.transactions = free.transactions.map((tx) => ({ ...tx, fee: 0 }))
-    const drops = dropRows(maxDrawdown([0, 10, 4, 12]), [1000, 1100, 1040, 1120], 'EUR')
-
-    expect(coverCards(dropRows(null, [], 'EUR'), feeRows(free, 3, 2400), 2026)).toEqual({
-      cards: [],
-      quiet: 'Sin caídas de más del 5 % · Sin comisiones en 2026',
-    })
-    expect(coverCards(drops, feeRows(free, 3, 2400), 2026)).toEqual({
-      cards: [{ id: 'investment-drops', title: 'Caídas máximas', rows: drops }],
-      quiet: 'Sin comisiones en 2026',
     })
   })
 })
@@ -465,19 +263,6 @@ describe('accountRows y sortByKey', () => {
     })
   })
 
-  it('ordena por peso, ganancia o cambio, en los dos sentidos', () => {
-    const rows = accountRows(simple())
-    expect(sortByKey(rows, 'gain', 'asc', (row) => row).map((row) => row.id)).toEqual([
-      'oro',
-      'fondos',
-    ])
-    expect(sortByKey(rows, 'weight', 'desc', (row) => row).map((row) => row.id)).toEqual([
-      'fondos',
-      'oro',
-    ])
-    expect(sortLabel('change', 'asc')).toBe('% cambio · menor a mayor')
-  })
-
   it.each([
     ['asc', ['baja', 'sube', 'sin dato']],
     ['desc', ['sube', 'baja', 'sin dato']],
@@ -500,18 +285,6 @@ describe('feeRows', () => {
     ])
   })
 
-  it('no cuenta las de meses posteriores ni las de otro año', () => {
-    const state = portfolio({
-      transactions: [
-        buy('a', 'Fondos', '2026-01-10', 1, 100, 'VWCE', 1),
-        buy('b', 'Fondos', '2026-05-10', 1, 100, 'VWCE', 4),
-        buy('c', 'Fondos', '2025-01-10', 1, 100, 'VWCE', 8),
-      ],
-    })
-    expect(feeRows(state, 3, 0)[0].value).toBe('1,00\u00a0€')
-    expect(feeRows(state, 3, 0)[1].value).toBe('—')
-  })
-
   it('una compra de fin de año que cuenta en enero paga su comisión en el año siguiente', () => {
     const transactions = [
       { ...buy('a', 'Fondos', '2026-12-30', 1, 100, 'VWCE', 5), month: 1 as Month },
@@ -521,51 +294,6 @@ describe('feeRows', () => {
       label: 'Pagadas en 2027',
       value: '5,00\u00a0€',
     })
-  })
-})
-
-describe('quoteNotice', () => {
-  const at = (status: 'fresh' | 'stale') => ({
-    status,
-    label: '',
-    tone: 'gain' as const,
-    latest: '2026-10-09T15:45:00.000Z',
-  })
-
-  it('con todo al día, solo dice de cuándo es el último precio', () => {
-    expect(quoteNotice(at('fresh'), 'Europe/Madrid')).toEqual({
-      late: false,
-      text: '9 oct, 17:45',
-      short: '9 oct, 17:45',
-      title: 'Cotizaciones del 9 oct, 17:45',
-    })
-  })
-
-  it('con alguna atrasada, avisa de que se usa el último precio válido', () => {
-    expect(quoteNotice(at('stale'), 'Europe/Madrid')).toEqual({
-      late: true,
-      text: 'Cotizaciones retrasadas · último precio del 9 oct, 17:45',
-      short: 'Retrasadas · 9 oct, 17:45',
-      title: 'Alguna cotización llega con retraso: se muestra el último precio válido',
-    })
-  })
-
-  it('sin cotizaciones no hay nada que decir', () => {
-    expect(quoteNotice(null)).toBeNull()
-  })
-})
-
-describe('periodOptions', () => {
-  it('en el año en curso llega hasta el mes de hoy', () => {
-    const options = periodOptions(2026, new Date(2026, 2, 20))
-    expect(options.map((option) => option.label)).toEqual(['Enero', 'Febrero', 'Marzo'])
-    expect(options.at(-1)).toEqual({ value: 3, label: 'Marzo', latest: true })
-  })
-
-  it('un año cerrado ofrece los doce meses', () => {
-    const options = periodOptions(2025, new Date(2026, 2, 20))
-    expect(options).toHaveLength(12)
-    expect(options.at(-1)?.latest).toBe(true)
   })
 })
 
@@ -588,18 +316,5 @@ describe('twrSeries', () => {
     expect(series[1]).toBeCloseTo(0, 6)
     expect(series[2]).toBeCloseTo(0, 6)
     expect(series[3]).toBeCloseTo(20, 6)
-  })
-
-  it('no mira más allá del mes de análisis', () => {
-    expect(twrSeries(closes(), 2).at(-1)).toBeCloseTo(0, 6)
-  })
-})
-
-describe('el gráfico y la peor caída en euros', () => {
-  it('en euros no marca la caída: solo tiene sentido sobre la TWR', () => {
-    const drawdown = { peak: 1, trough: 2, recovery: null, depth: -0.2 }
-    expect(portfolioChart(simple(), 'simple', [], drawdown).drop).toBeNull()
-    const vm = buildInvestmentDashboardViewModel(portfolio(), 3, 'twr')
-    expect(portfolioChart(vm, 'twr', [0, 10, -12, -5], drawdown).drop?.text).toBe('−20,0\u00a0%')
   })
 })

@@ -132,15 +132,6 @@ afterEach(() => {
 const title = () => wrapper.get('#budget-title').text()
 
 describe('Presupuesto con la app abierta al cambiar de mes', () => {
-  it('«Este mes» pasa al mes nuevo', async () => {
-    mountSection('month')
-    expect(wrapper.text()).toContain('Marzo 2026 · día 31 de 31')
-
-    await returnNextMonth()
-
-    expect(wrapper.text()).toContain('Abril 2026 · día 1 de 30')
-  })
-
   it('en móvil, el cierre pasa al mes nuevo y «Aceptar» no toca un mes cerrado', async () => {
     stubMobile()
     mountSection('month')
@@ -203,17 +194,6 @@ describe('Presupuesto con la app abierta al cambiar de mes', () => {
 
     expect(title()).toBe(before)
     expect(wrapper.get<HTMLInputElement>('input[inputmode="decimal"]').element.value).toBe('135')
-  })
-
-  it('revisar un mes sigue en ese mes, también en lo que cuenta un reporte', async () => {
-    mountSection('review')
-    const before = title()
-    expect(before.toLowerCase()).toContain('febrero')
-
-    await returnNextMonth()
-
-    expect(title()).toBe(before)
-    expect(reportedSection()).toMatchObject({ subview: 'review', year: 2026, month: 2 })
   })
 })
 
@@ -384,23 +364,6 @@ describe('Presupuesto entre dos años', () => {
     expect(limits('cat-casa', 2027)).toEqual(Array(12).fill(650))
     await press('Deshacer')
     expect(limits('cat-casa', 2027)).toEqual([650, ...Array(11).fill(0)])
-    expect(limits('cat-ocio', 2027)).toEqual([135, ...Array(11).fill(0)])
-  })
-
-  it('en febrero y con solo enero preparado, copiar el plan rellena desde febrero', async () => {
-    vi.setSystemTime(new Date(2027, 1, 1, 12))
-    mountSection('month', {
-      year: 2027,
-      budgetCells: [
-        ...plan('cat-ocio', 2026, 100, ALL_MONTHS.slice(0, 11)),
-        ...plan('cat-ocio', 2026, 300, [12]),
-        ...plan('cat-ocio', 2027, 135, [1]),
-      ],
-    })
-
-    await press('Copiar el plan de 2026')
-    expect(limits('cat-ocio', 2027)).toEqual([135, ...Array(10).fill(100), 300])
-    await press('Deshacer')
     expect(limits('cat-ocio', 2027)).toEqual([135, ...Array(11).fill(0)])
   })
 

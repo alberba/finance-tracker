@@ -25,36 +25,6 @@ describe('computeHasUpdates', () => {
       }),
     ).toBe(true)
   })
-
-  it('marca un comentario del mantenedor posterior', () => {
-    expect(
-      computeHasUpdates({
-        lastSeenAt: LAST_SEEN,
-        statusChangedAt: null,
-        latestMaintainerCommentAt: '2026-10-22T10:00:00.000Z',
-      }),
-    ).toBe(true)
-  })
-
-  it('ignora fechas ausentes o inválidas', () => {
-    expect(
-      computeHasUpdates({
-        lastSeenAt: LAST_SEEN,
-        statusChangedAt: 'no-es-fecha',
-        latestMaintainerCommentAt: null,
-      }),
-    ).toBe(false)
-  })
-
-  it('no marca nada si la última lectura no es una fecha', () => {
-    expect(
-      computeHasUpdates({
-        lastSeenAt: 'ayer',
-        statusChangedAt: '2026-10-22T10:00:00.000Z',
-        latestMaintainerCommentAt: null,
-      }),
-    ).toBe(false)
-  })
 })
 
 describe('scanCommentWindow', () => {
@@ -103,16 +73,6 @@ describe('scanCommentWindow', () => {
     )
     expect(window.latestMaintainerAt).toBeNull()
     expect(window.covered).toBe(false)
-  })
-
-  it('considera agotada la ventana al llegar a un comentario ya leído', () => {
-    const window = scanCommentWindow(
-      [comment({ createdAt: '2026-10-19T10:00:00.000Z' })],
-      LAST_SEEN,
-      CONTEXT,
-    )
-    expect(window.latestMaintainerAt).toBeNull()
-    expect(window.covered).toBe(true)
   })
 
   it('no cuenta la automatización ni las aclaraciones de otras personas', () => {

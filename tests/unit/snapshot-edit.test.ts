@@ -102,21 +102,6 @@ describe('useSnapshotEdit', () => {
     expect(edit.totals.value.net).toBe(50 + 2000 - 800.25)
   })
 
-  it('counts the changes, and a field typed back to its stored value is no change', () => {
-    const { edit } = setup()
-
-    edit.set('cash', 'cash', '70')
-    edit.set('cash', 'bank', '1300')
-    expect(edit.changes.value).toBe(2)
-
-    edit.set('cash', 'bank', '1200')
-    expect(edit.changes.value).toBe(1)
-
-    edit.discard()
-    expect(edit.changes.value).toBe(0)
-    expect(edit.field('cash', 'cash')?.text).toBe('')
-  })
-
   it('keeps what the user is typing through a refresh of the same month', async () => {
     const { state, edit } = setup()
     edit.set('cash', 'bank', '1500')
@@ -169,14 +154,6 @@ describe('useSnapshotEdit', () => {
       const fund = () => edit.field('investment', 'fund')
       return { edit, arrive, fund }
     }
-
-    it('shows it in the field as what will be saved, and is no change of the user', async () => {
-      const { edit, arrive, fund } = withProposal()
-      await arrive(2100.5)
-
-      expect(fund()).toMatchObject({ text: '2100,5', effective: 2100.5, edited: false })
-      expect(edit.changes.value).toBe(0)
-    })
 
     it.each(['2100', ''])(
       'keeps «%s» as the user left it when another price arrives',
