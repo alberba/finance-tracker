@@ -5,8 +5,10 @@ import { computed, shallowRef } from 'vue'
 import { useToast } from '../composables/useToast'
 import {
   buildStockEventsTransactionPayload,
+  changesWhatStockEventsKeeps,
   findSyncedMapping,
   resolveStockEventsSymbol,
+  type MovementChange,
 } from '../domain/stockevents/transaction-payload'
 import { runClientHttp } from '../lib/client/runtime'
 import {
@@ -316,6 +318,26 @@ export const useStockEventsStore = defineStore('stockEvents', () => {
     }
   }
 
+  /**
+   * Whether there is a key is only known by asking. It is asked where a movement is about to be
+   * edited or deleted, so that saving it does not wait for the network.
+   */
+  function prepareReminder(): void {
+    if (settings.value.enabled) void initializeCredential()
+  }
+
+  /**
+   * The notice of an edit or a delete, which never reach Stock Events. What was sent is not
+   * recorded, so it only asks to do the same there.
+   */
+  function withReminder(done: string, changes: readonly MovementChange[]): string {
+    const baseCurrency = baseCurrencyOf(financialStateStore.state)
+    const reminds =
+      isConnected.value &&
+      changes.some((change) => changesWhatStockEventsKeeps(settings.value, change, baseCurrency))
+    return reminds ? `${done.replace(/\.$/, '')}. Hazlo también en Stock Events.` : done
+  }
+
   return {
     settings,
     credentialConfigured,
@@ -335,5 +357,7 @@ export const useStockEventsStore = defineStore('stockEvents', () => {
     loadWatchlists,
     checkSymbols,
     syncMovement,
+    prepareReminder,
+    withReminder,
   }
 })
