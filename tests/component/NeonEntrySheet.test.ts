@@ -123,6 +123,31 @@ describe('NeonEntrySheet', () => {
     expect(amount.element.value).toBe(kept)
   })
 
+  it.each([
+    ['un espacio', '1 2345', 2, '12345', 1],
+    ['un importe con su euro', '1250 €345', 6, '1250345', 4],
+  ])('tras %s en medio, el cursor no salta al final', async (_, text, caret, shown, position) => {
+    const wrapper = await openSheet()
+    const amount = wrapper.get<HTMLInputElement>('[name="amount"]')
+    await amount.setValue('12345')
+    amount.element.value = text
+    amount.element.setSelectionRange(caret, caret)
+    await amount.trigger('input')
+
+    expect(amount.element.value).toBe(shown)
+    expect(amount.element.selectionStart).toBe(position)
+  })
+
+  it('pegar solo «€» con todo seleccionado conserva el importe', async () => {
+    const wrapper = await openSheet()
+    const amount = wrapper.get<HTMLInputElement>('[name="amount"]')
+    await amount.setValue('12,5')
+    await amount.setValue('€')
+    expect(amount.element.value).toBe('12,5')
+    await amount.setValue('')
+    expect(amount.element.value).toBe('')
+  })
+
   it('asks for the operation when «Inversión» is chosen outside Inversión, and lets one go back', async () => {
     useFinancialStateStore().commitState((draft) => {
       draft.accounts.push({ id: 'broker', kind: 'investment', name: 'Broker', openingBalance: 0 })
@@ -676,6 +701,20 @@ describe('NeonEntrySheet: teclado del móvil', () => {
     await wrapper.get('form').trigger('submit')
 
     expect(transactions()).toMatchObject([{ amount }])
+  })
+
+  it('pegar solo «€» con todo seleccionado conserva el importe', async () => {
+    const wrapper = await openSheet()
+    const amount = wrapper.get<HTMLInputElement>('[name="amount"]')
+    await amount.setValue('1250')
+    amount.element.value = '€'
+    amount.element.setSelectionRange(1, 1)
+    amount.element.dispatchEvent(
+      new InputEvent('input', { data: '€', inputType: 'insertFromPaste' }),
+    )
+    await nextTick()
+
+    expect(amount.element.value).toBe('1.250')
   })
 })
 
