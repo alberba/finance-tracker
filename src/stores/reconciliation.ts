@@ -17,7 +17,6 @@ import { useSyncStore } from './sync'
  */
 export const useReconciliationStore = defineStore('reconciliation', () => {
   const reviews = shallowRef<ReconciliationReview[]>([])
-  const loaded = ref(false)
   const busyOperationId = ref<string | null>(null)
   /** Why the list could not be read; `error` is why a decision was not applied. */
   const loadError = ref('')
@@ -32,7 +31,6 @@ export const useReconciliationStore = defineStore('reconciliation', () => {
   async function load(): Promise<void> {
     if (isDemoMode()) {
       reviews.value = []
-      loaded.value = true
       return
     }
     const sync = useSyncStore()
@@ -48,7 +46,6 @@ export const useReconciliationStore = defineStore('reconciliation', () => {
       applied = request
       reviews.value = listed
       loadError.value = ''
-      loaded.value = true
     } catch (failure) {
       if (request < applied || (sync.connection as string) === 'offline') return
       applied = request
@@ -89,7 +86,6 @@ export const useReconciliationStore = defineStore('reconciliation', () => {
   return {
     reviews,
     loadError,
-    loaded,
     busyOperationId,
     error,
     notice,

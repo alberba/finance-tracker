@@ -30,7 +30,6 @@ const emit = defineEmits<{ open: [kind: AccountKind, id: string] }>()
           <h3 class="text-[18px] leading-[1.2] font-extrabold">{{ group.title }}</h3>
           <span
             class="font-display text-[20px] leading-[1.2] font-semibold tracking-[-0.02em] whitespace-nowrap tabular-nums"
-            data-wealth-group-total
             >{{ group.total }}</span
           >
           <span v-if="group.note" class="text-muted text-meta col-span-full">{{ group.note }}</span>

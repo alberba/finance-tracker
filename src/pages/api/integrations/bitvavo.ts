@@ -15,7 +15,6 @@ import {
   disconnectBitvavo,
   connectionSchema,
   getBitvavoConnectionState,
-  ImportError,
 } from '../../../lib/server/bitvavo/import'
 import { linkProviderMovementInstrument } from '../../../lib/server/integrations/movement-link'
 import { runServer } from '../../../lib/server/runtime'
@@ -92,11 +91,7 @@ async function handle(
       // Our own sanitized messages: the provider body never reaches the client.
       if (error instanceof DataEncryptionError)
         return jsonResponse({ error: `Cifrado de credenciales: ${error.message}` }, 503)
-      if (
-        error instanceof IntegrationProviderError ||
-        error instanceof IntegrationRetryableError ||
-        error instanceof ImportError
-      )
+      if (error instanceof IntegrationProviderError || error instanceof IntegrationRetryableError)
         return jsonResponse({ error: error.message }, 502)
       throw error
     }

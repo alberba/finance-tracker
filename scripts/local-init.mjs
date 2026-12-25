@@ -13,8 +13,7 @@ export function migrateLocalDatabase(sqlite, directory = resolve('migrations')) 
     .sort()
   // A database recorded with migrations that are no longer on disk (the
   // pre-#615 chain, replaced by the base migration) cannot be migrated by
-  // applying files over it: recreating it locally, or marking production
-  // by hand for the base, is the only way forward.
+  // applying files over it.
   const recorded = sqlite
     .prepare('SELECT name FROM local_migrations ORDER BY name')
     .all()
@@ -23,8 +22,7 @@ export function migrateLocalDatabase(sqlite, directory = resolve('migrations')) 
   if (stale.length > 0) {
     throw new Error(
       `local_migrations contiene migraciones que ya no existen (${stale.join(', ')}). ` +
-        'Recrea la base local o, en producción, márcala a mano con la migración base ' +
-        '(ver el runbook de #615 en docs/operations/self-hosting.md).',
+        'Recrea la base local o, en producción, restaura una copia posterior a la migración base.',
     )
   }
   for (const name of files) {

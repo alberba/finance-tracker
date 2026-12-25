@@ -100,7 +100,7 @@ bunx vitest run tests/unit/bitvavo-contract.test.ts
 bunx vitest run tests/integration/server/bitvavo.test.ts tests/integration/server/bitvavo-sync.test.ts tests/integration/server/bitvavo-migration.test.ts
 
 # Recorridos de navegador con el historial de Bitvavo simulado
-bun run test:e2e:bitvavo
+bun run test:e2e:sync tests/e2e/bitvavo.spec.ts
 ```
 
 Los recorridos E2E sustituyen solo el límite HTTP de Bitvavo mediante cabeceras de prueba locales;

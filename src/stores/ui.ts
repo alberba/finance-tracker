@@ -52,10 +52,6 @@ export const useUiStore = defineStore('ui', () => {
     page.value = nextPage
   }
 
-  function replaceUiState(nextUi: UiState): void {
-    Object.assign(ui, nextUi)
-  }
-
   return {
     ui,
     page,
@@ -66,6 +62,5 @@ export const useUiStore = defineStore('ui', () => {
     toursDone,
     setActiveSection,
     setPage,
-    replaceUiState,
   }
 })

@@ -588,7 +588,3 @@ export function buildDemoSeed(now: Date = new Date()): State {
     },
   }
 }
-
-export const FINANCE_TRACKER_DEMO_SEED: State = buildDemoSeed()
-
-export default FINANCE_TRACKER_DEMO_SEED

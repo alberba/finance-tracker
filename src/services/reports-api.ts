@@ -9,7 +9,6 @@ import { Effect } from 'effect'
 
 import type {
   ReportCommentResponse,
-  ReportDetail,
   ReportDetailResponse,
   ReportsListResponse,
 } from '../domain/reports/report-entry'
@@ -127,5 +126,3 @@ export const withdrawReportDiagnostic = (issueNumber: number) =>
     method: 'DELETE',
     fallbackMessage: 'No se pudo retirar el diagnóstico.',
   })
-
-export type { ReportDetail }

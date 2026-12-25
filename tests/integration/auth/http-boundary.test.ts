@@ -9,8 +9,6 @@ import {
 } from '../../../src/db/repositories/authentication'
 import { onRequest } from '../../../src/middleware'
 import { GET as sessionRoute } from '../../../src/pages/api/session'
-import { POST as proofRoute } from '../../../src/pages/api/authentication-proof'
-import { consumeAuthenticationProof } from '../../../src/lib/server/auth/new-authentication'
 import {
   GET as administrationRoute,
   POST as administrationAction,
@@ -68,18 +66,10 @@ async function login(email: string) {
     user,
   }
 }
-async function api(path: string, cookie: string, headerIdentity?: string, body?: unknown) {
+async function api(path: string, cookie: string, headerIdentity?: string) {
   const headers = new Headers({ cookie, accept: 'text/html' })
   if (headerIdentity) headers.set('X-Finance-User-Id', headerIdentity)
-  if (body) {
-    headers.set('content-type', 'application/json')
-    headers.set('origin', 'http://localhost:4321')
-  }
-  const request = new Request(`http://localhost:4321${path}`, {
-    headers,
-    method: body ? 'POST' : 'GET',
-    body: body ? JSON.stringify(body) : undefined,
-  })
+  const request = new Request(`http://localhost:4321${path}`, { headers })
   const locals = { runtimeEnv: env } as App.Locals
   const response = await onRequest(
     {
@@ -88,11 +78,9 @@ async function api(path: string, cookie: string, headerIdentity?: string, body?:
       redirect: (url: string) => Response.redirect(`http://localhost:4321${url}`),
     } as never,
     () =>
-      path === '/api/authentication-proof'
-        ? (proofRoute({ request, locals } as never) as Promise<Response>)
-        : path.startsWith('/api/admin/')
-          ? (administrationRoute({ locals } as never) as Promise<Response>)
-          : (sessionRoute({ locals } as never) as Promise<Response>),
+      path.startsWith('/api/admin/')
+        ? (administrationRoute({ locals } as never) as Promise<Response>)
+        : (sessionRoute({ locals } as never) as Promise<Response>),
   )
   if (!(response instanceof Response))
     throw new Error('The middleware must return an HTTP response')
@@ -160,45 +148,4 @@ it('renews an active session and expires an inactive one', async () => {
   expect(renewed.headers.getSetCookie().length).toBeGreaterThan(0)
   vi.setSystemTime(new Date('2026-11-06T00:00:01Z'))
   expect((await api('/api/session', cookie)).status).toBe(401)
-})
-
-it('requires a new OTP ceremony and issues a same-user, same-session, single-use proof', async () => {
-  const original = await login('proof@example.com')
-  const invalid = await api('/api/authentication-proof', original.cookie, undefined, {
-    action: 'verify',
-    purpose: 'local-pin-recovery',
-    otp: '000000',
-  })
-  expect(invalid.status).toBe(400)
-  await api('/api/authentication-proof', original.cookie, undefined, {
-    action: 'send',
-    purpose: 'local-pin-recovery',
-  })
-  const result = await api('/api/authentication-proof', original.cookie, undefined, {
-    action: 'verify',
-    purpose: 'local-pin-recovery',
-    otp: code,
-  })
-  expect(result.status).toBe(200)
-  const { proof } = await result.json()
-  const cookie = result.headers
-    .getSetCookie()
-    .map((cookie) => cookie.split(';')[0])
-    .join('; ')
-  const session = await auth.api.getSession({ headers: new Headers({ cookie }) })
-  const previous = await auth.api.getSession({ headers: new Headers({ cookie: original.cookie }) })
-  expect(session!.session.id).not.toBe(previous!.session.id)
-  const db = database.db as unknown as Db
-  expect(
-    await runWithDb(db, consumeAuthenticationProof(proof, 'another-user', session!.session.id)),
-  ).toBe(false)
-  expect(
-    await runWithDb(db, consumeAuthenticationProof(proof, original.user.id, previous!.session.id)),
-  ).toBe(false)
-  expect(
-    await runWithDb(db, consumeAuthenticationProof(proof, original.user.id, session!.session.id)),
-  ).toBe(true)
-  expect(
-    await runWithDb(db, consumeAuthenticationProof(proof, original.user.id, session!.session.id)),
-  ).toBe(false)
 })

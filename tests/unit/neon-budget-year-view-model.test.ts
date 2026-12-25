@@ -178,10 +178,10 @@ describe('windows and navigation', () => {
 
 describe('yearSummary', () => {
   it('reads the planned, recorded, remaining and deviation figures of the year', () => {
-    const figures = yearSummary('expense', expense, 2026, vm.currentMonth)
+    const figures = yearSummary('expense', expense, 2026, vm.currentMonth, 'EUR')
 
     expect(figures[0].value).toContain('4.800,00')
-    expect(monthlyPlan(expense)).toBe('unos 400 €')
+    expect(monthlyPlan(expense, 'EUR')).toBe('unos 400 €')
     expect(figures[1].value).toContain('850,50')
     expect(figures[2].value).toContain('3.949,50')
     // Comida: -20 +20.5; Ocio: 0 on Jan, -100 on the other closed months.
@@ -191,7 +191,7 @@ describe('yearSummary', () => {
 
   it('says there is no deviation before a month closes', () => {
     const january = buildBudgetViewModel(state(), new Date(2026, 0, 5))
-    const figures = yearSummary('expense', january.types.expense, 2026, january.currentMonth)
+    const figures = yearSummary('expense', january.types.expense, 2026, january.currentMonth, 'EUR')
     expect(figures[3]).toMatchObject({ label: 'Desvío', value: '—', tone: null })
   })
 
@@ -203,14 +203,14 @@ describe('yearSummary', () => {
   })
 
   it('colours the income deviation when it falls short', () => {
-    const figures = yearSummary('income', vm.types.income, 2026, vm.currentMonth)
+    const figures = yearSummary('income', vm.types.income, 2026, vm.currentMonth, 'EUR')
     expect(figures[3].tone).toBe('loss')
     expect(figures[2].label).toBe('Falta por ingresar')
   })
 })
 
 describe('buildGrid', () => {
-  const grid = buildGrid('expense', expense, windowMonths('year', defaultCursor(10)), 10)
+  const grid = buildGrid('expense', expense, windowMonths('year', defaultCursor(10)), 10, 'EUR')
   const comida = grid.rows[0]
 
   it('judges closed months, shows the current one and leaves the rest without data', () => {
@@ -242,7 +242,7 @@ describe('buildGrid', () => {
   })
 
   it('says how far each month of a quarter is', () => {
-    const quarter = buildGrid('expense', expense, [9, 10, 11], 10)
+    const quarter = buildGrid('expense', expense, [9, 10, 11], 10, 'EUR')
     expect(quarter.statuses).toEqual({ 9: 'cerrado', 10: 'en curso', 11: 'previsto' })
     expect(quarter.rows[0].cells).toHaveLength(3)
   })
@@ -268,13 +268,13 @@ describe('aggregate', () => {
 })
 
 describe('buildMonthList', () => {
-  const list = buildMonthList('expense', expense, 2, 10)
+  const list = buildMonthList('expense', expense, 2, 10, 'EUR')
 
   it('orders the categories by how much of the budget they used', () => {
     expect(list.lines.map((line) => line.category)).toEqual(['Comida', 'Ocio'])
-    const october = buildMonthList('expense', expense, 10, 10)
+    const october = buildMonthList('expense', expense, 10, 10, 'EUR')
     expect(october.lines.map((line) => line.category)).toEqual(['Comida', 'Ocio'])
-    const november = buildMonthList('expense', expense, 11, 10)
+    const november = buildMonthList('expense', expense, 11, 10, 'EUR')
     expect(november.lines.every((line) => line.ratio === -1)).toBe(true)
   })
 
@@ -286,10 +286,10 @@ describe('buildMonthList', () => {
   })
 
   it('words the remainder by the type', () => {
-    expect(remainingText('income', 300)).toBe('Falta 300 €')
-    expect(remainingText('income', -50)).toBe('Sobra 50 €')
-    expect(remainingText('expense', -50)).toBe('Pasado 50 €')
-    expect(remainingText('expense', 0.001)).toBe('Sin diferencia')
+    expect(remainingText('income', 300, 'EUR')).toBe('Falta 300 €')
+    expect(remainingText('income', -50, 'EUR')).toBe('Sobra 50 €')
+    expect(remainingText('expense', -50, 'EUR')).toBe('Pasado 50 €')
+    expect(remainingText('expense', 0.001, 'EUR')).toBe('Sin diferencia')
   })
 })
 
@@ -298,7 +298,7 @@ describe('plan panel', () => {
   const saved = row.cells.map((cell) => String(cell.planned).replace('.', ','))
 
   it('shows the saved plan, what was recorded and the deviation of the closed months', () => {
-    const figures = planFigures('expense', row, saved, 10)
+    const figures = planFigures('expense', row, saved, 10, 'EUR')
     expect(figures.planned).toContain('3.600,00')
     expect(figures.actual).toContain('750,50')
     expect(figures.deviationLabel).toBe('Desvío hasta sep.')
@@ -311,21 +311,21 @@ describe('plan panel', () => {
     const typed = [...saved]
     typed[0] = '400'
     typed[1] = 'abc'
-    const figures = planFigures('expense', row, typed, 10)
+    const figures = planFigures('expense', row, typed, 10, 'EUR')
     expect(figures.planned).toContain('3.700,00')
     expect(plain(figures.deviation)).toBe('−2.199,50 €')
     expect(figures.tone).toBeNull()
   })
 
   it('has no deviation before a month closes', () => {
-    const figures = planFigures('expense', row, saved, 1)
+    const figures = planFigures('expense', row, saved, 1, 'EUR')
     expect(figures).toMatchObject({ deviationLabel: 'Desvío', deviation: '—', tone: null })
   })
 
   it('references each month by what was recorded', () => {
-    expect(plain(planReference(row.cells[0]))).toBe('real 280,00 €')
-    expect(plain(planReference(row.cells[9]))).toBe('en curso · real 150,00 €')
-    expect(planReference(row.cells[10])).toBe('sin movimientos')
+    expect(plain(planReference(row.cells[0], 'EUR'))).toBe('real 280,00 €')
+    expect(plain(planReference(row.cells[9], 'EUR'))).toBe('en curso · real 150,00 €')
+    expect(planReference(row.cells[10], 'EUR')).toBe('sin movimientos')
   })
 })
 

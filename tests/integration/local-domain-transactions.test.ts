@@ -141,9 +141,7 @@ it.each(['initialize', 'reset', 'import', 'replace'] as const)(
     expect(response.status).toBe(500)
     expect(loggedError).toHaveBeenCalledExactlyOnceWith(
       expect.stringContaining('[api] Unhandled route error'),
-      expect.objectContaining({
-        cause: expect.objectContaining({ message: 'injected category failure' }),
-      }),
+      expect.objectContaining({ message: 'injected category failure' }),
     )
     expect(await exported()).toEqual(before)
     expect(await runWithDb(db, accountsRepository.listByUser('other'))).toEqual(otherBefore)
@@ -380,9 +378,7 @@ it('preserves another user importing concurrently while the first import rolls b
   expect((await failing).status).toBe(500)
   expect(loggedError).toHaveBeenCalledExactlyOnceWith(
     expect.stringContaining('[api] Unhandled route error'),
-    expect.objectContaining({
-      cause: expect.objectContaining({ message: 'injected account failure' }),
-    }),
+    expect.objectContaining({ message: 'injected account failure' }),
   )
   expect((await successful).status).toBe(200)
   expect(await runWithDb(db, accountsRepository.listCategoriesByUser('owner'))).toEqual([])
@@ -433,9 +429,7 @@ it.each(['', '?mode=replace'])(
     expect(response.status).toBe(500)
     expect(loggedError).toHaveBeenCalledExactlyOnceWith(
       expect.stringContaining('[api] Unhandled route error'),
-      expect.objectContaining({
-        cause: expect.objectContaining({ message: 'injected allocation failure' }),
-      }),
+      expect.objectContaining({ message: 'injected allocation failure' }),
     )
     expect(await exported()).toEqual(before)
   },

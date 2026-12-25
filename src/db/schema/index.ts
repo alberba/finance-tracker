@@ -1,6 +1,5 @@
 /**
- * Barrel re-exporting every table, for `drizzle.config.ts` and
- * `src/db/client.ts`. Table modules are split per domain area instead of
+ * Barrel re-exporting every table, for `src/db/client.ts`. Table modules are split per domain area instead of
  * one giant file.
  */
 

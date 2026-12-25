@@ -182,36 +182,6 @@ async function removeSql(
   return deleted.length > 0
 }
 
-async function bulkInsertSql(
-  db: Db,
-  userId: string,
-  inputs: CreateContributionInput[],
-): Promise<ContributionRow[]> {
-  if (inputs.length === 0) {
-    return []
-  }
-  const now = nowIso()
-  const rows = await db
-    .insert(contributions)
-    .values(
-      inputs.map((input) => ({
-        ...clientIdentity(input.id),
-        userId,
-        date: input.date,
-        amountMinor: toMinorUnits(input.amount, input.currency),
-        currency: input.currency,
-        portfolioDate: input.portfolioDate ?? null,
-        portfolioValueMinor:
-          input.portfolioValue == null ? null : toMinorUnits(input.portfolioValue, input.currency),
-        flowMinor: input.flow == null ? null : toMinorUnits(input.flow, input.currency),
-        createdAt: now,
-        updatedAt: now,
-      })),
-    )
-    .returning()
-  return rows.map(toRow)
-}
-
 // -- contribution_allocations -------------------------------------------------
 
 async function listAllocationsByContributionSql(
@@ -361,10 +331,8 @@ export const get = lift(getSql)
 export const create = lift(createSql)
 export const update = lift(updateSql)
 export const remove = lift(removeSql)
-export const bulkInsert = lift(bulkInsertSql)
 export const listAllocationsByContribution = lift(listAllocationsByContributionSql)
 export const listAllocationsByContributions = lift(listAllocationsByContributionsSql)
 export const getAllocation = lift(getAllocationSql)
 export const createAllocation = lift(createAllocationSql)
-export const bulkInsertAllocations = lift(bulkInsertAllocationsSql)
 export const replaceAllocations = lift(replaceAllocationsSql)

@@ -1,7 +1,7 @@
 /** Shared API authentication, authorization and private JSON responses. */
 
 import type { AuthPrincipal } from './auth/principal'
-import { reportApiRouteFailure } from './error-tracking'
+import { reportApiRouteFailure, withoutQueryParameters } from './error-tracking'
 
 export function jsonResponse(body: unknown, status: number): Response {
   return new Response(JSON.stringify(body), {
@@ -49,7 +49,7 @@ export async function withApiErrorHandling(
     )
     const recorded = privateReportRoute
       ? new Error('No se pudo procesar el reporte privado.')
-      : error
+      : withoutQueryParameters(error)
     console.error(`[api] Unhandled route error in ${route}`, recorded)
     reportApiRouteFailure(recorded, { route, status: 500 })
     return jsonResponse({ error: 'Error interno del servidor.' }, 500)

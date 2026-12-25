@@ -25,7 +25,8 @@ import {
   signedAmount,
 } from '../../domain/transactions/registry'
 import { isSpending, isTransfer } from '../../domain/transactions/movement-types'
-import { buildGoalsViewModel } from '../../domain/goals/view-model'
+import { buildGoalsViewModel, buildSavingGoals } from '../../domain/goals/view-model'
+import { goalPlans, monthLabel } from '../sections/goals/view-model'
 import {
   accountLedgers,
   monthEnd,
@@ -890,21 +891,35 @@ function goalsBlock(
   ledgers: AccountLedgers,
 ): NeonDashboardViewModel['goals'] {
   if (!state.goals?.length) return []
+  const row = (goal: {
+    key: string
+    name: string
+    progress: number
+    met: boolean
+    target: number
+    due: string | null
+  }) => {
+    const progress = Math.max(goal.progress, 0)
+    const detail = goal.due
+      ? `de ${money(goal.target)} · para ${goal.due}`
+      : `de ${money(goal.target)}`
+    return {
+      key: goal.key,
+      name: goal.name,
+      progress: formatPercent(progress, { digits: 0 }),
+      width: round2(progress),
+      detail: goal.met ? 'Objetivo alcanzado' : detail,
+    }
+  }
+  const due = new Map(goalPlans(state).map((plan) => [plan.id, plan.due]))
+  const savings = buildSavingGoals(state).map((goal) => {
+    const month = due.get(goal.id) ?? null
+    return row({ ...goal, key: goal.id, due: month === null ? null : monthLabel(month) })
+  })
+  // The net worth goals of older versions, which Objetivos no longer edits.
   const now = new Date(`${today}T12:00:00`)
-  return buildGoalsViewModel(state, period.month, now, investmentToday, ledgers)
-    .net.rows.filter((row) => row.defined)
-    .map((row) => {
-      const progress = Math.max(row.progress, 0)
-      return {
-        key: row.key,
-        name: row.name,
-        progress: formatPercent(progress, { digits: 0 }),
-        width: round2(progress),
-        // The goals are all net worth goals: today's net worth is already in the
-        // Patrimonio block, so the row only carries what is left to say.
-        detail: row.met
-          ? 'Objetivo alcanzado'
-          : `de ${money(row.target)} · para ${row.goal.targetYear}`,
-      }
-    })
+  const netWorth = buildGoalsViewModel(state, period.month, now, investmentToday, ledgers)
+    .net.rows.filter((goal) => goal.defined)
+    .map((goal) => row({ ...goal, due: String(goal.goal.targetYear) }))
+  return [...savings, ...netWorth]
 }

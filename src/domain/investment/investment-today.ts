@@ -1,3 +1,4 @@
+import type { ExchangeRates } from './exchange-rates'
 import type { Month } from '../../lib/month'
 import type { AccountPosition, UninstrumentedHolding } from './positions'
 
@@ -22,6 +23,8 @@ export interface InvestmentToday {
   month: Month
   /** Every investment account, by id. */
   accounts: ReadonlyMap<string, AccountToday>
+  /** The rates it was read with, for what is compared with it. */
+  fxRates?: ExchangeRates
 }
 
 /** Today's accounts when `month` of `year` is the current one; any other month keeps its closes. */

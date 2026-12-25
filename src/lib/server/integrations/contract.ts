@@ -13,7 +13,7 @@
 
 import { Effect } from 'effect'
 import type { Database, DatabaseError } from '../../../db/database'
-import type { ProviderOperationCompatibility, ProviderOperationSide } from '../../integration-types'
+import type { ProviderOperationSide } from '../../integration-types'
 import type { Http } from '../http'
 import type { IntegrationAdapterError, IntegrationInputError } from './errors'
 
@@ -218,5 +218,3 @@ export function eraseProviderAdapter<Credentials, Settings>(
       : {}),
   }
 }
-
-export type { ProviderOperationCompatibility }

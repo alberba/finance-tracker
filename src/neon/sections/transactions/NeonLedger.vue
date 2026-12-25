@@ -121,8 +121,8 @@ const CHIP_TONE: Record<string, string> = {
       :data-scroll-group="month.title"
     >
       <header
-        :class="[month.key === untitledMonth && 'sr-only', flat ? 'px-group' : 'px-group']"
-        class="gap-x-sibling gap-y-bond pbs-group pbe-item @min-[560px]/registry:px-card flex flex-wrap items-baseline justify-between"
+        :class="[month.key === untitledMonth && 'sr-only']"
+        class="px-group gap-x-sibling gap-y-bond pbs-group pbe-item @min-[560px]/registry:px-card flex flex-wrap items-baseline justify-between"
       >
         <h2 :id="`tx-month-${month.key}`" class="text-[18px] font-extrabold">
           {{ month.title }}
@@ -136,12 +136,8 @@ const CHIP_TONE: Record<string, string> = {
       </header>
       <div v-for="day in month.days" :key="day.date" role="group" :aria-label="day.label">
         <div
-          class="gap-sibling pbs-group pbe-item @min-[560px]/registry:px-card flex items-baseline justify-between"
-          :class="
-            flat
-              ? 'bg-bg px-group sticky inset-bs-[calc(64px+env(safe-area-inset-top,0px))] z-10'
-              : 'px-group'
-          "
+          class="gap-sibling px-group pbs-group pbe-item @min-[560px]/registry:px-card flex items-baseline justify-between"
+          :class="flat && 'bg-bg sticky inset-bs-[calc(64px+env(safe-area-inset-top,0px))] z-10'"
           aria-hidden="true"
         >
           <span class="text-muted text-label tracking-label font-extrabold uppercase">
@@ -156,7 +152,7 @@ const CHIP_TONE: Record<string, string> = {
           <div v-for="(row, index) in day.rows" :key="row.id" class="relative">
             <button
               type="button"
-              class="neon-ledger-row border-line text-text outline-accent gap-sibling py-item @min-[560px]/registry:px-card grid min-h-16 w-full items-center text-start focus-visible:outline-2 focus-visible:-outline-offset-2 motion-safe:transition-[background-color,box-shadow] motion-safe:duration-200 motion-safe:ease-out"
+              class="neon-ledger-row border-line text-text outline-accent gap-sibling px-group py-item @min-[560px]/registry:px-card grid min-h-16 w-full items-center text-start focus-visible:outline-2 focus-visible:-outline-offset-2 motion-safe:transition-[background-color,box-shadow] motion-safe:duration-200 motion-safe:ease-out"
               :style="
                 staggerRows
                   ? { animationDelay: `${rowDelay(rowOrder.get(row.id) ?? 0)}ms` }
@@ -164,7 +160,7 @@ const CHIP_TONE: Record<string, string> = {
               "
               :class="[
                 { 'motion-safe:animate-row': staggerRows },
-                flat ? 'px-group' : 'px-group border-t',
+                !flat && 'border-t',
                 // Edge to edge, the line between rows keeps the 16px margin.
                 flat &&
                   index > 0 &&

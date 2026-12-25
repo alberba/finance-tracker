@@ -127,36 +127,6 @@ export function requireContract(transaction: Transaction) {
   return analysis.candidates[0]
 }
 
-export function readValidatedOperation(input: Transaction) {
-  const transaction = transactionSchema.parse(input)
-  const analysis = analyzeTransaction(transaction)
-  if (
-    transaction.feesCurrency !== 'EUR' ||
-    !analysis.candidates.some(
-      (candidate) => candidate.priceKind === 'unit' && candidate.cashFlow === 'gross',
-    )
-  ) {
-    throw new ContractError(
-      'Respuesta incompatible con el contrato validado: precio unitario y flujo bruto EUR',
-    )
-  }
-  const buying = transaction.type === 'buy'
-  const grossAmount = buying ? transaction.sentAmount : transaction.receivedAmount
-  const gross = new ExactDecimal(grossAmount)
-  const fee = new ExactDecimal(transaction.feesAmount)
-  if (!buying && fee.gt(gross)) throw new ContractError('La comisión supera el importe de venta')
-  return {
-    side: transaction.type,
-    symbol: buying ? transaction.receivedCurrency : transaction.sentCurrency,
-    quantity: buying ? transaction.receivedAmount : transaction.sentAmount,
-    unitPrice: transaction.priceAmount,
-    fee: transaction.feesAmount,
-    currency: 'EUR' as const,
-    grossAmount,
-    cashAmount: (buying ? gross.plus(fee) : gross.minus(fee)).toFixed(),
-  }
-}
-
 export function sanitizeTransaction(input: Transaction, priceKind: PriceKind, index: number) {
   const transaction = transactionSchema.parse(input)
   if (

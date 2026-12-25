@@ -30,6 +30,7 @@ const {
   showCategory,
   detail,
   formatMoney,
+  currency,
   screens,
 } = useMonthCover()
 
@@ -131,7 +132,7 @@ const sortedCategories = computed(() =>
               :class="openCategory === category.categoryId && 'bg-panel2'"
               aria-haspopup="dialog"
               :aria-expanded="openCategory === category.categoryId"
-              :aria-label="categoryAria(category)"
+              :aria-label="categoryAria(category, currency)"
               :data-budget-category="category.category"
               @click="toggleCategory(category.categoryId)"
             >

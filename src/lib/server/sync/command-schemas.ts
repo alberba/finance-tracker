@@ -165,8 +165,6 @@ export const NATURAL_KEYS: Partial<Record<SyncEntityType, readonly string[]>> = 
   wealthSnapshot: ['year', 'month'],
 }
 
-export type SyncCollectionName = (typeof SYNC_COLLECTIONS)[keyof typeof SYNC_COLLECTIONS]
-
 /**
  * Server-owned integration entities exposed read-only through bootstrap,
  * changes, export/import and wipe (#659). They have no client command: the
@@ -195,8 +193,6 @@ export const READ_MODEL_COLLECTIONS = {
   ...SYNC_COLLECTIONS,
   ...READ_ONLY_COLLECTIONS,
 } as const satisfies Record<ReadModelEntityType, string>
-
-export type ReadModelCollectionName = (typeof READ_MODEL_COLLECTIONS)[ReadModelEntityType]
 
 const entityTypeSchema = Schema.Literals(SYNC_ENTITY_TYPES)
 
@@ -568,9 +564,8 @@ export const entityUpdateSchemas: Record<
  *   `userInstrument` keeps its row shape (#622 cites it separately).
  * - A field of the wrong type rejects the whole row at the door (#620):
  *   nothing downstream coerces it back to `0` or `''`.
- * - The encode side is the inverse mapping where one exists; the client
- *   only decodes, and the transaction codec is decode-only (nesting lives
- *   in the Operation module, `#623`).
+ * - Every codec is decode-only: the client never encodes a row (nesting a
+ *   movement lives in the Operation module, `#623`).
  */
 const flagValue = Schema.Union([Schema.Boolean, Schema.Literals([0, 1])])
 const flagToBool = (value: boolean | 0 | 1 | undefined): boolean => value === true || value === 1
@@ -589,17 +584,13 @@ function rowCodec<From extends Schema.Top, To extends Schema.Top>(
   from: From,
   to: To,
   decode: (row: Schema.Schema.Type<From>) => Schema.Schema.Type<To>,
-  encode?: (decoded: Schema.Schema.Type<To>) => Schema.Schema.Type<From>,
 ) {
   // `decodeTo` speaks in Encoded/Type views; for the plain structs here both
   // coincide, which the generic signature cannot prove — cast at this seam.
-  // A codec without an encode is decode-only (forbidden encoding): the
-  // transaction codec is one, so `src/lib/operation.ts` stays the single
-  // flatten/nest module and this schema only flattens on the way in.
   return from.pipe(
     Schema.decodeTo(to, {
       decode: SchemaGetter.transform(decode),
-      encode: encode ? SchemaGetter.transform(encode) : (SchemaGetter.forbiddenEncoding as never),
+      encode: SchemaGetter.forbiddenEncoding as never,
     } as never),
   )
 }
@@ -624,28 +615,15 @@ const accountDecoded = Schema.Struct({
   manualClose: Schema.optional(Schema.Boolean),
   version: optionalVersion,
 })
-const accountRowCodec = rowCodec(
-  accountRow,
-  accountDecoded,
-  (row) => ({
-    id: row.id,
-    kind: row.kind,
-    name: row.name,
-    openingBalance: row.openingBalance,
-    ...(flagToBool(row.isArchived) ? { archived: true as const } : {}),
-    ...(flagToBool(row.isManualClose) ? { manualClose: true as const } : {}),
-    ...(row.version !== undefined ? { version: row.version } : {}),
-  }),
-  (decoded) => ({
-    id: decoded.id,
-    name: decoded.name,
-    kind: decoded.kind,
-    openingBalance: decoded.openingBalance,
-    isArchived: decoded.archived ?? false,
-    isManualClose: decoded.manualClose ?? false,
-    ...(decoded.version !== undefined ? { version: decoded.version } : {}),
-  }),
-)
+const accountRowCodec = rowCodec(accountRow, accountDecoded, (row) => ({
+  id: row.id,
+  kind: row.kind,
+  name: row.name,
+  openingBalance: row.openingBalance,
+  ...(flagToBool(row.isArchived) ? { archived: true as const } : {}),
+  ...(flagToBool(row.isManualClose) ? { manualClose: true as const } : {}),
+  ...(row.version !== undefined ? { version: row.version } : {}),
+}))
 
 const categoryRow = Schema.Struct({
   id: nonEmpty,
@@ -663,27 +641,15 @@ const categoryDecoded = Schema.Struct({
   emoji: Schema.optional(Schema.NullOr(Schema.String)),
   version: optionalVersion,
 })
-const categoryRowCodec = rowCodec(
-  categoryRow,
-  categoryDecoded,
-  (row) => ({
-    id: row.id,
-    kind: row.kind,
-    name: row.name,
-    sortOrder: row.sortOrder ?? 0,
-    // Sin emoji en el State cuando la fila no trae uno usable (null o vacío).
-    ...(row.emoji ? { emoji: row.emoji } : {}),
-    ...(row.version !== undefined ? { version: row.version } : {}),
-  }),
-  (decoded) => ({
-    id: decoded.id,
-    name: decoded.name,
-    kind: decoded.kind,
-    sortOrder: decoded.sortOrder,
-    ...(decoded.emoji !== undefined ? { emoji: decoded.emoji } : {}),
-    ...(decoded.version !== undefined ? { version: decoded.version } : {}),
-  }),
-)
+const categoryRowCodec = rowCodec(categoryRow, categoryDecoded, (row) => ({
+  id: row.id,
+  kind: row.kind,
+  name: row.name,
+  sortOrder: row.sortOrder ?? 0,
+  // Sin emoji en el State cuando la fila no trae uno usable (null o vacío).
+  ...(row.emoji ? { emoji: row.emoji } : {}),
+  ...(row.version !== undefined ? { version: row.version } : {}),
+}))
 
 const tradeDetailRow = Schema.Struct({
   symbol: optionalText,
@@ -742,33 +708,26 @@ const transactionDecoded = Schema.Struct({
   createdAt: Schema.optional(Schema.String),
   version: optionalVersion,
 })
-const transactionRowCodec = rowCodec(
-  transactionRow,
-  transactionDecoded,
-  (row) => ({
-    id: row.id,
-    date: row.date,
-    accountingMonth: row.accountingMonth ?? null,
-    type: row.type,
-    accountId: row.accountId ?? '',
-    destinationAccountId: cleanId(row.destinationAccountId),
-    categoryId: cleanId(row.categoryId),
-    description: row.description ?? null,
-    amount: row.amount,
-    currency: row.currency ?? '',
-    time: row.time ?? null,
-    declared: flagToBool(row.declared),
-    ...(row.subscriptionId && row.subscriptionChargeDate
-      ? { subscriptionId: row.subscriptionId, subscriptionChargeDate: row.subscriptionChargeDate }
-      : {}),
-    ...(row.tradeDetail ? flattenOperation(row.tradeDetail) : {}),
-    ...(row.createdAt !== undefined ? { createdAt: row.createdAt } : {}),
-    ...(row.version !== undefined ? { version: row.version } : {}),
-  }),
-  // No encode: nesting a decoded movement back into a row is the Operation
-  // module's job (`nestOperation`/`tradeDetailOf` in `../operation`), used
-  // by the command builder and the export — this codec only decodes.
-)
+const transactionRowCodec = rowCodec(transactionRow, transactionDecoded, (row) => ({
+  id: row.id,
+  date: row.date,
+  accountingMonth: row.accountingMonth ?? null,
+  type: row.type,
+  accountId: row.accountId ?? '',
+  destinationAccountId: cleanId(row.destinationAccountId),
+  categoryId: cleanId(row.categoryId),
+  description: row.description ?? null,
+  amount: row.amount,
+  currency: row.currency ?? '',
+  time: row.time ?? null,
+  declared: flagToBool(row.declared),
+  ...(row.subscriptionId && row.subscriptionChargeDate
+    ? { subscriptionId: row.subscriptionId, subscriptionChargeDate: row.subscriptionChargeDate }
+    : {}),
+  ...(row.tradeDetail ? flattenOperation(row.tradeDetail) : {}),
+  ...(row.createdAt !== undefined ? { createdAt: row.createdAt } : {}),
+  ...(row.version !== undefined ? { version: row.version } : {}),
+}))
 
 const subscriptionRow = Schema.Struct({
   id: nonEmpty,
@@ -797,37 +756,20 @@ const subscriptionDecoded = Schema.Struct({
   createdAt: Schema.optional(Schema.String),
   version: optionalVersion,
 })
-const subscriptionRowCodec = rowCodec(
-  subscriptionRow,
-  subscriptionDecoded,
-  (row) => ({
-    id: row.id,
-    name: row.name,
-    amount: row.amount,
-    accountId: row.accountId ?? '',
-    categoryId: cleanId(row.categoryId),
-    frequency: row.frequency,
-    startDate: row.startDate ?? null,
-    nextChargeDate: row.nextChargeDate ?? null,
-    // La columna tiene default activo (1); el booleano de la fila ya lo trae resuelto.
-    active: row.isActive === undefined ? true : flagToBool(row.isActive),
-    ...(row.createdAt !== undefined ? { createdAt: row.createdAt } : {}),
-    ...(row.version !== undefined ? { version: row.version } : {}),
-  }),
-  (decoded) => ({
-    id: decoded.id,
-    name: decoded.name,
-    categoryId: decoded.categoryId,
-    accountId: decoded.accountId,
-    amount: decoded.amount,
-    frequency: decoded.frequency,
-    startDate: decoded.startDate,
-    nextChargeDate: decoded.nextChargeDate,
-    isActive: decoded.active,
-    ...(decoded.createdAt !== undefined ? { createdAt: decoded.createdAt } : {}),
-    ...(decoded.version !== undefined ? { version: decoded.version } : {}),
-  }),
-)
+const subscriptionRowCodec = rowCodec(subscriptionRow, subscriptionDecoded, (row) => ({
+  id: row.id,
+  name: row.name,
+  amount: row.amount,
+  accountId: row.accountId ?? '',
+  categoryId: cleanId(row.categoryId),
+  frequency: row.frequency,
+  startDate: row.startDate ?? null,
+  nextChargeDate: row.nextChargeDate ?? null,
+  // La columna tiene default activo (1); el booleano de la fila ya lo trae resuelto.
+  active: row.isActive === undefined ? true : flagToBool(row.isActive),
+  ...(row.createdAt !== undefined ? { createdAt: row.createdAt } : {}),
+  ...(row.version !== undefined ? { version: row.version } : {}),
+}))
 
 /** Operation columns a rule/pending carries flat; `null` on the row means absent in the State. */
 const operationRowFields = {
@@ -861,21 +803,6 @@ const decodeOperationFields = (row: {
   ...(row.unitPrice != null ? { unitPrice: row.unitPrice } : {}),
   ...(row.fee != null ? { fee: row.fee } : {}),
   ...(row.time != null ? { time: row.time } : {}),
-})
-const encodeOperationFields = (decoded: {
-  instrumentId?: string
-  side?: InvestmentSideValue
-  units?: number
-  unitPrice?: number
-  fee?: number
-  time?: string
-}) => ({
-  instrumentId: decoded.instrumentId ?? null,
-  side: decoded.side ?? null,
-  units: decoded.units ?? null,
-  unitPrice: decoded.unitPrice ?? null,
-  fee: decoded.fee ?? null,
-  time: decoded.time ?? null,
 })
 
 const recurringRuleRow = Schema.Struct({
@@ -915,46 +842,24 @@ const recurringRuleDecoded = Schema.Struct({
   nextOccurrenceDate: Schema.NullOr(Schema.String),
   version: optionalVersion,
 })
-const recurringRuleRowCodec = rowCodec(
-  recurringRuleRow,
-  recurringRuleDecoded,
-  (row) => ({
-    id: row.id,
-    type: row.type,
-    accountId: row.accountId ?? '',
-    destinationAccountId: cleanId(row.destinationAccountId),
-    categoryId: cleanId(row.categoryId),
-    description: row.name,
-    amount: row.amount,
-    ...decodeOperationFields(row),
-    frequency: row.frequency,
-    interval: row.interval ?? 1,
-    startDate: row.startDate ?? row.nextRunDate ?? '',
-    endDate: row.endDate ?? null,
-    active: row.status === 'active',
-    lastExecutionDate: row.lastExecutionDate ?? null,
-    nextOccurrenceDate: row.nextRunDate ?? null,
-    ...(row.version !== undefined ? { version: row.version } : {}),
-  }),
-  (decoded) => ({
-    id: decoded.id,
-    name: decoded.description,
-    type: decoded.type,
-    accountId: decoded.accountId,
-    destinationAccountId: decoded.destinationAccountId,
-    categoryId: decoded.categoryId,
-    amount: decoded.amount,
-    ...encodeOperationFields(decoded),
-    frequency: decoded.frequency,
-    interval: decoded.interval,
-    startDate: decoded.startDate,
-    endDate: decoded.endDate,
-    lastExecutionDate: decoded.lastExecutionDate,
-    nextRunDate: decoded.nextOccurrenceDate,
-    status: decoded.active ? 'active' : 'paused',
-    ...(decoded.version !== undefined ? { version: decoded.version } : {}),
-  }),
-)
+const recurringRuleRowCodec = rowCodec(recurringRuleRow, recurringRuleDecoded, (row) => ({
+  id: row.id,
+  type: row.type,
+  accountId: row.accountId ?? '',
+  destinationAccountId: cleanId(row.destinationAccountId),
+  categoryId: cleanId(row.categoryId),
+  description: row.name,
+  amount: row.amount,
+  ...decodeOperationFields(row),
+  frequency: row.frequency,
+  interval: row.interval ?? 1,
+  startDate: row.startDate ?? row.nextRunDate ?? '',
+  endDate: row.endDate ?? null,
+  active: row.status === 'active',
+  lastExecutionDate: row.lastExecutionDate ?? null,
+  nextOccurrenceDate: row.nextRunDate ?? null,
+  ...(row.version !== undefined ? { version: row.version } : {}),
+}))
 
 const pendingMovementRow = Schema.Struct({
   id: nonEmpty,
@@ -1007,55 +912,32 @@ function ruleIdFromSnapshot(snapshot: string | null | undefined): string | null 
     return null
   }
 }
-const pendingMovementRowCodec = rowCodec(
-  pendingMovementRow,
-  pendingMovementDecoded,
-  (row) => {
-    const ruleSnapshot = row.ruleSnapshot ?? null
-    // A fulfilled occurrence keeps its history after its rule is deleted: its
-    // rule id is read from the snapshot when the FK was set to NULL.
-    const ruleId = row.recurringRuleId ?? ruleIdFromSnapshot(ruleSnapshot) ?? ''
-    return {
-      id: row.id,
-      occurrenceKey: ruleId ? `${ruleId}:${row.dueDate}` : `${row.id}:${row.dueDate}`,
-      ruleId,
-      occurrenceDate: row.dueDate,
-      accountingMonth: row.accountingMonth ?? null,
-      type: row.type ?? 'expense',
-      accountId: row.accountId ?? '',
-      destinationAccountId: cleanId(row.destinationAccountId),
-      categoryId: cleanId(row.categoryId),
-      description: row.description ?? '',
-      amount: row.amount,
-      ...decodeOperationFields(row),
-      status: row.status ?? 'pending',
-      createdAt: row.createdAt ?? '',
-      updatedAt: row.updatedAt ?? '',
-      transactionId: row.transactionId ?? null,
-      ...(ruleSnapshot !== null ? { ruleSnapshot } : {}),
-      ...(row.version !== undefined ? { version: row.version } : {}),
-    }
-  },
-  (decoded) => ({
-    id: decoded.id,
-    recurringRuleId: decoded.ruleId || null,
-    accountId: decoded.accountId,
-    destinationAccountId: decoded.destinationAccountId,
-    categoryId: decoded.categoryId,
-    amount: decoded.amount,
-    dueDate: decoded.occurrenceDate,
-    accountingMonth: decoded.accountingMonth,
-    type: decoded.type,
-    description: decoded.description,
-    ...encodeOperationFields(decoded),
-    transactionId: decoded.transactionId,
-    ...(decoded.ruleSnapshot !== undefined ? { ruleSnapshot: decoded.ruleSnapshot } : {}),
-    status: decoded.status,
-    createdAt: decoded.createdAt,
-    updatedAt: decoded.updatedAt,
-    ...(decoded.version !== undefined ? { version: decoded.version } : {}),
-  }),
-)
+const pendingMovementRowCodec = rowCodec(pendingMovementRow, pendingMovementDecoded, (row) => {
+  const ruleSnapshot = row.ruleSnapshot ?? null
+  // A fulfilled occurrence keeps its history after its rule is deleted: its
+  // rule id is read from the snapshot when the FK was set to NULL.
+  const ruleId = row.recurringRuleId ?? ruleIdFromSnapshot(ruleSnapshot) ?? ''
+  return {
+    id: row.id,
+    occurrenceKey: ruleId ? `${ruleId}:${row.dueDate}` : `${row.id}:${row.dueDate}`,
+    ruleId,
+    occurrenceDate: row.dueDate,
+    accountingMonth: row.accountingMonth ?? null,
+    type: row.type ?? 'expense',
+    accountId: row.accountId ?? '',
+    destinationAccountId: cleanId(row.destinationAccountId),
+    categoryId: cleanId(row.categoryId),
+    description: row.description ?? '',
+    amount: row.amount,
+    ...decodeOperationFields(row),
+    status: row.status ?? 'pending',
+    createdAt: row.createdAt ?? '',
+    updatedAt: row.updatedAt ?? '',
+    transactionId: row.transactionId ?? null,
+    ...(ruleSnapshot !== null ? { ruleSnapshot } : {}),
+    ...(row.version !== undefined ? { version: row.version } : {}),
+  }
+})
 
 const budgetEntryRow = Schema.Struct({
   id: nonEmpty,
@@ -1074,26 +956,14 @@ const budgetEntryDecoded = Schema.Struct({
   amount: finite,
   version: optionalVersion,
 })
-const budgetEntryRowCodec = rowCodec(
-  budgetEntryRow,
-  budgetEntryDecoded,
-  (row) => ({
-    id: row.id,
-    categoryId: row.categoryId,
-    year: row.year,
-    month: row.month as Schema.Schema.Type<typeof monthLiteral>,
-    amount: row.amount,
-    ...(row.version !== undefined ? { version: row.version } : {}),
-  }),
-  (decoded) => ({
-    id: decoded.id,
-    categoryId: decoded.categoryId,
-    year: decoded.year,
-    month: decoded.month,
-    amount: decoded.amount,
-    ...(decoded.version !== undefined ? { version: decoded.version } : {}),
-  }),
-)
+const budgetEntryRowCodec = rowCodec(budgetEntryRow, budgetEntryDecoded, (row) => ({
+  id: row.id,
+  categoryId: row.categoryId,
+  year: row.year,
+  month: row.month as Schema.Schema.Type<typeof monthLiteral>,
+  amount: row.amount,
+  ...(row.version !== undefined ? { version: row.version } : {}),
+}))
 
 const goalRow = Schema.Struct({
   id: nonEmpty,
@@ -1118,32 +988,17 @@ const goalDecoded = Schema.Struct({
   targetAmount: finite,
   version: optionalVersion,
 })
-const goalRowCodec = rowCodec(
-  goalRow,
-  goalDecoded,
-  (row) => ({
-    id: row.id,
-    key: row.key,
-    categoryId: cleanId(row.categoryId),
-    name: row.name,
-    targetYear: row.targetYear ?? null,
-    targetMonth: row.targetMonth ?? null,
-    monthlyAmount: row.monthlyAmount ?? null,
-    targetAmount: row.targetAmount,
-    ...(row.version !== undefined ? { version: row.version } : {}),
-  }),
-  (decoded) => ({
-    id: decoded.id,
-    key: decoded.key,
-    categoryId: decoded.categoryId,
-    name: decoded.name,
-    targetYear: decoded.targetYear,
-    targetMonth: decoded.targetMonth,
-    monthlyAmount: decoded.monthlyAmount,
-    targetAmount: decoded.targetAmount,
-    ...(decoded.version !== undefined ? { version: decoded.version } : {}),
-  }),
-)
+const goalRowCodec = rowCodec(goalRow, goalDecoded, (row) => ({
+  id: row.id,
+  key: row.key,
+  categoryId: cleanId(row.categoryId),
+  name: row.name,
+  targetYear: row.targetYear ?? null,
+  targetMonth: row.targetMonth ?? null,
+  monthlyAmount: row.monthlyAmount ?? null,
+  targetAmount: row.targetAmount,
+  ...(row.version !== undefined ? { version: row.version } : {}),
+}))
 
 const contributionAllocationRow = Schema.Struct({
   accountId: Schema.optional(nullableString),
@@ -1172,33 +1027,19 @@ const contributionDecoded = Schema.Struct({
   ),
   version: optionalVersion,
 })
-const contributionRowCodec = rowCodec(
-  contributionRow,
-  contributionDecoded,
-  (row) => ({
-    id: row.id,
-    date: row.date,
-    amount: row.amount,
-    portfolioDate: row.portfolioDate ?? null,
-    portfolioValue: row.portfolioValue ?? null,
-    flow: row.flow ?? null,
-    allocations: (row.allocations ?? []).map((allocation) => ({
-      accountId: allocation.accountId ?? null,
-      amount: allocation.amount,
-    })),
-    ...(row.version !== undefined ? { version: row.version } : {}),
-  }),
-  (decoded) => ({
-    id: decoded.id,
-    date: decoded.date,
-    amount: decoded.amount,
-    portfolioDate: decoded.portfolioDate,
-    portfolioValue: decoded.portfolioValue,
-    flow: decoded.flow,
-    allocations: decoded.allocations,
-    ...(decoded.version !== undefined ? { version: decoded.version } : {}),
-  }),
-)
+const contributionRowCodec = rowCodec(contributionRow, contributionDecoded, (row) => ({
+  id: row.id,
+  date: row.date,
+  amount: row.amount,
+  portfolioDate: row.portfolioDate ?? null,
+  portfolioValue: row.portfolioValue ?? null,
+  flow: row.flow ?? null,
+  allocations: (row.allocations ?? []).map((allocation) => ({
+    accountId: allocation.accountId ?? null,
+    amount: allocation.amount,
+  })),
+  ...(row.version !== undefined ? { version: row.version } : {}),
+}))
 
 const userInstrumentRow = Schema.Struct({
   id: nonEmpty,
@@ -1222,32 +1063,17 @@ const userInstrumentDecoded = Schema.Struct({
   quoteSymbol: Schema.NullOr(Schema.String),
   version: optionalVersion,
 })
-const userInstrumentRowCodec = rowCodec(
-  userInstrumentRow,
-  userInstrumentDecoded,
-  (row) => ({
-    id: row.id,
-    instrumentId: row.instrumentId ?? null,
-    symbol: row.symbol ?? null,
-    market: row.market ?? null,
-    type: row.type ?? null,
-    currency: row.currency ?? null,
-    provider: row.provider ?? null,
-    quoteSymbol: row.quoteSymbol ?? null,
-    ...(row.version !== undefined ? { version: row.version } : {}),
-  }),
-  (decoded) => ({
-    id: decoded.id,
-    instrumentId: decoded.instrumentId,
-    symbol: decoded.symbol,
-    market: decoded.market,
-    type: decoded.type,
-    currency: decoded.currency,
-    provider: decoded.provider,
-    quoteSymbol: decoded.quoteSymbol,
-    ...(decoded.version !== undefined ? { version: decoded.version } : {}),
-  }),
-)
+const userInstrumentRowCodec = rowCodec(userInstrumentRow, userInstrumentDecoded, (row) => ({
+  id: row.id,
+  instrumentId: row.instrumentId ?? null,
+  symbol: row.symbol ?? null,
+  market: row.market ?? null,
+  type: row.type ?? null,
+  currency: row.currency ?? null,
+  provider: row.provider ?? null,
+  quoteSymbol: row.quoteSymbol ?? null,
+  ...(row.version !== undefined ? { version: row.version } : {}),
+}))
 
 const wealthSnapshotBalanceRow = Schema.Struct({
   accountId: Schema.optional(nullableString),
@@ -1276,28 +1102,17 @@ const wealthSnapshotDecoded = Schema.Struct({
   ),
   version: optionalVersion,
 })
-const wealthSnapshotRowCodec = rowCodec(
-  wealthSnapshotRow,
-  wealthSnapshotDecoded,
-  (row) => ({
-    id: row.id,
-    year: row.year,
-    month: row.month as Schema.Schema.Type<typeof monthLiteral>,
-    balances: (row.balances ?? []).map((balance) => ({
-      accountId: balance.accountId ?? null,
-      balance: balance.balance,
-      ...(balance.parts ? { parts: balance.parts } : {}),
-    })),
-    ...(row.version !== undefined ? { version: row.version } : {}),
-  }),
-  (decoded) => ({
-    id: decoded.id,
-    year: decoded.year,
-    month: decoded.month,
-    balances: decoded.balances,
-    ...(decoded.version !== undefined ? { version: decoded.version } : {}),
-  }),
-)
+const wealthSnapshotRowCodec = rowCodec(wealthSnapshotRow, wealthSnapshotDecoded, (row) => ({
+  id: row.id,
+  year: row.year,
+  month: row.month as Schema.Schema.Type<typeof monthLiteral>,
+  balances: (row.balances ?? []).map((balance) => ({
+    accountId: balance.accountId ?? null,
+    balance: balance.balance,
+    ...(balance.parts ? { parts: balance.parts } : {}),
+  })),
+  ...(row.version !== undefined ? { version: row.version } : {}),
+}))
 
 const stockeventsMappingRow = Schema.Struct({
   id: nonEmpty,
@@ -1329,15 +1144,6 @@ const stockeventsMappingRowCodec = rowCodec(
     hidden: flagToBool(row.hidden),
     ...(row.version !== undefined ? { version: row.version } : {}),
   }),
-  (decoded) => ({
-    id: decoded.id,
-    categoryId: decoded.categoryId,
-    stockeventsSymbol: decoded.stockeventsSymbol,
-    sync: decoded.sync,
-    watchlistId: decoded.watchlistId,
-    hidden: decoded.hidden,
-    ...(decoded.version !== undefined ? { version: decoded.version } : {}),
-  }),
 )
 
 const stockeventsCashEntryRow = Schema.Struct({
@@ -1367,14 +1173,6 @@ const stockeventsCashEntryRowCodec = rowCodec(
     watchlistId: row.watchlistId,
     syncedAmount: row.syncedAmount,
     ...(row.version !== undefined ? { version: row.version } : {}),
-  }),
-  (decoded) => ({
-    id: decoded.id,
-    contributionDate: decoded.contributionDate,
-    accountId: decoded.accountId,
-    watchlistId: decoded.watchlistId,
-    syncedAmount: decoded.syncedAmount,
-    ...(decoded.version !== undefined ? { version: decoded.version } : {}),
   }),
 )
 
@@ -1423,7 +1221,6 @@ export type DecodedPendingMovement = DecodedSyncEntity<'pendingMovement'>
 export type DecodedBudgetEntry = DecodedSyncEntity<'budgetEntry'>
 export type DecodedGoal = DecodedSyncEntity<'goal'>
 export type DecodedContribution = DecodedSyncEntity<'contribution'>
-export type DecodedUserInstrument = DecodedSyncEntity<'userInstrument'>
 export type DecodedWealthSnapshot = DecodedSyncEntity<'wealthSnapshot'>
 export type DecodedStockeventsMapping = DecodedSyncEntity<'stockeventsMapping'>
 export type DecodedStockeventsCashEntry = DecodedSyncEntity<'stockeventsCashEntry'>
@@ -1641,9 +1438,6 @@ const readOnlyDecodedTargets = {
 export type DecodedReadOnlyEntity<T extends ReadOnlyEntityType> = Schema.Schema.Type<
   (typeof readOnlyDecodedTargets)[T]
 >
-export type DecodedIntegrationConnection = DecodedReadOnlyEntity<'integrationConnection'>
-export type DecodedProviderOperation = DecodedReadOnlyEntity<'providerOperation'>
-export type DecodedMovementLink = DecodedReadOnlyEntity<'movementLink'>
 
 export const readOnlyEntityRowValidators: {
   [T in ReadOnlyEntityType]: Validator<DecodedReadOnlyEntity<T>>
@@ -1720,50 +1514,45 @@ const settingsDecoded = Schema.Struct({
     ),
   ),
 })
-const settingsRowCodec = rowCodec(
-  settingsRow,
-  settingsDecoded,
-  (row) => ({
-    ...(row.version !== undefined ? { version: row.version } : {}),
-    ...(row.currency !== undefined ? { currency: row.currency } : {}),
-    ...(row.locale !== undefined ? { locale: row.locale } : {}),
-    ...(row.theme !== undefined ? { theme: row.theme } : {}),
-    ...(row.onboardingPresented !== undefined
-      ? { onboardingPresented: flagToBool(row.onboardingPresented) }
-      : {}),
-    ...(row.onboardingDismissed !== undefined
-      ? { onboardingDismissed: flagToBool(row.onboardingDismissed) }
-      : {}),
-    ...(row.onboardingCompleted !== undefined
-      ? { onboardingCompleted: flagToBool(row.onboardingCompleted) }
-      : {}),
-    ...(row.onboardingStep !== undefined && row.onboardingStep >= 0
-      ? { onboardingStep: row.onboardingStep }
-      : {}),
-    ...(row.tourDesktopSeen !== undefined
-      ? { tourDesktopSeen: flagToBool(row.tourDesktopSeen) }
-      : {}),
-    ...(row.tourMobileSeen !== undefined ? { tourMobileSeen: flagToBool(row.tourMobileSeen) } : {}),
-    ...(row.dashboardLayout !== undefined ? { dashboardLayout: row.dashboardLayout } : {}),
-    ...(row.investmentGrouping !== undefined ? { investmentGrouping: row.investmentGrouping } : {}),
-    ...(row.stockeventsEnabled !== undefined
-      ? { stockeventsEnabled: flagToBool(row.stockeventsEnabled) }
-      : {}),
-    ...(row.stockeventsTradesToCash !== undefined
-      ? { stockeventsTradesToCash: flagToBool(row.stockeventsTradesToCash) }
-      : {}),
-    ...(row.twrLiquidityAccountIds !== undefined
-      ? { twrLiquidityAccountIds: row.twrLiquidityAccountIds }
-      : {}),
-    ...(row.twrLiquidityAccounts !== undefined
-      ? { twrLiquidityAccounts: row.twrLiquidityAccounts }
-      : {}),
-    ...(row.stockeventsCashMappings !== undefined
-      ? { stockeventsCashMappings: row.stockeventsCashMappings }
-      : {}),
-  }),
-  (decoded) => decoded as Schema.Schema.Type<typeof settingsRow>,
-)
+const settingsRowCodec = rowCodec(settingsRow, settingsDecoded, (row) => ({
+  ...(row.version !== undefined ? { version: row.version } : {}),
+  ...(row.currency !== undefined ? { currency: row.currency } : {}),
+  ...(row.locale !== undefined ? { locale: row.locale } : {}),
+  ...(row.theme !== undefined ? { theme: row.theme } : {}),
+  ...(row.onboardingPresented !== undefined
+    ? { onboardingPresented: flagToBool(row.onboardingPresented) }
+    : {}),
+  ...(row.onboardingDismissed !== undefined
+    ? { onboardingDismissed: flagToBool(row.onboardingDismissed) }
+    : {}),
+  ...(row.onboardingCompleted !== undefined
+    ? { onboardingCompleted: flagToBool(row.onboardingCompleted) }
+    : {}),
+  ...(row.onboardingStep !== undefined && row.onboardingStep >= 0
+    ? { onboardingStep: row.onboardingStep }
+    : {}),
+  ...(row.tourDesktopSeen !== undefined
+    ? { tourDesktopSeen: flagToBool(row.tourDesktopSeen) }
+    : {}),
+  ...(row.tourMobileSeen !== undefined ? { tourMobileSeen: flagToBool(row.tourMobileSeen) } : {}),
+  ...(row.dashboardLayout !== undefined ? { dashboardLayout: row.dashboardLayout } : {}),
+  ...(row.investmentGrouping !== undefined ? { investmentGrouping: row.investmentGrouping } : {}),
+  ...(row.stockeventsEnabled !== undefined
+    ? { stockeventsEnabled: flagToBool(row.stockeventsEnabled) }
+    : {}),
+  ...(row.stockeventsTradesToCash !== undefined
+    ? { stockeventsTradesToCash: flagToBool(row.stockeventsTradesToCash) }
+    : {}),
+  ...(row.twrLiquidityAccountIds !== undefined
+    ? { twrLiquidityAccountIds: row.twrLiquidityAccountIds }
+    : {}),
+  ...(row.twrLiquidityAccounts !== undefined
+    ? { twrLiquidityAccounts: row.twrLiquidityAccounts }
+    : {}),
+  ...(row.stockeventsCashMappings !== undefined
+    ? { stockeventsCashMappings: row.stockeventsCashMappings }
+    : {}),
+}))
 
 export type DecodedSettings = Schema.Schema.Type<typeof settingsDecoded>
 export type DecodedTwrLiquidityAccount = Schema.Schema.Type<typeof twrLiquidityAccountRow>
@@ -1834,23 +1623,7 @@ const catalogInstrumentRowCodec = rowCodec(
     userInstrument: row.userInstrument,
     ...(row.quotes !== undefined ? { quotes: row.quotes } : {}),
   }),
-  (decoded) => ({
-    id: decoded.id,
-    symbol: decoded.symbol,
-    ...(decoded.normalizedSymbol !== undefined
-      ? { normalizedSymbol: decoded.normalizedSymbol }
-      : {}),
-    assetClass: decoded.type,
-    currency: decoded.currency,
-    ...(decoded.provider !== undefined ? { provider: decoded.provider } : {}),
-    ...(decoded.quoteSymbol !== undefined ? { quoteSymbol: decoded.quoteSymbol } : {}),
-    market: decoded.market,
-    userInstrument: decoded.userInstrument,
-    ...(decoded.quotes !== undefined ? { quotes: decoded.quotes } : {}),
-  }),
 )
-
-export type DecodedCatalogQuote = Schema.Schema.Type<typeof catalogQuote>
 export type DecodedCatalogInstrument = Schema.Schema.Type<typeof catalogInstrumentDecoded>
 /** Bootstrap catalog row → decoded instrument, like every other entity's row. */
 export const catalogInstrumentRowValidator = validator(catalogInstrumentRowCodec, {
@@ -1912,13 +1685,6 @@ export const SETTINGS_BOOLEAN_FIELDS = [
   'stockeventsEnabled',
   'stockeventsTradesToCash',
 ] as const
-
-export type SettingsBooleanField = (typeof SETTINGS_BOOLEAN_FIELDS)[number]
-
-/** A stored flag (`1`, or a boolean not yet converted) as the boolean it means. */
-export function storedSettingsFlag(value: unknown): boolean {
-  return value === true || value === 1
-}
 
 /** A patch flag as its stored 0/1, or `undefined` when the patch carries no boolean. */
 export function settingsFlagToStored(value: unknown): 0 | 1 | undefined {
@@ -2003,7 +1769,3 @@ export const syncBatchSchema = validator(
     commands: Schema.Array(syncCommand).check(Schema.isMinLength(1), Schema.isMaxLength(5)),
   }),
 )
-
-export type SyncBatchInput = {
-  readonly commands: readonly SyncCommandInput[]
-}

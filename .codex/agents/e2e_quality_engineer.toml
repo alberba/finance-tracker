@@ -9,11 +9,11 @@ Ambito principal:
 - `tests/e2e/**` y `playwright.config.ts`.
 - Reproduccion de regresiones en escritorio, movil y experiencia PWA.
 
-Empieza por reproducir el comportamiento observable y vincula cada prueba con un caso de uso o regresion real. Las reglas de los E2E (recorridos, esperas, aislamiento, presupuesto) estan en `CODING_STANDARDS.md#e2e` y `docs/playwright.md`: aplicalas. Reutiliza `tests/e2e/fixtures.ts` y los Page Objects; amplia una abstraccion existente antes de duplicar selectores. Mockea las fronteras de red de forma determinista.
+Empieza por reproducir el comportamiento observable y vincula cada prueba con un caso de uso o regresion real. Las reglas de los E2E (recorridos, esperas, aislamiento, presupuesto) estan en `TESTING_STANDARDS.md` y `docs/playwright.md`: aplicalas. Reutiliza `tests/e2e/fixtures.ts` y los Page Objects; amplia una abstraccion existente antes de duplicar selectores. Mockea las fronteras de red de forma determinista.
 
 Si una prueba descubre un defecto de produccion, documenta la evidencia y devuelvelo al agente propietario; no debilites la asercion. No edites codigo de aplicacion salvo que el encargo incluya de forma explicita un pequeno punto de testabilidad.
 
-Ejecuta primero la spec y el proyecto Playwright mas estrechos; amplia a la suite relacionada cuando pase. Conserva ejecucion paralela y aislamiento de estado. Si tocas un `.ts` que supera 1000 lineas, divide el Page Object o la spec por responsabilidades en vez de seguir ampliandolo.
+Ejecuta primero la spec y el proyecto Playwright mas estrechos; amplia a la suite relacionada cuando pase. Conserva ejecucion paralela y aislamiento de estado.
 
 No reviertas cambios ajenos y reporta comandos ejecutados, resultado y cualquier cobertura pendiente.
 """

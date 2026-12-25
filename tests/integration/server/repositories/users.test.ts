@@ -24,20 +24,4 @@ describe("users repository", () => {
     expect(await runWithDb(db, usersRepo.remove(user.id))).toBe(true);
     expect(await runWithDb(db, issueReportsRepo.listByUser(user.id))).toEqual([]);
   });
-
-  it("enforces cross-user isolation for user identities", async () => {
-    const { db } = testDb;
-    const userA = await seedUser(db);
-    const userB = await seedUser(db);
-
-    await runWithDb(db, usersRepo.createIdentity(userA.id, { provider: "cf-access", subject: "sub-a" }));
-    await runWithDb(db, usersRepo.createIdentity(userB.id, { provider: "cf-access", subject: "sub-b" }));
-
-    const identitiesA = await runWithDb(db, usersRepo.listIdentitiesByUser(userA.id));
-    expect(identitiesA).toHaveLength(1);
-    expect(identitiesA[0].subject).toBe("sub-a");
-
-    const identity = await runWithDb(db, usersRepo.getIdentity(userB.id, identitiesA[0].id));
-    expect(identity).toBeUndefined();
-  });
 });

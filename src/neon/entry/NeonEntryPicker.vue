@@ -26,10 +26,6 @@ const props = defineProps<{
 
 const value = defineModel<T>({ required: true })
 const emit = defineEmits<{ open: [] }>()
-// The icon and the label sit inside the trigger when it is a block of its own.
-const inline = computed(
-  () => Boolean(props.icon) && !props.field && !props.compact && !props.chip && !props.tile,
-)
 const panelId = `neon-entry-picker-${useId()}`
 const panel = useTemplateRef<HTMLElement>('panel')
 const trigger = useTemplateRef<HTMLButtonElement>('trigger')
@@ -115,7 +111,6 @@ function moveOption(event: KeyboardEvent): void {
 <template>
   <div class="gap-item grid min-w-0 content-start">
     <span
-      v-if="!inline"
       :id="`${panelId}-label`"
       class="text-muted text-[13px] font-bold"
       :class="(compact || chip || tile) && 'sr-only'"
@@ -127,19 +122,14 @@ function moveOption(event: KeyboardEvent): void {
       type="button"
       class="text-text rounded-field active:bg-panel2 flex min-w-0 items-center text-start font-bold underline-offset-4 focus-visible:underline focus-visible:outline-2 focus-visible:outline-transparent disabled:opacity-60"
       :class="
-        compact && chip
-          ? 'bg-sel-bg text-sel-text rounded-pill size-11 shrink-0 justify-center'
-          : tile
-            ? 'bg-panel2 rounded-pill gap-sibling ps-group pe-sibling min-h-12 w-full text-[14px] leading-tight'
-            : compact
-              ? 'bg-panel2 text-soft size-12 shrink-0 justify-center rounded-[16px] border border-transparent'
-              : chip
-                ? 'bg-panel2 rounded-pill gap-item ps-group pe-group min-h-11 max-w-full text-[15px]'
-                : field
-                  ? 'bg-panel2 focus-visible:border-accent/65 gap-item ps-group pe-group min-h-12 justify-between rounded-[16px] border border-transparent text-[16px]'
-                  : icon
-                    ? 'bg-bg gap-sibling px-sibling py-item min-h-14'
-                    : 'bg-panel border-ctrl-line gap-item ps-sibling pe-sibling min-h-[46px] justify-between border text-[16px]'
+        tile
+          ? 'bg-panel2 rounded-pill gap-sibling ps-group pe-sibling min-h-12 w-full text-[14px] leading-tight'
+          : compact
+            ? 'bg-panel2 text-soft size-12 shrink-0 justify-center rounded-[16px] border border-transparent'
+            : chip
+              ? 'bg-panel2 rounded-pill gap-item ps-group pe-group min-h-11 max-w-full text-[15px]'
+              : field &&
+                'bg-panel2 focus-visible:border-accent/65 gap-item ps-group pe-group min-h-12 justify-between rounded-[16px] border border-transparent text-[16px]'
       "
       :aria-labelledby="`${panelId}-label`"
       :aria-describedby="`${panelId}-value`"
@@ -152,12 +142,8 @@ function moveOption(event: KeyboardEvent): void {
       @keydown.down.up="openWithArrow"
     >
       <span
-        v-if="inline || compact || chip || tile"
-        class="grid shrink-0 place-items-center"
-        :class="[
-          compact && chip ? 'text-sel-text' : 'text-soft',
-          inline && 'bg-panel2 size-8 rounded-lg',
-        ]"
+        v-if="compact || chip || tile"
+        class="text-soft grid shrink-0 place-items-center"
         aria-hidden="true"
       >
         <svg
@@ -172,14 +158,7 @@ function moveOption(event: KeyboardEvent): void {
           <path :d="icon" />
         </svg>
       </span>
-      <span :class="[inline ? 'gap-bond grid min-w-0 flex-1' : 'min-w-0', compact && 'sr-only']">
-        <span
-          v-if="inline"
-          :id="`${panelId}-label`"
-          class="text-muted text-[11px] leading-none font-bold"
-        >
-          {{ label }}
-        </span>
+      <span class="min-w-0" :class="compact && 'sr-only'">
         <span
           v-if="tile"
           class="text-muted mbe-bond block text-[11px] leading-none font-bold"
@@ -335,12 +314,6 @@ function moveOption(event: KeyboardEvent): void {
                 :class="option.value === value && (searchable ? 'bg-accent/12' : 'bg-panel2')"
                 @click="pick(option.value)"
               >
-                <span
-                  v-if="!icon"
-                  class="size-2 shrink-0 rounded-full"
-                  :class="option.value === value && 'bg-accent'"
-                  aria-hidden="true"
-                />
                 <svg
                   v-if="option.icon"
                   class="size-[1em] shrink-0"

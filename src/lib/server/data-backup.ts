@@ -83,10 +83,10 @@ export async function readBackup(db: Db, userId: string) {
     }),
     ...READ_ONLY_ENTITY_TYPES.map((entityType) => {
       const entry = READ_ONLY_ENTITY_REGISTRY[entityType]
-      const rows = (privateData as unknown as Record<string, unknown>)[entry.collection] as Array<
-        Record<string, unknown>
-      >
-      return [entry.collection, projectRows(rows, entry.projectExportRow)]
+      return [
+        entry.collection,
+        (privateData as unknown as Record<string, unknown>)[entry.collection],
+      ]
     }),
   ])
 

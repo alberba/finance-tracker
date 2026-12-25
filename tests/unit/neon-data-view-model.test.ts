@@ -107,30 +107,36 @@ function entry(seq: number, command: Record<string, unknown>): OutboxEntry {
 
 describe('queueRows', () => {
   it('describes a created movement with its concept and amount', () => {
-    const rows = queueRows([
-      entry(1, {
-        action: 'create',
-        entityType: 'transaction',
-        data: { description: 'Mercadona', amount: 64.32 },
-      }),
-    ])
+    const rows = queueRows(
+      [
+        entry(1, {
+          action: 'create',
+          entityType: 'transaction',
+          data: { description: 'Mercadona', amount: 64.32 },
+        }),
+      ],
+      'EUR',
+    )
     expect(rows).toEqual([
       { key: 1, kind: 'Movimiento', text: 'Mercadona · 64,32\u00a0€', act: 'Crear' },
     ])
   })
 
   it('falls back to the amount, the name or the kind of what changed', () => {
-    const rows = queueRows([
-      entry(1, { action: 'create', entityType: 'transaction', data: { amount: 300 } }),
-      entry(2, {
-        action: 'update',
-        entityType: 'account',
-        entityId: 'a',
-        patch: { name: 'Nómina' },
-      }),
-      entry(3, { action: 'remove', entityType: 'goal', entityId: 'g' }),
-      entry(4, { action: 'settingsUpdate', patch: { theme: 'x' } }),
-    ])
+    const rows = queueRows(
+      [
+        entry(1, { action: 'create', entityType: 'transaction', data: { amount: 300 } }),
+        entry(2, {
+          action: 'update',
+          entityType: 'account',
+          entityId: 'a',
+          patch: { name: 'Nómina' },
+        }),
+        entry(3, { action: 'remove', entityType: 'goal', entityId: 'g' }),
+        entry(4, { action: 'settingsUpdate', patch: { theme: 'x' } }),
+      ],
+      'EUR',
+    )
     expect(rows.map(({ kind, text, act }) => [kind, text, act])).toEqual([
       ['Movimiento', '300,00\u00a0€', 'Crear'],
       ['Cuenta', 'Nómina', 'Editar'],

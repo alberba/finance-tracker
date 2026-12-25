@@ -11,7 +11,6 @@ defineProps<{ note: CloseNote | undefined }>()
     v-if="note"
     class="text-meta gap-item flex min-w-0 items-center"
     :class="note.pending ? 'text-text font-extrabold' : 'text-muted'"
-    :data-close-pending="note.pending || undefined"
   >
     <span
       v-if="note.pending"

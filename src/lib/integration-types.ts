@@ -88,22 +88,6 @@ export interface IntegrationConnectionState extends IntegrationConnection {
   skipped: ProviderOperation[]
 }
 
-export interface MovementLink {
-  id: string
-  provider: string
-  connectionId: string
-  providerOperationId: string
-  /** A movement has at most one external record (1:1). */
-  transactionId: string
-  role: MovementLinkRole
-  reason: string | null
-  confidence: string | null
-  linkedAt: string
-  version?: number
-  createdAt?: string
-  updatedAt?: string
-}
-
 export interface IntegrationSyncCounts {
   created: number
   updated: number

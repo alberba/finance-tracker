@@ -2461,7 +2461,6 @@ export interface ReadOnlyEntityEntryBase {
     get(userId: string, entityId: string): RowEffect<VersionedEntityRow | undefined>
     list(userId: string): RowEffect<readonly unknown[]>
   }
-  projectExportRow?(row: Record<string, unknown>): Record<string, unknown>
   backup: {
     decode(row: BackupRow, refs: BackupRefs): RowEffect<unknown>
     restore(userId: string, input: never, refs: BackupRefs): RowEffect<{ id: string }>
@@ -2589,11 +2588,3 @@ export const READ_ONLY_ENTITY_REGISTRY: {
     },
   } satisfies ReadOnlyEntityEntry<CreateMovementLinkInput>,
 } satisfies Record<ReadOnlyEntityType, ReadOnlyEntityEntryBase>
-
-export function loadReadOnlyEntity(
-  userId: string,
-  entityType: ReadOnlyEntityType,
-  entityId: string,
-): RowEffect<VersionedEntityRow | undefined> {
-  return READ_ONLY_ENTITY_REGISTRY[entityType].repository.get(userId, entityId)
-}

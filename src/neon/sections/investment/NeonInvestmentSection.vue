@@ -212,7 +212,7 @@ const difference = computed(() => {
   return {
     text:
       method.value === 'simple'
-        ? formatSignedMoney(gap)
+        ? formatSignedMoney(gap, vm.value.currency)
         : signedPct(gap).replace(/\s%$/, '\u00a0pt'),
     tone: toneOf(gap),
   }
@@ -225,7 +225,7 @@ const score = computed(() => {
     value: result.value,
     caption:
       method.value === 'simple'
-        ? scoreCaption(vm.value.gain, vm.value.investedCapital)
+        ? scoreCaption(vm.value.gain, vm.value.investedCapital, vm.value.currency)
         : `TWR · vale ${value.value}`,
     tone: result.tone,
   }
@@ -289,7 +289,7 @@ function openRow(id: string): void {
 
 const cards = computed(() =>
   coverCards(
-    dropRows(drawdown.value, simpleVm.value.valueSeries[0].values),
+    dropRows(drawdown.value, simpleVm.value.valueSeries[0].values, vm.value.currency),
     feeRows(state.value, month.value, vm.value.investedCapital),
     state.value.year,
   ),

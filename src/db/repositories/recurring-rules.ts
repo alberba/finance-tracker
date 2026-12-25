@@ -336,46 +336,8 @@ async function removeSql(
   return deleted.length > 0
 }
 
-async function bulkInsertSql(
-  db: Db,
-  userId: string,
-  inputs: CreateRecurringRuleInput[],
-): Promise<RecurringRuleRow[]> {
-  if (inputs.length === 0) {
-    return []
-  }
-  const now = nowIso()
-  const rows = await db
-    .insert(recurringRules)
-    .values(
-      inputs.map((input) => ({
-        ...clientIdentity(input.id),
-        userId,
-        name: input.name,
-        type: input.type,
-        accountId: input.accountId ?? null,
-        categoryId: input.categoryId ?? null,
-        amountMinor: toMinorUnits(input.amount, input.currency),
-        currency: input.currency,
-        frequency: input.frequency,
-        interval: input.interval ?? 1,
-        startDate: input.startDate ?? null,
-        endDate: input.endDate ?? null,
-        lastExecutionDate: input.lastExecutionDate ?? null,
-        nextRunDate: input.nextRunDate ?? null,
-        ...operationValues(input, input.type, input.currency),
-        status: input.status ?? 'active',
-        createdAt: now,
-        updatedAt: now,
-      })),
-    )
-    .returning()
-  return rows.map(toRow)
-}
-
 export const listByUser = lift(listByUserSql)
 export const get = lift(getSql)
 export const create = lift(createSql)
 export const update = lift(updateSql)
 export const remove = lift(removeSql)
-export const bulkInsert = lift(bulkInsertSql)

@@ -108,8 +108,6 @@ const {
   assetOptions,
   instrumentOptions,
   destinationOptions,
-  accountName,
-  destinationName,
   investmentTotal,
   needsDestination,
   isTradeType,
@@ -998,7 +996,6 @@ const labelClass = ENTRY_LABEL_CLASS
             v-model="form.description"
             name="description"
             maxlength="140"
-            :placeholder="editing ? '' : 'Opcional'"
             v-bind="fieldError.attrs('description')"
             :class="fieldClass"
           />
@@ -1061,7 +1058,6 @@ const labelClass = ENTRY_LABEL_CLASS
             </select>
           </label>
           <NeonEntryDatePicker
-            v-if="editing"
             ref="datePicker"
             v-model:accounting-month="form.month"
             :months="MONTH_OPTIONS"

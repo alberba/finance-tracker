@@ -1,11 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-// Se mockea el módulo de tracking para que el SDK real de Sentry no se importe:
-// acá solo se comprueba cuándo y con qué se reporta.
+// Solo se sustituye el envío a Sentry: acá se comprueba cuándo y con qué se reporta.
 const errorTracking = vi.hoisted(() => ({ reportApiRouteFailure: vi.fn() }))
 
-vi.mock('../../src/lib/server/error-tracking', () => errorTracking)
+vi.mock('../../src/lib/server/error-tracking', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../src/lib/server/error-tracking')>()),
+  ...errorTracking,
+}))
 
+import { DrizzleQueryError } from 'drizzle-orm/errors'
 import {
   ForbiddenError,
   UnauthorizedError,
@@ -44,6 +47,20 @@ describe('withApiErrorHandling', () => {
       route: ROUTE,
       status: 500,
     })
+  })
+
+  it('no escribe en el log los parámetros de una consulta que falla', async () => {
+    await withApiErrorHandling(ROUTE, async () => {
+      throw new DrizzleQueryError(
+        'select * from users where email = ?',
+        ['ana@example.com'],
+        new Error('database is locked'),
+      )
+    })
+
+    const logged = consoleError.mock.calls.flat().map(String).join(' ')
+    expect(logged).toContain('database is locked')
+    expect(logged).not.toContain('ana@example.com')
   })
 
   it('responde 401 con el mensaje del error y no reporta nada', async () => {
