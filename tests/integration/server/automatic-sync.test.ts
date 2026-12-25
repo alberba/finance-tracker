@@ -426,11 +426,16 @@ describe('sincronización automática de integraciones', () => {
   it('con la clave rechazada no insiste hasta que se reemplaza, y un nuevo rechazo se audita', async () => {
     const fake = broker('auto-broker')
     const owner = await imported(fake)
+    const changesBefore = (await changes(owner.userId)).length
     fake.state.fetchFailure = { kind: 'invalid_credentials' }
     await nextPass()
     await nextPass()
     expect(fake.state.fetchInputs).toHaveLength(1)
     expect(await stored(owner)).toMatchObject({ needsAttention: true })
+    // A page already open learns of it from here.
+    expect((await changes(owner.userId)).slice(changesBefore)).toMatchObject([
+      { entityType: 'integrationConnection', changeType: 'update' },
+    ])
 
     await replaceKey(fake, owner)
     await nextPass()

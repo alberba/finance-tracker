@@ -1,12 +1,26 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, nextTick, shallowRef, type Component } from 'vue'
 
+import { useFinancialStateStore } from '../../../stores/financial-state'
 import { PROVIDERS } from '../../providers'
+import { attentionText } from '../../providers/attention'
 import NeonSettingsBlock from './NeonSettingsBlock.vue'
 
 // Conexiones: the services linked to the tracker, each card and panel coming
 // from the explicit provider registry. This block never knows a provider by
 // name; adding one is adding its registry entry.
+const financialStateStore = useFinancialStateStore()
+/** What each connection needs, by provider; nothing for one in order. */
+const attention = computed(
+  () =>
+    new Map(
+      financialStateStore.state.connectionAttention.map((item) => [
+        item.provider,
+        attentionText(item),
+      ]),
+    ),
+)
+
 const activeId = shallowRef<string | null>(null)
 const launcher = shallowRef<HTMLElement | null>(null)
 // The panel stays mounted while its exit animation runs; `closed` unmounts it.
@@ -59,6 +73,13 @@ function onClosed(): void {
             <h3 class="text-block-title font-sans font-extrabold">{{ provider.info.name }}</h3>
           </div>
           <p class="text-muted text-note">{{ provider.info.description }}</p>
+          <p
+            v-if="attention.has(provider.info.id)"
+            class="text-loss text-note font-bold"
+            data-provider-attention
+          >
+            {{ attention.get(provider.info.id) }}
+          </p>
           <button
             type="button"
             class="text-text outline-accent -mx-group gap-item px-group inline-flex min-h-11 items-center self-start text-[15px] font-extrabold underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2"

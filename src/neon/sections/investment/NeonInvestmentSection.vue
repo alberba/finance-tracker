@@ -42,6 +42,7 @@ import { coverList } from './cover-groups'
 import { useInvestmentGroupingStore } from './grouping-store'
 import NeonInvestmentAsset from './NeonInvestmentAsset.vue'
 import NeonInvestmentAssetMobile from './NeonInvestmentAssetMobile.vue'
+import NeonInvestmentAttention from './NeonInvestmentAttention.vue'
 import NeonInvestmentCards from './NeonInvestmentCards.vue'
 import NeonInvestmentInstrument from './NeonInvestmentInstrument.vue'
 import NeonInvestmentChart from './NeonInvestmentChart.vue'
@@ -440,6 +441,7 @@ function sortBy(key: SortKey, direction: SortDirection): void {
             ></span>
             {{ notice.text }}
           </p>
+          <NeonInvestmentAttention />
         </div>
         <NeonButton variant="primary" @click="openEntrySheet">
           <svg

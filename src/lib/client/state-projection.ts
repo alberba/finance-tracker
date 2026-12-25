@@ -3,6 +3,7 @@ import {
   deriveDefaultLiquidityAccountIds,
   sanitizeFlowAllocations,
 } from '../../scripts/contribution-workflow'
+import { connectionsToAttend } from '../../domain/integrations/attention'
 import { getFirstUpcomingChargeDate } from '../../scripts/subscriptions'
 import { carriesDestination } from '../../domain/transactions/movement-types'
 import {
@@ -147,6 +148,10 @@ export function projectSyncState(bootstrap: SyncBootstrap, year = new Date().get
     quotes: {},
     recurringRules: [],
     pendingMovements: [],
+    connectionAttention: connectionsToAttend(
+      bootstrap.integrationConnections,
+      bootstrap.providerOperations,
+    ),
     stockEvents: {
       enabled: false,
       apiKey: '',

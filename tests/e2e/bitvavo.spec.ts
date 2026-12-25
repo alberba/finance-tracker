@@ -184,11 +184,20 @@ test('keeps synchronizing after the first import and recovers from a revoked key
     await expect(bitvavo.status).toHaveText('Requiere atención')
     await expect(bitvavo.panel.getByRole('button', { name: 'Sincronizar ahora' })).toBeDisabled()
 
+    // Outside the panel it shows too, until there is another key.
+    await bitvavo.close()
+    await expect(bitvavo.cardAttention).toHaveText('Clave rechazada')
+    await bitvavo.tracker.openInvestment()
+    await bitvavo.investmentAttention.click()
+    await expect(bitvavo.cardAttention).toBeVisible()
+    await bitvavo.open()
+
     await context.setExtraHTTPHeaders(headers)
     await bitvavo.replaceKey()
     await bitvavo.syncNow()
     await expect(bitvavo.status).toHaveText('Sincronizada con omitidas')
     expect(await imported()).toBe(2)
+    await expect(bitvavo.cardAttention).toHaveCount(0)
 
     await bitvavo.disconnect()
     await expect(
@@ -528,6 +537,9 @@ test('resolves an ambiguous operation from the reconciliation inbox without dupl
     await bitvavo.connect(ids.cashId)
     await bitvavo.previewFor(0, 1)
     await bitvavo.confirm()
+    const reviews = bitvavo.panel.getByRole('link', { name: '1 operación por revisar' })
+    await expect(bitvavo.status).toHaveText('Sincronizada')
+    await expect(reviews).toHaveCount(0)
 
     await createRecurringRule(context.request, syncHeaders, ids, randomUUID(), 'Compra BTC A')
     await createRecurringRule(context.request, syncHeaders, ids, randomUUID(), 'Compra BTC B')
@@ -537,7 +549,6 @@ test('resolves an ambiguous operation from the reconciliation inbox without dupl
     })
     await bitvavo.syncNow()
     await bitvavo.expectSynced({ created: 1, updated: 0, unchanged: 1, skipped: 0 })
-    await bitvavo.close()
 
     const bootstrap = async () =>
       (await (await context.request.get('/api/bootstrap')).json()) as {
@@ -565,9 +576,14 @@ test('resolves an ambiguous operation from the reconciliation inbox without dupl
       before.providerOperations.find((row) => row.externalId === purchase.transactionId),
     ).toMatchObject({ compatibility: 'pending_review' })
 
-    await bitvavo.tracker.openData()
+    // The purchase is missing in Inversión: what waits shows there, in Conexiones and in the panel.
+    await expect(bitvavo.cardAttention).toHaveText('1 operación por revisar')
+    await reviews.click()
     const inbox = page.locator('[data-reconciliation-item]')
     await expect(inbox).toHaveCount(1)
+    await bitvavo.tracker.openInvestment()
+    await expect(bitvavo.investmentAttention).toHaveText('Bitvavo · 1 operación por revisar')
+    await bitvavo.investmentAttention.click()
     await expect(inbox).toContainText('Bitvavo')
     await expect(inbox).toContainText('Coincide con varios candidatos.')
     await expect(inbox.locator('[data-reconciliation-candidate]')).toHaveCount(2)
@@ -582,6 +598,8 @@ test('resolves an ambiguous operation from the reconciliation inbox without dupl
       .click()
     await expect(page.locator('[data-reconciliation-item]')).toHaveCount(0)
     await expect(page.locator('[data-reconciliation-notice]')).toContainText('conciliada')
+    await bitvavo.tracker.openInvestment()
+    await expect(bitvavo.investmentAttention).toHaveCount(0)
 
     const after = await bootstrap()
     expect(after.transactions).toHaveLength(2)

@@ -64,6 +64,7 @@ export function createEmptyState(year = new Date().getFullYear()): State {
     quotes: {},
     recurringRules: [],
     pendingMovements: [],
+    connectionAttention: [],
     stockEvents: {
       enabled: false,
       apiKey: '',

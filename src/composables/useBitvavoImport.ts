@@ -105,7 +105,6 @@ export function useBitvavoImport() {
       try {
         await sync.flush()
         const result = await request<{ counts: IntegrationSyncCounts }>({ action })
-        await sync.refreshFromServer()
         observeReportOutcome(
           'data',
           result.counts.skipped > 0 ? 'import-skipped' : 'import-complete',
@@ -115,6 +114,7 @@ export function useBitvavoImport() {
         observeReportOutcome('data', 'import-failed')
         throw failure
       } finally {
+        await sync.refreshFromServer().catch(() => undefined)
         await refresh().catch(() => undefined)
       }
     })
@@ -127,6 +127,7 @@ export function useBitvavoImport() {
       configured.value = false
       connection.value = null
       preview.value = null
+      await sync.refreshFromServer().catch(() => undefined)
       notice.value = 'Bitvavo desconectado. Los movimientos importados se conservan.'
     })
   }

@@ -367,8 +367,8 @@ async function recordConnectionFailureSql(
     /** Connection version read before its credential. */
     connectionVersion: number
   },
-): Promise<void> {
-  await db
+): Promise<IntegrationConnectionRow | undefined> {
+  const [updated] = await db
     .update(integrationConnections)
     .set({
       lastAttemptAt: failure.at,
@@ -384,6 +384,8 @@ async function recordConnectionFailureSql(
         eq(integrationConnections.version, failure.connectionVersion),
       ),
     )
+    .returning()
+  return updated ? toConnectionRow(updated) : undefined
 }
 
 // -- integration_previews -----------------------------------------------------

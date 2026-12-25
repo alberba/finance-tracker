@@ -172,11 +172,20 @@ function recordAttemptFailure(
     connection.lastError === failure.error
   const silent = automaticRun !== undefined && repeated && !automaticRun.changed
   return Effect.all([
-    repository.recordConnectionFailure(userId, connection.id, {
-      ...failure,
-      at,
-      connectionVersion: connection.version,
-    }),
+    repository
+      .recordConnectionFailure(userId, connection.id, {
+        ...failure,
+        at,
+        connectionVersion: connection.version,
+      })
+      .pipe(
+        // A page already open only learns of a rejected key from the change log.
+        Effect.flatMap((recorded) =>
+          recorded && failure.status === 'attention'
+            ? publishConnection(userId, recorded, false)
+            : Effect.void,
+        ),
+      ),
     ...(silent
       ? []
       : [
