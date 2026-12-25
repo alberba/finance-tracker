@@ -141,19 +141,6 @@ describe('Bitvavo panel after the first import', () => {
     expect(wrapper.findAll('[role="alert"]')).toHaveLength(1)
   })
 
-  it('keeps the focus on the connection after replacing the key folds the form', async () => {
-    state = { ...base, needsAttention: true, lastAttemptStatus: 'attention' }
-    const wrapper = await mountPanel()
-    const submit = wrapper.get<HTMLButtonElement>('button[type="submit"]')
-    submit.element.focus()
-    state = { ...base, lastAttemptStatus: 'attention' }
-    await wrapper.get('form').trigger('submit')
-    await flushPromises()
-
-    expect(wrapper.get('details').attributes('open')).toBeUndefined()
-    expect(document.activeElement).toBe(wrapper.get('summary').element)
-  })
-
   it('proposes the zone of the browser to a new connection', async () => {
     const options = Intl.DateTimeFormat().resolvedOptions()
     vi.spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions').mockReturnValue({

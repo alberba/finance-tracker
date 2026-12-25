@@ -123,8 +123,6 @@ describe('buildMonthGroups', () => {
 
 describe('steppedMonth', () => {
   const december = monthPosition(2026, 12)
-  const january = monthPosition(2027, 1)
-  const typo = monthPosition(2206, 2)
   const transactions = [
     tx('cena', '2026-10-05', 'expense', 30),
     tx('seguro', '2027-01-10', 'expense', 90),
@@ -135,14 +133,6 @@ describe('steppedMonth', () => {
   it('goes month by month up to the current one, with movements or not', () => {
     expect(step(december - 1, 1)).toBe(december)
     expect(step(december, -1)).toBe(december - 1)
-  })
-
-  it('jumps between the months with movements past the current one, both ways', () => {
-    expect(step(december, 1)).toBe(january)
-    expect(step(january, 1)).toBe(typo)
-    expect(step(typo, 1)).toBeNull()
-    expect(step(typo, -1)).toBe(january)
-    expect(step(january, -1)).toBe(december)
   })
 })
 

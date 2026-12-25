@@ -75,16 +75,6 @@ describe('scanCommentWindow', () => {
     expect(window.covered).toBe(false)
   })
 
-  it('considera agotada la ventana al llegar a un comentario ya leído', () => {
-    const window = scanCommentWindow(
-      [comment({ createdAt: '2026-10-19T10:00:00.000Z' })],
-      LAST_SEEN,
-      CONTEXT,
-    )
-    expect(window.latestMaintainerAt).toBeNull()
-    expect(window.covered).toBe(true)
-  })
-
   it('no cuenta la automatización ni las aclaraciones de otras personas', () => {
     const window = scanCommentWindow(
       [

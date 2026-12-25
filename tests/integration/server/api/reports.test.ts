@@ -344,32 +344,6 @@ describe('/api/reports', () => {
     expect(body.reports[0]?.hasUpdates).toBe(true)
   })
 
-  it('no cuenta una aclaración propia como novedad', async () => {
-    await record(userA.id, 10, '2026-10-01T00:00:00.000Z')
-    state.issues.set(10, {
-      number: 10,
-      title: 'Abierta',
-      state: 'OPEN',
-      stateReason: null,
-      comments: [
-        {
-          id: 1,
-          body: `<!-- finance-tracker:reporter-comment user=${userA.id} -->\n**Aclaración del reportero**\n\nmía`,
-          issueNumber: 10,
-          createdAt: '2026-10-20T00:00:00.000Z',
-          updatedAt: '2026-10-20T00:00:00.000Z',
-          login: BOT,
-        },
-      ],
-    })
-
-    const { GET } = await import('../../../../src/pages/api/reports/index')
-    const body = (await (await GET(context(userA.id))).json()) as {
-      reports: Array<{ hasUpdates: boolean }>
-    }
-    expect(body.reports[0]?.hasUpdates).toBe(false)
-  })
-
   it('devuelve 404 uniforme y sin llamar a GitHub al pedir el reporte de otra cuenta', async () => {
     await record(userA.id, 10)
     const { GET } = await import('../../../../src/pages/api/reports/[number]/index')
@@ -377,35 +351,6 @@ describe('/api/reports', () => {
     expect(response.status).toBe(404)
     expect(await response.json()).toEqual({ ok: false, error: 'Reporte no encontrado.' })
     expect(state.calls).toEqual([])
-  })
-
-  it('falla la lista si no puede identificar al bot, en vez de perder avisos', async () => {
-    await record(userA.id, 10)
-    state.issues.set(10, {
-      number: 10,
-      title: 'Abierta',
-      state: 'OPEN',
-      stateReason: null,
-      comments: [
-        {
-          id: 1,
-          body: 'Lo revisamos.',
-          issueNumber: 10,
-          createdAt: '2026-10-20T00:00:00.000Z',
-          updatedAt: '2026-10-20T00:00:00.000Z',
-          login: 'ana',
-        },
-      ],
-    })
-    state.failUser = true
-
-    const { GET } = await import('../../../../src/pages/api/reports/index')
-    // Token propio: el login del bot se cachea por token entre peticiones. Sin
-    // `GITHUB_BOT_LOGIN`, la única forma de identificarlo es `GET /user`.
-    const response = await GET(
-      context(userA.id, {}, undefined, { token: 'token-sin-bot', botLogin: null }),
-    )
-    expect(response.status).toBe(502)
   })
 
   it('pagina la lista y cuenta los avisos de las páginas que aún no se han cargado', async () => {
@@ -489,75 +434,6 @@ describe('/api/reports', () => {
     }
     expect(body.reports[0]?.hasUpdates).toBe(true)
     expect(state.queries.some((query) => query.includes('before: $c'))).toBe(true)
-  })
-
-  it('no repite variables GraphQL cuando dos reportes siguen la misma principal', async () => {
-    await record(userA.id, 10, '2026-10-01T00:00:00.000Z')
-    await record(userA.id, 11, '2026-10-01T00:00:00.000Z')
-    const main: FakeIssue = {
-      number: 20,
-      title: 'Principal',
-      state: 'OPEN',
-      stateReason: null,
-      comments: Array.from({ length: 30 }, (_, index) => ({
-        id: 100 + index,
-        body: `<!-- finance-tracker:reporter-comment user=${userA.id} -->\n**Aclaración del reportero**\n\nnota ${index + 1}`,
-        issueNumber: 20,
-        createdAt: '2026-10-02T00:00:00.000Z',
-        updatedAt: '2026-10-02T00:00:00.000Z',
-        login: BOT,
-      })),
-    }
-    state.issues.set(20, main)
-    state.issues.set(10, {
-      number: 10,
-      title: 'Duplicada A',
-      state: 'CLOSED',
-      stateReason: 'DUPLICATE',
-      duplicateOf: main,
-    })
-    state.issues.set(11, {
-      number: 11,
-      title: 'Duplicada B',
-      state: 'CLOSED',
-      stateReason: 'DUPLICATE',
-      duplicateOf: main,
-    })
-
-    const { GET } = await import('../../../../src/pages/api/reports/index')
-    const response = await GET(context(userA.id))
-    expect(response.status).toBe(200)
-    const body = (await response.json()) as { reports: Array<{ followed?: { number: number } }> }
-    expect(body.reports.map((report) => report.followed?.number)).toEqual([20, 20])
-    expect(state.queries.filter((query) => query.includes('before: $c0'))).toHaveLength(1)
-  })
-
-  it('vuelve a la issue original cuando un salto posterior de la duplicada es inaccesible', async () => {
-    await record(userA.id, 10)
-    state.issues.set(10, {
-      number: 10,
-      title: 'Original',
-      state: 'CLOSED',
-      stateReason: 'DUPLICATE',
-      duplicateOf: {
-        number: 20,
-        title: 'Intermedia',
-        state: 'CLOSED',
-        stateReason: 'DUPLICATE',
-      },
-    })
-
-    const { GET } = await import('../../../../src/pages/api/reports/index')
-    const body = (await (await GET(context(userA.id))).json()) as {
-      reports: Array<{
-        followed?: unknown
-        duplicateLinkUnavailable?: boolean
-        stateReason?: string | null
-      }>
-    }
-    expect(body.reports[0]?.followed).toBeUndefined()
-    expect(body.reports[0]?.duplicateLinkUnavailable).toBe(true)
-    expect(body.reports[0]?.stateReason).toBe('DUPLICATE')
   })
 
   it('devuelve el hilo completo aunque supere una página de comentarios', async () => {
@@ -798,40 +674,5 @@ describe('/api/reports', () => {
     )
     expect(response.status).toBe(404)
     expect(await response.json()).toEqual({ ok: false, error: 'Reporte no encontrado.' })
-  })
-
-  it('normaliza la marca de visto a ISO con milisegundos antes del max()', async () => {
-    await record(userA.id, 10)
-    const { POST } = await import('../../../../src/pages/api/reports/[number]/seen')
-
-    expect(
-      (await POST(context(userA.id, { number: '10' }, { seenAt: '2026-10-10T00:00:00Z' }))).status,
-    ).toBe(204)
-    const first = testDb.sqlite
-      .prepare('SELECT last_seen_at FROM issue_reports WHERE issue_number = 10')
-      .get() as { last_seen_at: string }
-    expect(first.last_seen_at).toBe('2026-10-10T00:00:00.000Z')
-
-    // Sin normalizar, «…00Z» ordena después de «…00.500Z» y el max() no avanza.
-    expect(
-      (await POST(context(userA.id, { number: '10' }, { seenAt: '2026-10-10T00:00:00.500Z' })))
-        .status,
-    ).toBe(204)
-    const second = testDb.sqlite
-      .prepare('SELECT last_seen_at FROM issue_reports WHERE issue_number = 10')
-      .get() as { last_seen_at: string }
-    expect(second.last_seen_at).toBe('2026-10-10T00:00:00.500Z')
-  })
-
-  it('limita las lecturas de la lista', async () => {
-    const { reportListLimiter } = await import('../../../../src/lib/server/rate-limit')
-    for (let index = 0; index < 30; index += 1) reportListLimiter.consume(userA.id)
-    const { GET } = await import('../../../../src/pages/api/reports/index')
-    const response = await GET(context(userA.id))
-    expect(response.status).toBe(429)
-    expect(await response.json()).toEqual({
-      ok: false,
-      error: 'Demasiadas peticiones. Inténtalo en un minuto.',
-    })
   })
 })

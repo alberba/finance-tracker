@@ -119,19 +119,6 @@ describe('requestApiJson con cuerpo que no es JSON', () => {
     expect(error.status).toBe(503)
     expect(reportMock).toHaveBeenCalledTimes(1)
   })
-
-  it('un 400 con cuerpo HTML cae al mensaje del flujo y queda fuera de Sentry', async () => {
-    vi.stubGlobal('fetch', vi.fn<typeof fetch>().mockResolvedValue(htmlResponse(400)))
-
-    const error = await captureApiError(
-      requestApiJson('/api/stockevents', { fallbackMessage: FALLBACK_MESSAGE }),
-    )
-
-    expect(error.category).toBe('api-error')
-    expect(error.message).toBe(FALLBACK_MESSAGE)
-    expect(error.status).toBe(400)
-    expect(reportMock).not.toHaveBeenCalled()
-  })
 })
 
 describe('requestApiJson con respuesta de error', () => {

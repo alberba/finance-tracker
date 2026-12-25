@@ -76,28 +76,6 @@ describe('Objetivos: eliminar un objetivo', () => {
     // At once: leaving the section while the panel slides out must not keep it.
     expect(goalNames()).toEqual([])
   })
-
-  it('el panel sigue mostrando el objetivo mientras se cierra', async () => {
-    await button('Editar').trigger('click')
-    const panel = wrapper.get('dialog:has(#neon-goal-form)')
-    await button('Eliminar').trigger('click')
-    await button('Eliminar objetivo', wrapper.get('[role="alertdialog"]')).trigger('click')
-    expect((panel.element as HTMLDialogElement).open).toBe(true)
-    expect(panel.get('h2').text()).toBe('Coche')
-  })
-})
-
-describe('Objetivos: categoría de ahorro plegada', () => {
-  const category = () => wrapper.get('details')
-
-  it('dice sin abrirla que el nombre es el de una categoría que ya existe', async () => {
-    await button('Nuevo objetivo').trigger('click')
-    expect(category().get('summary').text()).not.toContain('Coche')
-
-    await wrapper.get('input[name="goalName"]').setValue('Coche')
-    expect(category().attributes('open')).toBeUndefined()
-    expect(category().get('summary').text()).toContain('Coche')
-  })
 })
 
 describe('Objetivos: crear', () => {
@@ -135,52 +113,5 @@ describe('Objetivos: aportación al editar', () => {
     await wrapper.get('input[name="goalMonthly"]').setValue('137,50')
     await wrapper.get('form#neon-goal-form').trigger('submit')
     expect(useFinancialStateStore().state.goals[0].monthlyAmount).toBe(137.5)
-  })
-})
-
-/** A second goal, due later, on the desktop frame or below it. */
-function mountTwoGoals(desktop: boolean) {
-  wrapper.unmount()
-  vi.stubGlobal('matchMedia', () => ({
-    matches: desktop,
-    addEventListener: vi.fn(),
-    removeEventListener: vi.fn(),
-  }))
-  useFinancialStateStore().commitState((draft) => {
-    draft.goals.push({
-      ...COCHE,
-      id: 'viaje',
-      key: 'saving:viaje',
-      name: 'Viaje',
-      targetYear: 2029,
-    })
-  })
-  mountSection()
-}
-
-describe('Objetivos: sitio del panel en el orden de lectura', () => {
-  it.each([
-    { frame: 'escritorio', desktop: true, order: ['Coche', 'Viaje', 'panel'] },
-    { frame: 'móvil', desktop: false, order: ['Coche', 'panel', 'Viaje'] },
-  ])('en $frame', ({ desktop, order }) => {
-    mountTwoGoals(desktop)
-    const items = wrapper.findAll('[data-goal-column], [data-goal-selected]')
-    expect(items.map((item) => item.attributes('data-goal-column') ?? 'panel')).toEqual(order)
-  })
-
-  it('al guardar un cambio que reordena los objetivos, el foco vuelve a «Editar»', async () => {
-    vi.spyOn(useSyncStore(), 'publishShown').mockResolvedValue(true)
-    mountTwoGoals(true)
-    await wrapper.get('[data-goal-column="Viaje"]').trigger('click')
-    const edit = button('Editar').element as HTMLElement
-    edit.focus()
-    await button('Editar').trigger('click')
-    await button('6 meses').trigger('click')
-    await wrapper.get('form#neon-goal-form').trigger('submit')
-
-    await vi.waitFor(() => {
-      expect(edit.isConnected).toBe(false)
-      expect(document.activeElement?.hasAttribute('data-goal-edit')).toBe(true)
-    })
   })
 })

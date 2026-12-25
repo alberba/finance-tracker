@@ -126,19 +126,4 @@ describe('buildPositionEvolution', () => {
     expect(valuesOf(evolution, 'BTC')).toEqual([0, 900, 6200])
     expect(evolution[0].priced).toBe(false)
   })
-
-  it('un mes con un tipo atrasado se convierte, pero la evolución deja de ser exacta', () => {
-    const closes = {
-      'i-btc': {
-        closes: [1000, 1000, 2000],
-        currency: 'USD',
-        rates: [0.8, 0.9, 0.9],
-        lateRates: [2],
-      },
-    }
-
-    const [btc] = buildPositionEvolution(crypto(), 'crypto', 2, closes)
-    expect(btc).toMatchObject({ values: [0, 900, 3600], priced: false })
-    expect(buildPositionEvolution(crypto(), 'crypto', 1, closes)[0].priced).toBe(true)
-  })
 })

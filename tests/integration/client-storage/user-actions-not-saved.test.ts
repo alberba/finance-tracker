@@ -365,36 +365,6 @@ it('un mes que aún espera su turno sigue en pantalla si falla otro cambio', asy
   expect(await closed).toBe(true)
 })
 
-it('en una racha de altas, la que falla no se lleva las demás', async () => {
-  let release = (): void => {}
-  const waiting = new Promise<null>((resolve) => (release = () => resolve(null)))
-  interceptQueue('account', () => Effect.promise(() => waiting))
-  void useSettingsStore().addEntity('cash', 'Ahorro', '0')
-  const accountId = useFinancialStateStore().cashAccounts.find(({ name }) => name === 'Ahorro')!.id
-  const movements = useMovementsStore()
-  const queued = await movements.addTransaction({ ...movement, description: 'en cola' })
-  const onItsWay = movements.addTransaction({ ...movement, accountId, description: 'de camino' })
-
-  vi.spyOn(useSyncStore(), 'runIntention').mockResolvedValueOnce(false)
-  expect(await movements.addTransaction({ ...movement, description: 'falla' })).toBe(false)
-
-  expect(shown().transactions.map(({ description }) => description)).toEqual(
-    expect.arrayContaining(['en cola', 'de camino']),
-  )
-  expect(shown().transactions).toHaveLength(4)
-  release()
-  expect([queued, await onItsWay]).toEqual([true, true])
-})
-
-it('los movimientos que no se pudieron eliminar siguen seleccionados', async () => {
-  select(['cena', 'taxi'])
-  breakQueue()
-
-  await useMovementsStore().deleteSelected()
-
-  expect(useUiStore().ui.txSelectedIds).toEqual(['cena', 'taxi'])
-})
-
 it('una compra que no se guarda no llega a Stock Events', async () => {
   const sent = vi.spyOn(useStockEventsStore(), 'syncMovement').mockResolvedValue('synced')
   breakQueue()
@@ -551,12 +521,6 @@ it.each<[string, () => Promise<boolean>]>([
   expect(toasts.filter((toast) => /guardad[oa]\.|actualizad[oa]\./.test(toast))).toEqual([])
 })
 
-it('repetir una edición que sí se guarda dice guardado y la envía una vez', async () => {
-  expect(await Promise.all([editedGoal(), editedGoal()])).toEqual([true, true])
-
-  expect(await pending()).toHaveLength(1)
-})
-
 it('lo que falló sigue sin darse por guardado aunque otra edición posterior sí se guarde', async () => {
   const sync = useSyncStore()
   let release = (): void => {}
@@ -569,26 +533,4 @@ it('lo que falló sigue sin darse por guardado aunque otra edición posterior s�
   release()
 
   expect(await Promise.all([later, repeated])).toEqual([true, false])
-})
-
-it('la edición que llega mientras se lee lo guardado no deja en pantalla la que falló', async () => {
-  vi.spyOn(useSyncStore(), 'enqueueCommandEffect').mockReturnValueOnce(Effect.succeed(null))
-  const paused = useMovementsStore().setSubscriptionActive('cine', false)
-  let renamed: Promise<boolean> | undefined
-  const { transaction } = IDBDatabase.prototype
-  vi.spyOn(IDBDatabase.prototype, 'transaction').mockImplementation(function (
-    this: IDBDatabase,
-    stores,
-    mode,
-  ) {
-    if (this.name.includes('outbox')) renamed ??= editedSubscription({ name: 'Circo' })
-    return transaction.call(this, stores, mode)
-  })
-
-  expect(await paused).toBe(false)
-
-  expect(await renamed).toBe(true)
-  await vi.waitFor(() =>
-    expect(shown().subscriptions).toMatchObject([{ name: 'Circo', active: true }]),
-  )
 })

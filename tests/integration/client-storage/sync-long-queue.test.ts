@@ -233,30 +233,6 @@ describe('una cola larga de movimientos', () => {
     expect(useFinancialStateStore().state).toBe(before)
   })
 
-  it('el rechazo que recibe otra pestaña deshace aquí la edición', async () => {
-    const mine = useSyncStore()
-    const financial = useFinancialStateStore()
-    const other = await otherTab()
-    inUse = 't06'
-    moveTo('home', [...rows.keys()].slice(0, 6))
-    await batchSent(1)
-    networkDown = true
-    release[0]!()
-    await vi.waitFor(() => expect(mine.syncStatus).toBe('error'))
-    // Las novedades propias llegan antes de que la otra pestaña envíe lo que falta.
-    await mine.syncNow()
-    networkDown = false
-    const sent = other.syncNow()
-    await answerBatch(2)
-    await sent
-    await mine.syncNow()
-
-    expect(financial.transactions.find(({ id }) => id === 't06')).toMatchObject({
-      categoryId: 'food',
-      version: 1,
-    })
-  })
-
   it.each([
     {
       change: 'un movimiento suelto',

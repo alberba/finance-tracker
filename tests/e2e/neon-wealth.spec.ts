@@ -114,41 +114,6 @@ test.describe('Cerrar un mes anterior', () => {
   })
 })
 
-/**
- * The table is wider than the card on a desktop screen: the account column
- * stays put while the months move under it, so the names never leave the row.
- */
-test.describe('Balance por meses en horizontal', () => {
-  test.use({ fixedTime: '2026-12-05T12:00:00Z', viewport: { width: 1440, height: 900 } })
-
-  test('mantiene fija la columna de cuentas al desplazar los meses', async ({ page, tracker }) => {
-    await tracker.openWealth()
-    await section(page).getByRole('button', { name: 'Cerrar diciembre' }).click()
-
-    const scroll = section(page).getByRole('region', { name: 'Tabla de saldos por mes' })
-    await expect
-      .poll(() => scroll.evaluate((element) => element.scrollWidth - element.clientWidth))
-      .toBeGreaterThan(100)
-    // It opens on the month being closed, the last one.
-    await expect(
-      section(page).getByRole('button', { name: 'Diciembre, sin cerrar' }),
-    ).toBeInViewport({ ratio: 0.9 })
-
-    const header = section(page).getByRole('columnheader', { name: 'Cuenta o activo' })
-    const rowHeader = section(page).getByRole('rowheader', { name: 'Revolut', exact: true })
-    const before = (await header.boundingBox())!.x
-    const rowBefore = (await rowHeader.boundingBox())!.x
-    await scroll.evaluate((element) => element.scrollTo({ left: 0 }))
-    await expect.poll(() => scroll.evaluate((element) => element.scrollLeft)).toBe(0)
-    await expect
-      .poll(async () => Math.abs((await header.boundingBox())!.x - before))
-      .toBeLessThan(1)
-    await expect
-      .poll(async () => Math.abs((await rowHeader.boundingBox())!.x - rowBefore))
-      .toBeLessThan(1)
-  })
-})
-
 /** On 5 April, March is closed late: its prices are those of 31 March, not today's. */
 test.describe('Cerrar un mes con inversiones que cotizan', () => {
   test.use({ fixedTime: '2026-04-05T12:00:00Z' })

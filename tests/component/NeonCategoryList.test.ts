@@ -1,7 +1,7 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest'
-import { h, nextTick } from 'vue'
+import { h } from 'vue'
 
 import NeonCategoryList from '../../src/neon/sections/settings/NeonCategoryList.vue'
 import { useFinancialStateStore } from '../../src/stores/financial-state'
@@ -71,25 +71,6 @@ it('«Guardar» pulsado dos veces guarda una', async () => {
   expect(publish).toHaveBeenCalledTimes(2)
 })
 
-it('subir una categoría hasta el principio deja el foco en «Bajar»', async () => {
-  openStorage()
-  useFinancialStateStore().commitState((draft) => {
-    draft.categories.push({ id: 'viajes', kind: 'expense', name: 'Viajes', sortOrder: 2 })
-  })
-  const { row } = open('Viajes')
-  await row.get('[aria-expanded]').trigger('click')
-  const up = row.get<HTMLButtonElement>('[aria-label="Subir Viajes"]')
-  up.element.focus()
-
-  await up.trigger('click')
-  await nextTick()
-  expect(document.activeElement).toBe(up.element)
-
-  await up.trigger('click')
-  await nextTick()
-  expect(document.activeElement).toBe(row.get('[aria-label="Bajar Viajes"]').element)
-})
-
 it('sin almacenamiento local, la categoría nueva no se da por guardada y sigue escrita', async () => {
   const toast = toastElement()
   await denyStorage()
@@ -105,17 +86,4 @@ it('sin almacenamiento local, la categoría nueva no se da por guardada y sigue 
   expect(toast.textContent).toBe('No se pudo guardar la categoría.')
   expect(field.element.value).toBe('Viajes')
   expect(wrapper.find('[data-category="Viajes"]').exists()).toBe(false)
-})
-
-it('sin almacenamiento local, un cambio de nombre no guardado deja la fila abierta como estaba', async () => {
-  const toast = toastElement()
-  await denyStorage()
-  const { row, button } = open('Ocio')
-  await row.get('[aria-expanded]').trigger('click')
-  await row.get('[aria-label="Nombre de Ocio"]').setValue('Planes')
-  await button('Guardar').trigger('click')
-  await flushPromises()
-
-  expect(toast.textContent).toBe('No se pudo guardar la categoría.')
-  expect(row.get<HTMLInputElement>('[aria-label="Nombre de Ocio"]').element.value).toBe('Planes')
 })

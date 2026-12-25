@@ -355,13 +355,6 @@ export function detailReading(over: number, closed: number): string {
   return `Se pasó ${over} de ${closed} meses; quizá el presupuesto se queda corto.`
 }
 
-/** «Media ene–sep»: the closed months the average spans. */
-export function averageLabel(closedCount: number): string {
-  if (closedCount <= 1) return closedCount ? 'Media de enero' : 'Media'
-  const last = asMonth(closedCount) ?? 12
-  return `Media ene–${formatMonthName(last).slice(0, 3).toLowerCase()}`
-}
-
 /** «E», «F»… under the bars. */
 export const MONTH_INITIALS = ['E', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'] as const
 

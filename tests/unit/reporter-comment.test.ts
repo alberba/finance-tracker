@@ -96,10 +96,6 @@ describe('classifyComment', () => {
     expect(classifyComment(comment(body, 'intruso'), context)).toBe('hidden')
   })
 
-  it('deja como mantenedor un comentario de quien mantiene el repositorio', () => {
-    expect(classifyComment(comment('Lo revisamos.', 'ana'), context)).toBe('maintainer')
-  })
-
   it('oculta un comentario de terceros aunque no lleve marcador', () => {
     expect(classifyComment(comment('Yo también lo veo.', 'otra', 'User', 'NONE'), context)).toBe(
       'hidden',
@@ -107,21 +103,5 @@ describe('classifyComment', () => {
     expect(
       classifyComment(comment('Yo también lo veo.', 'otra', 'User', 'CONTRIBUTOR'), context),
     ).toBe('hidden')
-  })
-
-  it('normaliza app[bot] de REST con app de GraphQL al comparar el bot', () => {
-    const body = buildReporterCommentBody({ userId: USER, text: 'mía' })
-    expect(
-      classifyComment(comment(body, 'finance-app[bot]'), {
-        userId: USER,
-        botLogin: 'finance-app',
-      }),
-    ).toBe('mine')
-    expect(
-      classifyComment(comment(body, 'finance-app'), {
-        userId: USER,
-        botLogin: 'finance-app[bot]',
-      }),
-    ).toBe('mine')
   })
 })

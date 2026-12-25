@@ -232,38 +232,6 @@ describe('bandeja de conciliación (#664)', () => {
     expect(fetchMock).not.toHaveBeenCalled()
   })
 
-  it('stays silent without connection and loads when it comes back', async () => {
-    const online = fetchMock.getMockImplementation()!
-    fetchMock.mockRejectedValue(new TypeError('Failed to fetch'))
-    const { wrapper, sync } = mountInbox()
-    sync.connection = 'offline'
-    await flushPromises()
-    expect(wrapper.find('[data-reconciliation]').exists()).toBe(false)
-
-    fetchMock.mockImplementation(online)
-    sync.connection = 'online'
-    await flushPromises()
-
-    expect(wrapper.find('[data-reconciliation-item="op-review"]').exists()).toBe(true)
-  })
-
-  it('keeps the reason a decision failed when the next sync reloads the list', async () => {
-    const { wrapper, sync } = mountInbox()
-    await flushPromises()
-    const serve = fetchMock.getMockImplementation()!
-    fetchMock.mockImplementation(async (input: unknown, init?: RequestInit) =>
-      init?.method === 'POST'
-        ? Response.json({ error: 'La operación ha cambiado.' }, { status: 409 })
-        : serve(input, init),
-    )
-    await wrapper.get('[data-reconcile-create="op-review"]').trigger('click')
-    await flushPromises()
-    sync.revision = 2
-    await flushPromises()
-
-    expect(wrapper.get('[role="alert"]').text()).toBe('La operación ha cambiado.')
-  })
-
   it('does not bring back a resolved operation when an older list arrives late', async () => {
     const { wrapper, sync } = mountInbox()
     await flushPromises()

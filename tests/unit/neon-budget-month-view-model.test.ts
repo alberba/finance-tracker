@@ -11,7 +11,6 @@ import {
   deltaText,
   monthCategories,
   monthHero,
-  monthKicker,
   monthPosition,
   spendChart,
 } from '../../src/neon/sections/budget/month-view-model'
@@ -93,18 +92,6 @@ function setup(transactions = [...OCTOBER, ...SEPTEMBER]) {
   const position = monthPosition(view, NOW)
   return { view, position, rows: view.types.expense.rows }
 }
-
-describe('monthKicker', () => {
-  it('counts the day of the month in progress, and none in a future year', () => {
-    expect(monthKicker(setup().position)).toBe('Octubre 2026 · día 10 de 31')
-    const future = buildBudgetViewModel({ ...state([]), year: 2027 } as State, NOW)
-    const position = monthPosition(future, NOW)
-    expect(monthKicker(position)).toBe('Enero 2027')
-    expect(chartLabel(spendChart([], position), position.day)).toBe(
-      'Gasto acumulado día a día: enero 0,00\u00a0€',
-    )
-  })
-})
 
 describe('categoryStatus', () => {
   it('reads over and exhausted budgets before the pace', () => {

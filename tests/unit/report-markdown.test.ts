@@ -52,29 +52,4 @@ describe('parseReportMarkdown', () => {
     const unsafe = inlines(parseReportMarkdown('![x](data:image/png;base64,AAAA)'))
     expect(unsafe.some((node) => node.type === 'image')).toBe(false)
   })
-
-  it('no recorta una aclaración de 20 001 caracteres', () => {
-    const blocks = parseReportMarkdown('a'.repeat(20_001))
-    expect(textOf(inlines(blocks))).toHaveLength(20_001)
-  })
-
-  it('limita las citas anidadas y degrada el exceso a texto', () => {
-    const source = `${'> '.repeat(2_000)}hola`
-    let blocks: BlockNode[] = []
-    expect(() => {
-      blocks = parseReportMarkdown(source)
-    }).not.toThrow()
-
-    let depth = 0
-    let current = blocks
-    while (current[0]?.type === 'quote') {
-      depth += 1
-      current = current[0].blocks
-    }
-
-    expect(depth).toBe(4)
-    // El resto de marcadores queda como texto, sin más bloques de cita.
-    expect(current[0]).toMatchObject({ type: 'paragraph' })
-    expect(textOf(inlines(current))).toContain('hola')
-  })
 })

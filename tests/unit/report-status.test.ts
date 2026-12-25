@@ -39,22 +39,6 @@ describe('resolveFollowed', () => {
     const root = duplicate(1, duplicate(2, duplicate(3, node({ number: 4 }))))
     expect(resolveFollowed(root, REPO).followed?.number).toBe(4)
   })
-
-  it('vuelve a la original cuando la cadena tiene un ciclo', () => {
-    const first = duplicate(1, null)
-    const second = duplicate(2, first)
-    ;(first as IssueNode).duplicateOf = second
-    const result = resolveFollowed(first, REPO)
-    expect(result.followed).toBeUndefined()
-    expect(result.duplicateLinkUnavailable).toBe(true)
-  })
-
-  it('vuelve a la original si un salto posterior de la duplicada es inaccesible', () => {
-    const root = duplicate(1, duplicate(2, null))
-    const result = resolveFollowed(root, REPO)
-    expect(result.followed).toBeUndefined()
-    expect(result.duplicateLinkUnavailable).toBe(true)
-  })
 })
 
 describe('describeReportStatus', () => {

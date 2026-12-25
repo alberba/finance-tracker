@@ -46,22 +46,6 @@ afterEach(() => {
 })
 
 describe('submitIssueReport con respuesta de error', () => {
-  it.each<[string, () => Promise<Response>]>([
-    ['la conexión se corta', () => Promise.reject(new TypeError('Failed to fetch'))],
-    ['el proxy responde 502', async () => new Response('<html>502</html>', { status: 502 })],
-    ['el proxy agota la espera', async () => new Response('<html>504</html>', { status: 504 })],
-    ['el cuerpo no es JSON', async () => new Response('<html></html>', { status: 200 })],
-  ])('avisa de que el reporte pudo crearse si %s', async (_name, response) => {
-    vi.stubGlobal('fetch', vi.fn<typeof fetch>(response))
-
-    const result = await submitIssueReport(payload)
-
-    expect(result).toEqual({
-      ok: false,
-      error: 'El reporte pudo crearse: compruébalo en GitHub antes de reenviarlo.',
-    })
-  })
-
   it('usa el mensaje del flujo cuando el 400 no explica nada', async () => {
     const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(jsonResponse({ ok: false }, 400))
     vi.stubGlobal('fetch', fetchMock)

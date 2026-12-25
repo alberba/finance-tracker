@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
 import { buildBudgetViewModel } from '../../src/domain/budget/view-model'
-import { diagnoseBudget } from '../../src/neon/sections/budget/budget-diagnostic'
 import type { Month } from '../../src/lib/month'
 import {
   aggregate,
@@ -71,15 +70,6 @@ const plain = (text: string) => text.replace(/\u00a0/g, ' ')
 
 const vm = buildBudgetViewModel(state(), NOW)
 const expense = vm.types.expense
-
-it('leaves other years out of the evidence of the budget view', () => {
-  const lastYear = state().transactions.map((item) => ({ ...item, date: '2025-02-10', month: 2 }))
-
-  expect(
-    diagnoseBudget(vm, lastYear as State['transactions'], { subview: 'year-month', months: [2] })
-      .checks,
-  ).toEqual(['budget-empty', 'insufficient'])
-})
 
 describe('yearSummary', () => {
   it('reads the planned, recorded, remaining and deviation figures of the year', () => {

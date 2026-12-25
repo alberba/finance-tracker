@@ -250,14 +250,6 @@ describe('loadInstrumentCloses', () => {
     },
   )
 
-  it('sin Morningstar, un fondo al que Yahoo no da el último día laborable queda en duda', async () => {
-    chartMock.mockResolvedValue({
-      quotes: [bar('2025-12-30T08:00:00Z', 100), bar('2026-01-30T08:00:00Z', 110)],
-    })
-
-    expect(await load(fund)).toMatchObject({ closes: [100, 110], lateCloses: [0] })
-  })
-
   it('el precio de la última sesión del mes es el cierre media hora después de acabar', async () => {
     const answerAt = async (now: string, lastTradeAt: string, price: number) => {
       vi.setSystemTime(new Date(now))

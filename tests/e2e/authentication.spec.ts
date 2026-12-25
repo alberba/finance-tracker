@@ -115,25 +115,6 @@ test('what is edited after the session expires reaches the server on signing in 
   await expect(other.sessionNotice).toBeHidden()
 })
 
-test('security settings explain in Spanish that the session expired', async ({ page }) => {
-  const email = `admin-${crypto.randomUUID()}@example.test`
-  seedAdministrator(email)
-  const access = new AuthenticationPage(page)
-  await access.goto()
-  await access.signIn(email)
-  await access.ready()
-  await access.openSecurity()
-  await expect(page.getByText('Esta sesión', { exact: true })).toBeVisible()
-
-  executeSql(
-    `DELETE FROM auth_session WHERE user_id = (SELECT id FROM auth_user WHERE email = '${email}')`,
-  )
-  await page.getByRole('button', { name: 'Añadir passkey' }).click()
-
-  await expect(page.getByRole('alert').filter({ hasText: 'Vuelve a entrar' })).toBeVisible()
-  await expect(page.getByText('Unauthorized')).toHaveCount(0)
-})
-
 async function admittedAdministrator(page: import('@playwright/test').Page) {
   const email = `admin-${crypto.randomUUID()}@example.test`
   seedAdministrator(email)

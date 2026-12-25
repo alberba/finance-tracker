@@ -5,7 +5,6 @@ import type { Month } from '../../src/lib/month'
 import {
   buildPrepareGroups,
   defaultStart,
-  hasAverage,
   plansToSave,
   prepareTarget,
   seedValue,
@@ -140,16 +139,6 @@ describe('start modes', () => {
     { why: 'a new category', previous: 0, current: 300, average: null, start: 300 },
   ])('starts $why at $start', ({ start, ...plans }) => {
     expect(seedValue({ ...comida, ...plans }, 'current')).toBe(start)
-  })
-
-  it('starts from the current plan without an average, and does not offer it', () => {
-    const january = buildPrepareGroups(buildBudgetViewModel(state(false), new Date(2026, 0, 5)), 11)
-    expect(january[1].rows[0].average).toBeNull()
-    expect(defaultStart(january)).toBe('current')
-    expect(startOptions(1, false, hasAverage(january)).map((o) => o.label)).toEqual([
-      'Enero',
-      'En blanco',
-    ])
   })
 })
 

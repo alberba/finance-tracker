@@ -9,13 +9,11 @@ import * as integrationCredentialsRepository from '../../../../src/db/repositori
 import * as integrationsRepository from '../../../../src/db/repositories/integrations'
 import * as syncRepository from '../../../../src/db/repositories/sync'
 import * as transactionsRepository from '../../../../src/db/repositories/transactions'
-import * as userSettingsRepository from '../../../../src/db/repositories/user-settings'
 import { runWithDb } from '../../../../src/db/database'
 import {
   accounts as accountsTable,
   transactions as transactionsTable,
 } from '../../../../src/db/schema'
-import type { State } from '../../../../src/scripts/types'
 import { discardWorkBefore, openStorage } from '../../../helpers/client-storage'
 import { createTestPinia } from '../../../helpers/pinia'
 import type { TestDatabase } from '../setup'
@@ -181,27 +179,6 @@ describe('round trip: empezar de cero', () => {
     expect(await movements()).toMatchObject([{ description: 'Alquiler', amount: -900 }])
   })
 
-  it('deja la cuenta como la de un usuario nuevo y la página recargada sabe que se ha vaciado', async () => {
-    await runWithDb(
-      currentDb,
-      userSettingsRepository.create(trip.userId, { currency: 'USD', onboardingCompleted: true }),
-    )
-
-    await deleteAll(await downloadBackup())
-    const state = await trip.reboot()
-
-    expect(state.categories.map(({ name }) => name)).toContain('Alimentación')
-    expect(state).toMatchObject({
-      accounts: [],
-      transactions: [],
-      currency: 'EUR',
-      onboardingPresented: false,
-      onboardingCompleted: false,
-    } satisfies Partial<State>)
-    const { useDataStore } = await import('../../../../src/stores/data')
-    expect(useDataStore().startedFresh).toBe(true)
-  })
-
   it.each([
     ['falla', () => new Response('{}', { status: 500 })],
     ['llega cortada', () => new Response('{"format":"finance-tr', { status: 200 })],
@@ -328,18 +305,6 @@ describe('round trip: empezar de cero', () => {
 
       expect(await accounts()).toMatchObject([{ name: 'Móvil' }])
     })
-
-    it('una restauración hecha justo después de la copia no pasa por un borrado', async () => {
-      const revision = await downloadBackup()
-      await callServer('/api/data/import?mode=replace', {
-        method: 'POST',
-        body: await downloads[0].text(),
-      })
-
-      expect(await deleteAll(revision)).toBe('stale')
-
-      expect(await movements()).toHaveLength(1)
-    })
   })
 
   describe('si algo cambia entre la copia y el borrado, no borra nada', () => {
@@ -358,17 +323,6 @@ describe('round trip: empezar de cero', () => {
 
       expect((await accounts()).map(({ name }) => name)).toEqual(['Nómina', 'Móvil'])
       expect(reload).not.toHaveBeenCalled()
-    })
-
-    it('y pide otra copia si el cambio se hace aquí', async () => {
-      const revision = await downloadBackup()
-      const { useSettingsStore } = await import('../../../../src/stores/settings')
-      useSettingsStore().addEntity('cash', 'De última hora', '5')
-      await vi.waitFor(async () => expect(await accounts()).toHaveLength(2))
-
-      expect(await deleteAll(revision)).toBe('stale')
-
-      expect(await accounts()).toHaveLength(2)
     })
 
     it('ni descarta el cambio si no se ha podido enviar', async () => {

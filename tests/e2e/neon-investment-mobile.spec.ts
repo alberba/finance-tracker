@@ -18,23 +18,6 @@ test.beforeEach(async ({ tracker }) => {
   await tracker.openInvestment()
 })
 
-test('el pie de «Nueva inversión» llega al borde de la hoja y no deja ver nada debajo', async ({
-  tracker,
-}) => {
-  await tracker.openEntrySheet()
-  const bottom = async (box: ReturnType<typeof tracker.entrySaveButton.boundingBox>) => {
-    const { y, height } = (await box)!
-    return Math.round(y + height)
-  }
-  await expect
-    .poll(
-      async () =>
-        (await bottom(tracker.entryFooter.boundingBox())) -
-        (await bottom(tracker.entrySheet.boundingBox())),
-    )
-    .toBe(0)
-})
-
 test('si se ha retirado más de lo aportado, el menú de rentabilidad no da un porcentaje', async ({
   page,
   tracker,

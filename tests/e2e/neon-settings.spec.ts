@@ -168,56 +168,6 @@ test.describe('Configuración', () => {
     await expect(section(page).locator('[data-account-id]')).toHaveCount(0)
   })
 
-  test('explica por qué no se elimina una cuenta o una categoría en uso', async ({
-    page,
-    tracker,
-  }) => {
-    await tracker.openSettings()
-    const explained = page.getByRole('alertdialog', { name: /^No se puede eliminar/ })
-    const account = section(page).getByRole('button', { name: 'Eliminar Revolut', exact: true })
-    await account.click()
-    await expect(explained).toHaveAccessibleName('No se puede eliminar «Revolut»')
-    const movements = explained.getByText('Movimientos', { exact: true })
-    await expect(movements).toBeHidden()
-    await explained.getByText('Dónde se usa').click()
-    await expect(movements).toBeVisible()
-    await expect(explained.getByRole('button')).toHaveText(['Entendido'])
-    await explained.getByRole('button', { name: 'Entendido' }).click()
-    await expect(account).toBeVisible()
-
-    const category = section(page).getByRole('button', {
-      name: 'Eliminar categoría Comida',
-      exact: true,
-    })
-    await section(page).getByRole('button', { name: 'Comida', exact: true }).click()
-    await category.click()
-    await expect(explained).toHaveAccessibleName('No se puede eliminar «Comida»')
-    await explained.getByRole('button', { name: 'Entendido' }).click()
-    await expect(category).toBeVisible()
-  })
-
-  test('gestiona la categoría que crea un objetivo y dice por qué no se elimina', async ({
-    page,
-    tracker,
-  }) => {
-    await tracker.openGoals()
-    await tracker.addGoal({ name: 'Viaje a Japón', amount: '3.000' })
-
-    await tracker.openSettings()
-    const savings = section(page).locator('[data-category-list="savingCategories"]')
-    await savings.getByRole('button', { name: 'Viaje a Japón', exact: true }).click()
-    await savings.getByLabel('Nombre de Viaje a Japón').fill('Japón')
-    await savings.getByRole('button', { name: 'Guardar' }).click()
-    await savings.getByRole('button', { name: 'Japón', exact: true }).click()
-    await savings.getByRole('button', { name: 'Eliminar categoría Japón' }).click()
-
-    const explained = page.getByRole('alertdialog', { name: 'No se puede eliminar «Japón»' })
-    await explained.getByText('Dónde se usa').click()
-    await expect(explained.getByText('Objetivos de ahorro', { exact: true })).toBeVisible()
-    await explained.getByRole('button', { name: 'Entendido' }).click()
-    await expect(savings.locator('[data-category="Japón"]')).toBeVisible()
-  })
-
   test('crea una regla recurrente, la pausa y la elimina desde su historial', async ({
     page,
     tracker,

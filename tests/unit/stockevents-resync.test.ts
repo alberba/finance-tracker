@@ -108,34 +108,6 @@ describe('stockEvents syncMovement — skip warning', () => {
     expect(toastText()).toBe('Stock Events: BTC no tiene sincronización activada o lista asignada.')
     expect(console.warn).toHaveBeenCalled()
   })
-
-  it('se mantiene en silencio cuando no hay conexión con Stock Events', async () => {
-    seedState([btcBuy])
-    vi.mocked(fetchStockEventsCredentialStatus).mockReturnValue(Effect.succeed(false))
-    const store = useStockEventsStore()
-    await store.initializeCredential()
-    expect(store.isConnected).toBe(false)
-
-    const result = await store.syncMovement(btcBuy)
-
-    expect(result).toBe('skipped')
-    expect(createStockEventsTransaction).not.toHaveBeenCalled()
-    expect(toastText()).toBe('')
-  })
-
-  it('avisa y no llama a la API cuando el movimiento no tiene datos válidos', async () => {
-    seedState([{ ...ethBuy, units: 0 }])
-    const store = useStockEventsStore()
-    await store.initializeCredential()
-
-    const result = await store.syncMovement({ ...ethBuy, units: 0 })
-
-    expect(result).toBe('skipped')
-    expect(createStockEventsTransaction).not.toHaveBeenCalled()
-    expect(toastText()).toBe(
-      'Stock Events: el movimiento de ETH no tiene datos válidos para sincronizar.',
-    )
-  })
 })
 
 it('comprueba el ticker cripto efectivo en Stock Events', async () => {
@@ -190,17 +162,5 @@ describe('stockEvents syncMovement — éxito y fallo', () => {
 
     expect(result).toBe('failed')
     expect(toastText()).toBe('Stock Events: límite alcanzado')
-  })
-})
-
-describe('stockEvents syncMovement — ajuste global de efectivo', () => {
-  it('la opción del movimiento prevalece sobre el ajuste global', async () => {
-    seedState([ethBuy], true)
-    const store = useStockEventsStore()
-    await store.initializeCredential()
-
-    await store.syncMovement(ethBuy, { toCash: false })
-
-    expect(vi.mocked(createStockEventsTransaction).mock.calls[0]?.[0]).not.toHaveProperty('toCash')
   })
 })

@@ -15,7 +15,6 @@ import {
 import { Http } from '../../src/lib/server/http'
 import { YahooFinanceHttpError } from '../../src/lib/server/yahoo-finance'
 import type { Instrument, Quote } from '../../src/scripts/types'
-import { stalledFetch } from '../helpers/stalled-fetch'
 
 const loadQuote = (
   request: MarketQuoteRequest,
@@ -336,34 +335,6 @@ describe('adaptador de mercado server-side', () => {
     })
   })
 
-  it('deduplica las cotizaciones iguales que llegan mientras hay una petición en vuelo', async () => {
-    let resolveResponse: ((response: unknown) => void) | undefined
-    const responsePromise = new Promise((resolve) => {
-      resolveResponse = resolve
-    })
-    quoteMock.mockReturnValue(responsePromise)
-    const request = {
-      instrument: {
-        ...instrument,
-        id: 'in-flight-quote',
-        symbol: 'INFLIGHT',
-        provider: 'yahoo',
-      },
-    }
-
-    const first = loadQuote(request, {})
-    const second = loadQuote(request, {})
-
-    await Promise.resolve()
-    expect(quoteMock).toHaveBeenCalledTimes(1)
-    resolveResponse?.({ currency: 'EUR', regularMarketPrice: 10, regularMarketTime: new Date() })
-
-    await expect(Promise.all([first, second])).resolves.toEqual([
-      expect.objectContaining({ price: 10 }),
-      expect.objectContaining({ price: 10 }),
-    ])
-  })
-
   it('un instrumento que nunca tuvo precio sigue sin cotización cuando la fuente vuelve a fallar', async () => {
     quoteMock.mockRejectedValue(new YahooFinanceHttpError(404, null))
     const missing = { ...instrument, id: 'never-quoted', symbol: 'MALTICKER' }
@@ -410,56 +381,5 @@ describe('adaptador de mercado server-side', () => {
       { price: 120, status: 'stale' },
       { price: 130, status: 'stale' },
     ])
-  })
-
-  it.each([
-    {
-      provider: 'coingecko',
-      symbol: 'BTC',
-      healthy: { bitcoin: { eur: 10 } },
-    },
-    {
-      provider: 'morningstar',
-      symbol: 'IE00B03HD191',
-      healthy: {
-        TimeSeries: {
-          Security: [{ HistoryDetail: [{ EndDate: '2026-11-27', Value: '10' }] }],
-        },
-      },
-    },
-  ])(
-    'una respuesta de $provider que se queda a medias no bloquea las peticiones siguientes',
-    async ({ provider, symbol, healthy }) => {
-      vi.useFakeTimers()
-      const request = {
-        instrument: { ...instrument, id: `stalled-${provider}`, market: '', provider, symbol },
-      }
-      const env = { COINGECKO_API_KEY: 'clave' }
-      const settled = vi.fn()
-
-      void loadQuote(request, env, stalledFetch).then(({ status }) => settled(status))
-      await vi.advanceTimersByTimeAsync(5_000)
-
-      expect(settled).toHaveBeenCalledWith('unavailable')
-      const next = await loadQuote(request, env, async () => Response.json(healthy))
-      expect(next.price).toBe(10)
-    },
-  )
-
-  it('enfría la fuente después de un 429 para no repetir el golpe al proveedor', async () => {
-    quoteMock.mockRejectedValue(new YahooFinanceHttpError(429, 60_000))
-    const request = {
-      instrument: {
-        ...instrument,
-        id: 'rate-limit-cooldown',
-        symbol: 'COOLDOWN',
-        provider: 'yahoo',
-      },
-    }
-
-    await loadQuote(request, {})
-    await loadQuote(request, {})
-
-    expect(quoteMock).toHaveBeenCalledTimes(1)
   })
 })

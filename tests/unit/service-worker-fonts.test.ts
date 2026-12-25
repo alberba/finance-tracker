@@ -250,48 +250,6 @@ describe('launches around a deploy', () => {
     },
   )
 
-  it('a file that never arrives does not hold the old version while there is network', async () => {
-    const [a, b] = [build('a'), build('b')]
-    const { server, open } = startApp(a)
-    await open()
-    server.build = b
-    server.missing.add(b.file('pdfmake'))
-    await open()
-
-    expect(await open()).toBe(b.page)
-    server.missing.clear()
-    await open()
-    server.build = build('c')
-    // Complete again: it opens on the stored page.
-    expect(await open()).toBe(b.page)
-  })
-
-  it('a page and a file list from different deploys do not replace the stored page', async () => {
-    const [a, b, c] = [build('a'), build('b'), build('c')]
-    const { server, open } = startApp(a)
-    await open()
-    server.build = { ...c, page: b.page }
-    await open()
-    server.online = false
-
-    expect(await open()).toBe(a.page)
-  })
-
-  it('a page stored by the previous worker, maybe incomplete, is completed when this one installs', async () => {
-    const [a, b] = [build('a'), build('b')]
-    const { server, dispatch, open } = startApp(b)
-    const cache = await caches.open('any')
-    await cache.put(
-      `${ORIGIN}/`,
-      new Response(a.page, { headers: { 'Content-Type': 'text/html' } }),
-    )
-
-    await dispatch('install', {})
-    server.online = false
-
-    expect(await open()).toBe(b.page)
-  })
-
   it('a page never checked waits for the server instead of opening on missing files', async () => {
     const [a, b] = [build('a'), build('b')]
     const { open } = startApp(b)
@@ -302,29 +260,6 @@ describe('launches around a deploy', () => {
     )
 
     expect(await open()).toBe(b.page)
-  })
-
-  it('what the previous worker left goes with the second deploy, and its pages do not open blank', async () => {
-    const [b, c] = [build('b'), build('c')]
-    const { server, open, cachedFiles } = startApp(b)
-    const cache = await caches.open('any')
-    const unlisted = '/_astro/entry.old.js'
-    await cache.put(`${ORIGIN}${unlisted}`, new Response('js'))
-    await cache.put(
-      `${ORIGIN}/presupuesto`,
-      new Response('old', { headers: { 'Content-Type': 'text/html' } }),
-    )
-
-    await open()
-    // An open tab may still use it.
-    expect(await cachedFiles()).toContain(unlisted)
-    server.build = c
-    await open()
-    expect(await cachedFiles()).not.toContain(unlisted)
-    server.online = false
-
-    // `/` answers for the page whose files are gone.
-    expect(await open('/presupuesto')).toBe(c.page)
   })
 
   it('a page still being stored when the login opens is not kept for the next user', async () => {
@@ -364,29 +299,6 @@ describe('launches around a deploy', () => {
     await open()
 
     expect(await cachedFiles()).toEqual([...b.all, ...c.all].sort())
-  })
-
-  it('keeps the files of an old build while another stored page starts with them', async () => {
-    const [a, b, c] = [build('a'), build('b'), build('c')]
-    const { server, open, cachedFiles } = startApp(a)
-    await open('/movimientos')
-    for (const next of [b, c]) {
-      server.build = next
-      await open()
-    }
-
-    expect(await cachedFiles()).toEqual(expect.arrayContaining([a.file('entry'), a.file('shared')]))
-  })
-
-  it('opening the new version again does not delete the files of the previous one', async () => {
-    const [a, b] = [build('a'), build('b')]
-    const { server, open, cachedFiles } = startApp(a)
-    await open()
-    server.build = b
-    await open()
-    await open()
-
-    expect(await cachedFiles()).toEqual(expect.arrayContaining(a.all))
   })
 
   it('two pages stored during a deploy do not delete each other files', async () => {

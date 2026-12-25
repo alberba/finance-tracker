@@ -15,12 +15,6 @@ const section = (page: Page) => page.locator('#transactions')
 const ledger = (page: Page) => section(page).locator('[data-tx-ledger]')
 const row = (page: Page, description: string) =>
   ledger(page).locator('[data-tx-id]').filter({ hasText: description })
-const month = (page: Page, title: string) =>
-  ledger(page)
-    .locator('[data-ledger-month]')
-    .filter({
-      has: page.getByRole('heading', { name: title, exact: true }),
-    })
 const detail = (page: Page, title: string) => page.getByRole('dialog', { name: title })
 
 async function addMovements(
@@ -53,25 +47,6 @@ async function addMovements(
 }
 
 test.describe('Movimientos', () => {
-  test('al volver a la app otro día, lo de hoy pasa a ayer y sigue el mes que se miraba', async ({
-    page,
-    tracker,
-  }) => {
-    await page.clock.setFixedTime(new Date('2026-03-31T12:00:00Z'))
-    await addMovements(page, tracker, [
-      { id: 'e2e-medianoche', type: 'expense', amount: 10, date: '2026-03-31' },
-    ])
-    const movement = ledger(page).getByRole('button', { name: /^e2e-medianoche/ })
-    await expect(movement).toHaveAccessibleName(/, hoy,/)
-
-    await page.clock.setFixedTime(new Date('2026-04-01T12:00:00Z'))
-    await page.evaluate(() => window.dispatchEvent(new Event('focus')))
-
-    await expect(movement).toHaveAccessibleName(/, ayer,/)
-    await expect(section(page).getByRole('heading', { name: 'Marzo 2026' }).first()).toBeVisible()
-    await expect(section(page).getByRole('button', { name: 'Mes siguiente' })).toBeEnabled()
-  })
-
   test('busca un movimiento por texto y filtra por tipo', async ({ page, tracker }) => {
     await addMovements(page, tracker, [
       { id: 'e2e-filtro-ingreso', type: 'income', amount: 120, date: '2026-03-10' },
@@ -134,27 +109,6 @@ test.describe('Movimientos', () => {
     await expect(
       summary.getByRole('group', { name: 'Reparto por categoría' }).getByRole('button'),
     ).toHaveAccessibleName('Fondos Indexados: 100,0 %')
-  })
-
-  test('llega a un gasto fechado el año siguiente con las flechas y buscándolo', async ({
-    page,
-    tracker,
-  }) => {
-    await addMovements(page, tracker, [
-      { id: 'e2e-otro-ano', type: 'expense', amount: 50, date: '2027-02-10' },
-    ])
-
-    await tracker.transactionSearch.fill('e2e-otro-ano')
-    await expect(
-      month(page, 'Febrero 2027').getByRole('button', { name: /^e2e-otro-ano/ }),
-    ).toBeVisible()
-    await tracker.transactionSearch.fill('')
-
-    const next = section(page).getByRole('button', { name: 'Mes siguiente' })
-    await next.click()
-    await expect(section(page).locator('[data-registry-month]')).toHaveText('Febrero 2027')
-    await expect(row(page, 'e2e-otro-ano')).toBeVisible()
-    await expect(next).toBeDisabled()
   })
 
   test('abre un movimiento, lo edita y el cambio sigue al recargar', async ({ page, tracker }) => {

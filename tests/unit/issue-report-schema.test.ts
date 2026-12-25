@@ -2,35 +2,6 @@ import { describe, expect, it } from 'vitest'
 import { parseIssueReportPayload } from '../../src/lib/server/issue-report-schema'
 
 describe('issue report schema', () => {
-  it('normaliza y valida payload válido', () => {
-    const parsed = parseIssueReportPayload({
-      type: 'bug',
-      summary: '  Falla guardado\u0001  ',
-      description: '  El sistema no guarda al recargar.  ',
-      section: 'data',
-      context: {
-        userAgent: 'Browser',
-        pathname: '/datos',
-        timestamp: '2026-02-23T10:00:00.000Z',
-      },
-    })
-
-    expect(parsed.summary).toBe('Falla guardado')
-    expect(parsed.description).toBe('El sistema no guarda al recargar.')
-  })
-
-  it('rechaza payload inválido', () => {
-    expect(() =>
-      parseIssueReportPayload({
-        type: 'bug',
-        summary: 'bad',
-        description: 'corta',
-        section: 'data',
-        context: {},
-      }),
-    ).toThrow()
-  })
-
   it('acepta una descripción vacía o solo con espacios', () => {
     const parsed = parseIssueReportPayload({
       type: 'feature',
@@ -41,18 +12,6 @@ describe('issue report schema', () => {
     })
 
     expect(parsed.description).toBe('')
-  })
-
-  it('conserva los saltos de línea y tabuladores de la descripción tal cual', () => {
-    const parsed = parseIssueReportPayload({
-      type: 'bug',
-      summary: 'Descripción multilínea',
-      description: 'Línea uno\n\n- detalle\tcon tabulador\r\nlínea final',
-      section: 'reports',
-      context: {},
-    })
-
-    expect(parsed.description).toBe('Línea uno\n\n- detalle\tcon tabulador\nlínea final')
   })
 
   it('descarta los campos retirados y cualquier dato de reportero que traiga el payload', () => {

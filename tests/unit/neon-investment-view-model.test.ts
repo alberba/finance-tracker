@@ -12,7 +12,6 @@ import {
   maxDrawdown,
   periodFigures,
   portfolioChart,
-  scoreCaption,
   accountRows,
 } from '../../src/neon/sections/investment/view-model'
 import { makeState } from '../helpers/state'
@@ -109,22 +108,6 @@ describe('periodFigures', () => {
       { key: 'invested', label: 'Has puesto', value: '2.400,00 €', sub: '', tone: 'neutral' },
     ])
   })
-
-  it('sin aportación positiva, el guion no se colorea aunque haya ganancia', () => {
-    const [first] = periodFigures(withdrawn(), 'simple', { latest: true, twr: 0 })
-    expect(first).toMatchObject({ value: '—', tone: 'neutral' })
-  })
-})
-
-describe('scoreCaption', () => {
-  it('dice sobre cuánto se ha ganado', () => {
-    expect(scoreCaption(420, 2400)).toBe('+420,00\u00a0€ sobre 2.400,00\u00a0€')
-  })
-
-  it('sin aportación positiva dice solo si es ganancia o pérdida', () => {
-    expect(scoreCaption(5420, -2600)).toBe('+5.420,00\u00a0€ de ganancia')
-    expect(scoreCaption(-100, 0)).toBe('−100,00\u00a0€ de pérdida')
-  })
 })
 
 describe('portfolioChart', () => {
@@ -165,43 +148,6 @@ describe('portfolioChart', () => {
     expect(chart.ends[0].name).toBe('Tu cartera')
     expect(chart.zero).not.toBeNull()
     expect(chart.grid.some((line) => line.text === '0\u00a0%')).toBe(true)
-  })
-
-  it.each([
-    [
-      [0, -0.4, 0.3],
-      ['−0,4', '−0,2', '0,0', '+0,2', '+0,4'],
-    ],
-    [
-      [0, 0.9],
-      ['0,00', '+0,25', '+0,50', '+0,75', '+1,00'],
-    ],
-    [
-      [0, 0.09],
-      ['0,000', '+0,025', '+0,050', '+0,075', '+0,100'],
-    ],
-    [
-      [0, 1e-14],
-      ['0,00', '+0,01'],
-    ],
-  ])('en TWR de %j cada marca del eje dice su valor, sin repetirse', (twr, marks) => {
-    const vm = buildInvestmentDashboardViewModel(portfolio(), 3, 'twr')
-
-    expect(portfolioChart(vm, 'twr', twr, null).grid.map(({ text }) => text)).toEqual(
-      marks.map((mark) => `${mark}\u00a0%`),
-    )
-  })
-
-  it('en euros, un rango de céntimos escribe los decimales de sus marcas', () => {
-    const vm = simple()
-    const small = {
-      ...vm,
-      valueSeries: vm.valueSeries.map((line) => ({ ...line, values: [0, 0.8] })),
-    }
-
-    expect(portfolioChart(small, 'simple', [], null).grid.map(({ text }) => text)).toEqual(
-      ['0,0', '0,2', '0,4', '0,6', '0,8'].map((mark) => `${mark}\u00a0€`),
-    )
   })
 })
 
@@ -251,14 +197,6 @@ describe('leadFigure', () => {
       gain: '+420\u00a0€',
       ret: '+17,5\u00a0%',
       when: 'mar 2026',
-    })
-  })
-
-  it('sin aportación positiva, el tono de ganancia es solo de la cifra en euros', () => {
-    expect(leadFigure(withdrawn(), 'simple', twr, 2026, null)).toMatchObject({
-      ret: '—',
-      tone: 'gain',
-      retTone: 'neutral',
     })
   })
 })

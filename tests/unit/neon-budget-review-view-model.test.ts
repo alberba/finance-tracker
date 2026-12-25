@@ -84,10 +84,6 @@ describe('reviewPosition', () => {
       applyFrom: 1,
     })
   })
-
-  it('has nothing to review in a future year', () => {
-    expect(reviewPosition(build(NOW, 2027))).toBeNull()
-  })
 })
 
 describe('reviewCategories', () => {

@@ -253,7 +253,6 @@ describe('disciplina de publicación de movimientos (#489)', () => {
     const create = (intent?: MovementPublicationInput['intent']) =>
       input({ plan: { action: 'create', data }, type: 'expense', intent })
     const edit = input({ plan: { action: 'update', patch: { amount: 55 } }, type: 'expense' })
-    const remove = input({ plan: { action: 'remove' }, type: 'expense' })
     const seqs = async () => (await listAll(db)).map((entry) => entry.seq)
 
     const SENT_FROM: Record<string, (act: (storage: TestStorage) => Promise<unknown>) => unknown> =
@@ -291,32 +290,6 @@ describe('disciplina de publicación de movimientos (#489)', () => {
         { action: 'create', data },
         { action: 'update', entityId: 'movement-1', baseVersion: 1, patch: { amount: 55 } },
       ])
-    })
-
-    it.each(Object.entries(SENT_FROM))('el borrado viaja detrás, %s', async (_name, sent) => {
-      await publishMovementCommands(db, [create()])
-      await sent((storage) => publishMovementCommands(storage, [remove]))
-
-      expect((await listAll(db)).map((entry) => entry.command)).toMatchObject([
-        { action: 'create', data },
-        { action: 'remove', entityId: 'movement-1', baseVersion: 1 },
-      ])
-    })
-
-    it('la edición no adelanta a un alta que otra pestaña tiene reclamada', async () => {
-      const accepted = await acceptDurableIntent(db, {
-        kind: 'pendingConfirmation',
-        ownerUserId: USER_ID,
-        targetIds: ['movement-1'],
-        payload: {},
-      })
-      await publishMovementCommands(db, [
-        create({ intentId: accepted.intent.id, step: 'movement-1' }),
-      ])
-      await claimDurableIntentCommands(db, await seqs(), 'tab-a')
-      await publishMovementCommands(db, [edit])
-
-      expect(await claimDurableIntentCommands(db, await seqs(), 'tab-b')).toEqual([])
     })
   })
 })

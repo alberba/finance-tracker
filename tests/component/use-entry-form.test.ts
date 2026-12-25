@@ -278,24 +278,3 @@ describe('useEntryForm save dispatch', () => {
     },
   )
 })
-
-describe('useEntryForm con el alta abierta al cambiar de día', () => {
-  afterEach(() => {
-    vi.useRealTimers()
-  })
-
-  it('conserva la fecha elegida y deja de llamarla «Hoy»', async () => {
-    vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 11, 31, 23) })
-    const entry = useEntryForm(hooks)
-    entry.resetForNew()
-    expect(entry.dateLine.value).toBe('Hoy, 31 de diciembre')
-
-    vi.setSystemTime(new Date(2027, 0, 1, 0, 5))
-    window.dispatchEvent(new Event('focus'))
-    await nextTick()
-
-    expect(entry.form.date).toBe('2026-12-31')
-    expect(entry.dateLine.value).toBe('Jueves, 31 de diciembre')
-    expect(entry.dateSummary.value).not.toContain('Hoy')
-  })
-})

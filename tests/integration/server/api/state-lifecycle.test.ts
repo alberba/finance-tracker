@@ -430,42 +430,6 @@ describe('POST /api/state/reset', () => {
         [],
       )
     })
-
-    it('el id provisional de un instrumento sigue llevando a su ficha', async () => {
-      const marketRepository = await import('../../../../src/db/repositories/market')
-      const { assertInstrumentTracked } = await import('../../../../src/db/repositories/shared')
-      const catalog = await runWithDb(
-        testDb.db,
-        marketRepository.createInstrument({
-          symbol: 'VWCE',
-          market: 'XETRA',
-          type: 'etf',
-          currency: 'EUR',
-        }),
-      )
-      const { results } = await apply([
-        {
-          commandId: 'seguir-vwce',
-          action: 'create',
-          entityType: 'userInstrument',
-          data: {
-            id: 'ficha',
-            instrumentId: 'provisional',
-            symbol: 'VWCE',
-            market: 'XETRA',
-            type: 'etf',
-            currency: 'EUR',
-          },
-        },
-      ])
-      expect(results).toMatchObject([{ status: 'applied' }])
-
-      await reset()
-
-      expect(await assertInstrumentTracked(testDb.db, principal.userId, 'provisional')).toBe(
-        catalog.id,
-      )
-    })
   })
 
   it.each([

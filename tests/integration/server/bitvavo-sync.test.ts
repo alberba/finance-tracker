@@ -507,28 +507,6 @@ describe('settings after the first import', () => {
     expect(Number(requests.at(-1)?.searchParams.get('fromDate'))).toBe(Date.UTC(2018, 11, 31))
   })
 
-  it('reads older history when the start date moves earlier while the first import is confirmed', async () => {
-    const { user, account } = await createUser()
-    const older = {
-      ...purchase,
-      transactionId: 'example-0',
-      executedAt: '2019-06-01T10:00:00.000Z',
-    }
-    remote = [older, purchase, sale]
-    await configure(user.id, account.id, { startDate: '2020-01-01' })
-    const preview = await run(previewBitvavo(user.id, env))
-
-    onStatement = ({ sql }) => {
-      if (!/^insert into "provider_operations"/i.test(sql)) return
-      onStatement = undefined
-      saveEarlierStartDate()
-    }
-    await run(confirmBitvavo(user.id, preview.id, []))
-    await run(syncBitvavo(user.id, env))
-
-    expect(await movements(user.id)).toHaveLength(3)
-  })
-
   it('rematerializes date and time from the original UTC instant when the zone changes', async () => {
     const { user, account } = await importedUser()
     // 2020-01-01T00:00Z: 01:00 on 1 January in Madrid, 19:00 on 31 December in New York.

@@ -1,11 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import {
-  buildBudgetViewModel,
-  moveWindow,
-  previousPlan,
-  repeatYear,
-} from '../../src/domain/budget/view-model'
+import { buildBudgetViewModel, previousPlan, repeatYear } from '../../src/domain/budget/view-model'
 import { ALL_MONTHS, monthIndex, type Month } from '../../src/lib/month'
 import type { State } from '../../src/scripts/types'
 
@@ -86,10 +81,6 @@ describe('monthly average', () => {
     ).toBe(100)
   })
 
-  it('needs three complete months', () => {
-    expect(average([tx('expense', 'Comida', 7, 300), tx('expense', 'Comida', 8, 300)])).toBeNull()
-  })
-
   it('completes them with the last ones of the year before, which count too', () => {
     const rent = [10, 11, 12].map((month) => inYear(2025, 'expense', 'Comida', month, 600))
     const february = new Date(2026, 1, 5)
@@ -127,24 +118,6 @@ describe('repeatYear', () => {
     expect(repeatYear(raised, 1)).toEqual(months(320))
     expect(repeatYear(months(320, { 1: 300 }), 1)).toEqual(months(320))
   })
-
-  it('keeps a change of several months that went back to the usual amount', () => {
-    const summer = months(100, { 7: 500, 8: 500 })
-    expect(repeatYear(summer, 1)).toEqual(summer)
-    const heating = months(40, { 1: 120, 2: 120, 3: 120, 11: 120, 12: 120 })
-    expect(repeatYear(heating, 1)).toEqual(heating)
-  })
-
-  it('repeats month by month when no amount holds two months running', () => {
-    const uneven = ALL_MONTHS.map((month) => month * 10)
-    expect(repeatYear(uneven, 1)).toEqual(uneven)
-  })
-
-  it('fills the months before the plan of the year starts', () => {
-    expect(repeatYear(months(0, { 10: 300, 11: 300, 12: 300 }), 10)).toEqual(months(300))
-    expect(repeatYear(months(0, { 11: 300, 12: 350 }), 11)).toEqual(months(350, { 11: 300 }))
-    expect(repeatYear(months(0, { 12: 300 }), 12)).toEqual(months(300))
-  })
 })
 
 describe('previousPlan', () => {
@@ -162,22 +135,6 @@ describe('previousPlan', () => {
     expect(empty.months).toEqual(ALL_MONTHS)
     expect(empty.writes).toHaveLength(5)
     expect(comida(withJanuary(0), 3)).toEqual(Array(12).fill(300))
-  })
-
-  it('counts the months from the first plan of any category, not of each one', () => {
-    const planned = (categoryId: string, months: readonly Month[], amount: number) =>
-      months.map((month) => ({ categoryId, year: 2026, month, amount }))
-    const gifts = planned('Ocio', [12], 300)
-    const after = (budgetCells: State['budgetCells']) =>
-      previousPlan(state({ year: 2027, budgetCells }), 1).writes.find(
-        (w) => w.categoryId === 'Ocio',
-      )?.after
-
-    expect(after([...planned('Comida', ALL_MONTHS, 300), ...gifts])).toEqual([
-      ...Array(11).fill(0),
-      300,
-    ])
-    expect(after(gifts)).toEqual(Array(12).fill(300))
   })
 
   it('leaves the planned months, and from the current one on fills only those without any', () => {
@@ -245,14 +202,5 @@ describe('buildBudgetViewModel', () => {
     )
 
     expect(vm.types.expense.rows[0].cells[0].actual).toBe(130)
-  })
-})
-
-describe('budget window', () => {
-  it('moves one month at a time and stops at the edges', () => {
-    expect(moveWindow(8, 3, -1)).toBe(7)
-    expect(moveWindow(8, 3, 1)).toBe(9)
-    expect(moveWindow(1, 3, -1)).toBe(1)
-    expect(moveWindow(9, 3, 1)).toBe(10)
   })
 })

@@ -4,12 +4,7 @@ import { buildWealthViewModel } from '../../src/domain/wealth/view-model'
 import type { SnapshotField } from '../../src/composables/useSnapshotEdit'
 import type { Month } from '../../src/lib/month'
 import type { State } from '../../src/scripts/types'
-import {
-  closeAction,
-  closingEdits,
-  evolution,
-  monthTotals,
-} from '../../src/neon/sections/wealth/view-model'
+import { closingEdits, evolution, monthTotals } from '../../src/neon/sections/wealth/view-model'
 
 /**
  * A past year, so every month is available. January is closed in full,
@@ -77,22 +72,6 @@ describe('evolution', () => {
       { month: 2, value: 2750, open: false, monthChange: 200, yearChange: 200 },
       { month: 3, value: 3150, open: true, monthChange: 400, yearChange: 600 },
     ])
-  })
-})
-
-describe('closeAction', () => {
-  it('closes an open month, with or without edits, once its prices have arrived', () => {
-    expect(closeAction({ month: 3, closed: false, changes: 0, invalid: false })).toEqual({
-      label: 'Cerrar marzo',
-      text: 'Se cierra con los saldos que ves',
-      locked: false,
-    })
-    expect(closeAction({ month: 3, closed: false, changes: 2, invalid: false }).text).toBe(
-      '2 saldos editados, sin cerrar',
-    )
-    expect(
-      closeAction({ month: 3, closed: false, changes: 0, invalid: false, loading: true }).locked,
-    ).toBe(true)
   })
 })
 

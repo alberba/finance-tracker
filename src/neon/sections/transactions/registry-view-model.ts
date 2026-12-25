@@ -109,16 +109,6 @@ export function narrowMonthGroups(groups: MonthGroup[], extra: ExtraFilters): Mo
   })
 }
 
-/** «Más filtros», with how many of its filters are on («Más filtros · 2»). */
-export function moreFiltersLabel(accountIds: string[], extra: ExtraFilters): string {
-  const count =
-    (accountIds.length ? 1 : 0) +
-    (extra.date ? 1 : 0) +
-    (extra.min.trim() ? 1 : 0) +
-    (extra.max.trim() ? 1 : 0)
-  return count ? `Más filtros · ${count}` : 'Más filtros'
-}
-
 /** What the «Importe» chip says: the range typed, or «Cualquiera». */
 export function amountFilterLabel(extra: ExtraFilters, currency = 'EUR'): string {
   const min = amountBound(extra.min)
@@ -153,11 +143,6 @@ export function chosenType(types: string[]): TransactionType | null {
   return types.length === 1 && (TRANSACTION_TYPES as readonly string[]).includes(types[0])
     ? (types[0] as TransactionType)
     : null
-}
-
-/** Pressing a chip picks its type; pressing the chosen one goes back to every type. */
-export function toggleTypeChip(types: string[], type: TransactionType): TransactionType[] {
-  return chosenType(types) === type ? [] : [type]
 }
 
 export const TYPE_LABEL: Record<TransactionType, string> = {

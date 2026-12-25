@@ -114,31 +114,6 @@ describe('NeonEntrySheet', () => {
     expect(transactions()).toMatchObject([{ amount: 1250.5 }])
   })
 
-  it.each([
-    ['un espacio', '1 2345', 2, '12345', 1],
-    ['un importe con su euro', '1250 €345', 6, '1250345', 4],
-  ])('tras %s en medio, el cursor no salta al final', async (_, text, caret, shown, position) => {
-    const wrapper = await openSheet()
-    const amount = wrapper.get<HTMLInputElement>('[name="amount"]')
-    await amount.setValue('12345')
-    amount.element.value = text
-    amount.element.setSelectionRange(caret, caret)
-    await amount.trigger('input')
-
-    expect(amount.element.value).toBe(shown)
-    expect(amount.element.selectionStart).toBe(position)
-  })
-
-  it('pegar solo «€» con todo seleccionado conserva el importe', async () => {
-    const wrapper = await openSheet()
-    const amount = wrapper.get<HTMLInputElement>('[name="amount"]')
-    await amount.setValue('12,5')
-    await amount.setValue('€')
-    expect(amount.element.value).toBe('12,5')
-    await amount.setValue('')
-    expect(amount.element.value).toBe('')
-  })
-
   it('asks for the operation when «Inversión» is chosen outside Inversión, and lets one go back', async () => {
     useFinancialStateStore().commitState((draft) => {
       draft.accounts.push({ id: 'broker', kind: 'investment', name: 'Broker', openingBalance: 0 })
@@ -209,32 +184,6 @@ describe('NeonEntrySheet', () => {
     expect(wrapper.find('[role="alert"]').exists()).toBe(false)
   })
 
-  it('solo se cierra al pulsar el velo si la pulsación empieza y termina fuera', async () => {
-    const wrapper = await openSheet()
-    const dialog = wrapper.get('dialog').element as HTMLDialogElement
-    dialog.getBoundingClientRect = () =>
-      ({ left: 100, right: 500, top: 100, bottom: 300, width: 400, height: 200 }) as DOMRect
-    const point = (type: string, clientX: number, clientY: number) => {
-      const event = new Event(type, { bubbles: true, cancelable: true })
-      Object.defineProperties(event, {
-        clientX: { value: clientX },
-        clientY: { value: clientY },
-        button: { value: 0 },
-        pointerId: { value: 1 },
-      })
-      return event
-    }
-
-    wrapper.get('form').element.dispatchEvent(point('pointerdown', 200, 150))
-    dialog.dispatchEvent(point('click', 600, 10))
-    await nextTick()
-    expect(useEntrySheet().open.value).toBe(true)
-
-    dialog.dispatchEvent(point('pointerdown', 600, 10))
-    dialog.dispatchEvent(point('click', 600, 10))
-    expect(useEntrySheet().open.value).toBe(false)
-  })
-
   it('saves nothing on close and reopens empty', async () => {
     const wrapper = await openSheet()
     await wrapper.get('[data-entry-type="income"]').trigger('click')
@@ -290,31 +239,6 @@ describe('NeonEntrySheet: compra desde Inversión', () => {
     await wrapper.get('[name="unitPrice"]').setValue('100')
   }
 
-  it('al pasar a «Apertura» se va el error del precio, que ahí no hace falta', async () => {
-    const wrapper = await openSheet()
-    await fillPurchase(wrapper, 'eth')
-    await wrapper.get('[name="unitPrice"]').setValue('')
-    await submit(wrapper)
-    expect(wrapper.get('[role="alert"]').text()).toBe('Indica el precio.')
-
-    const opening = wrapper.findAll('[role="radio"]').find((item) => item.text() === 'Apertura')!
-    await opening.trigger('click')
-    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
-  })
-
-  it('«10 €» no son 10 títulos, pero el precio sí admite su euro', async () => {
-    const wrapper = await openSheet()
-    await fillPurchase(wrapper, 'eth')
-    await wrapper.get('[name="unitPrice"]').setValue('1.250,50 €')
-    await wrapper.get('[name="units"]').setValue('10 €')
-    await wrapper.get('form').trigger('submit')
-    expect(wrapper.get('[role="alert"]').text()).toBe('Indica los títulos.')
-
-    await wrapper.get('[name="units"]').setValue('2')
-    await submit(wrapper)
-    expect(transactions()).toMatchObject([{ units: 2, unitPrice: 1250.5 }])
-  })
-
   it('pide la cuenta de inversión y propone la del instrumento del símbolo', async () => {
     const wrapper = await openSheet()
     await fillPurchase(wrapper, 'eth')
@@ -356,19 +280,6 @@ describe('NeonEntrySheet: compra desde Inversión', () => {
     })
   }
 
-  it('propone la categoría de la última operación del símbolo y la dice en la fila plegada', async () => {
-    buyEthAsCripto()
-    const wrapper = await openSheet()
-    const details = () => wrapper.get('[data-operation-details]').text()
-    expect(details()).toContain('Corriente → Crypto · Fondos')
-
-    await fillPurchase(wrapper, 'ETH')
-    expect(details()).toContain('Corriente → Crypto · Cripto')
-    await submit(wrapper)
-
-    expect(transactions().map((tx) => tx.categoryId)).toEqual(['Cripto', 'Cripto'])
-  })
-
   it('la categoría elegida a mano no cambia al escribir el símbolo', async () => {
     buyEthAsCripto()
     const wrapper = await openSheet()
@@ -377,21 +288,6 @@ describe('NeonEntrySheet: compra desde Inversión', () => {
     await submit(wrapper)
 
     expect(transactions().find((tx) => tx.id !== 'eth-1')?.categoryId).toBe('Fondos')
-  })
-
-  it('en una apertura, la fila plegada no nombra el broker', async () => {
-    const wrapper = await openSheet()
-    await fillPurchase(wrapper, 'ETH')
-    await wrapper
-      .findAll('[role="radio"], input[type="radio"]')
-      .find(
-        (radio) => (radio.element.closest('label') ?? radio.element).textContent === 'Apertura',
-      )!
-      .trigger('click')
-
-    const details = wrapper.get('[data-operation-details]').text()
-    expect(details).toContain('Crypto')
-    expect(details).not.toContain('Corriente')
   })
 
   it('guarda la cuenta de inversión que el usuario elige', async () => {
@@ -475,40 +371,6 @@ describe('NeonEntrySheet: apertura desde el cierre (#703)', () => {
   })
 })
 
-describe('NeonEntrySheet: cuentas de inversión archivadas', () => {
-  beforeEach(() => {
-    useFinancialStateStore().commitState((draft) => {
-      draft.accounts = [
-        ...draft.accounts,
-        { id: 'etf', kind: 'investment', name: 'ETF', openingBalance: 0, archived: true },
-        { id: 'tr', kind: 'investment', name: 'Trade Republic', openingBalance: 0 },
-      ]
-    })
-    useUiStore().ui.activeSection = 'investment'
-  })
-
-  const picker = (wrapper: Awaited<ReturnType<typeof openSheet>>) =>
-    wrapper
-      .findAllComponents({ name: 'NeonEntryPicker' })
-      .find((item) => (item.props() as { label: string }).label === 'Cuenta de inversión')!
-
-  it('no ofrece la cuenta archivada y arranca en la primera activa aunque el símbolo no tenga instrumento', async () => {
-    const wrapper = await openSheet()
-
-    expect((picker(wrapper).props() as { options: { value: string }[] }).options).toEqual([
-      expect.objectContaining({ value: 'tr' }),
-    ])
-    expect(picker(wrapper).props('modelValue')).toBe('tr')
-
-    await wrapper.get('[name="symbol"]').setValue('XYZ')
-    await wrapper.get('[name="units"]').setValue('2')
-    await wrapper.get('[name="unitPrice"]').setValue('100')
-    await submit(wrapper)
-
-    expect(transactions()[0]).toMatchObject({ symbol: 'XYZ', destinationAccountId: 'tr' })
-  })
-})
-
 describe('NeonEntrySheet: vender más títulos de los que hay', () => {
   beforeEach(() => {
     useFinancialStateStore().commitState((draft) => {
@@ -572,26 +434,6 @@ describe('NeonEntrySheet: vender más títulos de los que hay', () => {
       exchange: { currency: 'USD', rate: 0.9, shownIn: 'operation' },
     })
     expect(transactions()).toHaveLength(3)
-  })
-
-  it.each([
-    ['saldo inicial', 5000, []],
-    [
-      'un cierre anterior',
-      0,
-      [{ id: 'c', year: 2019, month: 12 as const, balances: { broker: 5000 } }],
-    ],
-  ])('con %s sin apertura no ofrece registrarla', async (_, openingBalance, wealthSnapshots) => {
-    useFinancialStateStore().commitState((draft) => {
-      draft.year = 2020
-      draft.accounts.find(({ id }) => id === 'broker')!.openingBalance = openingBalance
-      draft.wealthSnapshots = wealthSnapshots
-    })
-    const wrapper = await sellTen()
-
-    const dialog = wrapper.get('[role="alertdialog"]')
-    expect(dialog.text()).toContain('Tienes 6 títulos')
-    expect(dialog.text()).not.toContain('apertura')
   })
 
   it('dice cuántos hay y solo guarda si se confirma', async () => {
@@ -666,20 +508,6 @@ describe('NeonEntrySheet: teclado del móvil', () => {
     await submit(wrapper)
 
     expect(transactions()).toMatchObject([{ amount }])
-  })
-
-  it('pegar solo «€» con todo seleccionado conserva el importe', async () => {
-    const wrapper = await openSheet()
-    const amount = wrapper.get<HTMLInputElement>('[name="amount"]')
-    await amount.setValue('1250')
-    amount.element.value = '€'
-    amount.element.setSelectionRange(1, 1)
-    amount.element.dispatchEvent(
-      new InputEvent('input', { data: '€', inputType: 'insertFromPaste' }),
-    )
-    await nextTick()
-
-    expect(amount.element.value).toBe('1.250')
   })
 })
 

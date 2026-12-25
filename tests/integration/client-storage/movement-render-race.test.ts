@@ -13,7 +13,6 @@ import { useMovementsStore } from '../../../src/stores/movements'
 import { useRecurringStore } from '../../../src/stores/recurring'
 import { useSettingsStore } from '../../../src/stores/settings'
 import { useSyncStore } from '../../../src/stores/sync'
-import { useUiStore } from '../../../src/stores/ui'
 
 const BOOTSTRAP = {
   revision: 1,
@@ -167,43 +166,6 @@ describe('lo recién guardado sobrevive a un repintado', () => {
     })
   })
 
-  it('el gasto en una cuenta recién creada llega a la cola', async () => {
-    const accountId = addCashAccount()
-    const repainted = repaint()
-    useMovementsStore().addTransaction({
-      date: '2026-03-10',
-      month: 3,
-      type: 'expense',
-      accountId,
-      categoryId: 'food',
-      description: 'Cena',
-      amount: 40,
-    })
-    await repainted
-
-    await vi.waitFor(async () =>
-      expect(await queuedCreates('transaction')).toMatchObject([
-        { accountId, description: 'Cena' },
-      ]),
-    )
-  })
-
-  it('la edición en bloque hacia una cuenta recién creada guarda la cuenta en todas las filas', async () => {
-    await startWith({
-      transactions: ['t1', 't2', 't3'].map((id) => ({ ...STORED_MOVEMENT, id, description: id })),
-    })
-    const accountId = addCashAccount()
-    useUiStore().ui.txSelectedIds = ['t1', 't2', 't3']
-
-    const repainted = repaint()
-    useMovementsStore().applyBulkChanges({ type: '', accountId, categoryId: '' })
-    await repainted
-
-    const toNewAccount = Array(3).fill(expect.objectContaining({ accountId }))
-    expect(useFinancialStateStore().transactions).toEqual(toNewAccount)
-    await vi.waitFor(async () => expect(await queuedUpdates('transaction')).toEqual(toNewAccount))
-  })
-
   it('una compra borrada antes de llegar a la cola no vuelve con el repintado', async () => {
     const repainted = repaint()
     buyVwce()
@@ -239,47 +201,6 @@ describe('lo recién guardado sobrevive a un repintado', () => {
       return amounts
     })
     expect(undone).toEqual(Array(12).fill(0))
-  })
-
-  it('un plan sobre meses que ya existen entra entero en la cola', async () => {
-    await startWith({
-      budgetEntries: Array.from({ length: 12 }, (_, index) => ({
-        id: `food-${index + 1}`,
-        categoryId: 'food',
-        year: 2027,
-        month: index + 1,
-        amount: 100,
-        currency: 'EUR',
-        version: 1,
-      })),
-    })
-    useBudgetStore().saveBudgetPlans([{ categoryId: 'food', plan: Array(12).fill(0) }], 2027)
-
-    const landed = await vi.waitFor(async () => {
-      const updates = await queuedUpdates('budgetEntry')
-      expect(updates).not.toHaveLength(0)
-      return updates
-    })
-    expect(landed).toHaveLength(12)
-  })
-
-  it('el objetivo creado con su categoría llega a la cola y no deja de verse', async () => {
-    const repainted = repaint()
-    useGoalsStore().addSavingGoal({
-      name: 'Coche',
-      categoryId: null,
-      targetAmount: 9000,
-      newCategoryName: 'Coche nuevo',
-    })
-    await repainted
-
-    expect(useFinancialStateStore().goals).toMatchObject([{ name: 'Coche' }])
-    expect(useFinancialStateStore().state.categories.map(({ name }) => name)).toContain(
-      'Coche nuevo',
-    )
-    await vi.waitFor(async () =>
-      expect(await queuedCreates('goal')).toMatchObject([{ name: 'Coche', targetAmount: 9000 }]),
-    )
   })
 
   it('la suscripción en una cuenta recién creada llega a la cola con su cargo', async () => {

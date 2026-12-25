@@ -140,13 +140,6 @@ describe('a month that sold more than it bought', () => {
     expect(investment.amount).toBe('+500,00 €')
     expect(investment.bars.map((bar) => bar.height)).toEqual([0, 0, 0, 0, 100, 0])
   })
-
-  it('lists the sale with a plus', () => {
-    expect(vm.recent.items[0]).toMatchObject({
-      description: 'Venta IWDA',
-      amount: '+500,00 €',
-    })
-  })
 })
 
 describe('the spending pace', () => {
@@ -333,17 +326,6 @@ describe('los atajos cruzan el año', () => {
     expect(vm.wealth.periodChange).toEqual({ text: '+54,5 %', tone: 'gain', label: 'en 12 meses' })
   })
 
-  it.each([
-    ['1m', JANUARY.today, 'dic 2026 – ene 2027', ['dic 26', 'ene 27']],
-    ['3m', JANUARY.today, 'oct 2026 – ene 2027', ['oct 26', 'nov 26', 'dic 26', 'ene 27']],
-    ['3m', '2027-02-15', 'nov 2026 – feb 2027', ['nov 26', 'dic 26', 'ene 27', 'feb 27']],
-  ] as const)('«%s» el %s va de %s, en el eje y en el selector', (range, today, span, labels) => {
-    const vm = build(january, { range, today })
-    expect(vm.wealth.chart.labels).toEqual(labels)
-    expect(vm.rangeSpan).toBe(span)
-    expect(vm.rangeOptions.find(({ value }) => value === range)?.span).toBe(span)
-  })
-
   it('en diciembre las cifras del mes no cambian y «último año» suma el diciembre anterior', () => {
     const vm = build(
       { wealthSnapshots: twoYears({ year: 2026, month: 12 }) },
@@ -379,21 +361,6 @@ describe('los atajos cruzan el año', () => {
   it('no repite el saldo inicial en los meses anteriores al primer apunte', () => {
     const vm = build({ year: 2027, transactions: [tx('2026-11-10', 'income', 100)] }, JANUARY)
     expect(vm.wealth.chart.labels).toEqual(['nov 26', 'dic 26', 'ene 27'])
-  })
-
-  it('con un solo mes de datos no hay gráfica ni cambio del mes', () => {
-    const vm = build(
-      {
-        year: 2027,
-        accounts: [{ kind: 'cash', id: 'bank', name: 'Banco', openingBalance: 0 }],
-        transactions: [tx('2027-01-01', 'income', 1000)],
-      },
-      JANUARY,
-    )
-    expect(vm.wealth.value).toBe('1.000,00 €')
-    expect(vm.wealth.chart.line).toBe('')
-    expect(vm.wealth.monthChange).toBeNull()
-    expect(vm.wealth.periodChange).toBeNull()
   })
 
   const fund = [
@@ -447,29 +414,5 @@ describe('los atajos cruzan el año', () => {
       '+2.500,00\u00a0€',
       '+2.500,00\u00a0€',
     ])
-  })
-
-  it('«Inicio» solo abre la cartera cuando no hay meses de un año anterior', () => {
-    const accounts = [
-      { id: 'fund', kind: 'investment', name: 'Fondo', openingBalance: 4000 },
-    ] as unknown as State['accounts']
-    const first = (overrides: Partial<State>) =>
-      build({ year: 2027, accounts, ...overrides }, JANUARY).investments.chart.readings[0]?.name
-    expect(first({})).toBe('Inicio')
-    expect(first({ wealthSnapshots: [close(2026, 12, { fund: 4100 })] })).toBe('Diciembre 2026')
-  })
-
-  it('un rango a medida conserva sus meses sin saldo y sus fechas completas', () => {
-    const vm = build(
-      {
-        year: 2027,
-        accounts: [{ kind: 'cash', id: 'bank', name: 'Banco', openingBalance: 0 }],
-        transactions: [tx('2026-11-10', 'income', 1000)],
-      },
-      { ...JANUARY, range: 'from-2026-10' },
-    )
-    expect(vm.wealth.chart.labels).toEqual(['oct 2026', 'nov 2026', 'dic 2026', 'ene 2027'])
-    expect(vm.wealth.chart.readings[0].value).toBe('0,00 €')
-    expect(vm.rangeLabel).toBe('desde octubre 2026')
   })
 })

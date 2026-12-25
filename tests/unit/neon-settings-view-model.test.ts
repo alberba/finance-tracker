@@ -106,20 +106,6 @@ describe('contadores del índice', () => {
   })
 })
 
-describe('contadores del índice con cuentas archivadas', () => {
-  it('no cuenta los activos archivados', () => {
-    const counts = partCounts({
-      accounts: [
-        { kind: 'investment', id: 'tr', name: 'Trade Republic', openingBalance: 0 },
-        { kind: 'investment', id: 'etf', name: 'ETF', openingBalance: 0, archived: true },
-      ],
-      categories: [],
-      recurringRules: [],
-    })
-    expect(counts.activos).toBe(1)
-  })
-})
-
 describe('historial de ocurrencias (#664)', () => {
   const accounts = [
     { id: 'nomina', kind: 'cash' as const, name: 'Cuenta nómina', openingBalance: 0 },

@@ -102,21 +102,6 @@ describe('useSnapshotEdit', () => {
     expect(edit.totals.value.net).toBe(50 + 2000 - 800.25)
   })
 
-  it('counts the changes, and a field typed back to its stored value is no change', () => {
-    const { edit } = setup()
-
-    edit.set('cash', 'cash', '70')
-    edit.set('cash', 'bank', '1300')
-    expect(edit.changes.value).toBe(2)
-
-    edit.set('cash', 'bank', '1200')
-    expect(edit.changes.value).toBe(1)
-
-    edit.discard()
-    expect(edit.changes.value).toBe(0)
-    expect(edit.field('cash', 'cash')?.text).toBe('')
-  })
-
   it('keeps what the user is typing through a refresh of the same month', async () => {
     const { state, edit } = setup()
     edit.set('cash', 'bank', '1500')

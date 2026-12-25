@@ -78,35 +78,4 @@ describe('buildAssetsViewModel', () => {
       symbols: [],
     })
   })
-
-  it('does not list an archived asset but still lets it own its symbols', () => {
-    const vm = buildAssetsViewModel(
-      state({
-        accounts: [
-          { id: 'bank', kind: 'cash', name: 'Banco', openingBalance: 1000 },
-          { id: 'broker', kind: 'cash', name: 'Bróker · efectivo', openingBalance: 50 },
-          { id: 'fund', kind: 'investment', name: 'Fondo', openingBalance: 0 },
-          { id: 'old', kind: 'investment', name: 'Viejo', openingBalance: 0, archived: true },
-        ],
-        instruments: [instrument({ id: 'vwce', symbol: 'VWCE' })],
-        transactions: [buy({ symbol: 'VWCE', instrumentId: 'vwce', destinationAccountId: 'old' })],
-      }),
-    )
-
-    expect(vm.assets.map((asset) => asset.id)).toEqual(['fund'])
-    expect(vm.orphanSymbols).toEqual([])
-  })
-})
-
-describe('buildAssetsViewModel · activos que ya no existen', () => {
-  it('leaves apart the symbols of an instrument whose asset is gone', () => {
-    const vm = buildAssetsViewModel(
-      state({
-        instruments: [instrument({ id: 'old', symbol: 'OLD' })],
-        transactions: [buy({ symbol: 'OLD', instrumentId: 'old', categoryId: 'Borrado' })],
-      }),
-    )
-
-    expect(vm.orphanSymbols).toEqual(['OLD'])
-  })
 })

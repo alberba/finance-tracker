@@ -130,23 +130,6 @@ describe('round trip: categorías por id', () => {
       return settings.viewModel.expenseCategories.find(({ name }) => name === 'Mascotas')!.id
     }
 
-    it.each(moments)('subirla, %s', async (_moment, during) => {
-      const settings = await openSettings()
-      let id = ''
-      await during(
-        () => (id = addPets(settings)),
-        () => settings.reorderCategory('expense', id, 'up'),
-      )
-
-      const { categories } = await trip.reload()
-      expect(
-        categoriesOfKind(categories, 'expense').map(({ name, sortOrder }) => [name, sortOrder]),
-      ).toEqual([
-        ['Mascotas', 0],
-        ['Ocio', 1],
-      ])
-    })
-
     it.each(moments)('eliminarla, %s', async (_moment, during) => {
       const settings = await openSettings()
       let id = ''

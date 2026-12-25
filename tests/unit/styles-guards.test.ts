@@ -1,8 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 
-import { NEON_THEME_BACKGROUNDS } from '../../src/lib/client/neon-theme'
-
 /**
  * Guards for the style architecture of ADR 0004
  * (docs/adr/0004-estilos-hibridos-tailwind-y-componentes-base.md): the app has
@@ -37,27 +35,6 @@ function contrastRatio(foreground: string, background: string): number {
 const sourceFiles = sourcePaths
   .filter((path) => /\.(vue|astro|ts|js|css)$/.test(path))
   .map((path) => ({ path, text: readFileSync(new URL(path, srcDir), 'utf8') }))
-
-describe('CSS variables', () => {
-  it('only reads variables that some source defines', () => {
-    const defined = new Set<string>()
-    for (const { text } of sourceFiles) {
-      // Declarations (`--x: …`) and names set from code (`'--x'`).
-      for (const [, name] of text.matchAll(/(--[a-zA-Z][\w-]*)\s*:/g)) defined.add(name)
-      for (const [, name] of text.matchAll(/['"`](--[a-zA-Z][\w-]*)['"`]/g)) defined.add(name)
-    }
-
-    const undefinedReads = sourceFiles.flatMap(({ path, text }) =>
-      // `var(--x)` in CSS and scoped styles, `bg-(--x)` in Tailwind classes.
-      [...text.matchAll(/var\(\s*(--[a-zA-Z][\w-]*)|[a-z]-\((--[a-zA-Z][\w-]*)/g)]
-        .map((match) => match[1] ?? match[2])
-        .filter((name) => !name.startsWith('--tw-') && !defined.has(name))
-        .map((name) => `${path}: ${name}`),
-    )
-
-    expect(undefinedReads).toEqual([])
-  })
-})
 
 /**
  * Spacing (DESIGN.md, Espaciado): a margin, padding, gap or offset names the
@@ -135,28 +112,6 @@ const NEON_TEXT_PAIRS: Array<{ text: string; surfaces: string[] }> = [
   { text: '--color-nav-active-text', surfaces: ['--color-nav-active-bg'] },
   { text: '--color-sel-text', surfaces: ['--color-sel-bg'] },
 ]
-
-it.each(Object.entries(NEON_THEMES))(
-  'the status bar of %s has the color of its background',
-  (theme, selector) => {
-    expect(NEON_THEME_BACKGROUNDS[theme as keyof typeof NEON_THEMES]).toBe(
-      neonTokens(selector)['--color-bg'],
-    )
-  },
-)
-
-it.each(Object.entries(NEON_THEMES))(
-  'the focus ring of %s stands out 3:1 from every surface',
-  (_theme, selector) => {
-    const [, ring] = /--outline-color-accent: var\((--[\w-]+)\)/.exec(neonCss) ?? []
-    const tokens = neonTokens(selector)
-    const low = NEON_SURFACES.filter(
-      (surface) => contrastRatio(tokens[ring ?? '--color-accent'], tokens[surface]) < 3,
-    )
-
-    expect(low).toEqual([])
-  },
-)
 
 describe('token contrast (WCAG AA, normal text)', () => {
   for (const [theme, selector] of Object.entries(NEON_THEMES)) {

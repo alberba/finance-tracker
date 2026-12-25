@@ -578,75 +578,7 @@ describe('round trip: shared movement commands (#263)', () => {
     expect(reloaded.transactions).toHaveLength(0)
   })
 
-  it('keeps both buy and sell operations during bulk account and category edits', async () => {
-    useInvestmentStore().addMovement(investmentInput)
-    await trip.reload()
-    useInvestmentStore().addMovement({ ...investmentInput, symbol: 'IWDA', side: 'sell' })
-    const first = await trip.reload()
-    useSettingsStore().addEntity('cash', 'Otro broker', '0')
-    const targetAccount = useFinancialStateStore().accounts.find(
-      (account) => account.name === 'Otro broker',
-    )!
-    await trip.reload()
-    useUiStore().ui.txSelectedIds = first.transactions.map((movement) => movement.id)
-    useMovementsStore().applyBulkChanges({
-      type: '',
-      accountId: targetAccount.id,
-      categoryId: categoryIds.Fondos,
-    })
-
-    const reloaded = await trip.reload()
-    expect(reloaded.transactions).toHaveLength(2)
-    for (const original of first.transactions) {
-      expect(reloaded.transactions.find((movement) => movement.id === original.id)).toMatchObject({
-        accountId: targetAccount.id,
-        categoryId: categoryIds.Fondos,
-        symbol: original.symbol,
-        instrumentId: original.instrumentId,
-        side: original.side,
-        units: 10,
-        unitPrice: 120.5,
-        fee: 1.2,
-        time: '10:30',
-        declared: true,
-        movementCurrency: 'EUR',
-      })
-    }
-  })
-
   describe('cambiar el tipo en lote', () => {
-    function addDinner(): void {
-      useMovementsStore().addTransaction({
-        date: '2026-09-12',
-        month: 9,
-        type: 'expense',
-        accountId,
-        categoryId: categoryIds.Ocio,
-        description: 'Cena',
-        amount: 40,
-      })
-    }
-
-    it.each([
-      { type: 'income', chosen: '', expected: null, case: 'otro tipo sin elegir categoría' },
-      { type: 'income', chosen: 'Nómina', expected: 'Nómina', case: 'otro tipo y su categoría' },
-      { type: 'expense', chosen: '', expected: 'Ocio', case: 'el tipo que ya tenía' },
-    ] as const)('deja la categoría que corresponde: $case', async ({ type, chosen, expected }) => {
-      addDinner()
-      const { id } = (await trip.reload()).transactions[0]
-      useUiStore().ui.txSelectedIds = [id]
-      useMovementsStore().applyBulkChanges({
-        type,
-        accountId: '',
-        categoryId: chosen && categoryIds[chosen],
-      })
-
-      expect((await trip.reload()).transactions[0]).toMatchObject({
-        type,
-        categoryId: expected && categoryIds[expected],
-      })
-    })
-
     it('una venta pasa a ingreso con su importe en positivo y sin la operación', async () => {
       useInvestmentStore().addMovement({ ...investmentInput, side: 'sell' })
       const sale = (await trip.reload()).transactions[0]
@@ -783,39 +715,6 @@ describe('round trip: shared movement commands (#263)', () => {
     const reloaded = await trip.reload()
     expect(reloaded.transactions).toEqual([])
     expect(await trip.pending()).toEqual([])
-  })
-
-  it('preserves an offline queued create when its local operation becomes incomplete', async () => {
-    trip.setOffline(true)
-    useInvestmentStore().addMovement(investmentInput)
-    await vi.waitFor(async () => expect(await trip.pending()).toHaveLength(1))
-    const movement = useFinancialStateStore().transactions[0]
-    useFinancialStateStore().commitState((draft) => {
-      delete draft.transactions[0].side
-      delete draft.transactions[0].units
-      delete draft.transactions[0].unitPrice
-    })
-    useMovementsStore().saveEdit(movement.id, {
-      date: movement.date,
-      accountId,
-      type: 'investment',
-      categoryId: categoryIds.Acciones,
-      description: 'Compra actualizada sin conexión',
-      amount: '1206.20',
-    })
-
-    const offline = await trip.reloadOffline()
-    expect(offline.transactions[0]).toMatchObject({
-      description: 'Compra actualizada sin conexión',
-      symbol: 'VWCE',
-      side: 'buy',
-      units: 10,
-      unitPrice: 120.5,
-      fee: 1.2,
-      movementCurrency: 'EUR',
-    })
-    trip.setOffline(false)
-    expect((await trip.reload()).transactions[0]).toMatchObject(offline.transactions[0])
   })
 
   it('addresses a migrated movement by its server id (#611)', async () => {

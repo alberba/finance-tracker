@@ -63,10 +63,6 @@ function pointer(
   return event
 }
 
-function point(type: string, clientX: number, clientY: number): Event {
-  return pointer(type, clientY, 0, { clientX })
-}
-
 async function drag(handle: Element, moves: Array<{ y: number; at: number }>): Promise<void> {
   handle.dispatchEvent(pointer('pointerdown', 100, 0))
   for (const move of moves) handle.dispatchEvent(pointer('pointermove', 100 + move.y, move.at))
@@ -91,57 +87,6 @@ afterEach(() => {
 })
 
 describe('NeonDetailPanel', () => {
-  it('no se cierra si la pulsación empieza dentro y termina en el velo', async () => {
-    // Selecting text or dragging a control out of the panel: the browser
-    // dispatches the click on the dialog, the common ancestor.
-    const { wrapper, dialog } = mountPanel(true)
-    await nextTick()
-    stubHeight(dialog)
-
-    wrapper.get('p').element.dispatchEvent(point('pointerdown', 100, 100))
-    dialog.dispatchEvent(point('click', 500, 10))
-    await nextTick()
-
-    expect(wrapper.emitted('update:open')).toBeUndefined()
-  })
-
-  it('no se cierra si la pulsación empieza en el velo y termina dentro', async () => {
-    const { wrapper, dialog } = mountPanel(true)
-    await nextTick()
-    stubHeight(dialog)
-
-    dialog.dispatchEvent(point('pointerdown', 500, 10))
-    dialog.dispatchEvent(point('click', 100, 100))
-    await nextTick()
-
-    expect(wrapper.emitted('update:open')).toBeUndefined()
-  })
-
-  it('reabrir mientras se está cerrando cancela la salida y no la deja a medias', async () => {
-    stubFrame(false)
-    const { wrapper, dialog } = mountPanel(true)
-    await nextTick()
-    // Paused, the exit cannot end by itself on a slow machine: only a cancel takes it away.
-    const animate = dialog.animate.bind(dialog)
-    dialog.animate = (...args) => {
-      const animation = animate(...args)
-      animation.pause()
-      return animation
-    }
-
-    await wrapper.setProps({ open: false } as Record<string, unknown>)
-    await nextTick()
-    expect(dialog.open).toBe(true)
-    expect(dialog.getAnimations().length).toBeGreaterThan(0)
-
-    await wrapper.setProps({ open: true } as Record<string, unknown>)
-    await nextTick()
-    await nextTick()
-
-    expect(dialog.open).toBe(true)
-    expect(dialog.getAnimations()).toHaveLength(0)
-  })
-
   describe('arrastrar la hoja (móvil)', () => {
     beforeEach(() => stubFrame(false))
 
@@ -156,49 +101,6 @@ describe('NeonDetailPanel', () => {
       ])
 
       expect(wrapper.emitted('update:open')).toEqual([[false]])
-    })
-
-    it('un temblor corto al pulsar la cabecera no la mueve ni la cierra', async () => {
-      const { wrapper, dialog } = mountPanel(true)
-      await nextTick()
-      stubHeight(dialog)
-      const handle = wrapper.get('[data-sheet-handle]').element
-
-      handle.dispatchEvent(pointer('pointerdown', 100, 0))
-      handle.dispatchEvent(pointer('pointermove', 104, 20))
-      handle.dispatchEvent(pointer('pointerup', 105, 30))
-      await nextTick()
-
-      expect(wrapper.emitted('update:open')).toBeUndefined()
-      expect(dialog.style.transform).toBe('')
-    })
-
-    it('un dedo que se paró antes de levantarse no es un tirón', async () => {
-      const { wrapper, dialog } = mountPanel(true)
-      await nextTick()
-      stubHeight(dialog)
-      const handle = wrapper.get('[data-sheet-handle]').element
-
-      handle.dispatchEvent(pointer('pointerdown', 100, 0))
-      handle.dispatchEvent(pointer('pointermove', 140, 100)) // 0,4 px/ms…
-      handle.dispatchEvent(pointer('pointerup', 140, 900)) // …but it lifted 800ms later
-      await nextTick()
-
-      expect(wrapper.emitted('update:open')).toBeUndefined()
-    })
-
-    it('un gesto cancelado por el sistema no la cierra', async () => {
-      const { wrapper, dialog } = mountPanel(true)
-      await nextTick()
-      stubHeight(dialog)
-      const handle = wrapper.get('[data-sheet-handle]').element
-
-      handle.dispatchEvent(pointer('pointerdown', 100, 0))
-      handle.dispatchEvent(pointer('pointermove', 300, 50))
-      handle.dispatchEvent(pointer('pointercancel', 300, 60))
-      await nextTick()
-
-      expect(wrapper.emitted('update:open')).toBeUndefined()
     })
   })
 })

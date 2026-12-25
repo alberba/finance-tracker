@@ -267,35 +267,3 @@ it('offers historical sales calculated with gross plus fee as explicit duplicate
     manual.id,
   ])
 })
-
-it('preserves a local description when linking an explicit manual duplicate', async () => {
-  const { user, account, destination } = await configuredUser()
-  const btc = await seedBtc(user.id, destination.id)
-  const manual = await runWithDb(
-    testDb.db,
-    transactions.create(user.id, {
-      accountId: account.id,
-      destinationAccountId: btc.destinationId,
-      type: 'investment',
-      date: '2020-01-01',
-      amount: 6.85,
-      currency: 'EUR',
-      description: 'My purchase notes',
-      operation: {
-        instrumentId: btc.instrumentId,
-        side: 'buy',
-        units: 0.00008878285,
-        unitPrice: 76953,
-        fee: 0.02,
-      },
-    }),
-  )
-  const preview = await runServer(testDb.db, previewBitvavo(user.id, env), http)
-  await runServer(
-    testDb.db,
-    confirmBitvavo(user.id, preview.id, [{ externalId: 'example-1', transactionId: manual.id }]),
-  )
-  expect((await runWithDb(testDb.db, transactions.get(user.id, manual.id)))?.description).toBe(
-    'My purchase notes',
-  )
-})

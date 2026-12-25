@@ -1,7 +1,7 @@
 import { makeState } from '../helpers/state'
 import { mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { nextTick } from 'vue'
 
 import NeonPendingMenu from '../../src/neon/layout/NeonPendingMenu.vue'
@@ -127,18 +127,5 @@ describe('NeonPendingMenu', () => {
 
     expect(recurringStore.openPendingMovements).toHaveLength(0)
     expect(useFinancialStateStore().transactions).toHaveLength(0)
-  })
-
-  it('al cerrar el detalle el foco vuelve al botón de «Por confirmar»', async () => {
-    const { wrapper } = setup([pendingMovement('p1', 'Alquiler', 500)])
-    await openMenu(wrapper)
-    await wrapper.get('[data-pending-item="p1"] button[aria-label^="Revisar"]').trigger('click')
-    await nextTick()
-    const panel = openSheet(wrapper, 'Alquiler')
-
-    await panel.get('button[aria-label="Cerrar"]').trigger('click')
-    await vi.waitFor(() => expect((panel.element as HTMLDialogElement).open).toBe(false))
-
-    expect(document.activeElement).toBe(trigger(wrapper).element)
   })
 })

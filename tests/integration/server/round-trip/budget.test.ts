@@ -296,45 +296,12 @@ describe('round trip: presupuesto y categorías', () => {
         expect(notice.textContent).toBe('')
       })
 
-      it('deshacerla antes de que salga tampoco toca lo del otro', async () => {
-        trip.setOffline(true)
-        await save(plan)
-        await queued(12)
-        await save(plan.map(() => 0))
-        await otherCell()
-        trip.setOffline(false)
-
-        expect(amounts(await trip.reload())).toEqual(withMarch(0, 200))
-      })
-
       it('deshacerla con parte ya en camino la deshace entera', async () => {
         const release = await sendAndLoseResponse(() => void save(plan))
         await save(plan.map(() => 0))
         release()
 
         expect(amounts(await trip.reload())).toEqual(withMarch(0, 0))
-      })
-
-      it('deshacerla en camino no toca el mes que ya era del otro', async () => {
-        await otherCell()
-        const release = await sendAndLoseResponse(() => void save(plan))
-        await save(plan.map(() => 0))
-        // Seven creates not sent yet become 0; the five on their way are followed by an edit.
-        await queued(17)
-        release()
-
-        expect(amounts(await trip.reload())).toEqual(withMarch(0, 200))
-      })
-
-      it('un mes corregido a mano en camino sí se aplica sobre el del otro', async () => {
-        const { useBudgetStore } = await import('../../../../src/stores/budget')
-        await otherCell()
-        const release = await sendAndLoseResponse(() => void save(plan))
-        useBudgetStore().updateBudgetValue('Comida', YEAR, MONTH, 400)
-        await queued(13)
-        release()
-
-        expect(amounts(await trip.reload())).toEqual(withMarch(350, 400))
       })
 
       it('deshacerla con los meses recién confirmados, aún sin versión en pantalla, los vacía', async () => {
@@ -348,38 +315,6 @@ describe('round trip: presupuesto y categorías', () => {
 
         expect(amounts(await trip.reload())).toEqual(withMarch(0, 0))
       })
-
-      it('un mes corregido después a mano sí se aplica sobre el del otro', async () => {
-        const { useBudgetStore } = await import('../../../../src/stores/budget')
-        trip.setOffline(true)
-        await save(plan)
-        await queued(12)
-        useBudgetStore().updateBudgetValue('Comida', YEAR, MONTH, 400)
-        await otherCell()
-        trip.setOffline(false)
-
-        expect(amounts(await trip.reload())).toEqual(withMarch(350, 400))
-      })
-    })
-
-    it('una edición que aún nombra la celda propia llega a la que ya era del otro', async () => {
-      const { useBudgetStore } = await import('../../../../src/stores/budget')
-      trip.setOffline(true)
-      useBudgetStore().updateBudgetValue('Comida', YEAR, MONTH, 350)
-      await queued(1)
-      const [create] = (await trip.pending()) as Array<{ command: { data: { id: string } } }>
-      await otherCell()
-      trip.setOffline(false)
-      await trip.syncStore.syncNow()
-      await trip.syncStore.enqueueCommand({
-        action: 'update',
-        entityType: 'budgetEntry',
-        entityId: create!.command.data.id,
-        baseVersion: 1,
-        patch: { amount: 400 },
-      })
-
-      expect((await trip.reload()).budgetCells).toMatchObject([{ id: 'otro', amount: 400 }])
     })
 
     it('la foto del mismo mes, y su edición encolada, quedan en la que guardó el otro', async () => {

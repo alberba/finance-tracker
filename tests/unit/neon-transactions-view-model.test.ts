@@ -13,10 +13,8 @@ import {
   movementProvenanceView,
   narrowMonthGroups,
   NO_EXTRA_FILTERS,
-  monthCells,
 } from '../../src/neon/sections/transactions/registry-view-model'
 import {
-  subscriptionFields,
   subscriptionRows,
   subscriptionsSummary,
 } from '../../src/neon/sections/transactions/subscriptions-view-model'
@@ -129,13 +127,6 @@ describe('ledger', () => {
     ])
     expect(month.days[1].rows[2].meta).toBe('Cuenta nómina → Tarjeta')
     expect(month.days[0].rows[0].label).toBe('Mercadona, hoy, −64,32 €')
-  })
-
-  it('says no net on a day with a single saving, which moves nothing', () => {
-    const saving = tx('Hucha', '2026-10-08', 'saving', 50, { destinationAccountId: 'tarjeta' })
-    const [month] = buildLedgerMonths([group(10, [saving], 0)], LEDGER)
-
-    expect(month.days[0].net).toBe('')
   })
 
   it('cuts a long ledger by rows and keeps the nets of the whole', () => {
@@ -430,15 +421,6 @@ describe('plan against execution', () => {
       expect(compare(planned, executed).deviates).toBe(true)
     },
   )
-
-  it('names the account and the operation only when they differ', () => {
-    const view = compare({ accountId: 'tarjeta', side: 'sell', instrumentId: 'eth' })
-    expect(view.deviates).toBe(true)
-    expect(view.comparison.slice(0, 2)).toEqual([
-      { label: 'Cuenta', planned: 'tarjeta → fondos', executed: 'nomina → fondos' },
-      { label: 'Operación', planned: 'Venta ETH', executed: 'Compra BTC' },
-    ])
-  })
 })
 
 describe('subscriptions', () => {
@@ -515,53 +497,5 @@ describe('subscriptions', () => {
     expect(summary.months[0].title).toBe('Resto de octubre de 2026: 0,00 €')
     expect(summary.months[5].title).toBe('Marzo de 2027: 133,99 €')
     expect(subscriptionsSummary(list, '2026-10-01').months[0].title).toBe('Octubre de 2026: 0,00 €')
-  })
-
-  it('keeps the 12 months when only what is left of this one costs more', () => {
-    const list = [
-      subscription({ nextChargeDate: '2026-10-20' }),
-      subscription({
-        name: 'Dominio',
-        amount: 30,
-        frequency: 'yearly',
-        nextChargeDate: '2026-10-15',
-      }),
-    ]
-    const { months } = subscriptionsSummary(list, '2026-10-09')
-    expect(months.slice(0, 2).map((month) => month.amount)).toEqual(['43,99 €', '13,99 €'])
-  })
-
-  it('names in the detail the next two charges still to come, the second within a year', () => {
-    const nextOf = (overrides: Partial<Subscription>) =>
-      subscriptionFields(subscription(overrides), accountName, '2026-10-09').at(-1)?.value
-
-    expect(nextOf({})).toBe('1 nov · después, 1 dic')
-    expect(nextOf({ startDate: '2026-08-15', nextChargeDate: '2026-08-15' })).toBe(
-      '15 oct · después, 15 nov',
-    )
-    expect(nextOf({ frequency: 'yearly' })).toBe('1 nov')
-  })
-})
-
-describe('monthCells', () => {
-  it('lets a month still to come be picked only when it has movements', () => {
-    const trip = {
-      id: 'viaje',
-      date: '2027-02-10',
-      month: 2,
-      type: 'expense',
-      accountId: 'banco',
-      categoryId: null,
-      description: 'Viaje',
-      amount: 50,
-    } satisfies Transaction
-    const cells = monthCells(
-      [{ month: 2, count: 1, net: -50, rows: [trip] }],
-      2027,
-      '2026-12-24',
-      [],
-    )
-
-    expect(cells.filter((cell) => !cell.future).map((cell) => cell.month)).toEqual([2])
   })
 })

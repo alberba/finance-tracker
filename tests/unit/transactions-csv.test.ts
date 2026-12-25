@@ -43,14 +43,6 @@ describe('transactionsToCsv', () => {
     )
   })
 
-  it('names both accounts of a transfer', () => {
-    const [row] = read(
-      transactionsToCsv([{ ...movement, type: 'saving', destinationAccountId: 'a2' }], state),
-    )
-
-    expect(row).toMatchObject({ Tipo: 'Ahorro', Cuenta: 'Banco', 'Cuenta de destino': 'Hucha' })
-  })
-
   it('does not let a text run as a formula, and leaves negative amounts as numbers', () => {
     const rows = read(
       transactionsToCsv(

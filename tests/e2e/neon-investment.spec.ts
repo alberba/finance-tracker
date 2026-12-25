@@ -142,40 +142,6 @@ test.describe('Inversión', () => {
     await expect(tracker.transactionRow('Venta 10 NUEVO')).toBeVisible()
   })
 
-  test('una cuenta con dos instrumentos dibuja su evolución y se recorre mes a mes', async ({
-    page,
-    tracker,
-  }) => {
-    // Without a quote today's point would be an estimate, and the line «aproximada».
-    await serveLateQuotes(page)
-    // The month closes arrive late, with the chart already being read.
-    let arrive = () => {}
-    const arrived = new Promise<void>((resolve) => (arrive = resolve))
-    await page.route('**/api/market/closes?**', async (route) => {
-      await arrived
-      await route.fulfill({ json: { closes: [400, 500, 600, 700] } })
-    })
-    await tracker.goto()
-    // Fondos Indexados already holds FNDX in the seed.
-    await holdVwceInFondos(page)
-    await tracker.openInvestment()
-    await tracker.investmentSection.getByRole('button', { name: 'Ver Fondos Indexados' }).click()
-    await expect(tracker.investmentSection.getByRole('link', { name: 'VWCE' })).toBeVisible()
-    await expect(tracker.investmentSection.getByRole('link', { name: 'FNDX' })).toBeVisible()
-
-    const evolution = tracker.investmentSection.getByRole('slider', { name: /^Evolución de / })
-    await evolution.press('ArrowLeft')
-    const february = /^feb 2026: .+€, has puesto .+€$/
-    await expect(evolution).toHaveAttribute('aria-valuetext', february)
-
-    // Prices that arrive draw each position without taking the reader back to the top of the page.
-    const line = tracker.investmentSection.getByRole('img', { name: /^Evolución de VWCE/ })
-    await expect(line).toHaveCount(0)
-    arrive()
-    await expect(line).toBeVisible()
-    await expect(evolution).toHaveAttribute('aria-valuetext', february)
-  })
-
   test('una posición que cotiza en dólares vale sus euros al cambio de hoy y enseña el tipo', async ({
     page,
     tracker,

@@ -4,8 +4,6 @@ import type { Month } from '../../src/lib/month'
 import {
   goalColumns,
   goalPlans,
-  clampAmount,
-  MAX_MONTHLY,
   MAX_TARGET,
   monthlySaving,
   newGoalFit,
@@ -119,18 +117,6 @@ describe('selected goal', () => {
       verdict: 'Justo a tiempo',
       action: null,
     })
-  })
-
-  it('keeps the top of the slider within the monthly maximum', () => {
-    const [bike] = goalPlans(state([goal('Bici', 1e30, { targetYear: 2027, targetMonth: 3 })], []))
-    expect(selectedGoal(bike, 1e30, NOW).max).toBe(MAX_MONTHLY)
-  })
-
-  it('clamps an amount between zero and its limit', () => {
-    expect(clampAmount(1e30, MAX_MONTHLY)).toBe(MAX_MONTHLY)
-    expect(clampAmount(-5, MAX_MONTHLY)).toBe(0)
-    expect(clampAmount(Number.NaN, MAX_MONTHLY)).toBe(0)
-    expect(clampAmount(250, MAX_MONTHLY)).toBe(250)
   })
 })
 

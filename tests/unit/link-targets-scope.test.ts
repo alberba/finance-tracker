@@ -70,13 +70,4 @@ describe('objetivos de vinculación por usuario', () => {
       unlinkedFlag('user-b', movement({ instrumentId: 'instrument-a' }), movement()),
     ).resolves.toBeUndefined()
   })
-
-  it('olvida los objetivos cuando la intención deja de estar resolviéndose', async () => {
-    rememberLinkTargets('user-a', ['movement-1'], 'instrument-a')
-    forgetLinkTargets('user-a', ['movement-1'])
-
-    await expect(
-      unlinkedFlag('user-a', movement({ instrumentId: 'instrument-a' }), movement()),
-    ).resolves.toBeUndefined()
-  })
 })

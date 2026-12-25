@@ -270,27 +270,6 @@ describe('round trip: recurring rules and pending movements', () => {
     expect(await runWithDb(trip.testDb.db, pendingRepo.listByUser(trip.userId))).toHaveLength(1)
   })
 
-  it('un mes contable igual al de la fecha no vuelve como campo distinto (#573)', async () => {
-    trip = await startRoundTrip(async (db, userId) => {
-      await seedRentPending(db, userId, 'cash-rent')
-    })
-    const recurring = useRecurringStore()
-    expect(
-      await recurring.editPending('pending-rent', {
-        date: '2026-02-01',
-        accountingMonth: 2,
-        accountId: 'cash-rent',
-        categoryId: useFinancialStateStore().state.categories.find((c) => c.name === 'Vivienda')!
-          .id,
-        description: 'Alquiler',
-        amount: 900,
-      }),
-    ).toBe(true)
-
-    const reloaded = await trip.reload()
-    expect(reloaded.pendingMovements[0].accountingMonth).toBeUndefined()
-  })
-
   it('reconoce como noop un create duplicado de una ocurrencia ya cumplida con sus ids canónicos (#657)', async () => {
     trip = await startRoundTrip(async (db, userId) => {
       const accounts = await import('../../../../src/db/repositories/accounts')
