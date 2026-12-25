@@ -47,6 +47,7 @@ function createState(subscription: Subscription): State {
     quotes: {},
     recurringRules: [],
     pendingMovements: [],
+    connectionAttention: [],
     stockEvents: { enabled: false, apiKey: '', symbolMappings: [] },
   }
 }

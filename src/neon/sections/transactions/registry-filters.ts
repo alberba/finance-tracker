@@ -34,21 +34,24 @@ export function useRegistryFilters(extra: Ref<ExtraFilters>) {
 
   const accountOptions = computed<FilterOption[]>(() => [
     { value: '', label: 'Todas' },
-    ...financialStateStore.cashAccounts.map((account) => ({ value: account.id, label: account.name })),
+    ...financialStateStore.cashAccounts.map((account) => ({
+      value: account.id,
+      label: account.name,
+    })),
   ])
   const account = computed(() => filters.accountIds[0] ?? '')
   const accountLabel = computed(
     () => accountOptions.value.find((option) => option.value === account.value)?.label ?? 'Todas',
   )
 
-  function setType(value: string): void {
-    swapLedger(() => {
+  function setType(value: string): Promise<void> {
+    return swapLedger(() => {
       filters.types = value ? [value as (typeof TYPE_CHIPS)[number]['value']] : []
     })
   }
 
-  function setAccount(value: string): void {
-    swapLedger(() => {
+  function setAccount(value: string): Promise<void> {
+    return swapLedger(() => {
       filters.accountIds = value ? [value] : []
     })
   }
@@ -57,8 +60,8 @@ export function useRegistryFilters(extra: Ref<ExtraFilters>) {
     extra.value = { ...extra.value, [key]: value }
   }
 
-  function clearExtra(keys: Array<keyof ExtraFilters>): void {
-    swapLedger(() => {
+  function clearExtra(keys: Array<keyof ExtraFilters>): Promise<void> {
+    return swapLedger(() => {
       extra.value = {
         ...extra.value,
         ...Object.fromEntries(keys.map((key) => [key, NO_EXTRA_FILTERS[key]])),

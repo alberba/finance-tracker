@@ -105,6 +105,13 @@ describe('buildMonthGroups', () => {
       NEWEST_FIRST,
       (tx) => tx.categoryId ?? '',
     )
+    const withoutAccent = buildMonthGroups(
+      transactions,
+      2026,
+      { ...NO_FILTERS, search: 'alimentacion' },
+      NEWEST_FIRST,
+      (tx) => (tx.id === 'vwce' ? 'Alimentación' : ''),
+    )
     const byAccount = buildMonthGroups(
       transactions,
       2026,
@@ -117,6 +124,7 @@ describe('buildMonthGroups', () => {
       'nomina-ago',
     ])
     expect(bySearch.flatMap((group) => group.rows.map((row) => row.id))).toEqual(['mercadona'])
+    expect(withoutAccent.flatMap((group) => group.rows.map((row) => row.id))).toEqual(['vwce'])
     expect(byAccount.flatMap((group) => group.rows.map((row) => row.id))).toEqual(['vwce'])
   })
 })

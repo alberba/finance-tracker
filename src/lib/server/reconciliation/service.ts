@@ -50,6 +50,7 @@ import type {
   UpdateProviderFinancialsInput,
 } from '../../../db/repositories/transactions'
 import {
+  LINK_REASON,
   localExecutionDateTime,
   matchProviderOperation,
   normalizeReconciliationSymbol,
@@ -193,14 +194,6 @@ interface AppliedLink {
   occurrence?: PendingMovementRow
   movementUpdated: boolean
 }
-
-const LINK_REASON = {
-  recurringOccurrence: 'Ocurrencia recurrente',
-  manualMovement: 'Movimiento manual',
-  imported: 'Importación',
-  explicitOccurrence: 'Ocurrencia recurrente (resolución explícita)',
-  explicitMovement: 'Movimiento manual (resolución explícita)',
-} as const
 
 function cleanText(value: string | number | null | undefined): string | null {
   if (value === null || value === undefined) return null
@@ -520,6 +513,15 @@ function isCorrection(
     existing.compatibility !== normalized.adapterCompatibility ||
     (existing.compatibilityReason ?? null) !== normalized.adapterReason
   )
+}
+
+/** Whether a new reading says nothing the stored record did not already say. */
+export function isStoredReading(
+  existing: ProviderOperationRow,
+  input: ReconcileProviderOperationInput,
+): boolean {
+  const normalized = normalizeInput(input)
+  return !normalized.invalidDecimal && !providerFieldsChanged(existing, normalized.fields)
 }
 
 function defaultDescription(fields: OperationFields, symbol: string | null): string {

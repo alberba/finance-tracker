@@ -1,5 +1,6 @@
 import { formatDayMonth, formatDecimal, formatMoney, formatUnitPrice } from '../../../lib/format'
 import { exchangeRateOf, movementAmounts } from '../../../domain/investment/operation-exchange'
+import { latestFirst } from '../../../domain/transactions/order'
 import { round2 } from '../../../lib/number'
 import { providerDisplayName } from '../../providers'
 import type { InvestmentSide, Transaction } from '../../../scripts/types'
@@ -35,9 +36,12 @@ export function isOperation(tx: Transaction): boolean {
   return !!tx.side && Number(tx.units) > 0
 }
 
-/** Newest first: by date, then by time. */
-export function newestFirst(a: Transaction, b: Transaction): number {
-  return b.date.localeCompare(a.date) || String(b.time ?? '').localeCompare(String(a.time ?? ''))
+/** Newest first: by date, by time and, without one, the last written. */
+export function newestFirst(transactions: readonly Transaction[]): Transaction[] {
+  return latestFirst(transactions).sort(
+    (a, b) =>
+      b.date.localeCompare(a.date) || String(b.time ?? '').localeCompare(String(a.time ?? '')),
+  )
 }
 
 const OPERATION_NAMES: Record<InvestmentSide, string> = {

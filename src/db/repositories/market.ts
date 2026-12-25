@@ -306,15 +306,18 @@ async function createUserInstrumentSql(
   return row
 }
 
-/** The tracking link for a catalog instrument, creating it when the user does not track it yet. */
+/** The tracking link for a catalog instrument, and whether the user did not track it yet. */
 async function ensureUserInstrumentSql(
   db: Db,
   userId: string,
   instrumentId: string,
-): Promise<UserInstrumentRow> {
-  const catalog = await getInstrumentSql(db, instrumentId)
-  if (!catalog) throw new RejectedCommandError('Instrumento no encontrado.')
-  return createUserInstrumentSql(db, userId, { instrumentId: catalog.id })
+): Promise<{ userInstrument: UserInstrumentRow; created: boolean }> {
+  const existing = await getUserInstrumentByInstrumentSql(db, userId, instrumentId)
+  if (existing) return { userInstrument: existing, created: false }
+  return {
+    userInstrument: await createUserInstrumentSql(db, userId, { instrumentId }),
+    created: true,
+  }
 }
 
 async function updateUserInstrumentSql(
