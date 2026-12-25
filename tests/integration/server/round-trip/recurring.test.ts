@@ -4,6 +4,7 @@ import { useFinancialStateStore } from '../../../../src/stores/financial-state'
 import { useMovementsStore } from '../../../../src/stores/movements'
 import { useRecurringStore } from '../../../../src/stores/recurring'
 import { startRoundTrip, type RoundTrip } from './harness'
+import { pendingMovements as pendingRows } from '../../../../src/db/schema'
 import { runWithDb } from '../../../../src/db/database'
 import * as pendingMovements from '../../../../src/db/repositories/pending-movements'
 import * as rules from '../../../../src/db/repositories/recurring-rules'
@@ -504,8 +505,8 @@ describe('round trip: recurring rules and pending movements', () => {
       },
     )
 
-    it('una atascada que otro dispositivo ya confirmó con otro importe retira su gasto y deja el del otro', async () => {
-      const trip = await leaveStuck()
+    /** Another device confirms the same February with its own corrected movement. */
+    async function confirmElsewhere(trip: RoundTrip): Promise<void> {
       const { categoryId } = useRecurringStore().rules[0]
       await trip.asOtherDevice([
         {
@@ -537,6 +538,27 @@ describe('round trip: recurring rules and pending movements', () => {
           },
         },
       ])
+    }
+
+    /** The recovery of a stuck confirmation that is still good: its own movement, linked once. */
+    async function expectRecovered(trip: RoundTrip & { stuck: string }): Promise<void> {
+      const state = await trip.reload()
+      expect(trip.syncStore.failedIntentCount).toBe(0)
+      expect(state.transactions.map((item) => item.id)).toEqual([trip.stuck])
+      expect(state.pendingMovements.find((item) => item.id === 'pending-rent')).toMatchObject({
+        status: 'confirmed',
+        transactionId: trip.stuck,
+      })
+    }
+
+    async function serverVersion(trip: RoundTrip): Promise<number> {
+      const row = await runWithDb(trip.testDb.db, pendingMovements.get(trip.userId, 'pending-rent'))
+      return row!.version
+    }
+
+    it('una atascada que otro dispositivo ya confirmó con otro importe retira su gasto y deja el del otro', async () => {
+      const trip = await leaveStuck()
+      await confirmElsewhere(trip)
 
       await trip.reboot()
       const synced = await trip.reload()
@@ -551,6 +573,103 @@ describe('round trip: recurring rules and pending movements', () => {
       expect(synced.pendingMovements.find((item) => item.id === 'pending-rent')).toMatchObject({
         transactionId: 'corrected-tx',
         amount: 945,
+      })
+    })
+
+    it('una atascada no se resuelve con la copia guardada: si el otro dispositivo borró su gasto, queda el de este', async () => {
+      const trip = await leaveStuck()
+      const { intent } = (await trip.intents()).find(
+        (view) => view.intent.kind === 'pendingConfirmation',
+      )!
+      // This device sees the other's confirmation while its own is refused for something else.
+      await trip.syncStore.failIntent(intent.id, 'Otro motivo.')
+      await confirmElsewhere(trip)
+      await trip.reload()
+      await trip.syncStore.failIntent(intent.id, 'Ya existe una ocurrencia para esa regla y fecha.')
+      await trip.asOtherDevice([
+        {
+          commandId: 'corrected-removed',
+          action: 'remove',
+          entityType: 'transaction',
+          entityId: 'corrected-tx',
+          baseVersion: 1,
+        },
+      ])
+
+      await trip.reboot()
+      await expectRecovered(trip)
+    })
+
+    it('una atascada sin copia guardada no se toma por deshecha', async () => {
+      const trip = await leaveStuck()
+      await trip.syncStore.dispose()
+      await new Promise<void>((resolve, reject) => {
+        const request = indexedDB.deleteDatabase(`finance-tracker-cache:${trip.userId}`)
+        request.onsuccess = () => resolve()
+        request.onerror = () => reject(request.error)
+      })
+
+      await trip.reboot()
+      await expectRecovered(trip)
+    })
+
+    it('una atascada que otro dispositivo confirmó y deshizo se enlaza sobre la versión del servidor', async () => {
+      const trip = await leaveStuck()
+      await confirmElsewhere(trip)
+      await trip.asOtherDevice([
+        {
+          commandId: 'corrected-removed',
+          action: 'remove',
+          entityType: 'transaction',
+          entityId: 'corrected-tx',
+          baseVersion: 1,
+        },
+      ])
+      const sent = trip.commandBatches().length
+
+      await trip.reboot()
+      await expectRecovered(trip)
+      expect(trip.commandBatches()).toHaveLength(sent + 1)
+    })
+
+    it('si el servidor rechaza siempre la versión, deja de reenviar y ofrece reintentar', async () => {
+      const trip = await leaveStuck()
+      // As after restoring a backup: the server goes back behind the version this device saw.
+      const seen = await serverVersion(trip)
+      await trip.testDb.db.update(pendingRows).set({ version: seen - 1 })
+      const sent = trip.commandBatches().length
+
+      await trip.reboot()
+      await trip.reload()
+      expect(trip.syncStore.failedIntentCount).toBe(1)
+      expect(trip.commandBatches().length - sent).toBe(5)
+    })
+
+    it('una a medias cuyo pendiente aún no llegó al servidor no se cierra: se podría confirmar dos veces', async () => {
+      const opened = (trip = await openRent('2026-03-02'))
+      await opened.reload()
+      opened.setOffline(true)
+      await useRecurringStore().refreshPending()
+      const march = useRecurringStore().pendingMovements.find(
+        (item) => item.occurrenceDate === '2026-03-01',
+      )!
+      await useRecurringStore().confirmPending(march.id)
+      const created = (
+        (await opened.pending()) as Array<{
+          command: { commandId: string; action: string; entityType: string }
+        }>
+      ).find(
+        ({ command }) => command.action === 'create' && command.entityType === 'pendingMovement',
+      )!
+      opened.rejectSyncCommand(created.command.commandId, 'Rechazada.')
+      opened.setOffline(false)
+      await opened.reboot()
+      await useRecurringStore().discardConfirmation(march.id)
+      await opened.reboot()
+
+      expect(await useRecurringStore().pendingConfirmationStatus(march.id)).toMatchObject({
+        movementConfirmed: true,
+        pendingLinked: false,
       })
     })
 

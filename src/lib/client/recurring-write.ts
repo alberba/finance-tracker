@@ -177,7 +177,6 @@ interface StoredDecision {
   originalOccurrenceDate: string
   adopted: boolean
   adoptedEditPending: boolean
-  adoptedEditApplied: boolean
   resolutionNotice: string | null
 }
 
@@ -308,10 +307,12 @@ export function confirmPendingMovement(
  * Before publishing it adopts any server-confirmed occurrence link (#658), so
  * an offline confirmation replaced by a canonical Movement never creates a
  * ghost one. `publish: false` keeps the startup projection offline-safe while
- * the full bootstrap/pull runs first.
+ * the full bootstrap/pull runs first. `downloaded` says the server's state was
+ * just read: only then is a half-done confirmation recovered or closed, because
+ * an old copy, or none, would take what it lacks for removed.
  */
 export function resumePendingConfirmations(
-  options: { publish?: boolean } = {},
+  options: { publish?: boolean; downloaded?: boolean } = {},
 ): Effect.Effect<void, IntentionError, ClientRuntimeServices> {
   const publish = options.publish !== false
   return Effect.gen(function* () {
@@ -322,7 +323,7 @@ export function resumePendingConfirmations(
     for (const view of views) {
       if (view.intent.kind !== PENDING_CONFIRMATION_KIND) continue
       if (view.intent.ownerUserId !== syncStore.userId) continue
-      let decision = decodeDecision(view.intent.payload)
+      const decision = decodeDecision(view.intent.payload)
       if (!decision) {
         if (!isUnresolvedIntent(view.intent)) continue
         // An unreadable stored request can never rebuild its commands: fail
@@ -340,16 +341,15 @@ export function resumePendingConfirmations(
         }
         continue
       }
-      if (yield* closeIfUndone(view, decision)) continue
+      if (options.downloaded && (yield* closeIfUndone(view, decision))) continue
       // A definitive failure or a discard waits for the user's explicit retry.
       // If the movement was already confirmed, the pending must still be
       // re-projected as confirmed and linked after a reload: the server may
       // still report the pending row open (its update was the rejected step),
       // and reopening it locally would offer a second confirmation. The
       // reservation remains either way.
-      if (refusedForItsDate(view, decision)) {
+      if (options.downloaded && refusedForItsDate(view, decision)) {
         // Its edit is an old one: if another device fulfilled the occurrence since, that stands.
-        decision = { ...decision, adoptedEditApplied: true }
         yield* syncStore.adoptIntentResolutionEffect({
           intentId: view.intent.id,
           resolution: { occurrenceId: decision.pendingId, transactionId: null },
@@ -940,7 +940,7 @@ function adoptPendingConfirmation(
     const retireTransaction = oldTransaction
       ? { id: decision.transaction.id, baseVersion: oldTransaction.version ?? 1 }
       : null
-    const preserveEdit = txChanged && decision.edited && !decision.adoptedEditApplied
+    const preserveEdit = txChanged && decision.edited
     let commands: OutboxCommandInput[] = []
     let notice: string | null = null
     let editPublished = false
@@ -1097,15 +1097,15 @@ function buildPendingConfirmationCommand(
 ): Effect.Effect<OutboxCommandInput | null, IntentionError, ClientRuntimeServices> {
   return Effect.gen(function* () {
     // References are ids (#624). The pending update bases on the version seen
-    // at acceptance, stored with the reservation; reservations written before
-    // that fall back to the version the State carries now. Without any
-    // version the pending row has not been acknowledged yet and the
+    // at acceptance, or the current one when the server has moved on: after a
+    // conflict the accepted version alone would conflict again forever. Without
+    // any version the pending row has not been acknowledged yet and the
     // reservation waits instead of inventing a link.
-    const pendingVersion =
-      decision.pendingVersion ??
-      useFinancialStateStore().state.pendingMovements.find((item) => item.id === decision.pendingId)
-        ?.version
-    if (typeof pendingVersion !== 'number') return null
+    const current = useFinancialStateStore().state.pendingMovements.find(
+      (item) => item.id === decision.pendingId,
+    )?.version
+    if (decision.pendingVersion === undefined && current === undefined) return null
+    const pendingVersion = Math.max(decision.pendingVersion ?? 0, current ?? 0)
     const recurringRuleId = decision.ruleId
     if (!recurringRuleId) return null
     yield* awaitQueuedCreate('recurringRule', recurringRuleId)
@@ -1273,7 +1273,6 @@ function decodeDecision(payload: IntentPayload): StoredDecision | null {
     originalOccurrenceDate,
     adopted: payload.adopted === true,
     adoptedEditPending: payload.adoptedEditPending === true,
-    adoptedEditApplied: payload.adoptedEditApplied === true,
     resolutionNotice,
   }
 }
