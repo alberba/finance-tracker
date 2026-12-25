@@ -83,6 +83,24 @@ test.describe('Movimientos', () => {
     await expect(section(page).getByText('Ningún movimiento coincide')).toBeVisible()
   })
 
+  test('con la app abierta en Nochevieja, un gasto del 1 de enero sale en la lista', async ({
+    page,
+    tracker,
+  }) => {
+    await page.clock.setFixedTime(new Date('2026-12-31T22:00:00Z'))
+    await tracker.reload()
+    await tracker.open('transactions')
+
+    await page.clock.setFixedTime(new Date('2027-01-01T09:00:00Z'))
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+    await tracker.openEntrySheet()
+    await tracker.entryAmount.fill('12,50')
+    await tracker.entryNote.fill('Primer gasto del año')
+    await tracker.entrySaveButton.click()
+
+    await expect(row(page, 'Primer gasto del año')).toBeVisible()
+  })
+
   test('filtrando por inversión, el total y las categorías restan lo vendido', async ({
     page,
     tracker,
