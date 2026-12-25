@@ -2,7 +2,7 @@
 import { storeToRefs } from 'pinia'
 import { computed } from 'vue'
 
-import { formatMoney } from '../../../lib/format'
+import { useMoneyFormatter } from '../../../composables/useMoneyFormatter'
 import NeonEmptyState from '../../ui/NeonEmptyState.vue'
 import NeonWealthAccountDetail from './NeonWealthAccountDetail.vue'
 import { ACCOUNT_FILTERS, mobileAccountGroups } from './mobile-view-model'
@@ -29,6 +29,7 @@ const {
   showAccount,
 } = useWealthCover()
 const { filter } = storeToRefs(useNeonWealthScreens())
+const { formatMoney } = useMoneyFormatter()
 
 // «Cerrar marzo» while the month is open; once closed the same button reviews it.
 const closeLabel = computed(() =>

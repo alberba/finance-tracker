@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, useTemplateRef, watch } from 'vue'
 
+import { useMoneyFormatter } from '../../../composables/useMoneyFormatter'
 import type { Month } from '../../../lib/month'
 import type { AccountKind } from '../../../scripts/types'
 import NeonScrollArea from '../../ui/NeonScrollArea.vue'
@@ -17,6 +18,7 @@ const props = defineProps<{
   month: Month
 }>()
 const emit = defineEmits<{ pick: [month: Month] }>()
+const { currencySymbol } = useMoneyFormatter()
 
 const colored = computed(() =>
   props.table.rows.some((row) =>
@@ -151,7 +153,7 @@ const TONE_CLASS: Record<FigureTone, string> = {
       </div>
     </NeonScrollArea>
     <p v-if="colored" class="text-muted text-meta pt-group mt-auto">
-      En color, los cambios de más del 10 % y 300 €.
+      En color, los cambios de más del 10 % y 300 {{ currencySymbol }}.
     </p>
   </section>
 </template>

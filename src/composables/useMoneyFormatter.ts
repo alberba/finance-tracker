@@ -1,4 +1,8 @@
+import { computed } from 'vue'
+
 import {
+  currencySymbol,
+  formatAveragePrice as formatAveragePriceIn,
   formatCompactMoney,
   formatMoney as formatMoneyIn,
   formatSignedMoney as formatSignedMoneyIn,
@@ -13,12 +17,20 @@ import { useFinancialStateStore } from '../stores/financial-state'
 export function useMoneyFormatter() {
   const financialStateStore = useFinancialStateStore()
 
+  const currency = computed(() => financialStateStore.currency || 'EUR')
+  /** The symbol next to a field or a threshold in the base currency. */
+  const symbol = computed(() => currencySymbol(currency.value))
+
   function formatMoney(value: unknown): string {
-    return formatMoneyIn(value, financialStateStore.currency || 'EUR')
+    return formatMoneyIn(value, currency.value)
   }
 
   function formatSignedMoney(value: unknown): string {
-    return formatSignedMoneyIn(value, financialStateStore.currency || 'EUR')
+    return formatSignedMoneyIn(value, currency.value)
+  }
+
+  function formatAveragePrice(value: number): string {
+    return formatAveragePriceIn(value, currency.value)
   }
 
   /** A movement's amount as the user reads it: signed by its effect, or plain for a saving. */
@@ -28,8 +40,16 @@ export function useMoneyFormatter() {
   }
 
   function formatMoneyCompact(value: unknown): string {
-    return formatCompactMoney(value, financialStateStore.currency || 'EUR')
+    return formatCompactMoney(value, currency.value)
   }
 
-  return { formatMoney, formatSignedMoney, formatMovementAmount, formatMoneyCompact }
+  return {
+    currency,
+    currencySymbol: symbol,
+    formatMoney,
+    formatSignedMoney,
+    formatAveragePrice,
+    formatMovementAmount,
+    formatMoneyCompact,
+  }
 }
