@@ -94,14 +94,17 @@ jobs:
   unit:
     needs: [reuse, scope]
     if: ${{ !cancelled() && needs.scope.outputs.docs_only != 'true' && (github.event_name != 'push' || needs.reuse.outputs.reused != 'true') }}
-    name: Vitest tests
+    name: Vitest tests ${{ matrix.shard }}/2
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    strategy:
+      matrix:
+        shard: [1, 2]
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
       - name: Vitest unit, component and integration tests
-        run: bun run test
+        run: bun run test --shard=${{ matrix.shard }}/2
 
   build:
     needs: [reuse, scope]
@@ -130,39 +133,38 @@ jobs:
           retention-days: 7
 
   smoke:
-    name: PR smoke E2E
+    name: PR smoke E2E (${{ matrix.suite }})
     needs: scope
     if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.scope.outputs.docs_only != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    strategy:
+      matrix:
+        # One runner each: in a row they were the last job of the PR to finish.
+        include:
+          - suite: app
+            script: test:e2e:smoke
+          - suite: auth
+            script: test:e2e:auth
+          # bitvavo.spec.ts and movement-commands.spec.ts are @smoke but live in
+          # testIgnore for the desktop projects: the sync configuration covers them.
+          - suite: sync
+            script: test:e2e:sync
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
         with:
           playwright: true
       - name: Run smoke E2E
-        run: bun run test:e2e:smoke --reporter=dot,html
-      - name: Run authentication smoke contracts
-        run: bun run test:e2e:auth --grep @smoke --reporter=dot,html --output=test-results/auth-smoke
-        env:
-          PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report-auth-smoke
-      # bitvavo.spec.ts and movement-commands.spec.ts are @smoke but live in
-      # testIgnore for the desktop projects: run them here with the sync
-      # configuration, so the PR smoke actually covers them.
-      - name: Run sync smoke contracts
-        run: bun run test:e2e:sync --grep @smoke --reporter=dot,html --output=test-results/sync-smoke
-        env:
-          PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report-sync-smoke
+        run: bun run ${{ matrix.script }} --grep @smoke --reporter=dot,html
       - name: Upload failure report
         if: failure()
         continue-on-error: true
         uses: actions/upload-artifact@v7
         with:
-          name: playwright-report-smoke
+          name: playwright-report-smoke-${{ matrix.suite }}
           path: |
             playwright-report/
-            playwright-report-auth-smoke/
-            playwright-report-sync-smoke/
-            test-results/
+            test-results*/
           if-no-files-found: ignore
           retention-days: 7

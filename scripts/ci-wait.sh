@@ -18,7 +18,7 @@ for attempt in 1 2 3 4 5; do
   failed="$(jq -r '.[] | select(.bucket == "fail" or .bucket == "cancel") | "\(.name)\t\(.link)"' <<<"$checks")"
   [[ -n "$failed" ]] && break
   green="$(jq 'all(.[]; .bucket != "pending") and
-    any(.[]; .bucket == "pass" and (.name == "Vitest tests" or .name == "Documentation"))' <<<"$checks")"
+    any(.[]; .bucket == "pass" and (.name | startswith("Vitest tests") or . == "Documentation"))' <<<"$checks")"
   [[ "$green" == true ]] && break
 done
 [[ -n "$checks" ]] || {

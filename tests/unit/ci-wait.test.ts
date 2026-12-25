@@ -45,7 +45,7 @@ esac
 
 describe('ci:wait', () => {
   it('no da por verde un CI con checks pendientes si la espera se corta', () => {
-    const result = ciWait({ 'Vitest tests': 'pass', 'PR smoke E2E': 'pending' })
+    const result = ciWait({ 'Vitest tests 1/2': 'pass', 'PR smoke E2E (app)': 'pending' })
 
     expect(result.stdout).not.toContain('CI en verde')
     expect(result.stderr).toContain('sin terminar')
@@ -53,7 +53,11 @@ describe('ci:wait', () => {
   })
 
   it('reanuda la espera aunque también falle la consulta de los checks', () => {
-    const result = ciWait(undefined, { 'Vitest tests': 'pending' }, { 'Vitest tests': 'pass' })
+    const result = ciWait(
+      undefined,
+      { 'Vitest tests 1/2': 'pending' },
+      { 'Vitest tests 1/2': 'pass' },
+    )
 
     expect(result.stdout).toContain('CI en verde')
     expect(result.status).toBe(0)
