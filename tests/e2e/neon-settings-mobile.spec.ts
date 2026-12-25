@@ -280,3 +280,11 @@ test('con un año de trabajo pasado, ninguna portada dice que sus cifras son de 
   await tracker.openInvestment()
   await expect(tracker.section('investment').getByText('Valor a 31 dic 2024')).toBeVisible()
 })
+
+test('con la letra al doble, «Más secciones» se abre con un toque y no lo tapa «Apuntar»', async ({
+  page,
+}) => {
+  await page.addStyleTag({ content: 'html { font-size: 200% !important }' })
+  await page.getByRole('button', { name: 'Más secciones' }).click()
+  await expect(page.getByRole('dialog', { name: 'Más secciones' })).toBeVisible()
+})

@@ -37,7 +37,7 @@ const SLOTS =
 
 <nav
   class:list={[
-    'group/nav bg-panel border-line frame:hidden fixed inset-s-sibling inset-e-sibling inset-be-[calc(var(--spacing-group)+env(safe-area-inset-bottom,0px))] z-30 flex h-16 items-center rounded-full border px-item shadow-[0_10px_24px_oklch(0%_0_none/0.35)] [:root:has([data-fab-apuntar]):not(:has([data-bottom-dock]))_&]:inset-e-[84px]',
+    'group/nav bg-panel border-line frame:hidden fixed inset-s-sibling inset-e-sibling inset-be-[calc(var(--spacing-group)+env(safe-area-inset-bottom,0px))] z-30 flex h-16 items-center rounded-full border px-item shadow-[0_10px_24px_oklch(0%_0_none/0.35)] [:root:has([data-fab-apuntar]):not(:has([data-bottom-dock]))_&]:inset-e-[5.25rem]',
     SLOTS,
   ]}
   aria-label="Navegación principal"
@@ -95,10 +95,10 @@ const SLOTS =
     <span id="more-reports-updates" class="sr-only" data-reports-count-spoken></span>
   </button>
   <span
-    class="pointer-events-none absolute inset-y-0 inset-s-item grid w-[calc((100%-2*var(--spacing-item))/4)] translate-x-[calc(var(--nav-i,0)*100%)] place-items-center opacity-0 group-has-[>[aria-current=page]]/nav:opacity-100 group-has-[>[data-active=true]]/nav:opacity-100 motion-safe:transition-[translate,opacity] motion-safe:duration-[420ms,160ms] motion-safe:ease-[cubic-bezier(0.32,0.72,0,1)]"
+    class="pointer-events-none absolute inset-y-0 inset-s-item grid w-[calc((100%-2*var(--spacing-item))/4)] translate-x-[calc(var(--nav-i,0)*100%)] grid-cols-1 place-items-center opacity-0 group-has-[>[aria-current=page]]/nav:opacity-100 group-has-[>[data-active=true]]/nav:opacity-100 motion-safe:transition-[translate,opacity] motion-safe:duration-[420ms,160ms] motion-safe:ease-[cubic-bezier(0.32,0.72,0,1)]"
     data-nav-indicator
     aria-hidden="true"
   >
-    <span class="rounded-pill h-10 w-13 bg-[color-mix(in_oklch,var(--color-accent)_24%,transparent)]"></span>
+    <span class="rounded-pill h-10 w-13 max-w-full bg-[color-mix(in_oklch,var(--color-accent)_24%,transparent)]"></span>
   </span>
 </nav>
