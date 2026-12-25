@@ -105,8 +105,20 @@ export function signedPct(value: number, digits = 1): string {
 }
 
 /** A simple return; «—» when nothing went in, for «0 %» would say it neither won nor lost. */
-function returnText(pct: number, invested: number): string {
+export function returnText(pct: number, invested: number): string {
   return invested > 0 ? signedPct(pct) : '—'
+}
+
+/** The tone of a simple return: its gain's, or neutral when nothing went in and it reads «—». */
+function returnTone(gain: number, invested: number): Tone {
+  return invested > 0 ? toneOf(gain) : 'neutral'
+}
+
+/** Under the simple return: the gain and what it is on, or the gain alone when nothing went in. */
+export function scoreCaption(gain: number, invested: number): string {
+  const amount = formatSignedMoney(gain)
+  if (invested > 0) return `${amount} sobre ${formatMoney(invested)}`
+  return `${amount} de ${toneOf(gain) === 'loss' ? 'pérdida' : 'ganancia'}`
 }
 
 export interface PeriodFigure {
@@ -136,7 +148,7 @@ export function periodFigures(
       label: isSimple ? 'Rentabilidad' : 'Rentabilidad TWR',
       value: isSimple ? returnText(vm.displayReturn, vm.investedCapital) : signedPct(twr),
       sub: isSimple ? formatSignedMoney(vm.gain) : '',
-      tone: toneOf(isSimple ? vm.gain : twr),
+      tone: isSimple ? returnTone(vm.gain, vm.investedCapital) : toneOf(twr),
     },
     {
       key: 'value',
@@ -495,6 +507,8 @@ export interface LeadFigure {
   /** The return: simple over what went in, or the cumulative TWR. */
   ret: string
   tone: Tone
+  /** The tone of `ret`: neutral when there is no return to tell. */
+  retTone: Tone
   /** The gain as an arrow: up unless it is a loss. */
   falling: boolean
   /** The date of the point being looked at; null at today's. */
@@ -537,6 +551,7 @@ export function leadFigure(
       : '',
     ret: isSimple ? returnText(ret, invested) : signedPct(ret),
     tone: toneOf(shown),
+    retTone: isSimple ? returnTone(gain, invested) : toneOf(ret),
     falling: shown < -0.005,
     when: at === null ? null : at === 0 ? `Inicio de ${year}` : `${MONTH_ABBR[at - 1]} ${year}`,
   }
@@ -671,7 +686,7 @@ export function accountRows(vm: InvestmentDashboardViewModel): AccountRow[] {
     const base = values[0] + Math.max(0, flows)
     const changeValue = base > 0 ? ((values[last] - values[0] - flows) / base) * 100 : 0
     const count = vm.positions.filter((held) => held.accountId === account.id).length
-    const change = signedPct(changeValue)
+    const change = returnText(changeValue, base)
     return {
       id: account.id,
       name: account.name,
@@ -683,7 +698,7 @@ export function accountRows(vm: InvestmentDashboardViewModel): AccountRow[] {
       spark: sparkPath(values.map((value, index) => value - invested[index])),
       change,
       changeTone: toneOf(changeValue),
-      sparkLabel: `${account.name}: ${change} en el periodo`,
+      sparkLabel: `${account.name}: ${base > 0 ? change : 'sin porcentaje'} en el periodo`,
       openLabel: `Ver ${account.name}`,
       gainValue: account.gain,
       changeValue,

@@ -265,8 +265,12 @@ const BLEED = '-mx-gutter'
           >
             <path :d="lead.falling ? ARROW_DOWN : ARROW_UP" />
           </svg>
-          <template v-if="lead.gain">{{ lead.gain }} ·</template>
-          {{ lead.ret }}
+          <span
+            >{{ lead.gain }}
+            <span :class="TONE_TEXT[lead.retTone]"
+              ><template v-if="lead.gain">· </template>{{ lead.ret }}</span
+            ></span
+          >
           <NeonChoiceMenu
             class="text-soft pointer-events-auto font-bold"
             look="link"

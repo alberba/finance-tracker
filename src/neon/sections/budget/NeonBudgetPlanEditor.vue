@@ -6,7 +6,7 @@ import { parseDraft } from './year-view-model'
 
 // Inline editor of one month's plan (cell of the grid or row of the month
 // list): a number field that saves on Enter, on leaving it or with its check
-// button, and is dropped on Escape. An amount that is not a number keeps the
+// button, and is dropped on Escape or when left as it was. An amount that is not a number keeps the
 // field open, flagged, on Enter, and is dropped on leaving it.
 const props = defineProps<{
   /** Saved plan, the starting text. */
@@ -19,7 +19,8 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ cancel: [] }>()
 
-const text = ref(formatDecimalInput(props.plan))
+const opened = formatDecimalInput(props.plan)
+const text = ref(opened)
 const invalid = ref(false)
 const input = useTemplateRef<HTMLInputElement>('input')
 let finished = false
@@ -33,6 +34,11 @@ onMounted(() => {
 
 function commit(): boolean {
   if (finished) return true
+  // Left as it was: saving it would undo what another device set meanwhile.
+  if (text.value === opened) {
+    cancel()
+    return true
+  }
   const value = parseDraft(text.value)
   invalid.value = value === null
   if (value === null) return false

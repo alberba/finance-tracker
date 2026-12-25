@@ -1,5 +1,6 @@
 import { formatMonthName } from '../../lib/format'
 import { ALL_MONTHS, type Month } from '../../lib/month'
+import { keepUntouched } from '../../lib/changed-fields'
 import type { OpeningBefore } from '../../domain/investment/opening'
 import { movementTypeOptions } from '../../domain/transactions/movement-types'
 import { monthFromISO } from '../../scripts/utils'
@@ -31,6 +32,24 @@ export function nextAccountingMonth(
   return previousMonth === monthFromISO(previousDate)
     ? (monthFromISO(nextDate) ?? previousMonth)
     : previousMonth
+}
+
+/**
+ * `keepUntouched` for a form with a day and the month it counts in: a month that only follows its
+ * day is not a change, so it neither replaces a chosen one nor stays behind when the day moves.
+ */
+export function keepUntouchedDated<T extends { date: string; month: Month }>(
+  typed: T,
+  opened: T,
+  current: T,
+  groups: readonly (readonly (keyof T & string)[])[],
+): T {
+  const chosen = (form: T) => ({
+    ...form,
+    month: form.month === monthFromISO(form.date) ? null : form.month,
+  })
+  const kept = keepUntouched(chosen(typed), chosen(opened), chosen(current), groups)
+  return { ...kept, month: kept.month ?? monthFromISO(kept.date) ?? typed.month }
 }
 
 /** The account icon of the entry pickers. */

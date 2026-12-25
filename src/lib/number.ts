@@ -12,16 +12,19 @@ export function formatDecimalInput(value: number): string {
   return String(round2(value)).replace('.', ',')
 }
 
+/** «8,611.86»: commas between thousands and a decimal dot. */
+const COMMA_THOUSANDS = /^-?[1-9]\d{0,2}(,\d{3})+\.\d+$/
+
 /**
  * Money typed or pasted in an amount field, a fee included; NaN when it is empty or no number.
  * A dot before groups of three digits marks thousands ("1.250" is 1250); any other dot is a
  * decimal ("12.5", "0.500"). It also takes a pasted "8,611.86" and what `formatMoney` writes.
- * Units, unit prices and exchange rates go through `parseDecimal`.
+ * Units and exchange rates go through `parseDecimal`; unit prices, through `parseUnitPrice`.
  */
 export function parseMoneyInput(text: string): number {
   let clean = String(text).replace(/[\s€]/g, '').replace('−', '-')
   if (/^-?[1-9]\d{0,2}(\.\d{3})+(,\d*)?$/.test(clean)) clean = clean.replaceAll('.', '')
-  else if (/^-?[1-9]\d{0,2}(,\d{3})+\.\d+$/.test(clean)) clean = clean.replaceAll(',', '')
+  else if (COMMA_THOUSANDS.test(clean)) clean = clean.replaceAll(',', '')
   // Dots and a comma in any other order are no number.
   if (!clean.includes('.')) clean = clean.replace(',', '.')
   const value = clean === '' ? NaN : Number(clean)
@@ -29,11 +32,17 @@ export function parseMoneyInput(text: string): number {
 }
 
 /**
- * Units, a unit price or an exchange rate typed by hand, where a lone dot is always the decimal
+ * Units or an exchange rate typed by hand, where a lone dot is always the decimal
  * one ("1.250" is 1.25); NaN when it is no number. Money goes through `parseMoneyInput`.
  */
 export function parseDecimal(text: string): number {
-  const compact = String(text).trim().replace(/\s/g, '')
+  const compact = String(text).replace(/\s/g, '')
+  if (COMMA_THOUSANDS.test(compact)) return Number(compact.replaceAll(',', ''))
   const normalized = compact.includes(',') ? compact.replace(/\./g, '').replace(',', '.') : compact
   return normalized === '' ? NaN : Number(normalized)
+}
+
+/** A unit price: read as `parseDecimal` does, and pasted with its euro sign too. */
+export function parseUnitPrice(text: string): number {
+  return parseDecimal(String(text).replace('€', ''))
 }

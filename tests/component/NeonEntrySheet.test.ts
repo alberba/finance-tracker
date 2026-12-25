@@ -106,6 +106,48 @@ describe('NeonEntrySheet', () => {
     expect(transactions()).toMatchObject([{ amount: 1250 }])
   })
 
+  it.each(['1.250,50\u00a0€', '1,250.50'])('guarda el importe pegado «%s»', async (text) => {
+    const wrapper = await openSheet()
+    await wrapper.get('[name="amount"]').setValue(text)
+    await submit(wrapper)
+
+    expect(transactions()).toMatchObject([{ amount: 1250.5 }])
+  })
+
+  it('pegar un texto que no es un importe conserva el que había', async () => {
+    const wrapper = await openSheet()
+    const amount = wrapper.get<HTMLInputElement>('[name="amount"]')
+    await amount.setValue('12,5')
+    await amount.setValue('Total: 1.250,50 €')
+
+    expect(amount.element.value).toBe('12,5')
+  })
+
+  it.each([
+    ['un espacio', '1 2345', 2, '12345', 1],
+    ['un importe con su euro', '1250 €345', 6, '1250345', 4],
+  ])('tras %s en medio, el cursor no salta al final', async (_, text, caret, shown, position) => {
+    const wrapper = await openSheet()
+    const amount = wrapper.get<HTMLInputElement>('[name="amount"]')
+    await amount.setValue('12345')
+    amount.element.value = text
+    amount.element.setSelectionRange(caret, caret)
+    await amount.trigger('input')
+
+    expect(amount.element.value).toBe(shown)
+    expect(amount.element.selectionStart).toBe(position)
+  })
+
+  it('pegar solo «€» con todo seleccionado conserva el importe', async () => {
+    const wrapper = await openSheet()
+    const amount = wrapper.get<HTMLInputElement>('[name="amount"]')
+    await amount.setValue('12,5')
+    await amount.setValue('€')
+    expect(amount.element.value).toBe('12,5')
+    await amount.setValue('')
+    expect(amount.element.value).toBe('')
+  })
+
   it('asks for the operation when «Inversión» is chosen outside Inversión, and lets one go back', async () => {
     useFinancialStateStore().commitState((draft) => {
       draft.accounts.push({ id: 'broker', kind: 'investment', name: 'Broker', openingBalance: 0 })
@@ -278,6 +320,19 @@ describe('NeonEntrySheet: compra desde Inversión', () => {
     const opening = wrapper.findAll('[role="radio"]').find((item) => item.text() === 'Apertura')!
     await opening.trigger('click')
     expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+  })
+
+  it('«10 €» no son 10 títulos, pero el precio sí admite su euro', async () => {
+    const wrapper = await openSheet()
+    await fillPurchase(wrapper, 'eth')
+    await wrapper.get('[name="unitPrice"]').setValue('1.250,50 €')
+    await wrapper.get('[name="units"]').setValue('10 €')
+    await wrapper.get('form').trigger('submit')
+    expect(wrapper.get('[role="alert"]').text()).toBe('Indica los títulos.')
+
+    await wrapper.get('[name="units"]').setValue('2')
+    await submit(wrapper)
+    expect(transactions()).toMatchObject([{ units: 2, unitPrice: 1250.5 }])
   })
 
   it('pide la cuenta de inversión y propone la del instrumento del símbolo', async () => {
@@ -635,14 +690,32 @@ describe('NeonEntrySheet: teclado del móvil', () => {
   })
 
   it.each([
-    ['1.250', 1250],
-    ['0.500', 0.5],
-  ])('un importe pegado como «%s» se guarda como en el escritorio', async (text, amount) => {
+    ['1.250', '1.250', 1250],
+    ['0.500', '0,500', 0.5],
+    ['1.250,50\u00a0€', '1.250,50', 1250.5],
+    ['1,250.50', '1.250,50', 1250.5],
+  ])('un importe pegado como «%s» se guarda como en el escritorio', async (text, shown, amount) => {
     const wrapper = await openSheet()
-    await wrapper.get('[name="amount"]').setValue(text)
+    const field = wrapper.get<HTMLInputElement>('[name="amount"]')
+    await field.setValue(text)
+    expect(field.element.value).toBe(shown)
     await submit(wrapper)
 
     expect(transactions()).toMatchObject([{ amount }])
+  })
+
+  it('pegar solo «€» con todo seleccionado conserva el importe', async () => {
+    const wrapper = await openSheet()
+    const amount = wrapper.get<HTMLInputElement>('[name="amount"]')
+    await amount.setValue('1250')
+    amount.element.value = '€'
+    amount.element.setSelectionRange(1, 1)
+    amount.element.dispatchEvent(
+      new InputEvent('input', { data: '€', inputType: 'insertFromPaste' }),
+    )
+    await nextTick()
+
+    expect(amount.element.value).toBe('1.250')
   })
 })
 

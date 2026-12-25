@@ -62,6 +62,8 @@ import {
   periodOptions,
   portfolioChart,
   quoteNotice,
+  returnText,
+  scoreCaption,
   signedPct,
   sortKeyFor,
   toneOf,
@@ -120,10 +122,10 @@ const simpleVm = computed(() =>
 const drawdown = computed(() => maxDrawdown(twr.value))
 // Today's return under each method, for the mobile cover's method menu.
 const returns = computed(() => {
-  const simple = simpleVm.value.displayReturn
+  const { displayReturn: simple, investedCapital } = simpleVm.value
   const timed = twr.value.at(-1) ?? 0
   return {
-    simple: { text: signedPct(simple), tone: toneOf(simple) },
+    simple: { text: returnText(simple, investedCapital), tone: toneOf(simple) },
     twr: { text: signedPct(timed), tone: toneOf(timed) },
   }
 })
@@ -218,12 +220,12 @@ const difference = computed(() => {
 // Over the chart: the return, with what it is on (simple) or what the
 // portfolio is worth (TWR, whose chart has no euros).
 const score = computed(() => {
-  const { result, value, invested } = figures.value
+  const { result, value } = figures.value
   return {
     value: result.value,
     caption:
       method.value === 'simple'
-        ? `${result.sub} sobre ${invested.value}`
+        ? scoreCaption(vm.value.gain, vm.value.investedCapital)
         : `TWR · vale ${value.value}`,
     tone: result.tone,
   }
