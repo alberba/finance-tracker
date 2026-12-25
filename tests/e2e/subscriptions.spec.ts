@@ -203,7 +203,9 @@ test.describe('a mediados de febrero', () => {
     })
     await row(page, 'E2E Vencida').click()
 
-    // Offline, the app does not make the charge by itself when its day comes.
+    // Offline, the app does not make the charge by itself when its day comes; a sync still
+    // running when the clock moves would.
+    await tracker.waitForSync()
     await context.setOffline(true)
     await page.clock.setFixedTime(new Date('2027-02-12T10:00:00Z'))
     const panel = tracker.subscriptionPanel('E2E Vencida')
