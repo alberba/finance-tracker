@@ -35,6 +35,7 @@ import {
   INTENT_PROGRESS_STORE,
   InvalidCommandError,
   MOVEMENT_PUBLICATIONS_STORE,
+  ownEditsId,
   editContextOf,
   generateCommandId,
   isRebasable,
@@ -196,7 +197,7 @@ export interface CommitIntentCommandsInput {
   retireTransactions?: readonly RetireTransactionInput[]
   /** Rows the server already held under another id, by the id this client created them with. */
   replacedRows?: ReadonlyMap<string, ReplacedRow>
-  /** Edits the server applied: what is queued on their base goes on top of them. */
+  /** Edits the server applied: what is made on their base goes on top of them. */
   appliedEdits?: readonly AppliedEdit[]
 }
 
@@ -207,6 +208,20 @@ export interface AppliedEdit {
   baseVersion: number
   /** The version the edit left. */
   version: number
+}
+
+/** The row of the settings in `AppliedEdit`. */
+export const SETTINGS_ROW = { entityType: 'userSettings', entityId: '' } as const
+
+/**
+ * An unbroken run of versions of a row, each left by an edit of this device on the one before. A
+ * change made on any of them is on top of nobody else's, so it can go on the last one.
+ */
+interface OwnEdits {
+  /** `ownEditsId` */
+  id: string
+  from: number
+  to: number
 }
 
 export interface ReplacedRow {
@@ -754,7 +769,8 @@ async function hasQueuedOccurrence(
  * Claims the commands a tab is about to send and returns them as this
  * transaction left them: that, and nothing read earlier, is what must be sent.
  * Every claimed entry gets its `sentAt` here, so an edit either lands before
- * (and is returned) or sees the entry as sent. The read/write on an intent's
+ * (and is returned) or sees the entry as sent. A change on a version that this device has since
+ * edited is moved on top of its own edits (`onOwnEdits`). The read/write on an intent's
  * step is the compare-and-set that keeps two tabs from publishing the same
  * outcome; the lease lets a restarted tab take over an abandoned claim. Plain
  * commands (no intent) are always claimable. The claim stops at a command
@@ -766,7 +782,10 @@ export const claimIntentCommands = (
   now = Date.now(),
 ): Effect.Effect<OutboxEntry[], ClientStorageError, ClientStorage> =>
   withQueueDb('No se pudo reclamar el envío de la vinculación.', async (db) => {
-    const tx = db.transaction([COMMANDS_STORE, INTENT_PROGRESS_STORE], 'readwrite')
+    const tx = db.transaction(
+      [COMMANDS_STORE, INTENT_PROGRESS_STORE, MOVEMENT_PUBLICATIONS_STORE],
+      'readwrite',
+    )
     const done = txDone(tx)
     done.catch(() => undefined)
     const commandStore = tx.objectStore(COMMANDS_STORE)
@@ -784,7 +803,7 @@ export const claimIntentCommands = (
         )) as OutboxEntry | undefined
         if (!entry) continue
         if (!entry.intent) {
-          claim(entry)
+          claim(await onOwnEdits(tx.objectStore(MOVEMENT_PUBLICATIONS_STORE), entry))
           continue
         }
         const progress = (await requestToPromise(
@@ -1525,36 +1544,44 @@ async function readdressReplacedRows(
   }
 }
 
-/**
- * Moves the changes queued on the version an applied edit consumed to the one it left. The server
- * cannot have applied them on that base, only settled a conflict, hence the new `commandId`.
- */
-async function readdressToOwnEdits(
-  commandStore: IDBObjectStore,
+/** Adds the edits the server has applied to the run of own versions of their rows. */
+async function recordOwnEdits(
+  ownEditsStore: IDBObjectStore,
   edits: readonly AppliedEdit[],
 ): Promise<void> {
-  const entries = (await requestToPromise(
-    commandStore.getAll() as IDBRequest<OutboxEntry[]>,
-  )) as OutboxEntry[]
-  for (const entry of entries) {
-    const { command } = entry
-    if (!isRebasable(entry) || !('baseVersion' in command)) continue
-    const row =
-      command.action === 'settingsUpdate' ? { entityType: 'userSettings', entityId: '' } : command
-    const edit = edits.find(
-      ({ entityType, entityId, baseVersion }) =>
-        entityType === row.entityType &&
-        entityId === row.entityId &&
-        baseVersion === command.baseVersion,
-    )
-    if (!edit) continue
-    commandStore.put({
-      seq: entry.seq,
-      command: { ...command, commandId: generateCommandId(), baseVersion: edit.version },
-      enqueuedAt: entry.enqueuedAt,
-      attempts: 0,
-      ...editContextOf(entry),
-    } satisfies OutboxEntry)
+  for (const { entityType, entityId, baseVersion, version } of edits) {
+    const id = ownEditsId(entityType, entityId)
+    const known = await requestToPromise(ownEditsStore.get(id) as IDBRequest<OwnEdits | undefined>)
+    // A repeated answer brings back an old version.
+    if (known && version <= known.to) continue
+    const from = known?.to === baseVersion ? known.from : baseVersion
+    ownEditsStore.put({ id, from, to: version } satisfies OwnEdits)
+  }
+}
+
+/**
+ * The change as it must go out: one made on a version that own edits have left behind goes on the
+ * last of them. The server cannot have applied it on that base, only settled a conflict, hence the
+ * new `commandId`.
+ */
+async function onOwnEdits(ownEditsStore: IDBObjectStore, entry: OutboxEntry): Promise<OutboxEntry> {
+  const { command } = entry
+  if (!isRebasable(entry) || !('baseVersion' in command) || command.baseVersion === undefined) {
+    return entry
+  }
+  // It already goes on the version the server said it has.
+  if (entry.reapplied) return entry
+  const key = command.action === 'settingsUpdate' ? SETTINGS_ROW : command
+  const own = await requestToPromise(
+    ownEditsStore.get(ownEditsId(key.entityType, key.entityId)) as IDBRequest<OwnEdits | undefined>,
+  )
+  if (!own || command.baseVersion < own.from || command.baseVersion >= own.to) return entry
+  return {
+    seq: entry.seq,
+    command: { ...command, commandId: generateCommandId(), baseVersion: own.to },
+    enqueuedAt: entry.enqueuedAt,
+    attempts: 0,
+    ...editContextOf(entry),
   }
 }
 
@@ -1572,7 +1599,7 @@ async function writeCommit(
 
   for (const seq of input.plainSeqs ?? []) commandStore.delete(seq)
   if (input.replacedRows?.size) await readdressReplacedRows(commandStore, input.replacedRows)
-  if (input.appliedEdits?.length) await readdressToOwnEdits(commandStore, input.appliedEdits)
+  await recordOwnEdits(tx.objectStore(MOVEMENT_PUBLICATIONS_STORE), input.appliedEdits ?? [])
   for (const plain of input.plainResolutions ?? []) {
     resolutionRecords.push({
       command: plain.entry.command,

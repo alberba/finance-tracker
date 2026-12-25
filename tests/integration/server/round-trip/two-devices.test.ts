@@ -4,6 +4,7 @@
  * cambios. Sobre el mismo campo gana el último en llegar (ADR 0003).
  */
 
+import { getActivePinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as accounts from '../../../../src/db/repositories/accounts'
 import * as goals from '../../../../src/db/repositories/goals'
@@ -14,6 +15,7 @@ import * as wealth from '../../../../src/db/repositories/wealth'
 import { runWithDb } from '../../../../src/db/database'
 import { wealthSnapshotOf, type CloseParts } from '../../../../src/lib/wealth-snapshots'
 import type { SyncEntityType } from '../../../../src/lib/server/sync/command-schemas'
+import type { State } from '../../../../src/scripts/types'
 import { useFinancialStateStore } from '../../../../src/stores/financial-state'
 import { useGoalsStore } from '../../../../src/stores/goals'
 import { useMovementsStore, type EditedTransactionInput } from '../../../../src/stores/movements'
@@ -263,6 +265,146 @@ describe('round trip: dos dispositivos cambian lo mismo', () => {
           accountId: 'hucha',
           destinationAccountId: 'banco',
         }),
+      )
+    })
+  })
+
+  describe('varios cambios seguidos de aquí en la misma fila', () => {
+    const NOTICE = 'una versión más reciente'
+    const edits = () =>
+      trip.commandBatches().flat() as Array<{ commandId: string; baseVersion: number }>
+
+    /**
+     * Makes `change` the moment the queue lets go of the change just sent, when the screen still
+     * has the version before it.
+     */
+    function onceConfirmed(change: () => void): Promise<void> {
+      const sent = trip.commandBatches().length
+      const real = IDBDatabase.prototype.transaction
+      return new Promise((resolve) => {
+        const spy = vi.spyOn(IDBDatabase.prototype, 'transaction').mockImplementation(function (
+          this: IDBDatabase,
+          ...args: Parameters<typeof real>
+        ) {
+          const tx = real.apply(this, args)
+          const settles = this.name.startsWith('finance-tracker-outbox') && args[1] === 'readwrite'
+          if (settles && trip.commandBatches().length > sent) {
+            spy.mockRestore()
+            tx.addEventListener('complete', () => {
+              change()
+              resolve()
+            })
+          }
+          return tx
+        } as typeof real)
+      })
+    }
+
+    it.each([
+      {
+        name: 'tres ediciones de un movimiento',
+        first: () => editMovement('gasto', { description: 'Super del barrio' }),
+        next: () => {
+          editMovement('gasto', { amount: '80' })
+          editMovement('gasto', { categoryId: 'ocio' })
+        },
+        requests: 3,
+        left: (state: State) => state.transactions.find((row) => row.id === 'gasto'),
+        expected: { description: 'Super del barrio', amount: 80, categoryId: 'ocio' },
+      },
+      {
+        name: 'editar y borrar un movimiento',
+        first: () => editMovement('gasto', { amount: '80' }),
+        next: () => useMovementsStore().deleteTransaction('gasto'),
+        requests: 2,
+        left: (state: State) => state.transactions.find((row) => row.id === 'gasto'),
+        expected: undefined,
+      },
+    ])('$name no chocan entre sí', async ({ first, next, requests, left, expected }) => {
+      const confirmed = onceConfirmed(next)
+      first()
+      await confirmed
+
+      const row = left(await trip.reload())
+      if (expected) expect(row).toMatchObject(expected)
+      else expect(row).toBeUndefined()
+      expect(toast.textContent).not.toContain(NOTICE)
+      expect(edits()).toHaveLength(requests)
+    })
+
+    it('si otro cambió la fila tras el primero, el tercero avisa de que pisa lo suyo aunque el segundo solo se combine', async () => {
+      const network = vi.mocked(fetch).getMockImplementation()!
+      vi.mocked(fetch).mockImplementation(async (url, init) => {
+        const response = await network(url, init)
+        if (url === '/api/sync' && edits().length === 1) {
+          await otherDevice('transaction', 'gasto', { amount: 75, declared: true }, 2)
+        }
+        return response
+      })
+      const confirmed = onceConfirmed(() => {
+        editMovement('gasto', { description: 'Super del barrio' })
+        editMovement('gasto', { amount: '80' })
+      })
+      editMovement('gasto', { categoryId: 'ocio' })
+      await confirmed
+
+      expect((await trip.reload()).transactions).toContainEqual(
+        expect.objectContaining({
+          id: 'gasto',
+          categoryId: 'ocio',
+          description: 'Super del barrio',
+          amount: 80,
+          declared: true,
+        }),
+      )
+      expect(toast.textContent).toContain('se ha aplicado sobre una versión más reciente')
+    })
+
+    it('tampoco chocan dos que esperan sin conexión, hechos antes y después de ver el primero', async () => {
+      const connected = (onLine: boolean) => {
+        vi.stubGlobal('navigator', { onLine })
+        window.dispatchEvent(new Event(onLine ? 'online' : 'offline'))
+      }
+      const confirmed = onceConfirmed(() => {
+        connected(false)
+        editMovement('gasto', { amount: '80' })
+      })
+      editMovement('gasto', { description: 'Super del barrio' })
+      await confirmed
+      const shown = () => useFinancialStateStore().transactions.find((row) => row.id === 'gasto')
+      await vi.waitFor(() => expect(shown()).toMatchObject({ version: 2, amount: 80 }))
+      editMovement('gasto', { categoryId: 'ocio' })
+      await vi.waitFor(async () => expect(await trip.pending()).toHaveLength(2))
+      connected(true)
+
+      expect((await trip.reload()).transactions).toContainEqual(
+        expect.objectContaining({ id: 'gasto', amount: 80, categoryId: 'ocio' }),
+      )
+      expect(toast.textContent).not.toContain(NOTICE)
+    })
+
+    it('el que se hace en otra pestaña, que aún no ha visto el primero, tampoco choca', async () => {
+      const otherPinia = createTestPinia()
+      const otherTab = useSyncStore(otherPinia)
+      await otherTab.init(trip.userId)
+      const thisPinia = getActivePinia()
+      const confirmed = onceConfirmed(() => {
+        setActivePinia(otherPinia)
+        editMovement('gasto', { amount: '80' })
+        setActivePinia(thisPinia)
+      })
+      editMovement('gasto', { description: 'Super del barrio' })
+      await confirmed
+      await vi.waitFor(async () => {
+        expect(edits().length).toBeGreaterThan(1)
+        expect(await trip.pending()).toEqual([])
+      })
+      await otherTab.dispose()
+
+      expect(edits()).toHaveLength(2)
+      expect(toast.textContent).not.toContain(NOTICE)
+      expect((await trip.reload()).transactions).toContainEqual(
+        expect.objectContaining({ id: 'gasto', description: 'Super del barrio', amount: 80 }),
       )
     })
   })

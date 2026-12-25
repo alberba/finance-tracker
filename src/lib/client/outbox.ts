@@ -49,6 +49,15 @@ export const MOVEMENT_PUBLICATIONS_STORE = 'movementPublications'
 export const INTENTS_STORE = 'intents'
 export const INTENT_PROGRESS_STORE = 'intentProgress'
 export const COMMANDS_STORE = STORE
+/**
+ * Key of the versions this device's own edits have taken a row through (`OwnEdits`), written with
+ * the confirmation that proves them. Among the publications, which are only read by movement id: a
+ * store of its own would raise the version of the database, and a page of an earlier build, which
+ * the service worker may still open, could not open the queue.
+ */
+export const ownEditsId = (entityType: string, entityId: string): string =>
+  `${OWN_EDITS_PREFIX}${entityType}:${entityId}`
+const OWN_EDITS_PREFIX = 'ownEdits:'
 
 /**
  * Client-only provenance of a queued command. It never travels to the server:
@@ -633,6 +642,16 @@ export const markBeforeRestore = (): Effect.Effect<void, ClientStorageError, Cli
     const store = tx.objectStore(STORE)
     const entries = await requestToPromise(store.getAll() as IDBRequest<OutboxEntry[]>)
     for (const entry of entries) store.put({ ...entry, beforeRestore: true })
+    await txDone(tx)
+  })
+
+/** Forgets which versions are this device's own, once the server may give the same ones again. */
+export const forgetOwnEdits = (): Effect.Effect<void, ClientStorageError, ClientStorage> =>
+  withOutbox('No se pudo actualizar la cola.', async (db) => {
+    const tx = db.transaction(MOVEMENT_PUBLICATIONS_STORE, 'readwrite')
+    tx.objectStore(MOVEMENT_PUBLICATIONS_STORE).delete(
+      IDBKeyRange.bound(OWN_EDITS_PREFIX, `${OWN_EDITS_PREFIX}\uffff`),
+    )
     await txDone(tx)
   })
 

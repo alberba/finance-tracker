@@ -22,6 +22,7 @@ import {
   InvalidCommandError,
   isRebasable,
   listAll as listOutbox,
+  forgetOwnEdits,
   markBeforeRestore,
   mayHaveLeft,
   peekBatch,
@@ -58,6 +59,7 @@ import {
   releaseIntentClaims,
   reopenIntentStep as reopenIntentStepPrimitive,
   retryDurableIntent,
+  SETTINGS_ROW,
   type AcceptDurableIntentInput,
   type DurableIntentView,
   type IntentCommandInput,
@@ -954,7 +956,11 @@ export const useSyncStore = defineStore('sync', () => {
       // user has started from scratch or restored a backup since; a bootstrap does not say.
       const waiting = pendingCount.value > 0 || droppedAdvances.length > 0
       if (readModel && (!readModelStale || waiting)) yield* pullUnlocked()
-      if (!readModel || readModelStale) yield* bootstrapUnlocked()
+      if (!readModel || readModelStale) {
+        // It does not tell whether the server started its versions again.
+        if (!waiting) yield* forgetOwnEdits()
+        yield* bootstrapUnlocked()
+      }
       // Publish whatever is ready before the flush, so a link accepted
       // offline reaches the queue in this same cycle.
       yield* resumeIntents({ downloaded: downloaded() })
@@ -1165,7 +1171,10 @@ export const useSyncStore = defineStore('sync', () => {
         yield* renderReadModel()
         announceReadable()
       }
-      if (serverWentBack) yield* discardReadModelCache()
+      if (serverWentBack) {
+        yield* discardReadModelCache()
+        yield* forgetOwnEdits()
+      }
       const stored = yield* saveReadModel(bootstrap, etag)
       readModel = stored
       setReadModelEtag(stored === bootstrap ? etag : null)
@@ -1865,7 +1874,7 @@ export const useSyncStore = defineStore('sync', () => {
   /**
    * Cuts the batch before a change to a charge, budget cell or snapshot created in it: the server
    * may answer that create with the row another device stored, and the change must go to that one.
-   * Also before a second change to the same version of a row, which goes on top of the first
+   * Also before a second change to the same row, which goes on top of the first
    * (`appliedEdits`), and before a second one to the settings, compared with what the first left.
    */
   function beforeDependentChange(entries: OutboxEntry[]): OutboxEntry[] {
@@ -1884,7 +1893,7 @@ export const useSyncStore = defineStore('sync', () => {
         edited.add('settings')
       }
       if (!('entityId' in command)) return false
-      const edit = JSON.stringify([command.entityType, command.entityId, command.baseVersion])
+      const edit = JSON.stringify([command.entityType, command.entityId])
       if (created.has(command.entityId) || (edited.has(edit) && isRebasable(entry))) return true
       edited.add(edit)
       return false
@@ -2081,8 +2090,7 @@ export const useSyncStore = defineStore('sync', () => {
               result.entity
             ) {
               appliedEdits.push({
-                entityType: 'userSettings',
-                entityId: '',
+                ...SETTINGS_ROW,
                 baseVersion: command.baseVersion,
                 version: (result.entity as { version: number }).version,
               })
@@ -2427,6 +2435,7 @@ export const useSyncStore = defineStore('sync', () => {
         if (lastReset) {
           droppedAdvances = []
           yield* markBeforeRestore()
+          yield* forgetOwnEdits()
         }
         if (lastReset?.changeType === 'remove') {
           yield* forgetWipedData(lastReset.createdAt ?? '', body.serverTime)
