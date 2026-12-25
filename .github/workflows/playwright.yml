@@ -40,119 +40,81 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
 
-  # A PR that only changes prose runs the documentation checks and nothing else. It never uploads
-  # `validated-tree`: `reuse` would take it for a complete validation. If this job fails, its output
-  # is empty and everything runs.
-  scope:
-    name: Detect a docs-only PR
-    if: ${{ github.event_name == 'pull_request' }}
+  # Lint, types, Vitest and the browser smoke share a runner: preparing one each cost more than running
+  # them, and the browsers wait most of the time. The smoke also makes the production build and applies
+  # the migrations to a new SQLite.
+  checks:
+    name: Checks
+    needs: reuse
+    if: ${{ !cancelled() && (github.event_name != 'push' || needs.reuse.outputs.reused != 'true') }}
     runs-on: ubuntu-latest
-    timeout-minutes: 5
-    outputs:
-      docs_only: ${{ steps.diff.outputs.docs_only }}
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
         with:
           # The merge commit and its parents: the diff against the base.
           fetch-depth: 2
+      # A PR that only changes prose runs the documentation checks and nothing else. It never uploads
+      # `validated-tree`: `reuse` would take it for a complete validation.
       - name: Compare the changed files with the base
-        id: diff
-        run: |
-          docs_only="$(bash .github/scripts/docs-only.sh)"
-          echo "docs_only=$docs_only" >> "$GITHUB_OUTPUT"
-
-  docs:
-    name: Documentation
-    needs: scope
-    if: ${{ needs.scope.outputs.docs_only == 'true' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@v7
-      - uses: ./.github/actions/setup
-      - name: Agent docs
-        run: bun run check:docs
-      - name: Links and documented paths
-        run: bunx vitest run tests/unit/docs-links.test.ts tests/unit/documented-paths.test.ts
-
-  static:
-    needs: [reuse, scope]
-    if: ${{ !cancelled() && needs.scope.outputs.docs_only != 'true' && (github.event_name != 'push' || needs.reuse.outputs.reused != 'true') }}
-    name: Lint and typecheck
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v7
-      - uses: ./.github/actions/setup
-      - name: Agent docs
-        run: bun run check:docs
-      - name: Lint
-        run: bun run lint
-      - name: Astro check
-        run: bun run check
-
-  unit:
-    needs: [reuse, scope]
-    if: ${{ !cancelled() && needs.scope.outputs.docs_only != 'true' && (github.event_name != 'push' || needs.reuse.outputs.reused != 'true') }}
-    name: Vitest tests
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v7
-      - uses: ./.github/actions/setup
-      - name: Vitest unit, component and integration tests
-        run: bun run test
-
-  build:
-    needs: [reuse, scope]
-    if: ${{ !cancelled() && needs.scope.outputs.docs_only != 'true' && (github.event_name != 'push' || needs.reuse.outputs.reused != 'true') }}
-    name: Migrations and PR build
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v7
-      - uses: ./.github/actions/setup
-      - name: Verify the migrations apply cleanly to a new SQLite
-        run: |
-          bun run db:migrate:local
-      - name: Production build
-        if: ${{ github.event_name != 'push' }}
-        run: bun run build
-      - name: Record the validated PR tree
+        id: scope
         if: ${{ github.event_name == 'pull_request' }}
+        run: echo "docs_only=$(bash .github/scripts/docs-only.sh)" >> "$GITHUB_OUTPUT"
+      # The same app and the same specs already passed in this PR or in main: the smoke is not repeated.
+      - name: Fingerprint of the app and its smoke
+        id: smoke
+        if: ${{ github.event_name == 'pull_request' && steps.scope.outputs.docs_only != 'true' }}
+        run: echo "key=smoke-$(node scripts/smoke-key.mjs)" >> "$GITHUB_OUTPUT"
+      - name: Look for a green smoke of the same app
+        id: passed
+        if: ${{ steps.smoke.outputs.key }}
+        uses: actions/cache/restore@v6
+        with:
+          path: .smoke-passed
+          key: ${{ steps.smoke.outputs.key }}
+      - uses: ./.github/actions/setup
+        with:
+          playwright: ${{ steps.smoke.outputs.key && steps.passed.outputs.cache-hit != 'true' }}
+      - name: Links and documented paths
+        if: ${{ steps.scope.outputs.docs_only == 'true' }}
+        run: |
+          bun run check:docs
+          bunx vitest run tests/unit/docs-links.test.ts tests/unit/documented-paths.test.ts
+      # What lint and the type checker already know of the files that have not changed: from an earlier
+      # run of this PR or, the first time, from the last one on main.
+      - name: Restore the lint and type caches
+        if: ${{ steps.scope.outputs.docs_only != 'true' }}
+        uses: actions/cache@v6
+        with:
+          path: .scratch/cache
+          key: checks-${{ runner.os }}-${{ hashFiles('bun.lock') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: checks-${{ runner.os }}-${{ hashFiles('bun.lock') }}-
+      # In a PR, Vitest runs what the change can break; the base was validated before.
+      - name: Lint, types, Vitest and smoke
+        if: ${{ steps.scope.outputs.docs_only != 'true' }}
+        run: node scripts/gate.mjs --parallel $SINCE $SMOKE
+        env:
+          SINCE: ${{ github.event_name == 'pull_request' && '--since=HEAD^1' || '' }}
+          SMOKE: ${{ steps.smoke.outputs.key && steps.passed.outputs.cache-hit != 'true' && '--smoke' || '' }}
+      - name: Mark the smoke as green
+        if: ${{ steps.smoke.outputs.key && steps.passed.outputs.cache-hit != 'true' }}
+        run: touch .smoke-passed
+      - name: Keep the mark
+        if: ${{ steps.smoke.outputs.key && steps.passed.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v6
+        with:
+          path: .smoke-passed
+          key: ${{ steps.smoke.outputs.key }}
+      - name: Record the validated PR tree
+        if: ${{ github.event_name == 'pull_request' && steps.scope.outputs.docs_only != 'true' }}
         run: git rev-parse 'HEAD^{tree}' > "$RUNNER_TEMP/validated-tree.txt"
       - name: Upload the validated PR tree
-        if: ${{ github.event_name == 'pull_request' }}
+        if: ${{ github.event_name == 'pull_request' && steps.scope.outputs.docs_only != 'true' }}
         uses: actions/upload-artifact@v7
         with:
           name: validated-tree
           path: ${{ runner.temp }}/validated-tree.txt
           retention-days: 7
-
-  smoke:
-    name: PR smoke E2E
-    needs: scope
-    if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.scope.outputs.docs_only != 'true' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v7
-      - uses: ./.github/actions/setup
-        with:
-          playwright: true
-      - name: Run smoke E2E
-        run: bun run test:e2e:smoke --reporter=dot,html
-      - name: Run authentication smoke contracts
-        run: bun run test:e2e:auth --grep @smoke --reporter=dot,html --output=test-results/auth-smoke
-        env:
-          PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report-auth-smoke
-      # bitvavo.spec.ts and movement-commands.spec.ts are @smoke but live in
-      # testIgnore for the desktop projects: run them here with the sync
-      # configuration, so the PR smoke actually covers them.
-      - name: Run sync smoke contracts
-        run: bun run test:e2e:sync --grep @smoke --reporter=dot,html --output=test-results/sync-smoke
-        env:
-          PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report-sync-smoke
       - name: Upload failure report
         if: failure()
         continue-on-error: true
@@ -160,9 +122,7 @@ jobs:
         with:
           name: playwright-report-smoke
           path: |
-            playwright-report/
-            playwright-report-auth-smoke/
-            playwright-report-sync-smoke/
+            playwright-report-smoke-*/
             test-results/
           if-no-files-found: ignore
           retention-days: 7
