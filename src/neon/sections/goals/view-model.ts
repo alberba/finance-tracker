@@ -2,7 +2,7 @@ import { buildSavingGoals } from '../../../domain/goals/view-model'
 import { movementType } from '../../../domain/transactions/movement-types'
 import { categoryById } from '../../../lib/categories'
 import { savingGoals } from '../../../lib/goals'
-import { formatMonthName, formatWholeMoney } from '../../../lib/format'
+import { formatMoney, formatMonthName, formatWholeMoney } from '../../../lib/format'
 import { asMonth } from '../../../lib/month'
 import type { State } from '../../../scripts/types'
 
@@ -223,7 +223,7 @@ export function goalColumns(plans: GoalPlan[], date: Date): GoalColumn[] {
 
 /** The selected goal under the columns, read at the amount on its slider. */
 export interface SelectedGoal extends GoalReading {
-  /** «250 €», the amount on the slider. */
+  /** «250 €» or «250,50 €», the amount on the slider. */
   monthly: string
   /** Top of the slider: twice the larger of the needed and the current amount, up to `MAX_MONTHLY`. */
   max: number
@@ -240,14 +240,14 @@ export function selectedGoal(
   const result = forecast(plan, monthly, monthOf(date))
   const reading = goalReading(result)
   const needed = result.needed
+  // The needed amount is rounded up to whole euros: less than one above it is no news.
   const off =
     needed !== null &&
     !result.met &&
-    Math.round(monthly) !== needed &&
-    (reading.late || monthly > needed)
+    (monthly > needed ? monthly - needed >= 1 : reading.late && Math.round(monthly) !== needed)
   return {
     ...reading,
-    monthly: formatWholeMoney(monthly, currency),
+    monthly: (Number.isInteger(monthly) ? formatWholeMoney : formatMoney)(monthly, currency),
     max: Math.min(Math.ceil((Math.max(needed ?? 0, monthly, 50) * 2) / 50) * 50, MAX_MONTHLY),
     action: off
       ? {

@@ -110,6 +110,29 @@ test.describe('Objetivos', () => {
     await expect(recent.getByRole('button', { name: 'Colchón', exact: true })).toBeVisible()
   })
 
+  test('una aportación con céntimos se lee como se guardó y no se ofrece quitarlos', async ({
+    page,
+    tracker,
+  }) => {
+    await tracker.openGoals()
+    await createGoal(page, 'Colchón', '1.200', '1 año')
+    const selected = section(page).getByRole('region', { name: 'Objetivo seleccionado' })
+    await selected.getByRole('button', { name: 'Editar' }).click()
+    await page.locator('input[name="goalMonthly"]').fill('100,50')
+    const saved = expectSyncCommand(
+      page,
+      (command) =>
+        command.action === 'update' &&
+        command.entityType === 'goal' &&
+        command.patch.monthlyAmount === 100.5,
+    )
+    await page.getByRole('button', { name: 'Guardar objetivo' }).click()
+    await saved
+
+    await expect(selected).toContainText(/100,50\s€/)
+    await expect(selected.getByRole('button', { name: /^(Subir|Bajar) a/ })).toHaveCount(0)
+  })
+
   test('ajusta la aportación con el teclado sin perder el foco al reordenarse', async ({
     page,
     tracker,
