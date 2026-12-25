@@ -48,6 +48,8 @@ export function useOperationMoney(form: OperationMoneyForm) {
   const rate = ref('')
   const shownIn = ref<OperationExchange['shownIn']>('base')
   const status = ref<RateStatus>('idle')
+  /** The rate the app put in the field for the current moment, if any. */
+  let proposal = ''
 
   const base = computed(() => baseCurrencyOf(financialStateStore.state))
   const foreign = computed(() => form.currency !== '' && form.currency !== base.value)
@@ -65,14 +67,14 @@ export function useOperationMoney(form: OperationMoneyForm) {
         ).catch(() => null)
       : null
     if (asked !== settledMoment) return
-    if (found && rate.value.trim() === '') rate.value = proposedRate(found.rate)
+    if (found && rate.value.trim() === '') rate.value = proposal = proposedRate(found.rate)
     status.value = found ? 'idle' : 'missing'
   }
 
   function restart(current: string): void {
     settledMoment = current
     clearTimeout(timer)
-    rate.value = ''
+    rate.value = proposal = ''
     status.value = current ? 'loading' : 'idle'
     if (current) timer = setTimeout(() => void propose(current), PROPOSE_DELAY_MS)
   }
@@ -98,6 +100,9 @@ export function useOperationMoney(form: OperationMoneyForm) {
     rate.value = decimalField(exchange.rate)
     status.value = 'idle'
   }
+
+  /** Whether the rate is the app's proposal, or still empty, and not something typed. */
+  const isRateProposed = (): boolean => rate.value === proposal
 
   const typedRate = computed(() => parseDecimal(rate.value))
   const amounts = computed(() => {
@@ -148,5 +153,16 @@ export function useOperationMoney(form: OperationMoneyForm) {
     shownIn: shownIn.value,
   })
 
-  return { base, foreign, rate, shownIn, status, total, breakdown, load, exchangeInput }
+  return {
+    base,
+    foreign,
+    rate,
+    shownIn,
+    status,
+    total,
+    breakdown,
+    load,
+    isRateProposed,
+    exchangeInput,
+  }
 }
