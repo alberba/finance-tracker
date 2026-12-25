@@ -641,6 +641,11 @@ export const useMovementsStore = defineStore('movements', () => {
   ): Promise<boolean> {
     const target = financialStateStore.transactions.find((tx) => tx.id === id)
     if (!target || isProviderGoverned(target)) return false
+    const failed = 'No se pudo eliminar el movimiento. Inténtalo de nuevo.'
+    if (hasUnsettledCharge([target]) && !(await refreshSubscriptions())) {
+      showToast(failed)
+      return false
+    }
     financialStateStore.commitState((draft) => {
       draft.transactions = draft.transactions.filter((item) => item.id !== id)
     })
@@ -649,7 +654,7 @@ export const useMovementsStore = defineStore('movements', () => {
       publishShown([id], publishMovementRemove({ id, lastKnown: target })),
       {
         saved: notify ? 'Movimiento eliminado.' : undefined,
-        failed: 'No se pudo eliminar el movimiento. Inténtalo de nuevo.',
+        failed,
       },
     )
   }
@@ -738,6 +743,21 @@ export const useMovementsStore = defineStore('movements', () => {
   }
 
   /**
+   * Whether one of these movements is a charge its subscription still has due: its advance was not
+   * saved, and only the movement says that charge was made. Deleted as it is, it would be made again.
+   */
+  function hasUnsettledCharge(movements: readonly Transaction[]): boolean {
+    return movements.some(({ subscriptionId, subscriptionChargeDate }) =>
+      financialStateStore.subscriptions.some(
+        (row) =>
+          row.id === subscriptionId &&
+          isDue(row) &&
+          row.nextChargeDate <= (subscriptionChargeDate ?? ''),
+      ),
+    )
+  }
+
+  /**
    * Deletes several movements by id (a bulk delete). Provider-governed
    * movements are left alone. Returns whether they were deleted.
    */
@@ -758,6 +778,12 @@ export const useMovementsStore = defineStore('movements', () => {
       if (notify) showToast('Los movimientos del proveedor no se pueden eliminar.')
       return false
     }
+    const removed = removals.map(({ lastKnown }) => lastKnown)
+    const failed = 'No se pudieron eliminar los movimientos. Inténtalo de nuevo.'
+    if (hasUnsettledCharge(removed) && !(await refreshSubscriptions())) {
+      showToast(failed)
+      return false
+    }
     financialStateStore.commitState((draft) => {
       draft.transactions = draft.transactions.filter(
         (item) => isProviderGoverned(item) || !selectedIds.has(item.id),
@@ -769,7 +795,7 @@ export const useMovementsStore = defineStore('movements', () => {
       publishShown(removedIds, publishMovementsRemove(removals)),
       {
         saved: notify ? `Eliminadas ${removals.length} filas.` : undefined,
-        failed: 'No se pudieron eliminar los movimientos. Inténtalo de nuevo.',
+        failed,
       },
     )
   }
@@ -859,50 +885,34 @@ export const useMovementsStore = defineStore('movements', () => {
       return false
     }
 
-    let generatedCount = 0
-    let generatedIds: string[] = []
-    let advancedIds: string[] = []
-    let subscriptionId = ''
-    const known = financialStateStore.state.subscriptions
-    financialStateStore.commitState((draft) => {
-      const subscription: Subscription = {
-        id: newId(),
-        name,
-        amount: round2(input.amount),
-        accountId: input.accountId,
-        categoryId: input.categoryId,
-        frequency: input.frequency,
-        startDate: input.firstChargeDate,
-        nextChargeDate: input.firstChargeDate,
-        active: true,
-      }
-      subscription.nextChargeDate = getFirstUpcomingChargeDate(subscription, todayISO())
-      subscriptionId = subscription.id
-      draft.subscriptions.push(subscription)
-      const generated = materializeDueSubscriptions(draft, todayISO())
-      generatedCount = generated.generatedCount
-      generatedIds = generated.generatedIds
-      advancedIds = generated.advancedIds
-    })
-    const published = publishShownSubscription(
-      subscriptionId,
-      publishSubscriptionCreate(subscriptionId),
-    )
-    // The same commit also charges any other subscription already due. The new
-    // one is left out: its create carries its date after the charge.
-    const charged = await publishCharges(
-      generatedIds,
-      known.filter(({ id }) => advancedIds.includes(id)),
-    )
-    // The subscription can be saved without its charge: then only that is told.
-    if (!charged && (await published)) {
-      await useSyncStore().repaintSaved()
-      return true
+    const subscription: Subscription = {
+      id: newId(),
+      name,
+      amount: round2(input.amount),
+      accountId: input.accountId,
+      categoryId: input.categoryId,
+      frequency: input.frequency,
+      startDate: input.firstChargeDate,
+      nextChargeDate: input.firstChargeDate,
+      active: true,
     }
-    return confirmSaved(published, {
-      saved: withCharges('Suscripción guardada', generatedCount),
-      failed: SUBSCRIPTION_NOT_SAVED,
+    subscription.nextChargeDate = getFirstUpcomingChargeDate(subscription, todayISO())
+    financialStateStore.commitState((draft) => {
+      draft.subscriptions.push(subscription)
     })
+    const saved = await confirmSaved(
+      publishShownSubscription(subscription.id, publishSubscriptionCreate(subscription.id)),
+      { failed: SUBSCRIPTION_NOT_SAVED },
+    )
+    if (!saved) return false
+    // Saved with its charge still due, so one that cannot be saved is made on the next startup.
+    const charged = await chargedUpToToday(subscription)
+    showToast(
+      charged
+        ? withCharges('Suscripción guardada', charged.charges)
+        : 'Suscripción guardada. Lo que falta por guardar se reintentará al abrir la app.',
+    )
+    return true
   }
 
   /**

@@ -330,7 +330,7 @@ test.describe('Mini modal de alta', () => {
     await expect(amount).toHaveValue('1.234.567,89')
     // It shrinks to stay whole, with its currency sign.
     const currency = amount.locator('xpath=preceding-sibling::span')
-    expect((await currency.boundingBox())!.x).toBeGreaterThanOrEqual(0)
+    await expect.poll(async () => (await currency.boundingBox())!.x).toBeGreaterThanOrEqual(0)
 
     for (let key = 0; key < 4; key += 1) await amount.press('Backspace')
     await expect(amount).toHaveValue('123.456')

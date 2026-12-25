@@ -57,16 +57,20 @@ describe('useDataStore — JSON backup through sync', () => {
     expect(click).toHaveBeenCalledTimes(1)
   })
 
-  it('names the file after the day in the user zone', async () => {
-    vi.stubEnv('TZ', 'Europe/Madrid')
-    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-11-30T23:30:00Z') })
-    vi.mocked(fetchBackup).mockReturnValue(Effect.succeed({ ok: true, value: '{}' }))
-    const { anchor } = stubDom()
+  it.each([false, true])(
+    'names the file after the day in the user zone (demo: %s)',
+    async (demo) => {
+      vi.mocked(isDemoMode).mockReturnValue(demo)
+      vi.stubEnv('TZ', 'Europe/Madrid')
+      vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-11-30T23:30:00Z') })
+      vi.mocked(fetchBackup).mockReturnValue(Effect.succeed({ ok: true, value: '{}' }))
+      const { anchor } = stubDom()
 
-    await useDataStore().exportJson()
+      await useDataStore().exportJson()
 
-    expect(anchor.download).toBe('finance-tracker-2026-12-01.json')
-  })
+      expect(anchor.download).toBe('finance-tracker-2026-12-01.json')
+    },
+  )
 
   it('does not download anything when the export fails', async () => {
     vi.mocked(fetchBackup).mockReturnValue(Effect.succeed({ ok: false, error: '500' }))

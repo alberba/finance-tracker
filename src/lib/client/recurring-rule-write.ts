@@ -1028,12 +1028,12 @@ function buildPendingData(
     if (!accountId) return null
     yield* awaitQueuedCreate('account', accountId)
     const destinationAccountId = yield* resolveDestination(pending)
-    // An old one may lack it, and it can still be skipped or dismissed.
+    // An old one may lack it, or its category, and it can still be skipped or dismissed.
     const discarded = pending.status === 'skipped' || pending.status === 'cancelled'
     if (destinationAccountId === undefined && !discarded) return null
     const categoryId = pending.categoryId
-    if (!categoryId) return null
-    yield* awaitQueuedCreate('category', categoryId)
+    if (!categoryId && !discarded) return null
+    if (categoryId) yield* awaitQueuedCreate('category', categoryId)
     if (isTrade(pending.type)) yield* awaitInstrumentTracking(pending.instrumentId)
     // The linked transaction travels by its own id (#624).
     const transactionId = pending.transactionId ?? null
