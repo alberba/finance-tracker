@@ -50,13 +50,11 @@ import type {
   UpdateProviderFinancialsInput,
 } from '../../../db/repositories/transactions'
 import {
-  DEFAULT_RECONCILIATION_POLICY,
   localExecutionDateTime,
   matchProviderOperation,
   normalizeReconciliationSymbol,
   type ManualMovementCandidate,
   type MatchProviderOperation,
-  type ReconciliationPolicy,
   type ReconciliationProposal,
   type RecurringOccurrenceCandidate,
   type RecurringOccurrenceProposal,
@@ -98,7 +96,6 @@ export type ReconciliationDecision =
   | { kind: 'linkMovement'; transactionId: string }
 
 export interface ReconcileOptions {
-  policy?: ReconciliationPolicy
   /** Explicit resolution for preview/review flows; omitted means automatic policy. */
   decision?: ReconciliationDecision
 }
@@ -178,7 +175,6 @@ interface ReconcileScope {
   input: ReconcileProviderOperationInput
   connection: IntegrationConnectionRow
   context: ReconciliationContext
-  policy: ReconciliationPolicy
   fields: OperationFields
   readOnlyChanges: ReadOnlyChangeInput[]
   revision?: number
@@ -442,7 +438,6 @@ function evaluateOperation(
   resolution: Resolution,
   connection: IntegrationConnectionRow,
   context: ReconciliationContext,
-  policy: ReconciliationPolicy,
 ): Evaluation {
   if (resolution.incompatibleReason) {
     return {
@@ -452,14 +447,11 @@ function evaluateOperation(
       proposals: [],
     }
   }
-  const match = matchProviderOperation(
-    {
-      operation: matchOperationOf(resolution.fields, connection),
-      occurrences: context.matcherOccurrences,
-      manualMovements: context.matcherManualMovements,
-    },
-    policy,
-  )
+  const match = matchProviderOperation({
+    operation: matchOperationOf(resolution.fields, connection),
+    occurrences: context.matcherOccurrences,
+    manualMovements: context.matcherManualMovements,
+  })
   if (resolution.reviewReason) {
     const proposals = 'proposals' in match ? [...match.proposals] : []
     return {
@@ -1253,7 +1245,6 @@ function reconcileInTransaction(
   options: ReconcileOptions,
 ): Effect.Effect<ReconciliationResult, DatabaseError | RejectedCommandError, Database> {
   return Effect.gen(function* () {
-    const policy = options.policy ?? DEFAULT_RECONCILIATION_POLICY
     const decision = options.decision ?? { kind: 'automatic' }
     const connection = yield* integrationsRepository.getConnection(userId, input.connectionId)
     if (!connection) {
@@ -1280,13 +1271,12 @@ function reconcileInTransaction(
         )
       : undefined
     const resolution = resolveFields(normalized, connection, context)
-    const evaluation = evaluateOperation(resolution, connection, context, policy)
+    const evaluation = evaluateOperation(resolution, connection, context)
     const scope: ReconcileScope = {
       userId,
       input,
       connection,
       context,
-      policy,
       fields: resolution.fields,
       readOnlyChanges: [],
     }
@@ -1537,10 +1527,8 @@ function reconcileInputFromOperation(
  */
 export function listPendingReconciliationReviews(
   userId: string,
-  options: { policy?: ReconciliationPolicy } = {},
 ): Effect.Effect<ReconciliationReview[], DatabaseError, Database> {
   return Effect.gen(function* () {
-    const policy = options.policy ?? DEFAULT_RECONCILIATION_POLICY
     const operations = (yield* integrationsRepository.listProviderOperationsByUser(userId)).filter(
       (operation) => operation.compatibility === 'pending_review',
     )
@@ -1569,7 +1557,7 @@ export function listPendingReconciliationReviews(
       if (!connection) continue
       const normalized = normalizeInput(reconcileInputFromOperation(operation))
       const resolution = resolveFields(normalized, connection, context)
-      const evaluation = evaluateOperation(resolution, connection, context, policy)
+      const evaluation = evaluateOperation(resolution, connection, context)
       const linkedMovement = linkedMovementByOperationId.get(operation.id) ?? null
       reviews.push({
         operation,
@@ -1604,7 +1592,6 @@ export function resolveReconciliationReview(
   userId: string,
   operationId: string,
   decision: ExplicitReconciliationDecision,
-  options: { policy?: ReconciliationPolicy } = {},
 ): Effect.Effect<ReconciliationResult, DatabaseError | RejectedCommandError, Database> {
   return Effect.gen(function* () {
     const operation = yield* integrationsRepository.getProviderOperation(userId, operationId)
@@ -1617,7 +1604,6 @@ export function resolveReconciliationReview(
     }
     return yield* reconcileProviderOperation(userId, reconcileInputFromOperation(operation), {
       decision,
-      policy: options.policy,
     })
   })
 }
@@ -1629,10 +1615,8 @@ export function resolveReconciliationReview(
 export function proposeProviderOperation(
   userId: string,
   input: ReconcileProviderOperationInput,
-  options: Omit<ReconcileOptions, 'decision'> = {},
 ): Effect.Effect<ReconciliationResult, DatabaseError | RejectedCommandError, Database> {
   return Effect.gen(function* () {
-    const policy = options.policy ?? DEFAULT_RECONCILIATION_POLICY
     const connection = yield* integrationsRepository.getConnection(userId, input.connectionId)
     if (!connection) {
       return yield* Effect.fail(
@@ -1658,7 +1642,7 @@ export function proposeProviderOperation(
         )
       : undefined
     const resolution = resolveFields(normalized, connection, context)
-    const evaluation = evaluateOperation(resolution, connection, context, policy)
+    const evaluation = evaluateOperation(resolution, connection, context)
     if (existingOperation && existingLink) {
       const movement = yield* loadMovementView(userId, existingLink.transactionId)
       const plan = movement

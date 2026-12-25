@@ -11,7 +11,6 @@ import {
   extraMatcher,
   filterSummary,
   firstRows,
-  moreFiltersLabel,
   movementDetail,
   movementProvenanceView,
   narrowMonthGroups,
@@ -20,7 +19,6 @@ import {
   olderMonthsLabel,
   selectionSummary,
   shownIds,
-  toggleTypeChip,
   monthCells,
 } from '../../src/neon/sections/transactions/registry-view-model'
 import {
@@ -111,22 +109,6 @@ describe('extra filters', () => {
       count: 1,
       net: -48.6,
     })
-  })
-
-  it('counts the active filters of «Más filtros»', () => {
-    expect(moreFiltersLabel([], NO_EXTRA_FILTERS)).toBe('Más filtros')
-    expect(moreFiltersLabel(['tarjeta'], { date: '2026-10-01', min: ' ', max: '5' })).toBe(
-      'Más filtros · 3',
-    )
-  })
-})
-
-describe('type chips', () => {
-  it('pick one type and go back to every type when the chosen one is pressed again', () => {
-    expect(toggleTypeChip([], 'income')).toEqual(['income'])
-    expect(toggleTypeChip(['income'], 'expense')).toEqual(['expense'])
-    expect(toggleTypeChip(['income'], 'income')).toEqual([])
-    expect(toggleTypeChip(['income', 'expense'], 'income')).toEqual(['income'])
   })
 })
 

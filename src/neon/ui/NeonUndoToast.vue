@@ -80,7 +80,7 @@ function undo(): void {
     @focusin="hold"
     @focusout="countDown"
   >
-    <span class="min-w-0">{{ message }}</span>
+    <span class="py-item min-w-0">{{ message }}</span>
     <button
       type="button"
       class="text-bg outline-bg rounded-pill px-group min-h-11 shrink-0 text-[15px] font-extrabold underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2"

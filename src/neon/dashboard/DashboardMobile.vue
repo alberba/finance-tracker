@@ -94,7 +94,7 @@ const pace = computed(() => {
   const chart = month.value.paceChart
   if (!chart) return null
   const { lines } = sharedScale(
-    [{ values: chart.current.values }, { values: chart.previous.values, dashed: true }],
+    [{ values: chart.current.values }, { values: chart.previous.values }],
     Math.max(chart.days, chart.previous.values.length),
   )
   const short = month.value.name.slice(0, 3).toLowerCase()
@@ -173,7 +173,7 @@ const investChart = computed(() => {
   const names = chart.readings.map((reading) => reading.name)
   if (gains && gains.values.length > 1) {
     const scale = sharedScale(
-      [{ values: gains.values }, { values: gains.values.map(() => 0), dashed: true }],
+      [{ values: gains.values }, { values: gains.values.map(() => 0) }],
       gains.values.length,
       0,
     )

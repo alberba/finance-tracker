@@ -7,11 +7,9 @@ import {
   type StockEventsSyncSummary,
 } from '../domain/settings/view-model'
 import { useFinancialStateStore } from '../stores/financial-state'
-import { useStockEventsStore, type StockEventsSymbolRow } from '../stores/stockevents'
+import { useStockEventsStore } from '../stores/stockevents'
 
 export interface SettingsAssetRow extends AssetRowViewModel {
-  /** Stock Events rows of its symbols. */
-  syncRows: StockEventsSymbolRow[]
   sync: StockEventsSyncSummary
 }
 
@@ -29,8 +27,8 @@ export function useSettingsAssets() {
   const assets = computed<SettingsAssetRow[]>(() => {
     const rowsBySymbol = new Map(stockEventsStore.symbolRows.map((row) => [row.symbol, row]))
     return overview.value.assets.map((asset) => {
-      const syncRows = asset.symbols.flatMap((symbol) => rowsBySymbol.get(symbol) ?? [])
-      return { ...asset, syncRows, sync: summarizeStockEventsSync(syncRows) }
+      const rows = asset.symbols.flatMap((symbol) => rowsBySymbol.get(symbol) ?? [])
+      return { ...asset, sync: summarizeStockEventsSync(rows) }
     })
   })
 

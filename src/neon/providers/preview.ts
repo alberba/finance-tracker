@@ -68,7 +68,6 @@ export function previewCandidateText(
 export interface AutomaticPreviewProposal {
   externalId: string
   symbol: string
-  date: string
   text: string
 }
 
@@ -82,7 +81,6 @@ export function automaticPreviewProposals(preview: IntegrationPreview): Automati
       {
         externalId: operation.externalId,
         symbol: operation.symbol ?? '',
-        date: previewOperationDate(operation),
         text,
       },
     ]

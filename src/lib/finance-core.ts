@@ -1,8 +1,6 @@
 import type { Month } from './month'
 import { round2 } from './number'
 
-export { round2 }
-
 export type TxType = 'income' | 'expense' | 'saving' | 'investment'
 
 export interface Transaction {
@@ -57,16 +55,6 @@ export interface WealthTotals {
   investment: number
   liabilities: number
   net: number
-}
-
-export function slug(value: string): string {
-  return (
-    String(value || '')
-      .toLowerCase()
-      .trim()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-+|-+$/g, '') || 'item'
-  )
 }
 
 export function getSnapshotValue(

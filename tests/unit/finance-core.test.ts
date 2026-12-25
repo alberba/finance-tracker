@@ -2,8 +2,6 @@ import { describe, expect, it } from 'vitest'
 import {
   getSnapshotValue,
   movementBelongsToInvestmentAsset,
-  round2,
-  slug,
   type Entity,
   type Snapshot,
   type Transaction,
@@ -39,11 +37,6 @@ const snapshots: Record<string, Snapshot> = {
 }
 
 describe('finance-core helpers', () => {
-  it('normaliza números y slugs', () => {
-    expect(round2(12.3456)).toBe(12.35)
-    expect(slug('  ETF Plata + Oro  ')).toBe('etf-plata-oro')
-  })
-
   it('resuelve snapshots y la cuenta del movimiento desde los helpers compartidos', () => {
     expect(getSnapshotValue(snapshots, 2, 'revolut')).toBe(1800)
     expect(getSnapshotValue(snapshots, 1, 'revolut')).toBeNull()

@@ -21,12 +21,7 @@ import { parseCachedReadModel, READ_MODEL_SHAPE_VERSION } from './sync-read-mode
 import type { SyncBootstrap } from './state-projection'
 import { attemptStorage, ClientStorage, type ClientStorageError } from './storage'
 
-import {
-  READ_MODEL_ENTITY_TYPES,
-  SYNC_ENTITY_TYPES,
-  type ReadModelEntityType,
-  type SyncEntityType,
-} from '../server/sync/command-schemas'
+import { READ_MODEL_ENTITY_TYPES, type ReadModelEntityType } from '../server/sync/command-schemas'
 
 const DB_VERSION = 3
 const META_STORE = '__meta'
@@ -109,19 +104,6 @@ export const getAllEntities = <T extends CachedEntity = CachedEntity>(
     return result
   })
 
-/** Returns one cached record by id, or `undefined` if absent. */
-export const getEntity = <T extends CachedEntity = CachedEntity>(
-  entityType: ReadModelEntityType,
-  id: string,
-): Effect.Effect<T | undefined, ClientStorageError, ClientStorage> =>
-  withCache('No se pudo leer la caché IndexedDB.', async (db) => {
-    const tx = db.transaction(entityType, 'readonly')
-    const store = tx.objectStore(entityType)
-    const result = await requestToPromise(store.get(id) as IDBRequest<T | undefined>)
-    await txDone(tx)
-    return result
-  })
-
 /** Upserts one record. */
 export const putEntity = (
   entityType: ReadModelEntityType,
@@ -130,56 +112,6 @@ export const putEntity = (
   withCache('No se pudo escribir en la caché IndexedDB.', async (db) => {
     const tx = db.transaction(entityType, 'readwrite')
     tx.objectStore(entityType).put(entity)
-    await txDone(tx)
-  })
-
-/** Upserts many records for one entity type in a single transaction. */
-export const putEntities = (
-  entityType: ReadModelEntityType,
-  entities: CachedEntity[],
-): Effect.Effect<void, ClientStorageError, ClientStorage> =>
-  withCache('No se pudo escribir en la caché IndexedDB.', async (db) => {
-    const tx = db.transaction(entityType, 'readwrite')
-    const store = tx.objectStore(entityType)
-    for (const entity of entities) {
-      store.put(entity)
-    }
-    await txDone(tx)
-  })
-
-/** Replaces every cached record for one entity type (bootstrap/full refresh). */
-export const replaceEntities = (
-  entityType: ReadModelEntityType,
-  entities: CachedEntity[],
-): Effect.Effect<void, ClientStorageError, ClientStorage> =>
-  withCache('No se pudo reemplazar la caché IndexedDB.', async (db) => {
-    const tx = db.transaction(entityType, 'readwrite')
-    const store = tx.objectStore(entityType)
-    store.clear()
-    for (const entity of entities) {
-      store.put(entity)
-    }
-    await txDone(tx)
-  })
-
-/** Removes one record by id. No-op if absent. */
-export const removeEntity = (
-  entityType: ReadModelEntityType,
-  id: string,
-): Effect.Effect<void, ClientStorageError, ClientStorage> =>
-  withCache('No se pudo borrar de la caché IndexedDB.', async (db) => {
-    const tx = db.transaction(entityType, 'readwrite')
-    tx.objectStore(entityType).delete(id)
-    await txDone(tx)
-  })
-
-/** Clears every record for one entity type. */
-export const clearEntityStore = (
-  entityType: ReadModelEntityType,
-): Effect.Effect<void, ClientStorageError, ClientStorage> =>
-  withCache('No se pudo limpiar la caché IndexedDB.', async (db) => {
-    const tx = db.transaction(entityType, 'readwrite')
-    tx.objectStore(entityType).clear()
     await txDone(tx)
   })
 
@@ -231,48 +163,6 @@ export const setCachedSettings = <T = unknown>(
     const tx = db.transaction(META_STORE, 'readwrite')
     tx.objectStore(META_STORE).put({ key: SETTINGS_KEY, value: settings })
     await txDone(tx)
-  })
-
-export const getCachedBootstrap = <T = unknown>(): Effect.Effect<
-  T | null,
-  ClientStorageError,
-  ClientStorage
-> =>
-  withCache('No se pudo leer el bootstrap de la caché.', async (db) => {
-    const tx = db.transaction(META_STORE, 'readonly')
-    const row = await requestToPromise(
-      tx.objectStore(META_STORE).get(BOOTSTRAP_KEY) as IDBRequest<
-        { key: string; value: T } | undefined
-      >,
-    )
-    await txDone(tx)
-    return row?.value ?? null
-  })
-
-export const setCachedBootstrap = <T = unknown>(
-  bootstrap: T,
-): Effect.Effect<void, ClientStorageError, ClientStorage> =>
-  withCache('No se pudo guardar el bootstrap en la caché.', async (db) => {
-    const tx = db.transaction(META_STORE, 'readwrite')
-    tx.objectStore(META_STORE).put({ key: BOOTSTRAP_KEY, value: bootstrap })
-    await txDone(tx)
-  })
-
-/** Reads the shape version of the stored read model, or `null` when none was stamped. */
-export const getReadModelShapeVersion = (): Effect.Effect<
-  number | null,
-  ClientStorageError,
-  ClientStorage
-> =>
-  withCache('No se pudo leer la versión de la caché.', async (db) => {
-    const tx = db.transaction(META_STORE, 'readonly')
-    const row = await requestToPromise(
-      tx.objectStore(META_STORE).get(SHAPE_VERSION_KEY) as IDBRequest<
-        { key: string; value: number } | undefined
-      >,
-    )
-    await txDone(tx)
-    return typeof row?.value === 'number' ? row.value : null
   })
 
 /**
@@ -454,5 +344,4 @@ export const advanceReadModel = (
     return next
   })
 
-export { SYNC_ENTITY_TYPES }
-export type { ReadModelEntityType, SyncEntityType }
+export type { ReadModelEntityType }

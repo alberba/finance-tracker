@@ -257,14 +257,6 @@ export function useEntryForm(hooks: EntryFormHooks) {
       ? assetOptions.value
       : accountOptions.value.filter((option) => option.value !== form.accountId),
   )
-  const accountName = computed(
-    () => accountOptions.value.find((option) => option.value === form.accountId)?.label ?? '',
-  )
-  const destinationName = computed(
-    () =>
-      destinationOptions.value.find((option) => option.value === form.destinationAccountId)
-        ?.label ?? '',
-  )
 
   /** The type moves money to a destination account it cannot go without (a saving, an investment). */
   const needsDestination = computed(() => carriesDestination(form.type))
@@ -595,7 +587,6 @@ export function useEntryForm(hooks: EntryFormHooks) {
     editing,
     PAD_KEYS,
     SAVE_LABEL,
-    grouped,
     amountShown,
     CALC_OPS,
     KEY_OPS,
@@ -603,7 +594,6 @@ export function useEntryForm(hooks: EntryFormHooks) {
     calcShown,
     calcResultShown,
     currencySymbol,
-    moneyText,
     operate,
     settleCalc,
     press,
@@ -611,8 +601,6 @@ export function useEntryForm(hooks: EntryFormHooks) {
     assetOptions,
     instrumentOptions,
     destinationOptions,
-    accountName,
-    destinationName,
     investmentTotal,
     needsDestination,
     isTradeType,
@@ -626,7 +614,6 @@ export function useEntryForm(hooks: EntryFormHooks) {
     dateLine,
     dateSummary,
     dateChipText,
-    accountingMonthHint,
     pickDate,
     resetForNew,
     fillFromPending,
