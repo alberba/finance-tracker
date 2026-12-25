@@ -9,6 +9,7 @@ import { buildMonthlyReportViewModel } from '../../src/domain/monthly-report/vie
 import { buildWealthViewModel } from '../../src/domain/wealth/view-model'
 import { formatMoney } from '../../src/lib/format'
 import type { Month } from '../../src/lib/month'
+import type { CloseParts } from '../../src/lib/wealth-snapshots'
 import { buildNeonDashboardViewModel } from '../../src/neon/dashboard/view-model'
 import { wealthTimeline } from '../../src/neon/sections/wealth/evolution-range'
 import { closingEdits, holdings, monthTotals } from '../../src/neon/sections/wealth/view-model'
@@ -500,7 +501,7 @@ describe('una cuenta que ha vendido sin que nada haya cotizado', () => {
     })
   })
 
-  it('con fuente de precio la venta no cambia de regla: lo que no cotiza conserva lo suyo', () => {
+  it('con fuente de precio también sale del saldo inicial, y lo que no cotiza conserva lo suyo', () => {
     const state = portfolio(
       {
         instruments: [{ ...instrument('vwce') }, { ...instrument('gold'), provider: undefined }],
@@ -510,7 +511,7 @@ describe('una cuenta que ha vendido sin que nada haya cotizado', () => {
       5000,
     )
 
-    expect(brokerToday(state).value).toBe(5500)
+    expect(brokerToday(state).value).toBe(3500)
   })
 })
 
@@ -699,6 +700,473 @@ describe('la lista «Lo que tienes» de un año pasado sin cerrar', () => {
     expect(holdings(wealth, 12)[1]).toMatchObject({
       total: formatMoney(value),
       rows: [{ amount: value }],
+    })
+  })
+})
+
+describe('vender lo que cotiza y nunca se apuntó', () => {
+  const plan = trade('p1', '2026-01-10', 'plan', 10, 100)
+  const sold = (units: number) => trade('s1', '2026-03-10', 'etf', units, 200, 'sell')
+  const untracked = (
+    transactions: Transaction[],
+    openingBalance: number,
+    wealthSnapshots: State['wealthSnapshots'] = [],
+  ) =>
+    brokerToday(
+      portfolio(
+        {
+          instruments: [{ ...instrument('plan'), provider: undefined }, instrument('etf')],
+          quotes: { etf: quote('etf', 200) },
+          transactions,
+          wealthSnapshots,
+        },
+        openingBalance,
+      ),
+    )
+
+  it.each([
+    ['del saldo inicial', [sold(10)], 5000, [], 3000],
+    ['por más del saldo, sin tocar lo demás', [plan, sold(10)], 1500, [], 1000],
+    ['de la parte de un cierre sin instrumento', [plan, sold(10)], 4000, [close(2, 5000)], 3000],
+    [
+      'solo los que no estaban apuntados',
+      [trade('e1', '2026-01-10', 'etf', 10, 100), sold(15)],
+      5000,
+      [],
+      4000,
+    ],
+    [
+      'hasta que una compra los tapa',
+      [sold(10), trade('e2', '2026-03-15', 'etf', 10, 200)],
+      5000,
+      [],
+      5000,
+    ],
+    [
+      'y una compra más cara no devuelve de más',
+      [sold(10), trade('e2', '2026-03-15', 'etf', 10, 300)],
+      5000,
+      [],
+      5000,
+    ],
+    [
+      'nada si una apertura explica el saldo',
+      [{ ...plan, amount: 0, side: 'opening' as const }, sold(10)],
+      5000,
+      [],
+      5000,
+    ],
+  ])('resta lo cobrado %s', (_, transactions, balance, closes, value) => {
+    expect(untracked(transactions, balance, closes).value).toBe(value)
+  })
+
+  it('comprar y vender el mismo día no es vender sin apuntar', () => {
+    const day = '2026-03-10'
+    const sameDay = [trade('e1', day, 'etf', 10, 100), trade('e2', day, 'etf', 10, 110, 'sell')]
+
+    expect(untracked(sameDay, 5000).value).toBe(5000)
+  })
+
+  it('lo cobrado también deja de contar como puesto sin instrumento', () => {
+    expect(untracked([plan, sold(10)], 4000, [close(2, 5000)]).other).toMatchObject({
+      invested: 2000,
+      value: 2000,
+    })
+  })
+})
+
+describe('un cierre que guarda qué tenía la cuenta', () => {
+  // 10 PLAN y 10 ETF comprados a 100 €; el ETF cotiza a 200 €.
+  const mixed = (quotes: Record<string, number>, overrides: Partial<State> = {}) =>
+    portfolio({
+      instruments: [
+        { ...instrument('plan'), provider: undefined },
+        instrument('etf'),
+        instrument('other'),
+      ],
+      quotes: Object.fromEntries(
+        Object.entries(quotes).map(([id, price]) => [id, quote(id, price)]),
+      ),
+      transactions: [
+        trade('p1', '2026-01-10', 'plan', 10, 100),
+        trade('e1', '2026-01-10', 'etf', 10, 100),
+      ],
+      ...overrides,
+    })
+  const [proposal] = buildCloseProposals(mixed({ etf: 200 }), 3, {
+    unitPrices: { etf: { amount: 200, doubtful: false } },
+  })
+  const closedAt = (value: number, parts: CloseParts = proposal.parts) => ({
+    wealthSnapshots: [{ ...close(3, value), parts: { broker: parts } }],
+  })
+  const worth = (state: State) => {
+    const { value, positions } = brokerToday(state)
+    return {
+      value,
+      ...Object.fromEntries(positions.map((item) => [item.instrumentId, item.value])),
+    }
+  }
+
+  it.each([
+    ['tras guardar', { etf: 200 }, 3000, { value: 3000, etf: 2000, plan: 1000 }],
+    ['si lo que cotiza sube después', { etf: 250 }, 3000, { value: 3500, etf: 2500, plan: 1000 }],
+    ['en un dispositivo sin cotizaciones', {}, 3000, { value: 3000, etf: 2000, plan: 1000 }],
+    ['con otro saldo escrito a mano', { etf: 200 }, 3300, { value: 3300, etf: 2000, plan: 1300 }],
+    ['con un saldo menor que lo cotizado', { etf: 200 }, 1500, { value: 2000, etf: 2000, plan: 0 }],
+  ])('deja a lo que no cotiza el resto %s', (_, quotes, saved, expected) => {
+    expect(worth(mixed(quotes, closedAt(saved)))).toEqual(expected)
+  })
+
+  it('no se reparte con lo que se compra después en el mismo mes, que vale lo que costó', () => {
+    const state = mixed({ etf: 200 }, closedAt(3000))
+    state.transactions.push(trade('o1', '2026-03-18', 'other', 5, 200))
+
+    expect(worth(state)).toEqual({ value: 4000, etf: 2000, plan: 1000, other: 1000 })
+  })
+
+  it('un saldo menor que lo cotizado no resta de lo que se compra después', () => {
+    const state = mixed({ etf: 200 }, closedAt(1500))
+    state.wealthSnapshots[0].month = 2
+    state.transactions.push(trade('p2', '2026-03-18', 'plan', 1, 100))
+
+    expect(worth(state)).toEqual({ value: 2100, etf: 2000, plan: 100 })
+  })
+
+  it('si todo tenía precio, un saldo mayor escrito a mano no crea dinero sin instrumento', () => {
+    const state = mixed({ etf: 200 }, closedAt(2500, { holdings: { etf: 2000 } }))
+    state.transactions = [trade('e1', '2026-01-10', 'etf', 10, 100)]
+
+    expect(worth(state)).toEqual({ value: 2000, etf: 2000 })
+  })
+
+  // Enero cerrado en 5.000 € sin nada apuntado, y 10 ETF comprados en febrero.
+  const withCash = (closes: State['wealthSnapshots'] = []) =>
+    mixed(
+      { etf: 200 },
+      {
+        transactions: [trade('e1', '2026-02-10', 'etf', 10, 100)],
+        wealthSnapshots: [close(1, 5000), ...closes],
+      },
+    )
+
+  it.each([
+    ['el propuesto', 7000, 5000],
+    ['uno mayor', 7300, 5300],
+    ['uno menor', 6800, 4800],
+  ])('conserva el dinero sin instrumento al guardar %s', (_, saved, other) => {
+    const [{ value, parts }] = buildCloseProposals(withCash(), 3, {
+      unitPrices: { etf: { amount: 200, doubtful: false } },
+    })
+    expect({ value, parts }).toEqual({
+      value: 7000,
+      parts: {
+        holdings: { etf: 2000 },
+        other: 5000,
+        before: { etf: { units: 10, cost: 1000 } },
+      },
+    })
+
+    const today = brokerToday(withCash(closedAt(saved, parts).wealthSnapshots))
+    expect({ value: today.value, other: today.other.value }).toEqual({ value: saved, other })
+  })
+
+  it.each([
+    ['con valor lo conserva', 1000, { plan: 1300, other: 1000 }],
+    ['sin valor conocido entra en el reparto', null, { plan: 1150, other: 1150 }],
+  ])('el dinero sin instrumento %s', (_, other, expected) => {
+    const state = mixed(
+      { etf: 200 },
+      closedAt(4300, { holdings: { etf: 2000, plan: null }, other }),
+    )
+    state.accounts.find(({ id }) => id === 'broker')!.openingBalance = 1000
+
+    const today = brokerToday(state)
+    expect({
+      plan: today.positions.find(({ instrumentId }) => instrumentId === 'plan')!.value,
+      other: today.other.value,
+    }).toEqual(expected)
+  })
+
+  // Febrero cerrado con estas partes; PLAN no cotiza, ETF vale 200 € y OTHER, 100 €.
+  const febClosed = (
+    saved: number,
+    parts: CloseParts,
+    transactions: Transaction[],
+    openingBalance: number,
+  ) => {
+    const state = mixed(
+      { etf: 200, other: 100 },
+      { transactions, wealthSnapshots: [{ ...close(2, saved), parts: { broker: parts } }] },
+    )
+    state.accounts.find(({ id }) => id === 'broker')!.openingBalance = openingBalance
+    return brokerToday(state).value
+  }
+  const planInFebruary = trade('p1', '2026-02-10', 'plan', 10, 100)
+
+  it.each([
+    [
+      'una apertura, con lo demás ya comprado',
+      6500,
+      { holdings: { plan: null, other: 500 }, other: 5000 },
+      [
+        planInFebruary,
+        trade('o1', '2026-02-10', 'other', 5, 100),
+        trade('e0', '2026-01-01', 'etf', 25, 200, 'opening'),
+      ],
+      5000,
+      6500,
+    ],
+    [
+      'una apertura de lo que no cotiza, sin nada antes',
+      5000,
+      { holdings: {}, other: null },
+      [
+        trade('p0', '2026-01-01', 'plan', 25, 200, 'opening'),
+        trade('e1', '2026-03-05', 'etf', 1, 200),
+      ],
+      5000,
+      5200,
+    ],
+    [
+      'una compra de antes del cierre',
+      5000,
+      { holdings: {}, other: 5000 },
+      [trade('p1', '2026-01-10', 'plan', 10, 100), trade('e1', '2026-03-05', 'etf', 1, 200)],
+      4000,
+      5200,
+    ],
+    [
+      'un cambio de instrumento',
+      2000,
+      { holdings: { old: null, plan: null }, other: undefined },
+      [trade('p1', '2026-01-10', 'plan', 10, 100), trade('o1', '2026-01-10', 'other', 10, 100)],
+      0,
+      2000,
+    ],
+  ])(
+    'lo que se apunta después y ya estaba sale del cierre: %s',
+    (_, saved, parts, transactions, openingBalance, value) => {
+      expect(febClosed(saved, parts, transactions, openingBalance)).toBe(value)
+    },
+  )
+
+  it('vender sin apuntar lo que no cotiza y recomprar más resta lo cobrado', () => {
+    const moves = [
+      trade('e1', '2026-03-01', 'etf', 1, 200),
+      trade('p1', '2026-03-05', 'plan', 10, 200, 'sell'),
+      trade('p2', '2026-03-10', 'plan', 15, 100),
+    ]
+
+    expect(febClosed(5000, { holdings: {}, other: 5000 }, moves, 5000)).toBe(4700)
+  })
+
+  it.each([
+    ['ETF solo', 2000, { holdings: { etf: 2000 } }, [], 0, []],
+    ['ETF y dinero', 7000, { holdings: { etf: 2000 }, other: 5000 }, [], 5000, []],
+    ['ETF y PLAN', 3000, { holdings: { etf: 2000, plan: null } }, ['plan'], 0, []],
+    ['los tres', 8000, { holdings: { etf: 2000, plan: null }, other: 5000 }, ['plan'], 5000, []],
+    [
+      'ETF y dinero de un cierre anterior',
+      7000,
+      { holdings: { etf: 2000 }, other: 5000, before: { etf: { units: 10, cost: 1000 } } },
+      [],
+      0,
+      [close(1, 5000)],
+    ],
+  ])(
+    'pasar los movimientos a otro instrumento no cambia la cuenta: %s',
+    (_, value, parts, rest, balance, earlier) => {
+      const held = (id: string) => {
+        const state = mixed(
+          { etf: 200, other: 200 },
+          {
+            transactions: [id, ...rest].map((each) => trade(each, '2026-01-10', each, 10, 100)),
+            wealthSnapshots: [...earlier, { ...close(2, value), parts: { broker: parts } }],
+          },
+        )
+        state.accounts.find((account) => account.id === 'broker')!.openingBalance = balance
+        return state
+      }
+      expect([held('etf'), held('other')].map((state) => brokerToday(state).value)).toEqual([
+        value,
+        value,
+      ])
+      // Sin cotización, hereda lo que valía el anterior.
+      const unpriced = { ...held('other'), quotes: {} }
+      expect(brokerToday(unpriced).value).toBe(value)
+    },
+  )
+
+  it('con más de un cambio de instrumento no elige quién hereda por el orden', () => {
+    const forgotten = [
+      trade('p1', '2026-01-10', 'plan', 10, 100),
+      trade('o1', '2026-01-10', 'other', 10, 100),
+    ]
+    const oneGone = { holdings: { etf: 2000 }, other: 5000 }
+    const merged = [forgotten[1], { ...forgotten[1], id: 'o2' }]
+    const worthUnpriced = (value: number, parts: CloseParts, transactions: Transaction[]) =>
+      brokerToday(
+        mixed(
+          {},
+          { transactions, wealthSnapshots: [{ ...close(2, value), parts: { broker: parts } }] },
+        ),
+      )
+        .positions.map((item) => [item.instrumentId, item.value])
+        .toSorted()
+
+    expect(worthUnpriced(7000, oneGone, forgotten)).toEqual(
+      worthUnpriced(7000, oneGone, forgotten.toReversed()),
+    )
+    expect(worthUnpriced(3000, { holdings: { etf: 2000, old: null } }, merged)).toEqual(
+      worthUnpriced(3000, { holdings: { old: null, etf: 2000 } }, merged),
+    )
+  })
+
+  describe('títulos anteriores al cierre escritos después', () => {
+    const bought = trade('e1', '2026-02-10', 'etf', 10, 100)
+    const opened = (id: string, units = 25) => trade('a1', '2026-01-01', id, units, 200, 'opening')
+    /** Cierra febrero con lo propuesto y después escribe `late`, que corrige lo que tenga su id. */
+    const writtenLate = (
+      transactions: Transaction[],
+      balance: number,
+      earlier: State['wealthSnapshots'],
+      ...late: Transaction[]
+    ) => {
+      const at = (moves: Transaction[], wealthSnapshots: State['wealthSnapshots']) => {
+        const state = mixed({ etf: 200 }, { transactions: moves, wealthSnapshots })
+        state.accounts.find(({ id }) => id === 'broker')!.openingBalance = balance
+        return state
+      }
+      const [{ value, parts }] = buildCloseProposals(at(transactions, earlier), 2, {
+        unitPrices: { etf: { amount: 200, doubtful: false } },
+      })
+      const closes = [...earlier, { ...close(2, value!), parts: { broker: parts } }]
+      const kept = transactions.filter(({ id }) => !late.some((move) => move.id === id))
+      return brokerToday(at([...kept, ...late], closes))
+    }
+    const january = { ...close(1, 5000), parts: { broker: { holdings: {}, other: 5000 } } }
+
+    it.each([
+      ['con saldo inicial', [bought], 5000, [], opened('etf'), 7000],
+      ['con un cierre anterior', [bought], 0, [close(1, 5000)], opened('etf'), 7000],
+      ['con dos cierres con partes', [bought], 5000, [january], opened('etf'), 7000],
+      ['junto a algo sin precio', [planInFebruary, bought], 5000, [], opened('etf'), 8000],
+      ['de lo que no tiene precio', [planInFebruary, bought], 5000, [], opened('plan'), 8000],
+      [
+        'comprados otro año, con saldo 0',
+        [bought],
+        0,
+        [close(1, 5000)],
+        trade('a1', '2025-11-10', 'etf', 25, 200),
+        7000,
+      ],
+      [
+        'menos que los comprados en el mes del cierre',
+        [bought],
+        0,
+        [close(1, 5000)],
+        trade('a1', '2025-11-10', 'etf', 5, 200),
+        3000,
+      ],
+      [
+        'comprados en enero, con saldo 0',
+        [bought],
+        0,
+        [close(1, 5000)],
+        trade('a1', '2026-01-15', 'etf', 25, 200),
+        7000,
+      ],
+    ])(
+      'los de algo que el cierre ya nombra salen de su dinero sin instrumento: %s',
+      (_, transactions, balance, earlier, late, value) => {
+        expect(writtenLate(transactions, balance, earlier, late).value).toBe(value)
+      },
+    )
+
+    const unpriced = (id: string, units: number) => ({ ...opened(id, units), unitPrice: 0 })
+
+    it.each([
+      ['25 ETF, con saldo inicial', [bought], 5000, [], unpriced('etf', 25), 7000],
+      ['5 ETF, con saldo inicial', [bought], 5000, [], unpriced('etf', 5), 3000],
+      ['25 ETF, con saldo 0', [bought], 0, [close(1, 5000)], unpriced('etf', 25), 7000],
+      ['5 ETF, con saldo 0', [bought], 0, [close(1, 5000)], unpriced('etf', 5), 3000],
+      [
+        'PLAN, que no cotiza, con saldo 0',
+        [planInFebruary, bought],
+        0,
+        [close(1, 5000)],
+        unpriced('plan', 25),
+        8000,
+      ],
+    ])(
+      'los de una apertura sin precio también: %s',
+      (_, transactions, balance, earlier, late, value) => {
+        expect(writtenLate(transactions, balance, earlier, late).value).toBe(value)
+      },
+    )
+
+    it('no se pierde si lo que trajo la apertura ya no estaba al cerrar', () => {
+      const sold = trade('s1', '2026-02-20', 'plan', 25, 200, 'sell')
+
+      expect(writtenLate([bought], 5000, [], opened('plan'), sold).value).toBe(7000)
+    })
+
+    const deposit: Transaction = {
+      ...trade('d1', '2026-02-03', '', 0, 0),
+      amount: 500,
+      side: undefined,
+      units: undefined,
+      unitPrice: undefined,
+      instrumentId: undefined,
+    }
+
+    it('no se lleva lo aportado sin instrumento', () => {
+      const today = writtenLate([bought, deposit], 5000, [], opened('etf'))
+
+      expect({ value: today.value, other: today.other.value }).toEqual({ value: 7500, other: 500 })
+    })
+
+    // Enero cerrado con 10 ETF, que costaron `cost`, y `other` sin instrumento.
+    const januaryWith = (value: number, other: number, cost: number) => [
+      {
+        ...close(1, value),
+        parts: {
+          broker: { holdings: { etf: 2000 }, other, before: { etf: { units: 10, cost } } },
+        },
+      },
+    ]
+
+    it.each([
+      ['con precio', opened('etf', 5)],
+      ['sin precio', unpriced('etf', 5)],
+    ])('una segunda apertura %s del mismo instrumento también sale de él', (_, second) => {
+      const first = { ...opened('etf', 10), id: 'a0' }
+      const today = writtenLate([first], 2000, januaryWith(3000, 1000, 2000), second)
+
+      expect({ value: today.value, other: today.other.value }).toEqual({ value: 3000, other: 0 })
+    })
+
+    it.each([
+      ['un split puesto al día', 20, 50, 9000],
+      ['un split con el precio redondeado al alza', 30, 33.34, 11000],
+      ['un precio corregido', 10, 120, 7000],
+    ])('%s no son títulos nuevos', (_, units, unitPrice, value) => {
+      const held = trade('e0', '2025-11-10', 'etf', 10, 100)
+      const fixed = { ...held, units, unitPrice }
+      const today = writtenLate([held], 0, januaryWith(7000, 5000, 1000), fixed)
+
+      expect({ value: today.value, other: today.other.value }).toEqual({ value, other: 5000 })
+    })
+  })
+
+  it('sin ningún precio, el dinero sin instrumento queda sin valor conocido', () => {
+    const state = mixed({})
+    state.accounts.find(({ id }) => id === 'broker')!.openingBalance = 1000
+
+    expect(buildCloseProposals(state, 3, { unitPrices: {} })[0].parts).toEqual({
+      holdings: { etf: null, plan: null },
+      other: null,
+      before: { etf: { units: 10, cost: 1000 }, plan: { units: 10, cost: 1000 } },
     })
   })
 })

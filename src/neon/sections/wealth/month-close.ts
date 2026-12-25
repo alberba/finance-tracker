@@ -122,11 +122,15 @@ export function useMonthClose() {
     if (!action.value.label || action.value.locked) return
     const edits = closingEdits(viewModel.value.groups, edit.field)
     if (!edits) return
-    const saved = await wealthStore.saveSnapshot(edits, {
-      saved: status.value.closed
-        ? `Cambios de ${monthLower.value} guardados.`
-        : `${monthName.value} cerrado.`,
-    })
+    const parts = new Map(entries.value.map((entry) => [entry.accountId, entry.parts]))
+    const saved = await wealthStore.saveSnapshot(
+      edits.map((item) => ({ ...item, parts: parts.get(item.id) })),
+      {
+        saved: status.value.closed
+          ? `Cambios de ${monthLower.value} guardados.`
+          : `${monthName.value} cerrado.`,
+      },
+    )
     if (!saved) return
     edit.discard()
     focusTitle()

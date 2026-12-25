@@ -9,6 +9,7 @@ import {
   type SnapshotTotals,
 } from '../domain/wealth/view-model'
 import { round2 } from '../lib/number'
+import type { CloseParts } from '../lib/wealth-snapshots'
 import type { AccountKind } from '../scripts/types'
 
 /** One field of the snapshot as edited. */
@@ -36,6 +37,8 @@ export interface SnapshotCommitEdit {
   value: number | null
   /** Nobody wrote it: the calculated or proposed balance. It never replaces a stored one. */
   filled?: true
+  /** What the account holds, when closing; without it, what was kept stays. */
+  parts?: CloseParts
 }
 
 /** What has been written in a month and not saved, to pick it up again after leaving the screen. */
