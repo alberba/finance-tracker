@@ -35,6 +35,7 @@ import NeonRegistryFilters from './NeonRegistryFilters.vue'
 import NeonRegistryMobileFilters from './NeonRegistryMobileFilters.vue'
 import NeonRegistryMonthLine from './NeonRegistryMonthLine.vue'
 import { swapLedger } from './ledger-swap'
+import { useMovementUndo } from './use-movement-undo'
 import NeonReportPanel from './NeonReportPanel.vue'
 import {
   buildLedgerMonths,
@@ -377,9 +378,7 @@ watch(
 
 // --- Delete and undo --------------------------------------------------------
 
-const undoOpen = ref(false)
-const undoMessage = ref('')
-let deleted: Transaction | null = null
+const { undoOpen, undoMessage, offerUndo, undo } = useMovementUndo()
 
 /** The row that takes the place of the ones about to go: the next one or, at the end, the one before. */
 function rowAfter(ids: readonly string[]): string | undefined {
@@ -402,30 +401,25 @@ function onDetailClosed(): void {
   focusNext = null
 }
 
-function remove(movement: Transaction): void {
+async function remove(movement: Transaction): Promise<void> {
   const next = rowAfter([movement.id])
-  if (!movementsStore.deleteTransaction(movement.id, { notify: false })) return
-  focusNext = () => focusRow(next)
-  detailOpen.value = false
-  deleted = { ...movement }
-  undoMessage.value = `Movimiento eliminado: ${
+  if (!(await movementsStore.deleteTransaction(movement.id, { notify: false }))) return
+  // Another movement may be on the panel by now.
+  if (detailOpen.value && detailMovement.value?.id === movement.id) {
+    focusNext = () => focusRow(next)
+    detailOpen.value = false
+  }
+  const name =
     movement.description ||
     categoryNameOf(financialStateStore.state.categories, movement.categoryId)
-  }`
-  undoOpen.value = true
+  offerUndo(movement, `Movimiento eliminado: ${name}`)
 }
 
-function undo(): void {
-  if (!deleted) return
-  const id = movementsStore.restoreTransaction(deleted)
-  deleted = null
+async function restore(): Promise<void> {
+  const id = await undo()
   // The notice leaves with its button: the focus goes to the row that is back.
-  void nextTick(() => focusRow(id))
+  if (id) void nextTick(() => focusRow(id))
 }
-
-watch(undoOpen, (value) => {
-  if (!value) deleted = null
-})
 
 // --- Selection and bulk actions ----------------------------------------------
 
@@ -465,9 +459,12 @@ function stopSelecting(): void {
   void nextTick(() => focusRow(first))
 }
 
-function removeSelected(): void {
+async function removeSelected(): Promise<void> {
   const next = rowAfter(ui.txSelectedIds)
-  movementsStore.deleteSelected()
+  if (!(await movementsStore.deleteSelected())) {
+    selecting.value = ui.txSelectedIds.length > 0
+    return
+  }
   void nextTick(() => focusRow(next))
 }
 
@@ -569,7 +566,7 @@ const reportOpen = ref(false)
       @closed="onDetailClosed"
     />
     <NeonReportPanel v-model:open="reportOpen" />
-    <NeonUndoToast v-model:open="undoOpen" :message="undoMessage" @undo="undo" />
+    <NeonUndoToast v-model:open="undoOpen" :message="undoMessage" @undo="restore" />
   </div>
 </template>
 

@@ -9,10 +9,12 @@ import { nothingToSend } from '../../../src/lib/client/unsaved-rows'
 import { useBudgetStore } from '../../../src/stores/budget'
 import { useFinancialStateStore } from '../../../src/stores/financial-state'
 import { useGoalsStore } from '../../../src/stores/goals'
+import { useInvestmentStore } from '../../../src/stores/investment'
 import { useMovementsStore } from '../../../src/stores/movements'
 import { useSettingsStore } from '../../../src/stores/settings'
 import { useStockEventsStore } from '../../../src/stores/stockevents'
 import { useSyncStore } from '../../../src/stores/sync'
+import { useUiStore } from '../../../src/stores/ui'
 import { useWealthStore } from '../../../src/stores/wealth'
 
 const SUBSCRIPTION = {
@@ -32,15 +34,35 @@ const SUBSCRIPTION = {
 const BOOTSTRAP = {
   revision: 1,
   settings: null,
-  accounts: [{ id: 'nomina', name: 'Nómina', kind: 'cash', openingBalance: 10, version: 1 }],
+  accounts: [
+    { id: 'nomina', name: 'Nómina', kind: 'cash', openingBalance: 10, version: 1 },
+    { id: 'fondos', name: 'Fondos', kind: 'investment', openingBalance: 0, version: 1 },
+  ],
   twrLiquidityAccounts: [],
   categories: [
     { id: 'ocio', name: 'Ocio', kind: 'expense', sortOrder: 0, version: 1 },
     { id: 'coche', name: 'Coche', kind: 'saving', sortOrder: 0, version: 1 },
+    { id: 'indices', name: 'Índices', kind: 'investment', sortOrder: 0, version: 1 },
   ],
   instruments: [],
   userInstruments: [],
-  transactions: [],
+  transactions: ['cena', 'taxi'].map((id) => ({
+    id,
+    date: '2026-03-10',
+    type: 'expense',
+    accountId: 'nomina',
+    destinationAccountId: null,
+    categoryId: 'ocio',
+    description: id,
+    amount: 30,
+    currency: 'EUR',
+    time: null,
+    declared: false,
+    accountingMonth: null,
+    operation: null,
+    version: 1,
+    createdAt: '2026-03-10T10:00:00.000Z',
+  })),
   subscriptions: [SUBSCRIPTION],
   recurringRules: [],
   pendingMovements: [],
@@ -141,6 +163,35 @@ const subscription = {
 const GOAL = 'No se pudo guardar el objetivo. Inténtalo de nuevo.'
 const SUBSCRIPTION_NOT_SAVED = 'No se pudo guardar la suscripción. Inténtalo de nuevo.'
 
+const movement = {
+  date: '2026-03-12',
+  month: 3 as const,
+  type: 'expense' as const,
+  accountId: 'nomina',
+  categoryId: 'ocio',
+  description: 'Cine',
+  amount: 12,
+}
+const MOVEMENT = 'No se pudo guardar el movimiento. Inténtalo de nuevo.'
+const select = (ids: string[]) => (useUiStore().ui.txSelectedIds = ids)
+
+const buyNewSymbol = () =>
+  useInvestmentStore().addMovement({
+    date: '2026-03-12',
+    time: '10:00',
+    side: 'buy',
+    symbol: 'VWCE',
+    categoryId: 'indices',
+    unitPrice: '100',
+    units: '2',
+    fee: '0',
+    currency: 'EUR',
+    exchangeRate: '',
+    declared: false,
+    accountId: 'nomina',
+    destinationAccountId: 'fondos',
+  })
+
 const ACTIONS: Array<[string, () => Promise<boolean>, string]> = [
   [
     'guardar un plan de presupuesto',
@@ -206,6 +257,46 @@ const ACTIONS: Array<[string, () => Promise<boolean>, string]> = [
     'cerrar el mes de Patrimonio',
     () => useWealthStore().saveSnapshot([{ id: 'nomina', value: 99 }], { month: 2 }),
     'No se pudo guardar el mes. Inténtalo de nuevo.',
+  ],
+  ['apuntar un movimiento', () => useMovementsStore().addTransaction(movement), MOVEMENT],
+  [
+    'editar un movimiento',
+    () => useMovementsStore().saveEdit('cena', { ...movement, amount: '45' }),
+    MOVEMENT,
+  ],
+  [
+    'eliminar un movimiento',
+    () => useMovementsStore().deleteTransaction('cena'),
+    'No se pudo eliminar el movimiento. Inténtalo de nuevo.',
+  ],
+  [
+    'recuperar un movimiento eliminado',
+    async () => {
+      const [stored] = useFinancialStateStore().transactions
+      return (await useMovementsStore().restoreTransaction(stored!)) !== null
+    },
+    MOVEMENT,
+  ],
+  [
+    'cambiar varios movimientos',
+    () => {
+      select(['cena', 'taxi'])
+      return useMovementsStore().applyBulkChanges({ type: 'income', accountId: '', categoryId: '' })
+    },
+    'No se pudieron guardar los cambios. Inténtalo de nuevo.',
+  ],
+  [
+    'eliminar varios movimientos',
+    () => {
+      select(['cena', 'taxi'])
+      return useMovementsStore().deleteSelected()
+    },
+    'No se pudieron eliminar los movimientos. Inténtalo de nuevo.',
+  ],
+  [
+    'apuntar una compra de un símbolo nuevo',
+    buyNewSymbol,
+    'No se pudo guardar el movimiento de inversión. Inténtalo de nuevo.',
   ],
 ]
 
@@ -274,6 +365,58 @@ it('un mes que aún espera su turno sigue en pantalla si falla otro cambio', asy
   expect(await closed).toBe(true)
 })
 
+it('en una racha de altas, la que falla no se lleva las demás', async () => {
+  let release = (): void => {}
+  const waiting = new Promise<null>((resolve) => (release = () => resolve(null)))
+  interceptQueue('account', () => Effect.promise(() => waiting))
+  void useSettingsStore().addEntity('cash', 'Ahorro', '0')
+  const accountId = useFinancialStateStore().cashAccounts.find(({ name }) => name === 'Ahorro')!.id
+  const movements = useMovementsStore()
+  const queued = await movements.addTransaction({ ...movement, description: 'en cola' })
+  const onItsWay = movements.addTransaction({ ...movement, accountId, description: 'de camino' })
+
+  vi.spyOn(useSyncStore(), 'runIntention').mockResolvedValueOnce(false)
+  expect(await movements.addTransaction({ ...movement, description: 'falla' })).toBe(false)
+
+  expect(shown().transactions.map(({ description }) => description)).toEqual(
+    expect.arrayContaining(['en cola', 'de camino']),
+  )
+  expect(shown().transactions).toHaveLength(4)
+  release()
+  expect([queued, await onItsWay]).toEqual([true, true])
+})
+
+it('los movimientos que no se pudieron eliminar siguen seleccionados', async () => {
+  select(['cena', 'taxi'])
+  breakQueue()
+
+  await useMovementsStore().deleteSelected()
+
+  expect(useUiStore().ui.txSelectedIds).toEqual(['cena', 'taxi'])
+})
+
+it('el símbolo nuevo de una compra que aún espera sigue en pantalla si falla otro cambio', async () => {
+  let release = (): void => {}
+  const waiting = new Promise<null>((resolve) => (release = () => resolve(null)))
+  interceptQueue('userInstrument', () => Effect.promise(() => waiting))
+  const bought = buyNewSymbol()
+
+  await useSyncStore().repaintSaved()
+
+  expect(shown().instruments).toMatchObject([{ symbol: 'VWCE' }])
+  release()
+  await bought
+})
+
+it('una compra que no se guarda no llega a Stock Events', async () => {
+  const sent = vi.spyOn(useStockEventsStore(), 'syncMovement').mockResolvedValue('synced')
+  breakQueue()
+
+  expect(await buyNewSymbol()).toBe(false)
+
+  expect(sent).not.toHaveBeenCalled()
+})
+
 const pending = () => useSyncStore().listPending()
 
 const editedGoal = (changes: object = {}) =>
@@ -284,6 +427,8 @@ const editedSubscription = (changes: object = {}) =>
     nextChargeDate: '2026-04-20',
     ...changes,
   })
+const editedMovement = (changes: object = {}) =>
+  useMovementsStore().saveEdit('cena', { ...movement, amount: '45', ...changes })
 const closedMonth = (value = 99, filled?: true) =>
   useWealthStore().saveSnapshot([{ id: 'nomina', value, filled }], { month: 2 })
 
@@ -301,6 +446,7 @@ it.each<[string, () => Promise<boolean>, string]>([
     'Suscripción pausada.',
   ],
   ['un mes de Patrimonio', closedMonth, 'Snapshot de febrero guardado.'],
+  ['un movimiento', editedMovement, 'Movimiento actualizado.'],
 ])(
   'volver a guardar %s sin cambiar nada dice guardado y no envía nada',
   async (_row, act, saved) => {
@@ -332,6 +478,7 @@ it.each<[string, () => Promise<boolean>, () => Promise<boolean>, string]>([
     () => closedMonth(120),
     'No se pudo guardar el mes. Inténtalo de nuevo.',
   ],
+  ['un movimiento', editedMovement, () => editedMovement({ description: 'Teatro' }), MOVEMENT],
 ])(
   'cambiar un solo campo de %s sin poder guardarlo vuelve a la edición anterior',
   async (_row, first, second, notice) => {
@@ -404,6 +551,7 @@ it.each<[string, () => Promise<boolean>]>([
   ['el reparto del ahorro', () => useGoalsStore().setSavingGoalMonthlyAmounts({ g1: 50 })],
   ['una suscripción', editedSubscription],
   ['un mes de Patrimonio', closedMonth],
+  ['un movimiento', editedMovement],
   ['una cuenta', renamedAccount],
   ['el tipo de una cuenta', () => useSettingsStore().changeEntityKind('nomina', 'investment')],
 ])('repetir la edición de %s mientras se escribe no dice guardado si falla', async (_row, act) => {

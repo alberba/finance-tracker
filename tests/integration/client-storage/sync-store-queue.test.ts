@@ -728,7 +728,7 @@ describe('editar con la sesión caducada', () => {
     useBudgetStore().updateBudgetValue('food', 2026, 12, 300)
     useSettingsStore().renameCategory('leisure', 'Planes')
     expect(
-      useMovementsStore().addTransaction({
+      await useMovementsStore().addTransaction({
         date: '2026-12-09',
         month: 12,
         type: 'expense',
@@ -749,7 +749,11 @@ describe('editar con la sesión caducada', () => {
       }),
     ).toBe(true)
     expect(
-      await useGoalsStore().addSavingGoal({ name: 'Japón', categoryId: 'trip', targetAmount: 3000 }),
+      await useGoalsStore().addSavingGoal({
+        name: 'Japón',
+        categoryId: 'trip',
+        targetAmount: 3000,
+      }),
     ).toBe(true)
   }
 

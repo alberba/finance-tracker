@@ -1266,12 +1266,14 @@ export const useSyncStore = defineStore('sync', () => {
       if (!isReady() || inputs.length === 0) return unresolvedPublications(inputs)
       const results = yield* publishMovementCommandsPrimitive(inputs)
       showsQueued = true
-      yield* refreshIntentState().pipe(Effect.orElseSucceed(() => undefined))
-      pendingCount.value = yield* countDurableWork().pipe(
-        Effect.orElseSucceed(() => pendingCount.value),
-      )
-      // En el demo la publicación queda en la cola local, sin envío (#606).
-      if (!isLocalDemo() && results.some((result) => result.outcome === 'published')) void syncNow()
+      // It is already queued: whoever saves it does not wait for the recount, only the sending does.
+      void run(refreshIntentState())
+        .catch(() => undefined)
+        .then(() => {
+          // En el demo la publicación queda en la cola local, sin envío (#606).
+          if (!isLocalDemo() && results.some((result) => result.outcome === 'published'))
+            void syncNow()
+        })
       return results
     }).pipe(
       Effect.catchTag('InvalidCommandError', (error) =>
@@ -2547,13 +2549,18 @@ export const useSyncStore = defineStore('sync', () => {
     }
   }
 
+  /** What the queue holds now: `pendingCount` follows a write a moment later. */
+  async function recountPending(): Promise<number> {
+    if (isReady()) pendingCount.value = await run(countDurableWork())
+    return pendingCount.value
+  }
+
   async function prepareLogout(): Promise<void> {
     // La cola del demo nunca se envía y nunca se borra al salir (#603/#606):
     // cerrar sesión sin cuenta conserva los cambios del demo.
     if (isLocalDemo()) return
     await syncNow()
-    if (isReady()) pendingCount.value = await run(countDurableWork())
-    if (pendingCount.value > 0) {
+    if ((await recountPending()) > 0) {
       throw new Error(
         'No se pudieron sincronizar todos los cambios. Puedes quedarte o descartarlos y salir.',
       )
@@ -2624,6 +2631,7 @@ export const useSyncStore = defineStore('sync', () => {
     refreshFromServer: () => syncNow({ full: true }),
     dispose,
     prepareLogout,
+    recountPending,
     logout,
     getSettingsVersion,
     peekPendingCreate,

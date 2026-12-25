@@ -12,7 +12,7 @@ import { computeInvestmentMovement } from '../../scripts/investment-movements'
 import type { InvestmentSide, PendingMovement, TransactionType } from '../../scripts/types'
 import { monthFromISO, todayISO } from '../../scripts/utils'
 import { useFinancialStateStore } from '../../stores/financial-state'
-import { useMovementsStore } from '../../stores/movements'
+import { useMovementsStore, type NewTransactionInput } from '../../stores/movements'
 import { useRecurringStore } from '../../stores/recurring'
 import { carriesDestination, isTrade } from '../../domain/transactions/movement-types'
 import { categoryIcon } from '../ui/category-icons'
@@ -40,7 +40,7 @@ export interface EntryFormHooks {
   /** The date picker's typed-date validation; false keeps the sheet open. */
   validateDate: () => boolean
   /** The investment child's save; truthy closes the sheet. */
-  saveInvestment: () => boolean
+  saveInvestment: () => Promise<boolean>
   /** After an add-another reset: scroll to top and refocus the amount. */
   afterReset: () => void
   /** Whether the sheet opened on Inversión (investment-only presentation). */
@@ -59,7 +59,7 @@ const SAVE_LABEL: Record<TransactionType, string> = {
 }
 
 export function useEntryForm(hooks: EntryFormHooks) {
-  const { open, pending, closeEntrySheet } = useEntrySheet()
+  const { open, pending, closeEntrySheet, trackOpening } = useEntrySheet()
   const movementsStore = useMovementsStore()
   const recurringStore = useRecurringStore()
   const financialStateStore = useFinancialStateStore()
@@ -409,24 +409,31 @@ export function useEntryForm(hooks: EntryFormHooks) {
     ensureDestination()
   }
 
-  function fillFromPending(item: PendingMovement): void {
+  /** Puts these values in the form; the adaptation watchers leave them as they are. */
+  function fill(values: Partial<typeof form>): void {
     filling = true
-    form.type = item.type || 'expense'
-    form.amount = formatDecimalInput(item.amount)
-    form.description = item.description
-    form.categoryId = item.categoryId ?? ''
-    form.accountId = item.accountId
-    form.destinationAccountId = item.destinationAccountId ?? ''
-    form.date = item.occurrenceDate
-    form.month = item.accountingMonth ?? monthFromISO(item.occurrenceDate) ?? form.month
-    form.side = item.side ?? 'buy'
-    form.instrumentId = item.instrumentId ?? ''
-    form.units = String(item.units ?? 0)
-    form.unitPrice = toUnitPriceDecimal(item.unitPrice ?? 0)
-    form.fee = formatDecimalInput(item.fee ?? 0)
-    form.time = item.time ?? ''
+    Object.assign(form, values)
     // The type watcher runs in the next flush; it must still see the flag.
     void nextTick(() => (filling = false))
+  }
+
+  function fillFromPending(item: PendingMovement): void {
+    fill({
+      type: item.type || 'expense',
+      amount: formatDecimalInput(item.amount),
+      description: item.description,
+      categoryId: item.categoryId ?? '',
+      accountId: item.accountId,
+      destinationAccountId: item.destinationAccountId ?? '',
+      date: item.occurrenceDate,
+      month: item.accountingMonth ?? monthFromISO(item.occurrenceDate) ?? form.month,
+      side: item.side ?? 'buy',
+      instrumentId: item.instrumentId ?? '',
+      units: String(item.units ?? 0),
+      unitPrice: toUnitPriceDecimal(item.unitPrice ?? 0),
+      fee: formatDecimalInput(item.fee ?? 0),
+      time: item.time ?? '',
+    })
   }
 
   /** The amount as the store keeps it (no thousands dots) from a whole one, typed or pasted. */
@@ -436,18 +443,16 @@ export function useEntryForm(hooks: EntryFormHooks) {
       : shown.replace('.', ',')
   }
 
-  async function save(addAnother = false): Promise<void> {
-    if (!open.value) return
-    if (pending.value) return confirmPending(pending.value.id)
-    if (hooks.investmentOnly()) {
-      if (hooks.saveInvestment()) closeEntrySheet()
-      return
-    }
+  /** The movement as typed, or null when a field had to be refused. */
+  function readTyped(): NewTransactionInput | null {
     settleCalc()
-    if (!hooks.validateDate()) return
+    if (!hooks.validateDate()) return null
     const amount = parseMoneyInput(form.amount)
-    if (!(amount > 0)) return hooks.refuse('amount', NO_AMOUNT)
-    const added = movementsStore.addTransaction({
+    if (!(amount > 0)) {
+      hooks.refuse('amount', NO_AMOUNT)
+      return null
+    }
+    return {
       date: form.date || todayISO(),
       month: form.month,
       type: form.type,
@@ -456,15 +461,45 @@ export function useEntryForm(hooks: EntryFormHooks) {
       categoryId: form.categoryId || null,
       description: form.description,
       amount,
-    })
-    if (!added) return
-    showToast('Movimiento guardado.')
-    if (!addAnother) {
-      closeEntrySheet()
-      return
     }
-    resetForNew(form.date, hooks.investmentOnly())
+  }
+
+  /** Whether the sheet can close: what it holds is saved, or there is nothing left to save. */
+  async function saveTyped(): Promise<boolean> {
+    if (pending.value) return confirmPending(pending.value.id)
+    if (hooks.investmentOnly()) return hooks.saveInvestment()
+    const typed = readTyped()
+    return typed !== null && movementsStore.addTransaction(typed)
+  }
+
+  const nothingTyped = () => !form.amount && !form.description && !calcTerms.value.length
+
+  /** Empties the form at once for the next one; what cannot be saved comes back if nothing new is typed. */
+  async function saveAndAddAnother(isSameSheet: () => boolean): Promise<void> {
+    const typed = readTyped()
+    if (!typed) return
+    const before = { ...form }
+    const added = movementsStore.addTransaction(typed)
+    resetForNew(form.date)
     hooks.afterReset()
+    adding += 1
+    const saved = await added.finally(() => (adding -= 1))
+    if (!saved && isSameSheet() && nothingTyped()) fill(before)
+  }
+
+  // A second press while the first is being saved would write it twice, or refuse the empty form.
+  let saving: (() => boolean) | null = null
+  let adding = 0
+  async function save(addAnother = false): Promise<void> {
+    if (!open.value || saving?.() || (adding > 0 && nothingTyped())) return
+    const isSameSheet = trackOpening()
+    if (addAnother && !pending.value && !hooks.investmentOnly())
+      return saveAndAddAnother(isSameSheet)
+    saving = isSameSheet
+    const done = await saveTyped().finally(() => {
+      if (saving === isSameSheet) saving = null
+    })
+    if (done && isSameSheet()) closeEntrySheet()
   }
 
   /** The first field a pending movement cannot be confirmed with, and why. */
@@ -476,12 +511,11 @@ export function useEntryForm(hooks: EntryFormHooks) {
     return null
   }
 
-  async function confirmPending(id: string): Promise<void> {
-    if (!hooks.validateDate()) return
+  async function confirmPending(id: string): Promise<boolean> {
+    if (!hooks.validateDate()) return false
     if (!recurringStore.openPendingMovements.some((item) => item.id === id)) {
       showToast('Este movimiento ya no está por confirmar.')
-      closeEntrySheet()
-      return
+      return true
     }
     const amount = parseMoneyInput(form.amount)
     const outcome = await recurringStore.confirmPending(id, {
@@ -502,15 +536,18 @@ export function useEntryForm(hooks: EntryFormHooks) {
     })
     if (!outcome.accepted) {
       const refused = refusedField()
-      if (refused) return hooks.refuse(...refused)
+      if (refused) {
+        hooks.refuse(...refused)
+        return false
+      }
       showToast(
         showOperation.value
           ? 'Revisa la descripción, la fecha, la cuenta destino, el instrumento, los títulos y el precio.'
           : 'Revisa la descripción, la fecha y que el importe sea mayor que 0.',
       )
-      return
+      return false
     }
-    closeEntrySheet()
+    return true
   }
 
   return {
