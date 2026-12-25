@@ -150,15 +150,21 @@ export const useDataStore = defineStore('data', () => {
     }
     const result = await runClientHttp(restoreBackup(content))
     if (!result.ok) {
-      showToast(`No se pudo importar: ${result.error}`)
+      if ('unknown' in result) {
+        showToast('No sabemos si la copia se restauró. Mira tus datos antes de repetirlo.')
+        void syncStore.syncNow()
+      } else {
+        showToast(`No se pudo importar: ${result.error}`)
+      }
       return false
     }
+    const skipped = result.value.skipped ?? 0
     showToast(
-      result.value.skipped > 0
-        ? `JSON importado; ${result.value.skipped} elementos no válidos omitidos.`
+      skipped > 0
+        ? `JSON importado; ${skipped} elementos no válidos omitidos.`
         : 'JSON importado correctamente. Recargando…',
     )
-    carryImportThroughReload(result.value.skipped > 0 ? 'import-skipped' : 'import-complete')
+    carryImportThroughReload(skipped > 0 ? 'import-skipped' : 'import-complete')
     window.location.reload()
     return true
   }

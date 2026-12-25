@@ -1,5 +1,5 @@
 import { Effect } from 'effect'
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
 
 import { restoreBackup } from '../../src/lib/client/data-backup'
 import { ClientHttp } from '../../src/lib/client/http'
@@ -26,7 +26,11 @@ describe('restoreBackup — identificador de formato', () => {
   })
 
   it('acepta un fichero con el identificador actual', async () => {
-    const request = vi.fn(async () => new Response(JSON.stringify({ ok: true, skipped: {} })))
+    const request = vi.fn(async (input: RequestInfo | URL) =>
+      String(input).startsWith('/api/changes')
+        ? Response.json({ revision: 7, changes: [] })
+        : Response.json({ ok: true, skipped: {} }),
+    )
 
     const result = await runRestore(
       '{"format":"finance-tracker/export"}',
@@ -34,6 +38,43 @@ describe('restoreBackup — identificador de formato', () => {
     )
 
     expect(result).toEqual({ ok: true, value: { skipped: 0 } })
-    expect(request).toHaveBeenCalledTimes(1)
+    expect(request).toHaveBeenCalledWith('/api/data/import?mode=replace', expect.anything())
+  })
+
+  it('un servidor colgado acaba el intento sin enviarle la copia', async () => {
+    vi.useFakeTimers()
+    onTestFinished(() => void vi.useRealTimers())
+    const request = vi.fn<typeof fetch>(
+      (_input, init) =>
+        new Promise((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => reject(new Error('aborted')))
+        }),
+    )
+
+    const result = runRestore('{"format":"finance-tracker/export"}', request)
+    await vi.advanceTimersByTimeAsync(60_000)
+
+    expect(await result).toEqual({ ok: false, error: 'El servidor no responde.' })
+    expect(request).not.toHaveBeenCalledWith('/api/data/import?mode=replace', expect.anything())
+  })
+
+  it('si el servidor se cuelga con la copia ya enviada, el intento acaba sin darla por fallida', async () => {
+    vi.useFakeTimers()
+    onTestFinished(() => void vi.useRealTimers())
+    let sent = () => {}
+    const restoring = new Promise<void>((resolve) => (sent = resolve))
+    const request: typeof fetch = (input, init) =>
+      String(input).startsWith('/api/changes')
+        ? Promise.resolve(Response.json({ revision: 7, changes: [] }))
+        : new Promise((_resolve, reject) => {
+            sent()
+            init?.signal?.addEventListener('abort', () => reject(new Error('aborted')))
+          })
+
+    const result = runRestore('{"format":"finance-tracker/export"}', request)
+    await restoring
+    await vi.advanceTimersByTimeAsync(60_000)
+
+    expect(await result).toEqual({ ok: false, unknown: true })
   })
 })

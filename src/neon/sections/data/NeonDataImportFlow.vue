@@ -157,7 +157,7 @@ const activeProvider = computed(() =>
             :aria-busy="working"
             @click="$emit('confirmJson')"
           >
-            Sustituir mis datos
+            {{ working ? 'Restaurando…' : 'Sustituir mis datos' }}
           </NeonButton>
         </div>
       </template>
