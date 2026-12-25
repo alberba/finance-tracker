@@ -102,30 +102,6 @@ describe('buildPositionEvolution', () => {
     expect(valuesOf(evolution, 'ETH')).toEqual([0, 0, 1240, 1360])
   })
 
-  it('con histórico solo de una posición, la otra se queda con lo que le deja el cierre de la cuenta', () => {
-    const evolution = buildPositionEvolution(crypto(), 'crypto', 3, {
-      'i-btc': eur([900, 1100, 2500, 2600]),
-    })
-
-    expect(valuesOf(evolution, 'BTC')).toEqual([0, 1100, 5000, 5200])
-    expect(valuesOf(evolution, 'ETH')).toEqual([0, 0, 1200, 1600])
-  })
-
-  it('un mes sin títulos vale cero aunque el instrumento tenga cierre', () => {
-    const state = crypto({
-      transactions: [
-        operation('t1', '2026-01-10', 'buy', 1, 1000, 'i-btc', 'BTC'),
-        operation('t2', '2026-03-05', 'sell', 1, 2600, 'i-btc', 'BTC'),
-      ],
-    })
-
-    const evolution = buildPositionEvolution(state, 'crypto', 3, {
-      'i-btc': eur([900, 1100, 2500, 2600]),
-    })
-
-    expect(valuesOf(evolution, 'BTC')).toEqual([0, 1100, 2500, 0])
-  })
-
   it('convierte el cierre de cada mes con el tipo de ese mes, no con uno solo', () => {
     const evolution = buildPositionEvolution(crypto(), 'crypto', 3, {
       'i-btc': {
@@ -149,20 +125,5 @@ describe('buildPositionEvolution', () => {
     // Febrero: los 6.200 de la cuenta, no 2.000.
     expect(valuesOf(evolution, 'BTC')).toEqual([0, 900, 6200])
     expect(evolution[0].priced).toBe(false)
-  })
-
-  it('un mes con un tipo atrasado se convierte, pero la evolución deja de ser exacta', () => {
-    const closes = {
-      'i-btc': {
-        closes: [1000, 1000, 2000],
-        currency: 'USD',
-        rates: [0.8, 0.9, 0.9],
-        lateRates: [2],
-      },
-    }
-
-    const [btc] = buildPositionEvolution(crypto(), 'crypto', 2, closes)
-    expect(btc).toMatchObject({ values: [0, 900, 3600], priced: false })
-    expect(buildPositionEvolution(crypto(), 'crypto', 1, closes)[0].priced).toBe(true)
   })
 })

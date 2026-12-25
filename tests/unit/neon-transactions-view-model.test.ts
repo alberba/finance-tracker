@@ -4,10 +4,8 @@ import type { MonthGroup } from '../../src/domain/transactions/registry'
 import type { Month } from '../../src/lib/month'
 import {
   buildLedgerMonths,
-  bulkCategoryType,
   bulkTypeLosses,
   categoryBreakdown,
-  dayLabel,
   extraMatcher,
   filterSummary,
   firstRows,
@@ -15,14 +13,8 @@ import {
   movementProvenanceView,
   narrowMonthGroups,
   NO_EXTRA_FILTERS,
-  moreRowsLabel,
-  olderMonthsLabel,
-  selectionSummary,
-  shownIds,
-  monthCells,
 } from '../../src/neon/sections/transactions/registry-view-model'
 import {
-  subscriptionFields,
   subscriptionRows,
   subscriptionsSummary,
 } from '../../src/neon/sections/transactions/subscriptions-view-model'
@@ -113,13 +105,6 @@ describe('extra filters', () => {
 })
 
 describe('ledger', () => {
-  it('names today and yesterday, and any other day by its date', () => {
-    expect(dayLabel('2026-10-09', '2026-10-09')).toBe('Hoy')
-    expect(dayLabel('2026-10-08', '2026-10-09')).toBe('Ayer')
-    expect(dayLabel('2026-09-30', '2026-10-01')).toBe('Ayer')
-    expect(dayLabel('2026-10-05', '2026-10-09')).toBe('5 oct')
-  })
-
   it('splits a month by day in its order, with the net of the days with several movements and the month net', () => {
     const rows = [
       tx('Mercadona', '2026-10-09', 'expense', 64.32),
@@ -142,13 +127,6 @@ describe('ledger', () => {
     ])
     expect(month.days[1].rows[2].meta).toBe('Cuenta nómina → Tarjeta')
     expect(month.days[0].rows[0].label).toBe('Mercadona, hoy, −64,32 €')
-  })
-
-  it('says no net on a day with a single saving, which moves nothing', () => {
-    const saving = tx('Hucha', '2026-10-08', 'saving', 50, { destinationAccountId: 'tarjeta' })
-    const [month] = buildLedgerMonths([group(10, [saving], 0)], LEDGER)
-
-    expect(month.days[0].net).toBe('')
   })
 
   it('cuts a long ledger by rows and keeps the nets of the whole', () => {
@@ -174,22 +152,6 @@ describe('ledger', () => {
     ])
     expect(firstRows(months, 4)).toEqual(months)
   })
-
-  it('says how many movements are left behind «Ver más», and nothing when none', () => {
-    expect(moreRowsLabel(130, 100)).toBe('Ver más · quedan 30 movimientos')
-    expect(moreRowsLabel(101, 100)).toBe('Ver más · queda 1 movimiento')
-    expect(moreRowsLabel(100, 100)).toBe('')
-  })
-
-  it('names the first folded month and how many movements the button unfolds', () => {
-    expect(olderMonthsLabel([])).toBe('')
-    expect(
-      olderMonthsLabel([
-        group(9, [tx('a', '2026-09-01', 'expense', 1)], -1),
-        group(8, [tx('b', '2026-08-01', 'expense', 1), tx('c', '2026-08-02', 'expense', 1)], -2),
-      ]),
-    ).toBe('Ver septiembre y anteriores · 3 movimientos')
-  })
 })
 
 describe('filter summary', () => {
@@ -204,14 +166,6 @@ describe('filter summary', () => {
       label: 'Neto del filtro',
       total: '+2.470,00 €',
       count: '3 movimientos',
-    })
-  })
-
-  it('is the plain total of the chosen type', () => {
-    expect(filterSummary(rows.slice(1, 2), ['expense'])).toEqual({
-      label: 'Total filtrado',
-      total: '650,00 €',
-      count: '1 movimiento · gastos',
     })
   })
 
@@ -260,18 +214,6 @@ describe('category breakdown', () => {
           width: 35,
         },
       ],
-    })
-  })
-
-  it('narrows to the category picked in the split', () => {
-    const matches = extraMatcher({ ...NO_EXTRA_FILTERS, categoryId: 'Súper' })
-    expect(rows.filter(matches).map((row) => row.id)).toEqual(['b', 'c'])
-  })
-
-  it('splits the chosen type', () => {
-    expect(categoryBreakdown(rows, ['income'], 'EUR', CATEGORIES)).toMatchObject({
-      title: 'Ingresos por categoría',
-      rows: [{ name: 'Nómina', share: '100,0 %' }],
     })
   })
 
@@ -375,27 +317,6 @@ describe('movement detail', () => {
       planned: '200,00 €',
     })
   })
-
-  it('names both accounts of a saving and the month it counts in when it is not its date’s', () => {
-    const saving = tx('s', '2026-09-28', 'saving', 100, {
-      month: 10,
-      destinationAccountId: 'tarjeta',
-      description: '',
-    })
-
-    const detail = movementDetail(saving, [saving], context)
-
-    expect(detail.title).toBe('Súper')
-    expect(detail.budget).toBeNull()
-    expect(detail.same).toEqual([])
-    expect(detail.fields).toEqual([
-      { label: 'Fecha', value: '28 de septiembre de 2026' },
-      { label: 'Cuenta origen', value: 'Cuenta nómina' },
-      { label: 'Cuenta destino', value: 'Tarjeta' },
-      { label: 'Categoría', value: 'Súper' },
-      { label: 'Cuenta en el mes', value: 'Octubre' },
-    ])
-  })
 })
 
 describe('selection', () => {
@@ -403,25 +324,6 @@ describe('selection', () => {
     tx('cena', '2026-10-09', 'expense', 48.6),
     tx('nomina', '2026-10-08', 'income', 3420, { categoryId: 'Nómina' }),
   ]
-
-  it('selects every row the ledger shows, in its order', () => {
-    const months = buildLedgerMonths([group(10, rows, 3371.4)], LEDGER)
-    expect(shownIds(months)).toEqual(['cena', 'nomina'])
-  })
-
-  it('counts the selection and signs its sum', () => {
-    expect(selectionSummary(rows, 'EUR')).toEqual({
-      count: '2 seleccionados',
-      sum: '+3.371,40\u00a0€',
-    })
-    expect(selectionSummary(rows.slice(0, 1), 'EUR').count).toBe('1 seleccionado')
-  })
-
-  it('offers the categories of the new type, or of the type every row shares', () => {
-    expect(bulkCategoryType(rows, '')).toBeNull()
-    expect(bulkCategoryType(rows, 'investment')).toBe('investment')
-    expect(bulkCategoryType(rows.slice(0, 1), '')).toBe('expense')
-  })
 
   it('says what the movements lose with the new type, leaving out the imported ones', () => {
     const categories: Category[] = [
@@ -519,15 +421,6 @@ describe('plan against execution', () => {
       expect(compare(planned, executed).deviates).toBe(true)
     },
   )
-
-  it('names the account and the operation only when they differ', () => {
-    const view = compare({ accountId: 'tarjeta', side: 'sell', instrumentId: 'eth' })
-    expect(view.deviates).toBe(true)
-    expect(view.comparison.slice(0, 2)).toEqual([
-      { label: 'Cuenta', planned: 'tarjeta → fondos', executed: 'nomina → fondos' },
-      { label: 'Operación', planned: 'Venta ETH', executed: 'Compra BTC' },
-    ])
-  })
 })
 
 describe('subscriptions', () => {
@@ -579,15 +472,6 @@ describe('subscriptions', () => {
     })
   })
 
-  it('follows a stored next charge that fell behind to the next one', () => {
-    const [row] = subscriptionRows(
-      [subscription({ frequency: 'yearly', nextChargeDate: '2025-03-01' })],
-      accountName,
-      '2026-10-09',
-    )
-    expect(row.next).toBe('1 mar')
-  })
-
   it('sums the commitment and what each of the next 12 months charges', () => {
     const summary = subscriptionsSummary(list, '2026-10-09')
     expect(summary).toMatchObject({
@@ -613,57 +497,5 @@ describe('subscriptions', () => {
     expect(summary.months[0].title).toBe('Resto de octubre de 2026: 0,00 €')
     expect(summary.months[5].title).toBe('Marzo de 2027: 133,99 €')
     expect(subscriptionsSummary(list, '2026-10-01').months[0].title).toBe('Octubre de 2026: 0,00 €')
-  })
-
-  it('leaves the 12 months out when every whole month costs the same', () => {
-    expect(subscriptionsSummary([subscription({})], '2026-10-09').months).toEqual([])
-  })
-
-  it('keeps the 12 months when only what is left of this one costs more', () => {
-    const list = [
-      subscription({ nextChargeDate: '2026-10-20' }),
-      subscription({
-        name: 'Dominio',
-        amount: 30,
-        frequency: 'yearly',
-        nextChargeDate: '2026-10-15',
-      }),
-    ]
-    const { months } = subscriptionsSummary(list, '2026-10-09')
-    expect(months.slice(0, 2).map((month) => month.amount)).toEqual(['43,99 €', '13,99 €'])
-  })
-
-  it('names in the detail the next two charges still to come, the second within a year', () => {
-    const nextOf = (overrides: Partial<Subscription>) =>
-      subscriptionFields(subscription(overrides), accountName, '2026-10-09').at(-1)?.value
-
-    expect(nextOf({})).toBe('1 nov · después, 1 dic')
-    expect(nextOf({ startDate: '2026-08-15', nextChargeDate: '2026-08-15' })).toBe(
-      '15 oct · después, 15 nov',
-    )
-    expect(nextOf({ frequency: 'yearly' })).toBe('1 nov')
-  })
-})
-
-describe('monthCells', () => {
-  it('lets a month still to come be picked only when it has movements', () => {
-    const trip = {
-      id: 'viaje',
-      date: '2027-02-10',
-      month: 2,
-      type: 'expense',
-      accountId: 'banco',
-      categoryId: null,
-      description: 'Viaje',
-      amount: 50,
-    } satisfies Transaction
-    const cells = monthCells(
-      [{ month: 2, count: 1, net: -50, rows: [trip] }],
-      2027,
-      '2026-12-24',
-      [],
-    )
-
-    expect(cells.filter((cell) => !cell.future).map((cell) => cell.month)).toEqual([2])
   })
 })

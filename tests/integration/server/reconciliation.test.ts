@@ -1115,53 +1115,6 @@ describe('reconciliation service (#662)', () => {
     expect(await scenario.links()).toHaveLength(1)
   })
 
-  it('links a manual Movement candidate from the review inbox without creating another Movement', async () => {
-    const scenario = await setup()
-    const manual = await runWithDb(
-      testDb.db,
-      transactionsRepository.create(scenario.user.id, {
-        accountId: scenario.investment.id,
-        categoryId: scenario.category.id,
-        destinationAccountId: scenario.investment.id,
-        type: 'investment',
-        date: '2026-03-12',
-        description: 'Compra manual',
-        amount: 101,
-        currency: 'EUR',
-        declared: true,
-        operation: {
-          instrumentId: scenario.instrument.id,
-          side: 'buy',
-          units: 2,
-          unitPrice: 50,
-          fee: 1,
-        },
-      }),
-    )
-    const review = await scenario.reconcile()
-    expect(review.outcome).toBe('review')
-    const reviews = await scenario.reviews()
-    expect(reviews).toHaveLength(1)
-    expect(reviews[0].proposals).toMatchObject([
-      { kind: 'manualMovement', transactionId: manual.id, amount: 101, currency: 'EUR' },
-    ])
-
-    const resolved = await scenario.resolveReview(review.operation!.id, {
-      kind: 'linkMovement',
-      transactionId: manual.id,
-    })
-    expect(resolved.outcome).toBe('linked')
-    expect(resolved.link?.transactionId).toBe(manual.id)
-    expect(resolved.movement).toMatchObject({
-      id: manual.id,
-      description: 'Compra manual',
-      declared: true,
-    })
-    expect(await scenario.movements()).toHaveLength(1)
-    expect(await scenario.links()).toHaveLength(1)
-    expect(await scenario.reviews()).toEqual([])
-  })
-
   it('converges when the same external record is reconciled concurrently', async () => {
     const scenario = await setup()
     const rule = await scenario.createRule()

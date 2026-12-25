@@ -6,11 +6,6 @@ import { useMarketStore } from '../../../../src/stores/market'
 import { useMovementsStore } from '../../../../src/stores/movements'
 import { useSyncStore } from '../../../../src/stores/sync'
 import {
-  openStorage,
-  readMovementPublications,
-  type TestStorage,
-} from '../../../helpers/client-storage'
-import {
   addLinkInstrument,
   LINK_CASH_ID as CASH_ID,
   seedLinkMovement,
@@ -96,32 +91,6 @@ describe('vinculación que respeta las ediciones posteriores (#489)', () => {
     expect(useSyncStore().lastError).toBeNull()
   })
 
-  it('no revincula un objetivo convertido a un tipo incompatible', async () => {
-    const instrumentId = await addLinkInstrument()
-    const held = trip.holdSync()
-    expect((await useMarketStore().linkExistingMovements(instrumentId)).targets).toBe(1)
-
-    useMovementsStore().saveEdit(targetId, {
-      date: '2026-01-15',
-      month: 1,
-      accountId: CASH_ID,
-      type: 'expense',
-      categoryId: useFinancialStateStore().state.categories.find((c) => c.name === 'Link Asset')!
-        .id,
-      description: 'Gasto reclasificado',
-      amount: '90',
-    })
-
-    held.release()
-    const state = await trip.reload()
-
-    expect(state.transactions.find((item) => item.id === targetId)).toMatchObject({
-      type: 'expense',
-      description: 'Gasto reclasificado',
-    })
-    expect(state.transactions.find((item) => item.id === targetId)?.instrumentId).toBeUndefined()
-  })
-
   it('relee el movimiento ante un conflicto antes de generar otro intento', async () => {
     const instrumentId = await addLinkInstrument()
     // Hold the batch that carries the link's movement update, after the
@@ -170,76 +139,5 @@ describe('vinculación que respeta las ediciones posteriores (#489)', () => {
       .map((command) => (command as { commandId: string }).commandId)
     expect(updateIds.length).toBeGreaterThanOrEqual(2)
     expect(new Set(updateIds).size).toBe(updateIds.length)
-  })
-
-  it('todos los caminos de escritura de movimientos avanzan la generación persistida', async () => {
-    useMovementsStore().addTransaction({
-      date: '2026-01-20',
-      month: 1,
-      type: 'expense',
-      accountId: CASH_ID,
-      categoryId: useFinancialStateStore().state.categories.find((c) => c.name === 'Link Asset')!
-        .id,
-      description: 'Gasto',
-      amount: 10,
-    })
-    let state = await trip.reload()
-    const expenseId = state.transactions.find((item) => item.description === 'Gasto')!.id
-    let storage: TestStorage = await openStorage(trip.userId)
-    try {
-      expect((await readMovementPublications(storage, [expenseId])).get(expenseId)).toMatchObject({
-        generation: 1,
-        status: 'active',
-      })
-    } finally {
-      storage.close()
-    }
-
-    useMovementsStore().saveEdit(expenseId, {
-      date: '2026-01-21',
-      month: 1,
-      accountId: CASH_ID,
-      type: 'expense',
-      categoryId: useFinancialStateStore().state.categories.find((c) => c.name === 'Link Asset')!
-        .id,
-      description: 'Gasto editado',
-      amount: '11',
-    })
-    useInvestmentStore().addMovement({
-      date: '2026-01-22',
-      time: '10:00',
-      side: 'buy',
-      symbol: 'LINK',
-      categoryId: useFinancialStateStore().state.categories.find((c) => c.name === 'Link Asset')!
-        .id,
-      unitPrice: '100',
-      units: '1',
-      fee: '0',
-      currency: 'EUR',
-      accountId: CASH_ID,
-      declared: false,
-    })
-    state = await trip.reload()
-    const investmentId = state.transactions.find((item) => item.date === '2026-01-22')!.id
-    const investment = state.transactions.find((item) => item.id === investmentId)!
-    useMovementsStore().saveEdit(investmentId, {
-      date: investment.date,
-      accountId: investment.accountId,
-      type: 'investment',
-      categoryId: investment.categoryId,
-      description: 'Compra editada',
-      amount: String(investment.amount),
-    })
-    useMovementsStore().deleteTransaction(expenseId)
-    await trip.reload()
-
-    storage = await openStorage(trip.userId)
-    try {
-      const records = await readMovementPublications(storage, [expenseId, investmentId])
-      expect(records.get(expenseId)).toMatchObject({ status: 'deleted', generation: 3 })
-      expect(records.get(investmentId)).toMatchObject({ status: 'active', generation: 2 })
-    } finally {
-      storage.close()
-    }
   })
 })

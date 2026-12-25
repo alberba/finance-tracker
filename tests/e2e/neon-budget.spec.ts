@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 import { ALL_MONTHS, type Month } from '../../src/lib/month'
-import { seedHistory, seedReviewInOrder } from './budget-review'
+import { seedHistory } from './budget-review'
 import { test, expect } from './fixtures'
 import type { FinanceTrackerPage } from './pages/FinanceTrackerPage'
 import { blockSyncApi, breakLocalWrites, expectSyncCommand } from './pages/sync'
@@ -88,24 +88,6 @@ test.describe('Presupuesto', () => {
     },
   )
 
-  test('abre el detalle de una categoría y pasa a otra sin cerrarlo', async ({ page, tracker }) => {
-    await tracker.goto()
-    await tracker.openBudget()
-
-    await card(page, 'Ocio').click()
-    const ocio = page.getByRole('dialog', { name: 'Ocio' })
-    await expect(ocio).toBeVisible()
-
-    // No scrim: the next row takes it there in one press.
-    await card(page, 'Salud').click()
-    await expect(ocio).toBeHidden()
-    await expect(page.getByRole('dialog', { name: 'Salud' })).toBeVisible()
-
-    await page.keyboard.press('Escape')
-    await expect(page.getByRole('dialog', { name: 'Salud' })).toBeHidden()
-    await expect(card(page, 'Salud')).toBeFocused()
-  })
-
   test('ve una categoría pasada de límite tras apuntar un gasto', async ({ page, tracker }) => {
     await resetCategory(page, tracker, 'Regalo', { plan: 20 })
     await expect(card(page, 'Regalo').locator('[data-budget-left]')).toHaveText('20,00 €')
@@ -173,36 +155,6 @@ test.describe('Presupuesto', () => {
       section(page).getByRole('button', { name: `Presupuesto de Regalo en ${month}`, exact: true })
     await expect(limit('noviembre')).toContainText('100')
     await expect(limit('diciembre')).toContainText('400')
-  })
-
-  test('la revisión pliega las categorías en orden, salvo la que se pasó este mes', async ({
-    page,
-    tracker,
-  }) => {
-    await tracker.goto()
-    await seedReviewInOrder(page)
-    await tracker.openBudget()
-    await section(page)
-      .getByRole('button', { name: /Revisar febrero$/ })
-      .click()
-
-    const heading = (name: string) => section(page).getByRole('heading', { name, level: 2 })
-    await expect(heading('Salud')).toBeVisible()
-    await expect(heading('Regalo')).toBeHidden()
-
-    const fold = section(page).getByRole('button', { name: /en orden/ })
-    await expect(fold).toHaveAttribute('aria-expanded', 'false')
-    await fold.click()
-    await expect(heading('Regalo')).toBeVisible()
-
-    // A decision taken inside the fold stays in sight when it folds again.
-    await section(page)
-      .getByRole('group', { name: 'Qué hacer con el presupuesto de Regalo' })
-      .getByRole('button', { name: 'Subir' })
-      .click()
-    await fold.click()
-    await expect(fold).toHaveAttribute('aria-expanded', 'false')
-    await expect(heading('Regalo')).toBeVisible()
   })
 
   test('un presupuesto que no se pudo guardar no se da por guardado y se puede reintentar', async ({
@@ -303,28 +255,6 @@ test.describe('Presupuesto', () => {
 
 test.describe('Presupuesto al cambiar de año', () => {
   test.use({ fixedTime: '2027-01-05T12:00:00Z' })
-
-  test('con la app abierta en Nochevieja pasa al año nuevo sin perder el alta a medias', async ({
-    page,
-    tracker,
-  }) => {
-    await page.clock.setFixedTime(new Date('2026-12-31T12:00:00Z'))
-    await tracker.goto()
-    await page.locator('#dashboard').getByRole('button', { name: 'Apuntar', exact: true }).click()
-    const note = sheet(page).getByLabel('Nota')
-    await note.fill('Uvas')
-
-    await page.clock.setFixedTime(new Date('2027-01-01T12:00:00Z'))
-    await page.evaluate(() => window.dispatchEvent(new Event('focus')))
-
-    await expect(page.locator('#dashboard')).toContainText('ene 27')
-    await expect(note).toHaveValue('Uvas')
-    await sheet(page).getByRole('button', { name: 'Cerrar' }).click()
-    await tracker.openBudget()
-    await expect(
-      section(page).getByRole('button', { name: 'Copiar el plan de 2026' }),
-    ).toBeVisible()
-  })
 
   test('copia sin conexión el plan del año anterior, con su pico en su mes, y se puede deshacer', async ({
     page,

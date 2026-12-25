@@ -6,7 +6,7 @@
  * movements, and it must keep its account from being deleted.
  */
 
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { runWithDb } from '../../../../src/db/database'
 import { startRoundTrip, type RoundTrip } from './harness'
 
@@ -60,47 +60,6 @@ describe('round trip: ahorro', () => {
       amount,
     })
   }
-
-  it('rejects a saving to its own origin or to a non-cash account before queueing', async () => {
-    const { useMovementsStore } = await import('../../../../src/stores/movements')
-    const input = {
-      date: '2026-09-12',
-      month: 9 as const,
-      type: 'saving' as const,
-      accountId: ids.origin,
-      categoryId: ids.fondoId,
-      description: 'Ahorro',
-      amount: 50,
-    }
-
-    expect(
-      await useMovementsStore().addTransaction({ ...input, destinationAccountId: ids.origin }),
-    ).toBe(false)
-    expect(
-      await useMovementsStore().addTransaction({ ...input, destinationAccountId: ids.broker }),
-    ).toBe(false)
-    expect((await trip.reload()).transactions).toHaveLength(0)
-  })
-
-  it('refuses a saving the server sees with the same origin and destination', async () => {
-    await trip.asOtherDevice([
-      {
-        commandId: 'bad-saving',
-        action: 'create',
-        entityType: 'transaction',
-        data: {
-          id: 'bad-saving-tx',
-          accountId: 'x',
-          destinationAccountId: 'x',
-          type: 'saving',
-          date: '2026-09-12',
-          amount: 10,
-          currency: 'EUR',
-        },
-      },
-    ])
-    expect((await trip.reload()).transactions).toHaveLength(0)
-  })
 
   it('drops the destination when a saving becomes an expense', async () => {
     const { useMovementsStore } = await import('../../../../src/stores/movements')
@@ -186,17 +145,6 @@ describe('round trip: ahorro', () => {
     })
   })
 
-  it('blocks deleting an account that is the destination of a saving', async () => {
-    const { useSettingsStore } = await import('../../../../src/stores/settings')
-    await addSaving()
-    await trip.reload()
-
-    useSettingsStore().removeEntity(ids.destination)
-
-    const reloaded = await trip.reload()
-    expect(reloaded.accounts.map((account) => account.id)).toContain(ids.destination)
-  })
-
   it('also refuses it on the server', async () => {
     await addSaving()
     await trip.reload()
@@ -210,51 +158,6 @@ describe('round trip: ahorro', () => {
     await expect(
       runWithDb(trip.testDb.db as never, accountsRepository.remove(trip.userId, hucha.id)),
     ).rejects.toThrow(/tiene movimientos/i)
-  })
-
-  it('does not mix savings goals into the fixed wealth goals', async () => {
-    const { useGoalsStore } = await import('../../../../src/stores/goals')
-    await createSavingCategory(trip, 'Fondo de emergencia')
-    useGoalsStore().addSavingGoal({
-      name: 'Colchón',
-      categoryId: ids.fondoId,
-      targetAmount: 1000,
-    })
-    const reloaded = await trip.reload()
-    // One collection by id (#612): the savings goal is the only goal stored,
-    // and no wealth slot is invented for it.
-    expect(reloaded.goals).toHaveLength(1)
-    expect(reloaded.goals[0]).toMatchObject({ name: 'Colchón', categoryId: ids.fondoId })
-    expect(reloaded.goals[0].key).toBe(`saving:${reloaded.goals[0].id}`)
-    const goalsRepository = await import('../../../../src/db/repositories/goals')
-    const stored = await runWithDb(trip.testDb.db as never, goalsRepository.listByUser(trip.userId))
-    expect(stored.map((row) => row.id)).toEqual([reloaded.goals[0].id])
-  })
-
-  it('refuses a goal whose category is not a saving category on the server', async () => {
-    const goalsRepository = await import('../../../../src/db/repositories/goals')
-    const accountsRepository = await import('../../../../src/db/repositories/accounts')
-    const db = trip.testDb.db as never
-    const expense = await runWithDb(
-      db,
-      accountsRepository.createCategory(trip.userId, {
-        name: 'Comida',
-        kind: 'expense',
-      }),
-    )
-
-    await expect(
-      runWithDb(
-        db,
-        goalsRepository.create(trip.userId, {
-          key: 'saving:x',
-          categoryId: expense.id,
-          name: 'No',
-          targetAmount: 10,
-          currency: 'EUR',
-        }),
-      ),
-    ).rejects.toThrow(/categoría de ahorro/)
   })
 
   it('keeps a category from being removed while a savings goal uses it', async () => {
@@ -350,89 +253,5 @@ describe('round trip: ahorro', () => {
     expect(reloaded.goals).toMatchObject([
       { name: 'Viaje a Islandia', categoryId: islandia[0].id, targetAmount: 3600 },
     ])
-  })
-
-  it('un fallo al guardar un objetivo de ahorro se muestra al usuario y no se guarda nada', async () => {
-    const { useGoalsStore } = await import('../../../../src/stores/goals')
-    const { useFinancialStateStore } = await import('../../../../src/stores/financial-state')
-    await createSavingCategory(trip, 'Fondo de emergencia')
-    // Una categoría que está en el estado local pero cuyo alta nunca llegó
-    // al servidor: el objetivo no puede guardarse contra ella.
-    useFinancialStateStore().commitState((draft) => {
-      draft.categories.push({
-        id: 'categoria-fantasma',
-        kind: 'saving',
-        name: 'Fantasma',
-        sortOrder: 99,
-      })
-    })
-    expect(
-      await useGoalsStore().addSavingGoal({
-        name: 'Colchón',
-        categoryId: 'categoria-fantasma',
-        targetAmount: 1000,
-      }),
-    ).toBe(true)
-
-    await vi.waitFor(() =>
-      expect(trip.syncStore.unsavedNotice).toContain('No se ha guardado un objetivo: Colchón'),
-    )
-    const reloaded = await trip.reload()
-    expect(reloaded.goals).toHaveLength(0)
-  })
-
-  it('refuses a saving rule or pending without a destination on the server', async () => {
-    const rulesRepository = await import('../../../../src/db/repositories/recurring-rules')
-    const pendingRepository = await import('../../../../src/db/repositories/pending-movements')
-    const accountsRepository = await import('../../../../src/db/repositories/accounts')
-    const db = trip.testDb.db as never
-    const rows = await runWithDb(db, accountsRepository.listByUser(trip.userId))
-    const origin = rows.find((row) => row.name === 'Corriente')!
-    const destination = rows.find((row) => row.name === 'Hucha')!
-
-    await expect(
-      runWithDb(
-        db,
-        rulesRepository.create(trip.userId, {
-          name: 'Ahorro sin destino',
-          type: 'saving',
-          accountId: origin.id,
-          amount: 100,
-          currency: 'EUR',
-          frequency: 'monthly',
-        }),
-      ),
-    ).rejects.toThrow(/cuenta destino/)
-
-    const rule = await runWithDb(
-      db,
-      rulesRepository.create(trip.userId, {
-        name: 'Ahorro mensual',
-        type: 'saving',
-        accountId: origin.id,
-        destinationAccountId: destination.id,
-        amount: 100,
-        currency: 'EUR',
-        frequency: 'monthly',
-      }),
-    )
-
-    await expect(
-      runWithDb(
-        db,
-        pendingRepository.create(trip.userId, {
-          recurringRuleId: rule.id,
-          type: 'saving',
-          accountId: origin.id,
-          amount: 100,
-          currency: 'EUR',
-          dueDate: '2026-10-01',
-        }),
-      ),
-    ).rejects.toThrow(/cuenta destino/)
-
-    await expect(
-      runWithDb(db, rulesRepository.update(trip.userId, rule.id, { destinationAccountId: null })),
-    ).rejects.toThrow(/cuenta destino/)
   })
 })

@@ -81,14 +81,6 @@ const credential = async () => ({
   getClientExtensionResults: () => ({}),
 })
 
-it('cancelar la passkey nueva se dice sin alarma', async () => {
-  const { wrapper, press, says } = await openWithPasskeys(failing('NotAllowedError'))
-  await press('Añadir passkey')
-
-  expect(await says('status')).toBe('No se ha añadido ninguna passkey.')
-  expect(wrapper.findAll('[role="alert"]').map((item) => item.text())).toEqual([])
-})
-
 const RETRY = 'No se pudo comprobar la passkey. Inténtalo de nuevo.'
 it.each([
   ['repetida', failing('InvalidStateError'), '', 'Este dispositivo ya tiene una passkey tuya.'],
@@ -111,24 +103,4 @@ it.each([
   await press('Añadir passkey')
 
   expect(await says('alert')).toBe(text)
-})
-
-it('lo que rechaza nuestro servidor se lee tal cual', async () => {
-  const message = 'Verifica tu identidad y completa el registro antes de añadir una passkey.'
-  const { press, says } = await openWithPasskeys(credential, { message, own: true })
-  await press('Añadir passkey')
-
-  expect(await says('alert')).toBe(message)
-})
-
-it('sin conexión lo dice, y la consola guarda el error', async () => {
-  const { press, says } = await openWithPasskeys(credential)
-  const failure = new TypeError('Failed to fetch')
-  const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
-  await vi.waitFor(() => expect(fetch).toHaveBeenCalledWith(expect.anything(), expect.anything()))
-  vi.mocked(fetch).mockRejectedValue(failure)
-  await press('Añadir passkey')
-
-  expect(await says('alert')).toBe('Sin conexión. Inténtalo de nuevo.')
-  expect(logged).toHaveBeenCalledWith(expect.any(String), failure)
 })

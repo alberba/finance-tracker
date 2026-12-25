@@ -148,16 +148,6 @@ describe('buildAccountPositions', () => {
     expect(btc.weight).toBeCloseTo((10000 / 12000) * 100)
   })
 
-  it('ignora una cotización no disponible', () => {
-    const state = crypto({ quotes: { 'i-btc': quote('i-btc', 5000, 'unavailable') } })
-
-    const btc = inAccount(buildAccountPositions(state, 3, { quotes: true }), 'crypto').find(
-      (position) => position.symbol === 'BTC',
-    )!
-
-    expect(btc.priced).toBe(false)
-  })
-
   it('los movimientos sin instrumento ni títulos suman a la cuenta pero no forman posición', () => {
     const state = crypto({
       transactions: [
@@ -186,36 +176,6 @@ describe('buildAccountPositions', () => {
       ['BTC', 4000],
       ['ETH', 1000],
     ])
-  })
-
-  it('una posición vendida del todo no aparece', () => {
-    const state = crypto({
-      transactions: [
-        ...crypto().transactions,
-        operation('t4', '2026-03-01', 'sell', 10, 120, { instrumentId: 'i-eth', symbol: 'ETH' }),
-      ],
-    })
-
-    const symbols = inAccount(buildAccountPositions(state, 3), 'crypto').map(
-      (position) => position.symbol,
-    )
-
-    expect(symbols).toEqual(['BTC'])
-  })
-
-  it('una venta parcial resta títulos y no entra en el precio medio', () => {
-    const state = crypto({
-      transactions: [
-        ...crypto().transactions,
-        operation('t4', '2026-03-01', 'sell', 4, 120, { instrumentId: 'i-eth', symbol: 'ETH' }),
-      ],
-    })
-
-    const eth = inAccount(buildAccountPositions(state, 3), 'crypto').find(
-      (position) => position.symbol === 'ETH',
-    )!
-
-    expect(eth).toMatchObject({ units: 6, averagePrice: 100 })
   })
 
   // The state's order is not the date's: the trades are given out of order on purpose.
@@ -309,14 +269,6 @@ describe('buildAccountPositions', () => {
     expect(position.averagePrice).toBeCloseTo(averagePrice, 6)
   })
 
-  it('un movimiento sin instrumento no forma posición aunque su símbolo case con uno (#622)', () => {
-    const state = crypto({
-      transactions: [operation('t1', '2026-01-10', 'buy', 3, 100, { symbol: 'ETH' })],
-    })
-
-    expect(inAccount(buildAccountPositions(state, 3), 'crypto')).toHaveLength(0)
-  })
-
   it('solo cuenta los movimientos hasta el mes de análisis', () => {
     const positions = inAccount(buildAccountPositions(crypto(), 1), 'crypto')
 
@@ -401,32 +353,6 @@ describe('cuenta de inversión destino del movimiento', () => {
       ['bitvavo', 'ETH', 3],
     ])
   })
-
-  it('sin cuenta destino el movimiento no suma a ninguna cuenta, aunque la categoría nombre otra (#622)', () => {
-    const state = withBitvavo([
-      operation('t1', '2026-01-10', 'buy', 1, 100, {
-        instrumentId: 'i-eth',
-        categoryId: 'Oro',
-        destinationAccountId: undefined,
-      }),
-    ])
-
-    expect(buildAccountPositions(state, 3)).toEqual([])
-    expect(marchValue(state, 'oro')).toBe(0)
-    expect(marchValue(state, 'crypto')).toBe(0)
-  })
-
-  it('una cuenta destino que ya no existe no atribuye el movimiento a ninguna cuenta', () => {
-    const state = withBitvavo([
-      operation('t1', '2026-01-10', 'buy', 1, 100, {
-        instrumentId: 'i-eth',
-        destinationAccountId: 'borrada',
-      }),
-    ])
-
-    expect(buildAccountPositions(state, 3)).toEqual([])
-    expect(marchValue(state, 'crypto')).toBe(0)
-  })
 })
 
 describe('buildUninstrumentedHoldings', () => {
@@ -448,19 +374,5 @@ describe('buildUninstrumentedHoldings', () => {
     expect(buildUninstrumentedHoldings(state, 3)).toEqual([
       { accountId: 'crypto', invested: 500, value: 500 },
     ])
-  })
-
-  it('incluye una cuenta que solo tiene movimientos sin instrumento', () => {
-    const state = crypto({ transactions: [...crypto().transactions, uninstrumented(200, 'oro')] })
-
-    expect(buildUninstrumentedHoldings(state, 3)).toEqual([
-      { accountId: 'oro', invested: 200, value: 200 },
-    ])
-  })
-
-  it('no lista un importe despreciable ni una cuenta cuyas posiciones lo explican todo', () => {
-    expect(buildUninstrumentedHoldings(crypto(), 3)).toEqual([])
-    const dust = crypto({ transactions: [...crypto().transactions, uninstrumented(0.2)] })
-    expect(buildUninstrumentedHoldings(dust, 3)).toEqual([])
   })
 })

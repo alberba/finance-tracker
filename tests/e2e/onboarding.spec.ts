@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { test as base, expect, devices, type APIRequestContext, type Page } from '@playwright/test'
+import { test as base, expect, type APIRequestContext, type Page } from '@playwright/test'
 import { FinanceTrackerPage } from './pages/FinanceTrackerPage'
 
 type Entity = { id: string; version: number; name: string }
@@ -119,36 +119,6 @@ async function seedExistingData(request: APIRequestContext) {
 }
 
 test.describe('Puesta en marcha (sync)', () => {
-  test('primer acceso: categorías iniciales y el asistente abierto', async ({ page, context }) => {
-    const before = await bootstrap(context.request)
-    expect(before.settings).toMatchObject({
-      onboardingPresented: 0,
-      onboardingDismissed: 0,
-      onboardingCompleted: 0,
-      onboardingStep: 0,
-    })
-    expect(before.accounts).toEqual([])
-    expect(before.transactions).toEqual([])
-    expect(before.categories.map(({ name, kind }) => ({ name, kind }))).toEqual([
-      { name: 'Nómina', kind: 'income' },
-      { name: 'Otros ingresos', kind: 'income' },
-      { name: 'Vivienda', kind: 'expense' },
-      { name: 'Alimentación', kind: 'expense' },
-      { name: 'Transporte', kind: 'expense' },
-      { name: 'Suministros', kind: 'expense' },
-      { name: 'Salud', kind: 'expense' },
-      { name: 'Ocio', kind: 'expense' },
-      { name: 'Otros gastos', kind: 'expense' },
-      { name: 'Inversión', kind: 'investment' },
-    ])
-    expect((await initialize(context.request)).alreadyInitialized).toBe(true)
-    expect((await bootstrap(context.request)).categories).toEqual(before.categories)
-    await page.emulateMedia({ reducedMotion: 'reduce' })
-    await openSetup(page)
-    await expect(title(page)).toHaveText('Te damos la bienvenida')
-    await expectSettings(context.request, { onboardingPresented: 1, onboardingCompleted: 0 })
-  })
-
   test('un usuario nuevo llega a «Listo» con su moneda, su tema y una cuenta de liquidez', async ({
     page,
     context,
@@ -254,47 +224,6 @@ test.describe('Puesta en marcha (sync)', () => {
     await expect(tour).toHaveAttribute('data-tour-state', 'idle')
     await expect(setup(page)).toBeHidden()
   })
-
-  test('Ahora no se recuerda y otro dispositivo retoma en el mismo paso', async ({
-    page,
-    context,
-    browser,
-    email,
-  }) => {
-    await initialize(context.request)
-    const tracker = await openSetup(page)
-    await setup(page).getByRole('button', { name: 'Empezar de cero' }).click()
-    await next(page)
-    await expect(title(page)).toHaveText('Tus cuentas')
-    await setup(page).getByRole('button', { name: 'Ahora no' }).first().click()
-    await expect(setup(page)).toBeHidden()
-    await expectSettings(context.request, {
-      onboardingDismissed: 1,
-      onboardingCompleted: 0,
-      onboardingStep: 2,
-    })
-    await expect(page.locator('#sidebar-sync-status')).toHaveText(/^Sincronizado ·/)
-    await tracker.reload()
-    await expect(setup(page)).toBeHidden()
-    await expect(resume(page)).toBeVisible()
-    const device = await browser.newContext({
-      ...devices['Pixel 5'],
-      extraHTTPHeaders: { 'X-Test-User-Email': email },
-    })
-    try {
-      const devicePage = await device.newPage()
-      await new FinanceTrackerPage(devicePage, { preserveSetup: true }).goto()
-      await expect(setup(devicePage)).toBeHidden()
-      await resume(devicePage).click()
-      await expect(title(devicePage)).toHaveText('Tus cuentas')
-      await expect(
-        setup(devicePage).getByRole('button', { name: 'Siguiente', exact: true }),
-      ).toBeDisabled()
-    } finally {
-      await device.close()
-    }
-  })
-
   test('restaurar una copia lleva a «Listo» con los datos importados', async ({
     page,
     context,

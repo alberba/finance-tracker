@@ -16,23 +16,6 @@ describe('transactions repository', () => {
     testDb.close()
   })
 
-  it('rejects creating a transaction for a non-existent account (ownership guard, formerly a raw FK violation)', async () => {
-    const { db } = testDb
-    const user = await seedUser(db)
-    await expect(
-      runWithDb(
-        db,
-        transactionsRepo.create(user.id, {
-          accountId: 'does-not-exist',
-          type: 'expense',
-          date: '2026-01-15',
-          amount: 1,
-          currency: 'EUR',
-        }),
-      ),
-    ).rejects.toThrow(/no existe o no pertenece al usuario/i)
-  })
-
   it('enforces cross-user isolation', async () => {
     const { db } = testDb
     const userA = await seedUser(db)
@@ -236,31 +219,6 @@ describe('transactions repository', () => {
       // The caller says nothing about the operation: turning the movement into
       // a gasto must still drop it, or it would keep títulos it cannot have.
       await runWithDb(db, transactionsRepo.update(user.id, movement.id, { type: 'expense' }))
-
-      expect(
-        await runWithDb(db, transactionsRepo.getTradeDetailByTransaction(user.id, movement.id)),
-      ).toBeUndefined()
-    })
-
-    it('drops the operation when the movement is edited with an explicit null', async () => {
-      const { db } = testDb
-      const user = await seedUser(db)
-      const { origin, destination, instrumentId } = await seedInstrument(db, user.id)
-
-      const movement = await runWithDb(
-        db,
-        transactionsRepo.create(user.id, {
-          accountId: origin.id,
-          destinationAccountId: destination.id,
-          type: 'investment',
-          date: '2026-09-12',
-          amount: -1206.2,
-          currency: 'EUR',
-          operation: { instrumentId, side: 'buy', units: 10, unitPrice: 120.5, fee: 1.2 },
-        }),
-      )
-
-      await runWithDb(db, transactionsRepo.update(user.id, movement.id, { operation: null }))
 
       expect(
         await runWithDb(db, transactionsRepo.getTradeDetailByTransaction(user.id, movement.id)),

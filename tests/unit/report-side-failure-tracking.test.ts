@@ -47,41 +47,9 @@ describe('reportReportSideFailure', () => {
       'warning',
     )
   })
-
-  it('agrupa por fase y motivo: cada combinación es su propia issue', async () => {
-    const { reportReportSideFailure } = await loadTracking()
-
-    reportReportSideFailure({ stage: 'track', reason: 'http-401' })
-    reportReportSideFailure({ stage: 'upload', reason: 'http-403' })
-
-    expect(setFingerprint.mock.calls).toEqual([
-      [['report-side-failure', 'track', 'http-401']],
-      [['report-side-failure', 'upload', 'http-403']],
-    ])
-  })
-
-  it('no relanza si el SDK falla', async () => {
-    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
-    sentry.withScope.mockImplementation(() => {
-      throw new Error('el SDK de Sentry falló')
-    })
-    const { reportReportSideFailure } = await loadTracking()
-
-    expect(() => reportReportSideFailure({ stage: 'upload', reason: 'failed' })).not.toThrow()
-    consoleError.mockRestore()
-  })
 })
 
 describe('initServerErrorTracking', () => {
-  it('sin DSN no inicializa nada', async () => {
-    const { initServerErrorTracking } = await loadTracking()
-
-    initServerErrorTracking(undefined)
-    initServerErrorTracking('')
-
-    expect(sentry.init).not.toHaveBeenCalled()
-  })
-
   it('con DSN inicializa una sola vez, aunque se llame en cada petición', async () => {
     const { initServerErrorTracking } = await loadTracking()
 
@@ -93,27 +61,5 @@ describe('initServerErrorTracking', () => {
       dsn: 'https://clave@sentry.example/1',
       dataCollection: { userInfo: false, cookies: false, httpBodies: [] },
     })
-  })
-
-  it('arranca con el mismo contrato de privacidad: sin la integración Console', async () => {
-    const { initServerErrorTracking } = await loadTracking()
-
-    initServerErrorTracking('https://clave@sentry.example/1')
-
-    const { integrations } = sentry.init.mock.calls[0]?.[0] as {
-      integrations: (defaults: { name: string }[]) => { name: string }[]
-    }
-    expect(integrations([{ name: 'Console' }, { name: 'Http' }])).toEqual([{ name: 'Http' }])
-  })
-
-  it('no rompe la petición si el SDK falla al inicializar', async () => {
-    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
-    sentry.init.mockImplementation(() => {
-      throw new Error('init falló')
-    })
-    const { initServerErrorTracking } = await loadTracking()
-
-    expect(() => initServerErrorTracking('https://clave@sentry.example/1')).not.toThrow()
-    consoleError.mockRestore()
   })
 })

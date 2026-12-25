@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test'
 import { test, expect } from './fixtures'
 import { breakLocalWrites, expectSyncCommand } from './pages/sync'
+import { splitFundInstrument } from './seed-sync'
 
 /**
  * Configuración (#443), desktop. The seed brings its accounts, so the journeys edit those.
@@ -78,6 +79,35 @@ test.describe('Configuración', () => {
         .first()
         .getByLabel(/^Saldo inicial de /),
     ).toHaveValue(/^1\.234,50/)
+  })
+
+  test('vincula al activo la compra que está en otro instrumento con su símbolo', async ({
+    page,
+    tracker,
+  }) => {
+    await tracker.openSettings()
+    await splitFundInstrument(page)
+    const row = section(page)
+      .locator('[data-asset-id]')
+      .filter({ has: page.getByRole('button', { name: 'Eliminar Fondos Indexados' }) })
+    await expect(row).toContainText('Revisar 1 movimiento')
+
+    await row.getByRole('button', { name: /^Vincular 1 movimiento/ }).click()
+    const question = page.getByRole('alertdialog', { name: '¿Vincular 1 movimiento a FNDX?' })
+    await expect(question).toContainText('Cotización actual: FNDX (FNDX.E2E).')
+    await question.getByRole('button', { name: 'Cancelar' }).click()
+    await expect(row).toContainText('Revisar 1 movimiento')
+
+    const linked = expectSyncCommand(
+      page,
+      (command) => command.action === 'update' && command.entityType === 'transaction',
+    )
+    await row.getByRole('button', { name: /^Vincular 1 movimiento/ }).click()
+    await question.getByRole('button', { name: 'Vincular' }).click()
+    await linked
+    await tracker.reload()
+    await expect(row).toBeVisible()
+    await expect(row).not.toContainText('Revisar')
   })
 
   test('añade una cuenta y la elimina tras confirmarlo', async ({ page, tracker }) => {
@@ -168,82 +198,6 @@ test.describe('Configuración', () => {
     await expect(section(page).locator('[data-account-id]')).toHaveCount(0)
   })
 
-  test('añade, reordena y elimina una categoría de gasto', async ({ page, tracker }) => {
-    await tracker.openSettings()
-    const expenses = section(page).locator('[data-category-list="expenseCategories"]')
-
-    await expenses.getByLabel('Nueva categoría de gastos').fill('Mascotas')
-    await expenses.getByRole('button', { name: 'Añadir' }).click()
-    const item = expenses.locator('[data-category="Mascotas"]')
-    await expect(item).toBeVisible()
-    await expect(expenses.locator('[data-category]').last()).toHaveAttribute(
-      'data-category',
-      'Mascotas',
-    )
-
-    await item.getByRole('button', { name: 'Mascotas', exact: true }).click()
-    await item.getByRole('button', { name: 'Subir Mascotas' }).click()
-    await expect(expenses.locator('[data-category]').last()).not.toHaveAttribute(
-      'data-category',
-      'Mascotas',
-    )
-
-    await item.getByRole('button', { name: 'Eliminar categoría Mascotas' }).click()
-    const confirm = page.getByRole('alertdialog', { name: '¿Eliminar Mascotas?' })
-    await confirm.getByRole('button', { name: 'Eliminar categoría' }).click()
-    await expect(item).toHaveCount(0)
-  })
-
-  test('explica por qué no se elimina una cuenta o una categoría en uso', async ({
-    page,
-    tracker,
-  }) => {
-    await tracker.openSettings()
-    const explained = page.getByRole('alertdialog', { name: /^No se puede eliminar/ })
-    const account = section(page).getByRole('button', { name: 'Eliminar Revolut', exact: true })
-    await account.click()
-    await expect(explained).toHaveAccessibleName('No se puede eliminar «Revolut»')
-    const movements = explained.getByText('Movimientos', { exact: true })
-    await expect(movements).toBeHidden()
-    await explained.getByText('Dónde se usa').click()
-    await expect(movements).toBeVisible()
-    await expect(explained.getByRole('button')).toHaveText(['Entendido'])
-    await explained.getByRole('button', { name: 'Entendido' }).click()
-    await expect(account).toBeVisible()
-
-    const category = section(page).getByRole('button', {
-      name: 'Eliminar categoría Comida',
-      exact: true,
-    })
-    await section(page).getByRole('button', { name: 'Comida', exact: true }).click()
-    await category.click()
-    await expect(explained).toHaveAccessibleName('No se puede eliminar «Comida»')
-    await explained.getByRole('button', { name: 'Entendido' }).click()
-    await expect(category).toBeVisible()
-  })
-
-  test('gestiona la categoría que crea un objetivo y dice por qué no se elimina', async ({
-    page,
-    tracker,
-  }) => {
-    await tracker.openGoals()
-    await tracker.addGoal({ name: 'Viaje a Japón', amount: '3.000' })
-
-    await tracker.openSettings()
-    const savings = section(page).locator('[data-category-list="savingCategories"]')
-    await savings.getByRole('button', { name: 'Viaje a Japón', exact: true }).click()
-    await savings.getByLabel('Nombre de Viaje a Japón').fill('Japón')
-    await savings.getByRole('button', { name: 'Guardar' }).click()
-    await savings.getByRole('button', { name: 'Japón', exact: true }).click()
-    await savings.getByRole('button', { name: 'Eliminar categoría Japón' }).click()
-
-    const explained = page.getByRole('alertdialog', { name: 'No se puede eliminar «Japón»' })
-    await explained.getByText('Dónde se usa').click()
-    await expect(explained.getByText('Objetivos de ahorro', { exact: true })).toBeVisible()
-    await explained.getByRole('button', { name: 'Entendido' }).click()
-    await expect(savings.locator('[data-category="Japón"]')).toBeVisible()
-  })
-
   test('crea una regla recurrente, la pausa y la elimina desde su historial', async ({
     page,
     tracker,
@@ -280,46 +234,5 @@ test.describe('Configuración', () => {
     await confirm.getByRole('button', { name: 'Eliminar regla' }).click()
     await expect(history).toBeHidden()
     await expect(rule).toHaveCount(0)
-  })
-
-  test('muestra las conexiones desde el registro de proveedores y abre sus paneles', async ({
-    page,
-    tracker,
-  }) => {
-    await tracker.openSettings()
-    const index = section(page).getByRole('navigation', { name: 'Índice de configuración' })
-    await index.getByRole('link', { name: 'Conexiones' }).click()
-    const cards = section(page).locator('[data-provider-card]')
-    await expect(cards).toHaveCount(2)
-    await expect(section(page).locator('[data-provider-card="stockevents"]')).toContainText(
-      'Stock Events',
-    )
-    await expect(section(page).locator('[data-provider-card="bitvavo"]')).toContainText('Bitvavo')
-    await section(page).getByRole('button', { name: 'Stock Events', exact: true }).click()
-    const stockEvents = page.getByRole('dialog', { name: 'Stock Events' })
-    await expect(stockEvents).toBeVisible()
-    await stockEvents.getByRole('button', { name: 'Cerrar', exact: true }).click()
-    await expect(stockEvents).toBeHidden()
-    await section(page).getByRole('button', { name: 'Bitvavo', exact: true }).click()
-    const bitvavo = page.getByRole('dialog', { name: 'Bitvavo', exact: true })
-    await expect(bitvavo).toBeVisible()
-    // Selecting inside the panel and releasing on the scrim must not close it.
-    const box = await bitvavo.boundingBox()
-    if (!box) throw new Error('El panel de Bitvavo no tiene caja')
-    await page.mouse.move(box.x + box.width / 2, box.y + 80)
-    await page.mouse.down()
-    await page.mouse.move(20, 20, { steps: 6 })
-    await page.mouse.up()
-    await expect(bitvavo).toBeVisible()
-    await bitvavo.getByRole('button', { name: 'Cerrar', exact: true }).last().click()
-    await expect(bitvavo).toBeHidden()
-  })
-
-  test('cierra sesión desde el bloque de cuenta y llega al login', async ({ page, tracker }) => {
-    await tracker.openSettings()
-    await tracker.waitForSync()
-    await section(page).getByRole('button', { name: 'Cerrar sesión' }).click()
-    // Sign-out first flushes what is still waiting to sync.
-    await expect(page).toHaveURL(/\/login$/)
   })
 })

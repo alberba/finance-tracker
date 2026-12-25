@@ -77,7 +77,6 @@ export function linkInstrumentMovements(
   request: InstrumentLinkRequest,
 ): Effect.Effect<InstrumentLinkAcceptance, IntentionError, ClientRuntimeServices> {
   return Effect.gen(function* () {
-    if (isReadOnlyDemoActive()) return { targets: 0, accepted: false }
     const financialStore = useFinancialStateStore()
     const syncStore = useSyncStore()
     const instrument = financialStore.instruments.find((item) => item.id === request.instrumentId)
@@ -86,8 +85,8 @@ export function linkInstrumentMovements(
     if (targetIds.length === 0) return { targets: 0, accepted: false }
 
     const ownerId = syncStore.userId
-    if (!ownerId) {
-      // No authenticated sync this page (unit/demo fixtures): the optimistic
+    if (!ownerId || isReadOnlyDemoActive()) {
+      // No authenticated sync this page (unit fixtures, demo): the optimistic
       // link is all there is, exactly as before.
       applyOptimisticLink(instrument.id, targetIds)
       return { targets: targetIds.length, accepted: false }

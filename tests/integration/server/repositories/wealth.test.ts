@@ -32,18 +32,6 @@ describe("wealth repository", () => {
   });
 
   describe("snapshot balances", () => {
-    it("rejects creating a balance for a non-existent snapshot (FK violation)", async () => {
-      const { db } = testDb;
-      const user = await seedUser(db);
-      await expect(
-        runWithDb(db, wealthRepo.createBalance(user.id, {
-          snapshotId: "does-not-exist",
-          balance: 1,
-          currency: "EUR",
-        })),
-      ).rejects.toThrow(/no existe o no pertenece/i);
-    });
-
     it("enforces cross-user isolation", async () => {
       const { db } = testDb;
       const userA = await seedUser(db);

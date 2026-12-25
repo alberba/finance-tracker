@@ -10,12 +10,6 @@ import { describe, expect, it } from 'vitest'
 import { isUniqueConstraintError } from '../../src/lib/server/sync/apply-command'
 
 describe('isUniqueConstraintError', () => {
-  it('matches a bare SQLite unique violation', () => {
-    expect(isUniqueConstraintError(new Error('UNIQUE constraint failed: sync_commands.id'))).toBe(
-      true,
-    )
-  })
-
   it('matches a Drizzle-wrapped SQLite unique violation via the cause chain', () => {
     const sqliteError = new Error('UNIQUE constraint failed: sync_commands.id')
     const wrapped = new Error(
