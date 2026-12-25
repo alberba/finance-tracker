@@ -54,8 +54,8 @@ export const useMarketStore = defineStore('market', () => {
   // Quotes age with time, not only with state changes: `tickClock` moves this
   // forward so a fresh quote turns stale without waiting for a new commit.
   const now = shallowRef(new Date())
-  // At once when the day changes: a new month reads the market's value on its own date.
-  watch(useToday(), tickClock, { flush: 'sync' })
+  // With the day, not a minute later: a new month reads the market's value on its own date.
+  watch(useToday(), tickClock)
   /** Today's rates to the base currency. A pair with no known rate is missing. */
   const fxRates = shallowRef<ExchangeRates>({})
   // The start draws the last prices this device saw: one in another currency needs its rate.

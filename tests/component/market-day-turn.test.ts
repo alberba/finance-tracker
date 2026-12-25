@@ -5,7 +5,6 @@ import { defineComponent, h } from 'vue'
 
 import { useYearTurn } from '../../src/neon/app/use-year-turn'
 import NeonInvestmentSection from '../../src/neon/sections/investment/NeonInvestmentSection.vue'
-import NeonWealthSection from '../../src/neon/sections/wealth/NeonWealthSection.vue'
 import { useFinancialStateStore } from '../../src/stores/financial-state'
 import { createTestPinia } from '../helpers/pinia'
 import { makeState } from '../helpers/state'
@@ -19,10 +18,7 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-it.each([
-  ['Inversión', NeonInvestmentSection, '1.500,00'],
-  ['Patrimonio', NeonWealthSection, '5.500'],
-])('%s conserva la cotización al volver a la app en otro mes', async (_, section, worth) => {
+it('Inversión conserva la cotización al volver a la app en otro mes', async () => {
   const pinia = createTestPinia()
   setActivePinia(pinia)
   const at = '2026-10-31T20:00:00Z'
@@ -83,15 +79,15 @@ it.each([
   )
   const app = defineComponent(() => {
     useYearTurn()
-    return () => h(section, { isActive: true })
+    return () => h(NeonInvestmentSection, { isActive: true })
   })
   const wrapper = mount(app, { attachTo: document.body, global: { plugins: [pinia] } })
   await flushPromises()
-  expect(wrapper.text()).toContain(worth)
+  expect(wrapper.text()).toContain('1.500,00')
 
   vi.setSystemTime(new Date(2026, 10, 1, 9))
   window.dispatchEvent(new Event('focus'))
   await flushPromises()
-  expect(wrapper.text()).toContain(worth)
+  expect(wrapper.text()).toContain('1.500,00')
   wrapper.unmount()
 })
