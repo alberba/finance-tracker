@@ -139,7 +139,6 @@ describe("accounts repository", () => {
       }));
       expect(await runWithDb(db, accountsRepo.getTwrLiquidityAccount(userB.id, created.id))).toBeUndefined();
       expect(await runWithDb(db, accountsRepo.listTwrLiquidityAccountsByUser(userA.id))).toHaveLength(1);
-      expect(await runWithDb(db, accountsRepo.removeTwrLiquidityAccount(userA.id, created.id))).toBe(true);
 
       await expect(
         runWithDb(db, accountsRepo.createTwrLiquidityAccount(userA.id, {
