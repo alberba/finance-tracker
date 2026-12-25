@@ -4,7 +4,7 @@ import { computed, onMounted, shallowRef } from 'vue'
 import { fetchSession, type ClientSession } from '../../../lib/client/session'
 import { runClientHttp } from '../../../lib/client/runtime'
 import { isDemoMode } from '../../../scripts/demo-mode'
-import { logOut } from '../../../scripts/app/logout'
+import { logOut, logoutErrorMessage } from '../../../scripts/app/logout'
 import { useSyncStore } from '../../../stores/sync'
 import NeonButton from '../../ui/NeonButton.vue'
 import NeonSettingsBlock from './NeonSettingsBlock.vue'
@@ -15,7 +15,7 @@ const syncStore = useSyncStore()
 const session = shallowRef<ClientSession | null>(null)
 const email = computed(() => syncStore.email ?? session.value?.user?.email ?? 'Usuario')
 const busy = shallowRef(false)
-const failed = shallowRef(false)
+const failure = shallowRef('')
 const demo = isDemoMode()
 
 onMounted(async () => {
@@ -26,13 +26,13 @@ onMounted(async () => {
 
 async function signOut(): Promise<void> {
   busy.value = true
-  failed.value = false
+  failure.value = ''
   try {
     // Left alone when the user keeps pending changes: stay and try again.
     if (!(await logOut(session.value))) busy.value = false
   } catch (error) {
     console.error('No se pudo cerrar sesión.', error)
-    failed.value = true
+    failure.value = logoutErrorMessage(error)
     busy.value = false
   }
 }
@@ -54,6 +54,6 @@ async function signOut(): Promise<void> {
       </span>
       <NeonButton danger :disabled="busy" @click="signOut">Cerrar sesión</NeonButton>
     </div>
-    <p v-if="failed" role="alert" class="text-loss text-note">No se pudo cerrar sesión.</p>
+    <p v-if="failure" role="alert" class="text-loss text-note">{{ failure }}</p>
   </NeonSettingsBlock>
 </template>

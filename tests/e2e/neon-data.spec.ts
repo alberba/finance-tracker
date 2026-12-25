@@ -189,6 +189,32 @@ test.describe('Datos', () => {
     await expect(tracker.transactionsSection.getByText(MOVEMENT).first()).toBeVisible()
   })
 
+  test('una copia guardada con otra codificación se rechaza y no cambia los datos', async ({
+    page,
+    tracker,
+  }) => {
+    await seedMovement(page)
+    const backup = await (await page.request.get('/api/data/export')).json()
+    backup.accounts[0].name = 'Cuenta nómina'
+    await tracker.openData()
+    await section(page)
+      .getByRole('button', { name: /Importar/ })
+      .click()
+    await section(page)
+      .locator('#import-json')
+      .setInputFiles({
+        name: 'copia.json',
+        mimeType: 'application/json',
+        buffer: Buffer.from(JSON.stringify(backup), 'latin1'),
+      })
+    await section(page).getByRole('button', { name: 'Sustituir mis datos' }).click()
+
+    await expect(tracker.toast).toContainText('guardado con otra codificación')
+    const { accounts, transactions } = await readScenarioState(page)
+    expect(accounts.map(({ name }) => name).join()).not.toMatch(/\ufffd|nómina/)
+    expect(transactions.map(({ description }) => description)).toContain(MOVEMENT)
+  })
+
   test('muestra lo que espera en la cola sin conexión y lo envía al sincronizar', async ({
     page,
     context,
@@ -212,6 +238,7 @@ test.describe('Datos', () => {
     // The sheet opens from Movimientos; the queue is back in Datos.
     await tracker.openData()
     await expect(section(page).locator('[data-sync-state]')).toContainText('1 pendiente')
+    await expect(tracker.menuSyncLine).toHaveText('Sin conexión (1 pendiente)')
     await expect(section(page).locator('[data-sync-queue]')).toBeVisible()
     await expect(section(page).locator('[data-sync-queue]')).toContainText('e2e-cola')
     await expect(section(page).locator('[data-sync-queue]')).toContainText('Crear')
@@ -234,6 +261,7 @@ test.describe('Datos', () => {
     await context.setOffline(false)
     await section(page).getByRole('button', { name: 'Sincronizar ahora' }).first().click()
     await expect(section(page).locator('[data-sync-queue]')).toHaveCount(0)
+    await expect(tracker.menuSyncLine).toHaveText('Sincronizado')
     await expect(section(page).locator('[data-import-blocked]')).toBeHidden()
     await expect(section(page).getByRole('button', { name: 'Sustituir mis datos' })).toBeEnabled()
   })

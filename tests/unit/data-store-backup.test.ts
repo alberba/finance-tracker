@@ -2,7 +2,8 @@ import { Effect } from 'effect'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-vi.mock('../../src/lib/client/data-backup', () => ({
+vi.mock('../../src/lib/client/data-backup', async (original) => ({
+  ...(await original<typeof import('../../src/lib/client/data-backup')>()),
   fetchBackup: vi.fn(),
   restoreBackup: vi.fn(),
 }))
@@ -14,6 +15,7 @@ vi.mock('../../src/scripts/demo-mode', () => ({ isDemoMode: vi.fn(() => false) }
 import { fetchBackup, restoreBackup } from '../../src/lib/client/data-backup'
 import { isDemoMode } from '../../src/scripts/demo-mode'
 import { useDataStore } from '../../src/stores/data'
+import { useFinancialStateStore } from '../../src/stores/financial-state'
 
 /** The minimal DOM a toast, a reload and a download need. */
 function stubDom() {
@@ -29,7 +31,7 @@ function stubDom() {
   return { reload, click, anchor }
 }
 
-const backupFile = { text: async () => '{"format":"finance-tracker/export"}' } as File
+const backupFile = new File(['{"format":"finance-tracker/export"}'], 'copia.json')
 
 describe('useDataStore — JSON backup through sync', () => {
   beforeEach(() => {
@@ -90,6 +92,33 @@ describe('useDataStore — JSON backup through sync', () => {
     expect(syncStore.flush).toHaveBeenCalledTimes(1)
     expect(restoreBackup).toHaveBeenCalledWith('{"format":"finance-tracker/export"}')
     expect(reload).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([
+    ['UTF-8', Buffer.from('Nómina ñ €')],
+    ['UTF-8 con BOM', Buffer.from('\ufeffNómina ñ €')],
+    ['UTF-16 LE con BOM', Buffer.from('\ufeffNómina ñ €', 'utf16le')],
+    ['UTF-16 BE con BOM', Buffer.from('\ufeffNómina ñ €', 'utf16le').swap16()],
+  ])('lee una copia en %s con sus tildes', async (_, content) => {
+    vi.mocked(restoreBackup).mockReturnValue(Effect.succeed({ ok: true, value: { skipped: 0 } }))
+    stubDom()
+
+    await useDataStore().importJson(new File([content], 'copia.json'))
+
+    expect(restoreBackup).toHaveBeenCalledWith('Nómina ñ €')
+  })
+
+  it.each([false, true])('no importa una copia en otra codificación (demo: %s)', async (demo) => {
+    vi.mocked(isDemoMode).mockReturnValue(demo)
+    stubDom()
+    const financial = useFinancialStateStore()
+    const before = financial.state
+
+    const latin1 = new File([Buffer.from('{"currency":"USD","ñ":1}', 'latin1')], 'copia.json')
+    expect(await useDataStore().importJson(latin1)).toBe(false)
+
+    expect(restoreBackup).not.toHaveBeenCalled()
+    expect(financial.state).toBe(before)
   })
 
   it('refuses to restore while commands are still queued, though the shown count lags', async () => {

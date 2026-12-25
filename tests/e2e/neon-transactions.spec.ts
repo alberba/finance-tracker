@@ -81,6 +81,50 @@ test.describe('Movimientos', () => {
 
     await tracker.transactionSearch.fill('nada coincide con esto')
     await expect(section(page).getByText('Ningún movimiento coincide')).toBeVisible()
+
+    // Its category is «Nómina».
+    await tracker.transactionSearch.fill('nomina')
+    await expect(row(page, 'e2e-filtro-ingreso')).toBeVisible()
+  })
+
+  test('al quitar un filtro con el teclado, el foco pasa al buscador', async ({
+    page,
+    tracker,
+  }) => {
+    await addMovements(page, tracker, [
+      { id: 'e2e-foco', type: 'expense', amount: 30, date: '2026-03-11' },
+    ])
+
+    await tracker.transactionSearch.fill('e2e-foco')
+    await section(page).getByRole('button', { name: 'Limpiar', exact: true }).press('Enter')
+    await expect(tracker.transactionSearch).toHaveValue('')
+    await expect(tracker.transactionSearch).toBeFocused()
+
+    await section(page)
+      .getByRole('button', { name: /^Comida: .* movimientos/ })
+      .click()
+    await section(page).getByRole('button', { name: 'Categoría: Comida' }).press('Enter')
+    await section(page).getByRole('button', { name: 'Quitar categoría' }).press('Enter')
+    await expect(section(page).getByRole('button', { name: 'Categoría: Comida' })).toHaveCount(0)
+    await expect(tracker.transactionSearch).toBeFocused()
+  })
+
+  test('con la app abierta en Nochevieja, un gasto del 1 de enero sale en la lista', async ({
+    page,
+    tracker,
+  }) => {
+    await page.clock.setFixedTime(new Date('2026-12-31T22:00:00Z'))
+    await tracker.reload()
+    await tracker.open('transactions')
+
+    await page.clock.setFixedTime(new Date('2027-01-01T09:00:00Z'))
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+    await tracker.openEntrySheet()
+    await tracker.entryAmount.fill('12,50')
+    await tracker.entryNote.fill('Primer gasto del año')
+    await tracker.entrySaveButton.click()
+
+    await expect(row(page, 'Primer gasto del año')).toBeVisible()
   })
 
   test('filtrando por inversión, el total y las categorías restan lo vendido', async ({

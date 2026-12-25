@@ -29,6 +29,7 @@ function sourceFiles(extensions: readonly string[]): string[] {
  */
 const BITVAVO_OWNED_MODULES = [
   'src/lib/server/bitvavo/',
+  'src/lib/server/provider-adapters.ts',
   'src/lib/bitvavo/provider.ts',
   'src/lib/client/bitvavo-api.ts',
   'src/composables/useBitvavoImport.ts',

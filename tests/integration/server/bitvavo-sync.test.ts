@@ -627,3 +627,117 @@ describe('audit', () => {
       expect(serialized).not.toContain(secret)
   })
 })
+
+describe('automatic sync announced to the panel', () => {
+  const announced = async (userId: string) =>
+    (await run(getBitvavoConnectionState(userId))).connection?.syncsAutomatically
+
+  it('is announced after the first import and not without a stored key', async () => {
+    const { user, account } = await createUser()
+    await configure(user.id, account.id)
+    expect(await announced(user.id)).toBe(false)
+    const preview = await run(previewBitvavo(user.id, env))
+    await run(confirmBitvavo(user.id, preview.id, []))
+    expect(await announced(user.id)).toBe(true)
+
+    // As a connection restored from an export.
+    await db(credentials.removeByUser(user.id))
+    expect(await announced(user.id)).toBe(false)
+  })
+
+  it('is not announced while the linked account is archived', async () => {
+    const { user, account } = await importedUser()
+    await db(accounts.update(user.id, account.id, { isArchived: true }))
+    expect(await announced(user.id)).toBe(false)
+  })
+})
+
+describe('instrument of an imported operation', () => {
+  const newCoin = {
+    ...purchase,
+    transactionId: 'example-new-coin',
+    executedAt: '2020-01-02T10:00:00.000Z',
+    receivedCurrency: 'SOL',
+  }
+  const published = async (userId: string) =>
+    (await db(syncRepository.listChangesSince(userId, 0))).filter(
+      (change) => change.entityType === 'userInstrument',
+    )
+  const followed = (userId: string) => db(market.listUserInstrumentsByUser(userId))
+
+  it('publishes the instrument it starts to follow, once and before its movement', async () => {
+    const { user } = await importedUser()
+    const before = (await published(user.id)).length
+    remote = [purchase, sale, newCoin]
+    await run(syncBitvavo(user.id, env))
+    await run(syncBitvavo(user.id, env))
+
+    const [change, ...others] = (await published(user.id)).slice(before)
+    expect(others).toEqual([])
+    const movement = await movementByExternal(user.id, 'example-new-coin')
+    expect(change).toMatchObject({ changeType: 'create' })
+    expect(JSON.parse(change.payload!)).toMatchObject({
+      id: change.entityId,
+      instrumentId: movement!.tradeDetail!.instrumentId,
+    })
+    const created = (await db(syncRepository.listChangesSince(user.id, 0))).find(
+      (candidate) => candidate.entityId === movement!.id,
+    )
+    expect(change.revision).toBeLessThan(created!.revision)
+  })
+
+  it('does not follow an instrument that it could not publish', async () => {
+    const { user } = await importedUser()
+    const before = await followed(user.id)
+    remote = [purchase, sale, newCoin]
+    testDb.sqlite.exec(
+      `CREATE TRIGGER fail_publish BEFORE INSERT ON sync_changes
+       WHEN NEW.entity_type = 'userInstrument' BEGIN SELECT RAISE(ABORT, 'simulated'); END`,
+    )
+    await expect(run(syncBitvavo(user.id, env))).rejects.toThrow()
+    expect(await followed(user.id)).toEqual(before)
+  })
+
+  it('does not follow again the instrument the person removed while its operations are unchanged', async () => {
+    const { user } = await importedUser()
+    for (const { id } of await followed(user.id)) await db(market.removeUserInstrument(user.id, id))
+
+    const { counts } = await run(syncBitvavo(user.id, env))
+
+    expect(counts).toMatchObject({ unchanged: 2 })
+    expect(await followed(user.id)).toEqual([])
+  })
+
+  it('follows and publishes it again only when an operation waiting for a local account becomes a movement', async () => {
+    const { user, investment } = await createUser()
+    await db(accounts.update(user.id, investment.id, { isArchived: true }))
+    const account = (await db(accounts.listByUser(user.id))).find((row) => row.kind === 'cash')!
+    await configure(user.id, account.id)
+    const preview = await run(previewBitvavo(user.id, env))
+    await run(confirmBitvavo(user.id, preview.id, []))
+    expect(await movements(user.id)).toHaveLength(0)
+    for (const { id } of await followed(user.id)) await db(market.removeUserInstrument(user.id, id))
+
+    await run(syncBitvavo(user.id, env))
+    expect(await followed(user.id)).toEqual([])
+    const before = (await published(user.id)).length
+
+    await db(accounts.update(user.id, investment.id, { isArchived: false }))
+    await run(syncBitvavo(user.id, env))
+    expect(await movements(user.id)).toHaveLength(2)
+    expect(await followed(user.id)).toHaveLength(1)
+    expect(await published(user.id)).toHaveLength(before + 1)
+  })
+
+  it('resolves the instrument again when the provider corrects the coin', async () => {
+    const { user } = await importedUser()
+    remote = [{ ...purchase, receivedCurrency: 'SOL' }, sale]
+    await run(syncBitvavo(user.id, env))
+
+    const corrected = (await providerOperations(user.id)).find(
+      (operation) => operation.externalId === purchase.transactionId,
+    )!
+    const instrument = await db(market.getInstrument(corrected.instrumentId!))
+    expect(instrument).toMatchObject({ symbol: 'SOL' })
+  })
+})

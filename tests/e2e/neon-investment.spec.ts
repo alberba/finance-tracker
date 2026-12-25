@@ -58,6 +58,7 @@ test.describe('Inversión', () => {
       await expect(figure(tracker, 'return')).toContainText(/€ sobre /)
       const chart = tracker.investmentSection.locator('[data-investment-chart]').getByRole('img')
       await expect(chart).toHaveAccessibleName(/^Lo que vale tu cartera frente a lo que has puesto/)
+      const worth = (await chart.getAttribute('aria-label'))?.match(/ vale (\S+\s€)\.$/)?.[1]
 
       const methods = tracker.investmentSection.getByRole('group', {
         name: 'Cómo medir la rentabilidad',
@@ -67,7 +68,8 @@ test.describe('Inversión', () => {
         'aria-pressed',
         'true',
       )
-      await expect(figure(tracker, 'return')).toContainText('TWR · vale')
+      // The seed's «Trade Republic» and «MyInvestor» are cash nobody marked as liquidity.
+      await expect(figure(tracker, 'return')).toContainText(`TWR · vale ${worth}`)
       await expect(chart).toHaveAccessibleName(/^Rentabilidad TWR acumulada/)
 
       await methods.getByRole('button', { name: 'Simple', exact: true }).click()
@@ -142,6 +144,37 @@ test.describe('Inversión', () => {
     await expect(tracker.transactionRow('Venta 10 NUEVO')).toBeVisible()
   })
 
+  test('con saldo inicial 0, una apertura sin precio se ve y vale lo que costó', async ({
+    page,
+    tracker,
+  }) => {
+    await tracker.goto()
+    await holdVwceInFondos(page)
+    await editScenarioState(page, (state) => {
+      for (const account of state.accounts)
+        if (account.kind === 'investment') account.openingBalance = 0
+      state.wealthSnapshots = []
+      // The catalogue is shared: the instrument with a price is another one.
+      const id = 'e2e-unpriced-opening'
+      Object.assign(state.instruments[0], { id, market: id, provider: null })
+      const bought = state.transactions.find((tx) => tx.description === 'Compra 10 VWCE')!
+      state.transactions = [
+        {
+          ...bought,
+          description: 'Apertura 10 VWCE',
+          instrumentId: id,
+          amount: 0,
+          side: 'opening',
+        },
+      ]
+    })
+    await tracker.openInvestment()
+
+    await expect(figure(tracker, 'return')).toContainText('sobre 1.000,00 €')
+    await expect(tracker.investmentAccounts).toContainText('1.000,00 €')
+    await tracker.investmentSection.getByRole('button', { name: 'Ver Fondos Indexados' }).click()
+    await expect(tracker.investmentSection).toContainText('VWCE')
+  })
   test('una posición que cotiza en dólares vale sus euros al cambio de hoy y enseña el tipo', async ({
     page,
     tracker,

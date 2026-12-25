@@ -74,7 +74,9 @@ export function unsavedChange(
     command.action === 'create'
       ? [command.data.id, command.data, entityType]
       : [command.entityId, command.action === 'update' ? command.patch : undefined]
-  const key = rowKey(entityType, id)
+  // A rule generates its occurrences: refusing both is one thing the person did.
+  const ruleId = created === 'pendingMovement' && fields?.recurringRuleId
+  const key = ruleId ? rowKey('recurringRule', ruleId) : rowKey(entityType, id)
   return {
     key,
     created,
@@ -83,13 +85,16 @@ export function unsavedChange(
   }
 }
 
-/** Adds refusals to the ones already told, each row once and as it was first told. */
+/** Adds refusals to the ones already told, each row once: as first told, plus its name if missing. */
 export function addUnsaved(
   told: readonly UnsavedChange[],
   refused: readonly UnsavedChange[],
 ): UnsavedChange[] {
   const byRow = new Map(told.map((change) => [change.key, change]))
-  for (const change of refused) if (!byRow.has(change.key)) byRow.set(change.key, change)
+  for (const change of refused) {
+    const first = byRow.get(change.key)
+    byRow.set(change.key, first ? { ...first, name: first.name ?? change.name } : change)
+  }
   return [...byRow.values()]
 }
 

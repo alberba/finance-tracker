@@ -17,6 +17,7 @@ import {
   signedAmount,
   type MonthGroup,
 } from '../../../domain/transactions/registry'
+import { latestFirst } from '../../../domain/transactions/order'
 import {
   formatDayMonth,
   formatDecimal,
@@ -581,9 +582,9 @@ export function movementDetail(
 
   const description = tx.description.trim()
   const same = description
-    ? all
-        .filter((other) => other.id !== tx.id && other.description.trim() === description)
-        .sort((a, b) => b.date.localeCompare(a.date))
+    ? latestFirst(
+        all.filter((other) => other.id !== tx.id && other.description.trim() === description),
+      )
         .slice(0, 3)
         .map((other) => ({
           label: formatLongDate(other.date),

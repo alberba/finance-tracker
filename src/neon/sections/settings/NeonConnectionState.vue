@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
+import { AUTOMATIC_SYNC_MINUTES } from '../../../config/automatic-sync'
 import type { IntegrationConnectionState } from '../../../lib/integration-types'
 import NeonButton from '../../ui/NeonButton.vue'
 import NeonDisclosure from '../../ui/NeonDisclosure.vue'
@@ -66,6 +67,9 @@ const timeZone = computed(() => connectionTimeZone(props.connection))
         <dd class="font-display text-end">{{ connectionStamp(connection.lastAttemptAt) }}</dd>
       </template>
     </dl>
+    <p v-if="connection.syncsAutomatically" class="text-muted text-note">
+      Se sincroniza sola cada {{ AUTOMATIC_SYNC_MINUTES }} minutos.
+    </p>
     <NeonButton
       variant="primary"
       class="justify-self-start"
@@ -101,7 +105,7 @@ const timeZone = computed(() => connectionTimeZone(props.connection))
         </dl>
         <dl
           class="gap-sibling grid grid-cols-[repeat(auto-fit,minmax(110px,1fr))]"
-          :aria-label="`En la última ${title.toLowerCase()}`"
+          :aria-label="`Último recuento de ${title.toLowerCase()}`"
         >
           <div v-for="counter in counters" :key="counter.label" class="gap-bond grid">
             <dt class="text-muted text-meta font-bold">{{ counter.label }}</dt>

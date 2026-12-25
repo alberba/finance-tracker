@@ -9,6 +9,7 @@ import * as accounts from '../../../../src/db/repositories/accounts'
 import * as goals from '../../../../src/db/repositories/goals'
 import * as subscriptions from '../../../../src/db/repositories/subscriptions'
 import * as transactions from '../../../../src/db/repositories/transactions'
+import * as userSettings from '../../../../src/db/repositories/user-settings'
 import * as wealth from '../../../../src/db/repositories/wealth'
 import { runWithDb } from '../../../../src/db/database'
 import { wealthSnapshotOf, type CloseParts } from '../../../../src/lib/wealth-snapshots'
@@ -16,7 +17,7 @@ import type { SyncEntityType } from '../../../../src/lib/server/sync/command-sch
 import { useFinancialStateStore } from '../../../../src/stores/financial-state'
 import { useGoalsStore } from '../../../../src/stores/goals'
 import { useMovementsStore, type EditedTransactionInput } from '../../../../src/stores/movements'
-import { useSettingsStore } from '../../../../src/stores/settings'
+import { useSettingsStore, type SettingsPatch } from '../../../../src/stores/settings'
 import { useSyncStore } from '../../../../src/stores/sync'
 import { useWealthStore } from '../../../../src/stores/wealth'
 import { createTestPinia } from '../../../helpers/pinia'
@@ -36,6 +37,7 @@ describe('round trip: dos dispositivos cambian lo mismo', () => {
     document.body.append(toast)
     trip = await startRoundTrip(async (db, userId) => {
       const currency = 'EUR'
+      await runWithDb(db, userSettings.create(userId, { theme: 'claro-hueso' }))
       for (const [id, kind] of [
         ['banco', 'cash'],
         ['hucha', 'cash'],
@@ -177,6 +179,45 @@ describe('round trip: dos dispositivos cambian lo mismo', () => {
       expect(toast.textContent).toContain(COMBINED)
     })
 
+    it('dice una sola vez que se han combinado varios aunque salgan en envíos distintos', async () => {
+      const ids = ['uno', 'dos', 'tres', 'cuatro', 'cinco', 'seis']
+      await trip.asOtherDevice(
+        ids.map((id) => ({
+          commandId: `otro-crea-${id}`,
+          action: 'create',
+          entityType: 'transaction',
+          data: {
+            id,
+            accountId: 'banco',
+            categoryId: 'casa',
+            type: 'expense',
+            date: '2026-06-03',
+            description: id,
+            amount: 10,
+            currency: 'EUR',
+          },
+        })),
+      )
+      await trip.reload()
+      await offline(
+        () => ids.forEach((id) => editMovement(id, { description: `${id} aquí` })),
+        ids.length,
+      )
+      for (const id of ['uno', 'seis']) await otherDevice('transaction', id, { amount: 75 })
+      const told: Array<string | null> = []
+      const observer = new MutationObserver((records) => {
+        for (const { addedNodes } of records)
+          for (const node of addedNodes) told.push(node.textContent)
+      })
+      observer.observe(toast, { childList: true })
+
+      const { transactions } = await reconnect()
+      observer.disconnect()
+
+      expect(transactions.filter((row) => row.amount === 75)).toHaveLength(2)
+      expect(told).toEqual([expect.stringContaining(COMBINED)])
+    })
+
     it('se queda con el último importe si los dos lo cambian, sin decir que se ha combinado', async () => {
       await offline(() => editMovement('gasto', { amount: '80' }))
       await otherDevice('transaction', 'gasto', { amount: 75 })
@@ -223,6 +264,40 @@ describe('round trip: dos dispositivos cambian lo mismo', () => {
           destinationAccountId: 'banco',
         }),
       )
+    })
+  })
+
+  describe('los ajustes', () => {
+    const APPLIED = 'se ha aplicado sobre una versión más reciente'
+    const otherSettings = (patch: Record<string, unknown>) =>
+      trip.asOtherDevice([
+        { commandId: 'otro-ajustes', action: 'settingsUpdate', baseVersion: 1, patch },
+      ])
+    const save = (patch: SettingsPatch) => void useSettingsStore().applySettingsPatch(patch)
+
+    it('se queda con el último si los dos cambian el mismo, y lo dice', async () => {
+      await offline(() => save({ theme: 'oscuro-fuerte' }))
+      await otherSettings({ theme: 'claro-blanco' })
+
+      expect(await reconnect()).toMatchObject({ theme: 'oscuro-fuerte' })
+      expect(toast.textContent).toContain(APPLIED)
+    })
+
+    it('conserva el del otro y los de aquí si son distintos, y dice que se ha combinado', async () => {
+      await offline(() => save({ theme: 'oscuro-suave' }))
+      await offline(() => save({ theme: 'oscuro-fuerte' }), 2)
+      await otherSettings({ currency: 'USD' })
+
+      expect(await reconnect()).toMatchObject({ theme: 'oscuro-fuerte', currency: 'USD' })
+      expect(toast.textContent).toContain(COMBINED)
+    })
+
+    it('compara las cuentas de liquidez, que no van en la fila de ajustes', async () => {
+      await offline(() => void useSettingsStore().setLiquidity('banco', true))
+      await otherSettings({ twrLiquidityAccountIds: ['hucha'] })
+
+      expect((await reconnect()).twrLiquidityAccountIds).toEqual(['banco'])
+      expect(toast.textContent).toContain(APPLIED)
     })
   })
 
