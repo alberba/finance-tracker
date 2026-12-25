@@ -44,6 +44,7 @@ import {
 } from './command-schemas'
 import {
   createEntity,
+  editOfCreate,
   findCreateDuplicate,
   findSameEntity,
   loadEntity,
@@ -331,7 +332,7 @@ function performMutation(
             entityType: command.entityType,
             entityId: same.id,
             baseVersion: same.version,
-            patch: editableFields(command.entityType, parsed),
+            patch: editOfCreate(command.entityType, editableFields(command.entityType, parsed)),
           })
         }
         const createdExit = yield* Effect.exit(createEntity(userId, command.entityType, parsed))
@@ -435,6 +436,8 @@ function performMutation(
             status: 'conflict',
             entityType: command.entityType,
             entityId: command.entityId,
+            // The client tells from it whether the retry combines both changes or replaces one.
+            entity: existing,
             currentVersion: existing.version,
             message: 'La versión base no coincide con la versión actual del servidor.',
             ...(command.entityType === 'pendingMovement' ? occurrenceOutcomeFields(existing) : {}),

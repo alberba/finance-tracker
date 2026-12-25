@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import NeonGoalsSection from '../../src/neon/sections/goals/NeonGoalsSection.vue'
 import type { Goal } from '../../src/scripts/types'
 import { useFinancialStateStore } from '../../src/stores/financial-state'
+import { useSyncStore } from '../../src/stores/sync'
 import { makeState } from '../helpers/state'
 
 const COCHE: Goal = {
@@ -115,6 +116,35 @@ describe('Objetivos: previsión del objetivo elegido', () => {
   })
 })
 
+describe('Objetivos: crear', () => {
+  it('pulsar dos veces mientras se guarda crea un solo objetivo', async () => {
+    vi.spyOn(useSyncStore(), 'queueShown').mockReturnValue(new Promise(() => {}))
+    await button('Nuevo objetivo').trigger('click')
+    await wrapper.get('input[name="goalName"]').setValue('Moto')
+    await wrapper.get('input[name="goalAmount"]').setValue('3000')
+    const form = wrapper.get('form#neon-goal-form')
+    await form.trigger('submit')
+    await form.trigger('submit')
+
+    expect(goalNames()).toEqual(['Coche', 'Moto'])
+  })
+})
+
+describe('Objetivos: editar', () => {
+  it('pulsar dos veces mientras se guarda lo guarda una vez', async () => {
+    const published = vi
+      .spyOn(useSyncStore(), 'publishShown')
+      .mockReturnValue(new Promise(() => {}))
+    await button('Editar').trigger('click')
+    await wrapper.get('input[name="goalMonthly"]').setValue('137,50')
+    const form = wrapper.get('form#neon-goal-form')
+    await form.trigger('submit')
+    await form.trigger('submit')
+
+    expect(published).toHaveBeenCalledOnce()
+  })
+})
+
 describe('Objetivos: aportación al editar', () => {
   it('guarda la aportación exacta escrita en el formulario', async () => {
     await button('Editar').trigger('click')
@@ -155,6 +185,7 @@ describe('Objetivos: sitio del panel en el orden de lectura', () => {
   })
 
   it('al guardar un cambio que reordena los objetivos, el foco vuelve a «Editar»', async () => {
+    vi.spyOn(useSyncStore(), 'publishShown').mockResolvedValue(true)
     mountTwoGoals(true)
     await wrapper.get('[data-goal-column="Viaje"]').trigger('click')
     const edit = button('Editar').element as HTMLElement

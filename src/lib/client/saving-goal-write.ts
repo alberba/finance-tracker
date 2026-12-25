@@ -4,9 +4,10 @@ import type { Goal } from '../../scripts/types'
 import { useFinancialStateStore } from '../../stores/financial-state'
 import {
   awaitQueuedCreate,
+  changedFields,
+  syncChanges,
   syncCreate,
   syncRemove,
-  syncUpdate,
   type IntentionError,
 } from './command-mapping'
 import type { ClientRuntimeServices } from './runtime'
@@ -28,24 +29,27 @@ import type { ClientRuntimeServices } from './runtime'
  * the failure back as `false`.
  */
 
+function savingGoalFields(goal: Goal): Record<string, unknown> {
+  return {
+    key: goal.key,
+    categoryId: goal.categoryId,
+    name: goal.name,
+    targetAmount: goal.targetAmount,
+    currency: useFinancialStateStore().currency,
+    // The plan travels only once set, so a goal without it sends what it always did.
+    ...(goal.targetYear !== undefined && { targetYear: goal.targetYear }),
+    ...(goal.targetMonth !== undefined && { targetMonth: goal.targetMonth }),
+    ...(goal.monthlyAmount !== undefined && { monthlyAmount: goal.monthlyAmount }),
+  }
+}
+
 function savingGoalData(
   goal: Goal,
 ): Effect.Effect<Record<string, unknown> | null, IntentionError, ClientRuntimeServices> {
   return Effect.gen(function* () {
-    const categoryId = goal.categoryId
-    if (!categoryId) return null
-    yield* awaitQueuedCreate('category', categoryId)
-    return {
-      key: goal.key,
-      categoryId,
-      name: goal.name,
-      targetAmount: goal.targetAmount,
-      currency: useFinancialStateStore().currency,
-      // The plan travels only once set, so a goal without it sends what it always did.
-      ...(goal.targetYear !== undefined && { targetYear: goal.targetYear }),
-      ...(goal.targetMonth !== undefined && { targetMonth: goal.targetMonth }),
-      ...(goal.monthlyAmount !== undefined && { monthlyAmount: goal.monthlyAmount }),
-    }
+    if (!goal.categoryId) return null
+    yield* awaitQueuedCreate('category', goal.categoryId)
+    return savingGoalFields(goal)
   })
 }
 
@@ -63,18 +67,20 @@ export function publishSavingGoalCreate(
   })
 }
 
-/** Publishes the live state of the savings goal with this id as an edit. */
+/** Publishes what changed in the savings goal since `known`; its deadline goes as a whole. */
 export function publishSavingGoalUpdate(
-  id: string,
+  known: Goal,
 ): Effect.Effect<boolean, IntentionError, ClientRuntimeServices> {
   return Effect.gen(function* () {
+    const { id } = known
     const goal = liveSavingGoal(id)
     if (!goal) return true
     const version = goal.version
     const data = yield* savingGoalData(goal)
     if (!liveSavingGoal(id)) return true
     if (!data) return false
-    return (yield* syncUpdate('goal', id, data, version)) !== false
+    const changes = changedFields(data, savingGoalFields(known), [['targetYear', 'targetMonth']])
+    return yield* syncChanges('goal', id, changes, version)
   })
 }
 

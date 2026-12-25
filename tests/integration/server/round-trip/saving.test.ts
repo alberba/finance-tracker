@@ -6,7 +6,7 @@
  * movements, and it must keep its account from being deleted.
  */
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { runWithDb } from '../../../../src/db/database'
 import { startRoundTrip, type RoundTrip } from './harness'
 
@@ -278,7 +278,7 @@ describe('round trip: ahorro', () => {
     const { useGoalsStore } = await import('../../../../src/stores/goals')
     await createSavingCategory(trip, 'Fondo de emergencia')
     expect(
-      useGoalsStore().addSavingGoal({
+      await useGoalsStore().addSavingGoal({
         name: 'Colchón',
         categoryId: ids.fondoId,
         targetAmount: 1000,
@@ -336,7 +336,7 @@ describe('round trip: ahorro', () => {
   it('creates a savings goal together with a saving category of its own', async () => {
     const { useGoalsStore } = await import('../../../../src/stores/goals')
     expect(
-      useGoalsStore().addSavingGoal({
+      await useGoalsStore().addSavingGoal({
         name: 'Viaje a Islandia',
         categoryId: null,
         newCategoryName: 'Viaje a Islandia',
@@ -355,35 +355,30 @@ describe('round trip: ahorro', () => {
   it('un fallo al guardar un objetivo de ahorro se muestra al usuario y no se guarda nada', async () => {
     const { useGoalsStore } = await import('../../../../src/stores/goals')
     const { useFinancialStateStore } = await import('../../../../src/stores/financial-state')
-    const toast = document.createElement('div')
-    toast.id = 'toast'
-    document.body.append(toast)
-    try {
-      await createSavingCategory(trip, 'Fondo de emergencia')
-      // Una categoría que está en el estado local pero cuyo alta nunca llegó
-      // al servidor: el objetivo no puede guardarse contra ella.
-      useFinancialStateStore().commitState((draft) => {
-        draft.categories.push({
-          id: 'categoria-fantasma',
-          kind: 'saving',
-          name: 'Fantasma',
-          sortOrder: 99,
-        })
+    await createSavingCategory(trip, 'Fondo de emergencia')
+    // Una categoría que está en el estado local pero cuyo alta nunca llegó
+    // al servidor: el objetivo no puede guardarse contra ella.
+    useFinancialStateStore().commitState((draft) => {
+      draft.categories.push({
+        id: 'categoria-fantasma',
+        kind: 'saving',
+        name: 'Fantasma',
+        sortOrder: 99,
       })
-      expect(
-        useGoalsStore().addSavingGoal({
-          name: 'Colchón',
-          categoryId: 'categoria-fantasma',
-          targetAmount: 1000,
-        }),
-      ).toBe(true)
+    })
+    expect(
+      await useGoalsStore().addSavingGoal({
+        name: 'Colchón',
+        categoryId: 'categoria-fantasma',
+        targetAmount: 1000,
+      }),
+    ).toBe(true)
 
-      const reloaded = await trip.reload()
-      expect(toast.textContent).toContain('No se pudo guardar')
-      expect(reloaded.goals).toHaveLength(0)
-    } finally {
-      toast.remove()
-    }
+    await vi.waitFor(() =>
+      expect(trip.syncStore.unsavedNotice).toContain('No se ha guardado un objetivo: Colchón'),
+    )
+    const reloaded = await trip.reload()
+    expect(reloaded.goals).toHaveLength(0)
   })
 
   it('refuses a saving rule or pending without a destination on the server', async () => {

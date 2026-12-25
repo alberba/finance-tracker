@@ -20,7 +20,7 @@ export interface ReviewOutcome {
   /** «Cambios aplicados a octubre–diciembre». */
   summary: string
   /** Puts back the months that still hold what the review applied. */
-  undo: () => void
+  undo: () => Promise<void>
 }
 
 export interface PrepareOutcome {
@@ -34,7 +34,7 @@ export interface CopyOutcome {
   /** «Plan de 2026 copiado». */
   message: string
   /** Empties the months that still hold what was copied. */
-  undo: () => void
+  undo: () => Promise<void>
 }
 
 function emptyPrepareDraft() {

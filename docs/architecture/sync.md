@@ -71,12 +71,25 @@ clave. Los cargos anteriores a la migración `0014` no la tienen y no se compara
 
 **Una celda de presupuesto es su categoría, año y mes; una foto de patrimonio, su año y mes**
 (`NATURAL_KEYS`). Si otro dispositivo ya la creó, el servidor aplica el `create` como una edición de
-esa fila (`findSameEntity`) y responde `applied` con el id guardado: gana el último en llegar, y el
+esa fila (`findSameEntity`) y responde `applied` con el id guardado: en la misma celda, o en la misma
+cuenta de la foto, gana el último en llegar, y el
 cliente avisa de que su cambio se reaplicó. Como en los cargos, el cliente adopta ese id y le redirige lo que tuviera en cola para el suyo, ahora sobre la
 versión que dejó su `create`; por eso esos cambios tampoco viajan en el mismo envío que él. Mientras el
 `create` espera, su fila se ve en lugar de la que haya llegado con la misma clave. Con
 `onlyIfMissing` (copiar el plan del año anterior, preparar enero o revisar diciembre) la fila del otro dispositivo se queda como está y
 el servidor responde `noop`.
+
+**Una edición lleva solo lo que ha cambiado.** `changedFields` compara la fila con la que había al
+editar, así que los campos que cambió otro dispositivo se conservan. Lo hacen movimientos, cuentas,
+objetivos y suscripciones. En un movimiento, tipo, cuentas y operación se validan entre sí y viajan
+juntos si cambia alguno; con una operación van también importe y moneda (ADR 0002). Una edición que no
+cambia nada no se envía.
+
+**Los saldos de una foto se mezclan por cuenta.** Guardarla otra vez manda `balanceChanges`: solo las
+cuentas editadas, con `balance: null` para quitar una. El `create` que cae en la foto de otro
+dispositivo se aplica igual. Un saldo que rellenó la aplicación al cerrar el mes lleva `onlyIfMissing`
+y no sustituye a uno guardado. `balances` en un `update` es la lista entera y sustituye a la que haya:
+solo la mandan las colas de versiones anteriores.
 
 **Un objetivo de patrimonio sin fila no existe.** El catálogo de slots (títulos, orden y grupo)
 vive en `SLOTS` (`src/domain/goals/view-model.ts`); un slot sin fila del servidor se lee como no
@@ -92,8 +105,15 @@ cambio puede quedar en el lado equivocado.
 **Dos ediciones seguidas de la misma fila no chocan entre sí.** Ambas nacen sobre la versión que se
 veía, así que nunca viajan en el mismo envío: al confirmarse la primera, la misma transacción que la
 retira pasa las que esperaban sobre esa versión a la que ha dejado (`appliedEdits`). Si otro
-dispositivo cambia la fila entre medias, el conflicto es real: se reaplica y se avisa. Los comandos
+dispositivo cambia la fila entre medias, el conflicto es real: se reaplica y se avisa. El aviso dice que
+se ha combinado solo si la fila del servidor conserva lo que se veía en los campos editados
+(`OutboxEntry.seen`, `stillHolds`); si no, que se ha aplicado sobre una versión más reciente. Los comandos
 de una intención o de un vínculo no se mueven así; los reconstruye su dueño.
+
+**El calendario de una suscripción viaja entero.** Si la persona cambia la frecuencia, el inicio o el
+próximo cobro, van los tres. El avance que hace la app sola manda solo las fechas y va marcado
+(`OutboxEntry.automatic`): si choca con otro cambio se descarta y se recalcula en cuanto llega
+lo del otro (`dropAdvance`), sin volver a crear los gastos que ya había hecho.
 
 ## Integraciones externas
 

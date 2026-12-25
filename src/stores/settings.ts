@@ -28,10 +28,12 @@ import {
 } from '../lib/client/account-write'
 import { syncSettingsUpdate } from '../lib/client/command-mapping'
 import { runClientHttp } from '../lib/client/runtime'
+import { nothingToSend } from '../lib/client/unsaved-rows'
 import { accountsOfKind } from '../lib/accounts'
 import { categoriesOfKind } from '../lib/categories'
 import type { Account, AccountKind, BudgetType, Category, State } from '../scripts/types'
 import { parseFloatSafe, round2, slug } from '../scripts/utils'
+import { confirmSaved } from './confirm-saved'
 import { useFinancialStateStore } from './financial-state'
 import { useSyncStore } from './sync'
 
@@ -99,21 +101,6 @@ export const useSettingsStore = defineStore('settings', () => {
   const { showToast } = useToast()
 
   const viewModel = computed(() => buildSettingsViewModel(financialStateStore.state))
-
-  /**
-   * Waits for a change the State already shows to be in the local queue, and only then says it is
-   * saved. If it could not be queued, the user is told and sees again what is saved.
-   */
-  async function confirmSaved(
-    published: Promise<boolean>,
-    message: { saved?: string; failed: string },
-  ): Promise<boolean> {
-    const saved = await published
-    if (!saved) await useSyncStore().repaintSaved()
-    const notice = saved ? message.saved : message.failed
-    if (notice) showToast(notice)
-    return saved
-  }
 
   /** Publishes a category the State already shows as added. */
   function confirmCreatedCategory(category: Category, saved?: string): Promise<boolean> {
@@ -289,7 +276,7 @@ export const useSettingsStore = defineStore('settings', () => {
       }
     })
     publishCreatedCategories(createdCategories)
-    if (account) void publishShownAccount(id, publishAccountUpdate(id))
+    if (account) void publishShownAccount(id, publishAccountUpdate(account))
   }
 
   /** Saves the name and opening balance of an account's card at once. */
@@ -313,7 +300,7 @@ export const useSettingsStore = defineStore('settings', () => {
       }
     })
     publishCreatedCategories(createdCategories)
-    const saved = await confirmSaved(publishShownAccount(id, publishAccountUpdate(id)), {
+    const saved = await confirmSaved(publishShownAccount(id, publishAccountUpdate(account)), {
       saved: 'Cambios guardados.',
       failed: NOT_SAVED,
     })
@@ -330,7 +317,7 @@ export const useSettingsStore = defineStore('settings', () => {
   async function changeEntityKind(id: string, kind: AccountKind): Promise<boolean> {
     const account = liveAccount(id)
     if (!account) return false
-    if (account.kind === kind) return true
+    if (account.kind === kind) return publishShownAccount(id, nothingToSend(id))
 
     financialStateStore.commitState((draft) => {
       const item = draft.accounts.find((entry) => entry.id === id)

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 
 import { type BudgetRow } from '../../../domain/budget/view-model'
 import { ALL_MONTHS, atMonth, monthIndex } from '../../../lib/month'
@@ -23,8 +23,9 @@ const props = defineProps<{
   row: BudgetRow | null
   year: number
   currentMonth: number
+  /** Saves the twelve months; false when they were not saved. */
+  save: (plan: number[]) => Promise<boolean>
 }>()
-const emit = defineEmits<{ save: [plan: number[]] }>()
 
 const open = defineModel<boolean>('open', { required: true })
 
@@ -49,12 +50,22 @@ const figures = computed(() =>
 
 const TONE_TEXT = { gain: 'text-gain', loss: 'text-loss' } as const
 
-function save(): void {
-  if (!valid.value) return
-  emit(
-    'save',
-    values.value.map((value) => value ?? 0),
-  )
+const saving = ref(false)
+
+async function submit(): Promise<void> {
+  if (!valid.value || saving.value) return
+  const typed = [...drafts.value]
+  saving.value = true
+  const saved = await props
+    .save(values.value.map((value) => value ?? 0))
+    .finally(() => (saving.value = false))
+  if (saved) {
+    open.value = false
+    return
+  }
+  // The row went back to its saved plan and took what was typed along.
+  await nextTick()
+  drafts.value = typed
 }
 </script>
 
@@ -97,7 +108,7 @@ function save(): void {
         </div>
       </dl>
 
-      <form :id="FORM_ID" autocomplete="off" @submit.prevent="save">
+      <form :id="FORM_ID" autocomplete="off" @submit.prevent="submit">
         <ul>
           <li
             v-for="month in ALL_MONTHS"

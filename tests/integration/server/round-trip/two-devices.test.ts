@@ -1,0 +1,496 @@
+// @vitest-environment happy-dom
+/**
+ * Dos dispositivos cambian cosas distintas de lo mismo antes de recibir lo del otro: quedan los dos
+ * cambios. Sobre el mismo campo gana el último en llegar (ADR 0003).
+ */
+
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import * as accounts from '../../../../src/db/repositories/accounts'
+import * as goals from '../../../../src/db/repositories/goals'
+import * as subscriptions from '../../../../src/db/repositories/subscriptions'
+import * as transactions from '../../../../src/db/repositories/transactions'
+import * as wealth from '../../../../src/db/repositories/wealth'
+import { runWithDb } from '../../../../src/db/database'
+import { wealthSnapshotOf } from '../../../../src/lib/wealth-snapshots'
+import type { SyncEntityType } from '../../../../src/lib/server/sync/command-schemas'
+import { useFinancialStateStore } from '../../../../src/stores/financial-state'
+import { useGoalsStore } from '../../../../src/stores/goals'
+import { useMovementsStore, type EditedTransactionInput } from '../../../../src/stores/movements'
+import { useSettingsStore } from '../../../../src/stores/settings'
+import { useWealthStore } from '../../../../src/stores/wealth'
+import { startRoundTrip, type RoundTrip } from './harness'
+
+const YEAR = 2026
+const COMBINED = 'se ha combinado con una versión más reciente'
+
+describe('round trip: dos dispositivos cambian lo mismo', () => {
+  let trip: RoundTrip
+  let toast: HTMLElement
+
+  beforeEach(async () => {
+    vi.useFakeTimers({ now: new Date('2026-07-15T10:00:00'), toFake: ['Date'] })
+    toast = document.createElement('div')
+    toast.id = 'toast'
+    document.body.append(toast)
+    trip = await startRoundTrip(async (db, userId) => {
+      const currency = 'EUR'
+      for (const [id, kind] of [
+        ['banco', 'cash'],
+        ['hucha', 'cash'],
+        ['broker', 'investment'],
+      ] as const) {
+        await runWithDb(
+          db,
+          accounts.create(userId, { id, name: id, kind, currency, openingBalance: 100 }),
+        )
+      }
+      await runWithDb(
+        db,
+        accounts.createCategory(userId, { id: 'viaje', name: 'Viaje', kind: 'saving' }),
+      )
+      await runWithDb(
+        db,
+        accounts.createCategory(userId, { id: 'casa', name: 'Casa', kind: 'expense' }),
+      )
+      await runWithDb(
+        db,
+        accounts.createCategory(userId, { id: 'ocio', name: 'Ocio', kind: 'expense' }),
+      )
+      await runWithDb(
+        db,
+        transactions.create(userId, {
+          id: 'gasto',
+          accountId: 'banco',
+          categoryId: 'casa',
+          type: 'expense',
+          date: '2026-06-01',
+          description: 'Super',
+          amount: 50,
+          currency,
+        }),
+      )
+      await runWithDb(
+        db,
+        transactions.create(userId, {
+          id: 'ahorro',
+          accountId: 'banco',
+          destinationAccountId: 'hucha',
+          categoryId: 'viaje',
+          type: 'saving',
+          date: '2026-06-02',
+          description: 'Apartado',
+          amount: 30,
+          currency,
+        }),
+      )
+      await runWithDb(
+        db,
+        goals.create(userId, {
+          id: 'meta',
+          key: 'saving:meta',
+          name: 'Japón',
+          categoryId: 'viaje',
+          targetAmount: 3000,
+          currency,
+        }),
+      )
+      await runWithDb(
+        db,
+        subscriptions.create(userId, {
+          id: 'cuota',
+          name: 'Música',
+          accountId: 'banco',
+          categoryId: 'casa',
+          amount: 10,
+          currency,
+          frequency: 'monthly',
+          startDate: '2026-08-01',
+          nextChargeDate: '2026-08-01',
+        }),
+      )
+    })
+  })
+
+  afterEach(() => {
+    toast.remove()
+    trip.cleanup()
+    vi.useRealTimers()
+  })
+
+  const otherDevice = (
+    entityType: SyncEntityType,
+    entityId: string,
+    patch: Record<string, unknown>,
+    baseVersion = 1,
+  ) =>
+    trip.asOtherDevice([
+      {
+        commandId: `otro-${entityId}-${baseVersion}`,
+        action: 'update',
+        entityType,
+        entityId,
+        baseVersion,
+        patch,
+      },
+    ])
+
+  /** Makes changes without a connection, so they are based on what this device had. */
+  async function offline(change: () => void, queued = 1): Promise<void> {
+    trip.setOffline(true)
+    change()
+    await vi.waitFor(async () => expect(await trip.pending()).toHaveLength(queued))
+  }
+
+  async function reconnect() {
+    trip.setOffline(false)
+    return trip.reload()
+  }
+
+  function editMovement(id: string, change: Partial<EditedTransactionInput>): void {
+    const movement = useFinancialStateStore().transactions.find((item) => item.id === id)!
+    useMovementsStore().saveEdit(id, { ...movement, amount: String(movement.amount), ...change })
+  }
+
+  describe('un movimiento', () => {
+    it('conserva el importe del otro al cambiar aquí la descripción, y dice que se ha combinado', async () => {
+      await offline(() => editMovement('gasto', { description: 'Super del barrio' }))
+      await otherDevice('transaction', 'gasto', { amount: 75 })
+
+      expect((await reconnect()).transactions).toContainEqual(
+        expect.objectContaining({ id: 'gasto', description: 'Super del barrio', amount: 75 }),
+      )
+      expect(toast.textContent).toContain(COMBINED)
+    })
+
+    it('se queda con el último importe si los dos lo cambian, sin decir que se ha combinado', async () => {
+      await offline(() => editMovement('gasto', { amount: '80' }))
+      await otherDevice('transaction', 'gasto', { amount: 75 })
+
+      expect((await reconnect()).transactions).toContainEqual(
+        expect.objectContaining({ id: 'gasto', amount: 80 }),
+      )
+      expect(toast.textContent).toContain('se ha aplicado sobre una versión más reciente')
+    })
+
+    it('llega con todas las ediciones seguidas de aquí y la del otro', async () => {
+      await offline(() => {
+        editMovement('gasto', { description: 'Super del barrio' })
+        editMovement('gasto', { amount: '80' })
+      }, 2)
+      await otherDevice('transaction', 'gasto', { declared: true })
+
+      expect((await reconnect()).transactions).toContainEqual(
+        expect.objectContaining({
+          id: 'gasto',
+          description: 'Super del barrio',
+          amount: 80,
+          declared: true,
+        }),
+      )
+    })
+
+    it('lleva juntos el tipo y las cuentas: un ahorro con otro origen no queda en gasto', async () => {
+      await offline(() =>
+        editMovement('ahorro', { accountId: 'hucha', destinationAccountId: 'banco' }),
+      )
+      await otherDevice('transaction', 'ahorro', {
+        type: 'expense',
+        accountId: 'banco',
+        destinationAccountId: null,
+        operation: null,
+      })
+
+      expect((await reconnect()).transactions).toContainEqual(
+        expect.objectContaining({
+          id: 'ahorro',
+          type: 'saving',
+          accountId: 'hucha',
+          destinationAccountId: 'banco',
+        }),
+      )
+    })
+  })
+
+  describe('la categoría de un movimiento y su tipo', () => {
+    const movement = async () =>
+      (await reconnect()).transactions.find((item) => item.id === 'gasto')
+
+    it('no deja en un ingreso del otro la categoría de gasto elegida aquí', async () => {
+      await offline(() => editMovement('gasto', { categoryId: 'ocio' }))
+      await otherDevice('transaction', 'gasto', { type: 'income', categoryId: null })
+
+      expect(await movement()).toMatchObject({ type: 'income', categoryId: null })
+    })
+
+    it('deja sin categoría el ingreso de aquí si el otro eligió una de gasto', async () => {
+      await offline(() => editMovement('gasto', { type: 'income' }))
+      await otherDevice('transaction', 'gasto', { categoryId: 'ocio' })
+
+      expect(await movement()).toMatchObject({ type: 'income', categoryId: null })
+    })
+  })
+
+  it('el aviso no dice que se ha combinado si uno de los cambios del envío pisó al otro', async () => {
+    await offline(() =>
+      useWealthStore().saveSnapshot([{ id: 'banco', value: 800 }], {
+        year: YEAR,
+        month: 6,
+      }),
+    )
+    await offline(() => editMovement('gasto', { description: 'Super del barrio' }), 2)
+    await trip.asOtherDevice([
+      {
+        commandId: 'otro-cierre',
+        action: 'create',
+        entityType: 'wealthSnapshot',
+        data: {
+          id: 'otro',
+          snapshotDate: '2026-06-01',
+          year: YEAR,
+          month: 6,
+          balances: [{ accountId: 'banco', balance: 1000, currency: 'EUR' }],
+        },
+      },
+    ])
+    await otherDevice('transaction', 'gasto', { amount: 75 })
+
+    await reconnect()
+    expect(trip.commandBatches()[0]).toHaveLength(2)
+    expect(toast.textContent).toContain('se ha aplicado sobre una versión más reciente')
+  })
+
+  it('una cuenta conserva el saldo inicial del otro al cambiar aquí el nombre', async () => {
+    await offline(() => useSettingsStore().saveEntity('banco', 'Banco Azul', 100))
+    await otherDevice('account', 'banco', { openingBalance: 3000 })
+
+    expect((await reconnect()).accounts).toContainEqual(
+      expect.objectContaining({ id: 'banco', name: 'Banco Azul', openingBalance: 3000 }),
+    )
+  })
+
+  it('un objetivo conserva el importe del otro al cambiar aquí el nombre', async () => {
+    await offline(() =>
+      useGoalsStore().updateSavingGoal('meta', {
+        name: 'Japón en mayo',
+        categoryId: 'viaje',
+        targetAmount: 3000,
+      }),
+    )
+    await otherDevice('goal', 'meta', { targetAmount: 4000 })
+
+    expect((await reconnect()).goals).toContainEqual(
+      expect.objectContaining({ id: 'meta', name: 'Japón en mayo', targetAmount: 4000 }),
+    )
+  })
+
+  it('una suscripción conserva el importe del otro al pausarla aquí', async () => {
+    await offline(() => useMovementsStore().setSubscriptionActive('cuota', false))
+    await otherDevice('subscription', 'cuota', { amount: 12 })
+
+    expect((await reconnect()).subscriptions).toContainEqual(
+      expect.objectContaining({ id: 'cuota', active: false, amount: 12 }),
+    )
+  })
+
+  it('una suscripción que pasa a anual conserva su próximo cobro aunque el otro lo adelantara un mes', async () => {
+    const [{ name, amount, accountId, categoryId, nextChargeDate }] =
+      useFinancialStateStore().subscriptions
+    await offline(() =>
+      useMovementsStore().updateSubscription('cuota', {
+        name,
+        amount,
+        accountId,
+        categoryId: categoryId!,
+        nextChargeDate,
+        frequency: 'yearly',
+      }),
+    )
+    await otherDevice('subscription', 'cuota', { nextChargeDate: '2026-09-01' })
+
+    expect((await reconnect()).subscriptions).toContainEqual(
+      expect.objectContaining({ id: 'cuota', frequency: 'yearly', nextChargeDate: '2026-08-01' }),
+    )
+  })
+
+  describe('el avance automático de una suscripción', () => {
+    /** The app reaches the charge date without a connection: the charge and the next date wait. */
+    async function advanceOffline(): Promise<void> {
+      vi.setSystemTime(new Date('2026-08-02T10:00:00'))
+      await offline(() => void useMovementsStore().refreshSubscriptions(), 2)
+    }
+
+    it('no pisa la fecha y la frecuencia que eligió el otro, ni avisa', async () => {
+      await advanceOffline()
+      await otherDevice('subscription', 'cuota', {
+        frequency: 'yearly',
+        startDate: '2026-08-20',
+        nextChargeDate: '2026-08-20',
+      })
+
+      expect((await reconnect()).subscriptions).toContainEqual(
+        expect.objectContaining({
+          id: 'cuota',
+          frequency: 'yearly',
+          nextChargeDate: '2026-08-20',
+        }),
+      )
+      expect(toast.textContent).not.toContain('una versión más reciente')
+    })
+
+    describe('si el otro cambió solo el importe', () => {
+      const charge = () =>
+        useFinancialStateStore().transactions.find((row) => row.date === '2026-08-01')
+
+      beforeEach(async () => {
+        await advanceOffline()
+        await otherDevice('subscription', 'cuota', { amount: 12 })
+      })
+
+      it('se recalcula sin recargar ni repetir el gasto', async () => {
+        trip.setOffline(false)
+        await trip.syncStore.syncNow()
+        expect(await trip.pending()).toEqual([])
+        expect(useFinancialStateStore().subscriptions).toContainEqual(
+          expect.objectContaining({ id: 'cuota', amount: 12, nextChargeDate: '2026-09-01' }),
+        )
+        // The attempt that conflicts and the one worked out again: no more.
+        const advances = trip
+          .commandBatches()
+          .flat()
+          .filter((command) => (command as { entityType: string }).entityType === 'subscription')
+        expect(advances).toHaveLength(2)
+
+        const state = await trip.reload()
+        expect(state.transactions.filter((row) => row.date === '2026-08-01')).toHaveLength(1)
+      })
+
+      it('no devuelve el gasto que la persona borra después', async () => {
+        trip.setOffline(false)
+        await trip.syncStore.syncNow()
+        useMovementsStore().deleteTransaction(charge()!.id)
+
+        await trip.reload()
+        await trip.reload()
+        expect(charge()).toBeUndefined()
+      })
+
+      it('no devuelve el gasto que la persona borró antes de reconectar', async () => {
+        useMovementsStore().deleteTransaction(charge()!.id)
+        await vi.waitFor(async () => expect(await trip.pending()).toHaveLength(3))
+
+        await reconnect()
+        const state = await trip.reload()
+        expect(charge()).toBeUndefined()
+        expect(state.subscriptions).toContainEqual(
+          expect.objectContaining({ id: 'cuota', amount: 12, nextChargeDate: '2026-09-01' }),
+        )
+      })
+    })
+  })
+
+  describe('el cierre de un mes', () => {
+    const close = (edits: Parameters<ReturnType<typeof useWealthStore>['saveSnapshot']>[0]) =>
+      useWealthStore().saveSnapshot(edits, { year: YEAR, month: 6 })
+    const balances = async () =>
+      wealthSnapshotOf((await reconnect()).wealthSnapshots, YEAR, 6)?.balances
+    const inEuros = (accountId: string, balance: number | null) => ({
+      accountId,
+      balance,
+      currency: 'EUR',
+    })
+
+    it('junta los saldos de los dos cuando ambos lo cierran por primera vez', async () => {
+      await offline(() => close([{ id: 'broker', value: 2000 }]))
+      await trip.asOtherDevice([
+        {
+          commandId: 'otro-cierre',
+          action: 'create',
+          entityType: 'wealthSnapshot',
+          data: {
+            id: 'otro',
+            snapshotDate: '2026-06-01',
+            year: YEAR,
+            month: 6,
+            balances: [inEuros('banco', 1000)],
+          },
+        },
+      ])
+
+      expect(await balances()).toEqual({ banco: 1000, broker: 2000 })
+      expect(toast.textContent).toContain(COMBINED)
+    })
+
+    it('no pisa el saldo que escribió el otro con el que aquí se rellenó solo', async () => {
+      await offline(() =>
+        close([
+          { id: 'banco', value: 100, filled: true },
+          { id: 'broker', value: 2000 },
+        ]),
+      )
+      await trip.asOtherDevice([
+        {
+          commandId: 'otro-cierre',
+          action: 'create',
+          entityType: 'wealthSnapshot',
+          data: {
+            id: 'otro',
+            snapshotDate: '2026-06-01',
+            year: YEAR,
+            month: 6,
+            balances: [inEuros('banco', 1000)],
+          },
+        },
+      ])
+
+      expect(await balances()).toEqual({ banco: 1000, broker: 2000 })
+    })
+
+    describe('ya guardado', () => {
+      beforeEach(async () => {
+        await runWithDb(
+          trip.testDb.db,
+          wealth.create(trip.userId, {
+            id: 'junio',
+            snapshotDate: '2026-06-01',
+            year: YEAR,
+            month: 6,
+          }),
+        )
+        for (const accountId of ['banco', 'hucha', 'broker']) {
+          await runWithDb(
+            trip.testDb.db,
+            wealth.createBalance(trip.userId, {
+              snapshotId: 'junio',
+              accountId,
+              balance: 500,
+              currency: 'EUR',
+            }),
+          )
+        }
+        await trip.reload()
+      })
+
+      it('conserva el saldo que cambió el otro al quitar aquí uno y cambiar otro', async () => {
+        await offline(() =>
+          close([
+            { id: 'banco', value: 500 },
+            { id: 'hucha', value: null },
+            { id: 'broker', value: 2000 },
+          ]),
+        )
+        await otherDevice('wealthSnapshot', 'junio', { balanceChanges: [inEuros('banco', 1000)] })
+
+        expect(await balances()).toEqual({ banco: 1000, broker: 2000 })
+        expect(toast.textContent).toContain(COMBINED)
+      })
+
+      it('se queda con el último saldo si los dos cambian la misma cuenta', async () => {
+        await offline(() => close([{ id: 'banco', value: 800 }]))
+        await otherDevice('wealthSnapshot', 'junio', { balanceChanges: [inEuros('banco', 1000)] })
+
+        expect(await balances()).toEqual({ banco: 800, hucha: 500, broker: 500 })
+        expect(toast.textContent).not.toContain(COMBINED)
+      })
+    })
+  })
+})

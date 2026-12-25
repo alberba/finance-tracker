@@ -1,5 +1,7 @@
+import { randomUUID } from 'node:crypto'
 import { test, expect, devices, type BrowserContext, type Page } from '@playwright/test'
 import { FinanceTrackerPage } from './pages/FinanceTrackerPage'
+import { syncTestHeaders } from './seed-sync'
 
 /**
  * Offline CRUD + sync-on-reconnect E2E, sync flow
@@ -154,7 +156,10 @@ test.describe('Sincronización offline (sync)', () => {
 
       // Two edits in a row on device one: the second must not clash with the first.
       await deviceOne.editTransactionByDescription('Movimiento en disputa', { amount: 23 })
-      await deviceOne.editTransactionByDescription('Movimiento en disputa', { amount: 21 })
+      await deviceOne.editTransactionByDescription('Movimiento en disputa', {
+        amount: 21,
+        category: 'Ocio',
+      })
       await deviceTwo.editTransactionByDescription('Movimiento en disputa', {
         amount: 22,
       })
@@ -163,7 +168,7 @@ test.describe('Sincronización offline (sync)', () => {
       // server's current version.
       await contextDeviceOne.setOffline(false)
       await waitForSynced(pageOne)
-      await expect(pageOne.locator('#toast')).not.toContainText('se ha combinado')
+      await expect(pageOne.locator('#toast')).not.toContainText('una versión más reciente')
 
       // Device 2 reconnects with a now-stale `baseVersion` for the same
       // row: `apply-command.ts`'s optimistic-concurrency check rejects it
@@ -172,24 +177,78 @@ test.describe('Sincronización offline (sync)', () => {
       // gets a discreet notice instead of a choice to make.
       await contextDeviceTwo.setOffline(false)
       await expect(pageTwo.locator('#toast')).toContainText(
-        'se ha combinado con una versión más reciente',
+        'se ha aplicado sobre una versión más reciente',
         { timeout: 15000 },
       )
       await expect(pageTwo.locator('[data-conflict-resolution-dialog]')).toHaveCount(0)
       await waitForSynced(pageTwo)
 
       // The queue kept moving through the conflict and drained on its own —
-      // device two's own edit is what both devices see after reloading.
+      // device two's amount wins and device one's category, which it did not touch, stays.
       await deviceTwo.reload()
       await deviceTwo.openTransactions()
       await deviceTwo.revealOlderTransactions()
       const disputedRow = deviceTwo.transactionRows.filter({ hasText: 'Movimiento en disputa' })
       await expect(disputedRow).toContainText('22,00 €')
+      await expect(disputedRow).toContainText('Ocio')
     } finally {
       await contextDeviceOne.close()
       await contextDeviceTwo.close()
     }
   })
+
+  test('los gastos en una cuenta borrada en otro dispositivo se nombran en un aviso que espera a que lo cierren', async ({
+    browser,
+  }) => {
+    const email = uniqueEmail('rejected')
+    const context = await browser.newContext()
+    try {
+      const { tracker, page } = await provisionUser(context, email)
+      const otherDevice = async (command: Record<string, unknown>) => {
+        const response = await context.request.post('/api/sync', {
+          headers: await syncTestHeaders(context.request, email),
+          data: { commands: [{ commandId: randomUUID(), entityType: 'account', ...command }] },
+        })
+        expect((await response.json()).results[0].status).toBe('applied')
+      }
+      const id = randomUUID()
+      await otherDevice({
+        action: 'create',
+        data: { id, name: 'Hucha', kind: 'cash', currency: 'EUR', openingBalance: 0 },
+      })
+      await tracker.reload()
+      await waitForSynced(page)
+
+      await context.setOffline(true)
+      for (const description of ['Pan', 'Cine']) {
+        await tracker.addCustomTransaction({
+          date: '2026-02-05',
+          monthLabel: 'FEBRERO',
+          type: 'expense',
+          categoryLabel: 'Alimentación',
+          amount: 10,
+          description,
+          accountLabel: 'Hucha',
+        })
+      }
+      await otherDevice({ action: 'remove', entityId: id, baseVersion: 1 })
+
+      await context.setOffline(false)
+      const notice = page.getByRole('status').filter({ hasText: 'No se han guardado' })
+      await expect(notice).toContainText('No se han guardado 2 movimientos: Pan y Cine.', {
+        timeout: 15000,
+      })
+      await waitForSynced(page)
+      await tracker.openSettings()
+      await expect(notice).toBeVisible()
+
+      await notice.getByRole('button', { name: 'Cerrar' }).click()
+      await expect(notice).toBeHidden()
+    } finally {
+      await context.close()
+    }
+  })
+
   test('un movimiento guardado en el móvil aparece en el ordenador abierto sin recargar', async ({
     browser,
   }) => {

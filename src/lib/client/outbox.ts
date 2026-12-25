@@ -27,6 +27,7 @@ import {
   type SyncEntityType,
 } from '../server/sync/command-schemas'
 import { safeParse } from '../schema'
+import { applyBalanceChanges, type BalanceChange } from '../wealth-snapshots'
 import { ClientStorage, storageError, type ClientStorageError } from './storage'
 
 export const OUTBOX_DB_VERSION = 3
@@ -64,7 +65,27 @@ export interface OutboxPublication {
   instrumentId: string
 }
 
-export interface OutboxEntry {
+/** Client-only: what the queue needs to know of an edit if it conflicts. */
+export interface EditContext {
+  /**
+   * What this edit's fields held when the person made it, named as in its patch. Tells
+   * whether a conflict was over the same thing or over another field.
+   */
+  seen?: Record<string, unknown>
+  /**
+   * The app made this edit, not the person: a conflict drops it, and the app works it out again
+   * from what the other device left. Its `seen` is the whole row, not only the edited fields.
+   */
+  automatic?: true
+}
+
+/** The context an entry keeps when its command is written again. */
+export const editContextOf = ({ seen, automatic }: EditContext): EditContext => ({
+  ...(seen ? { seen } : {}),
+  ...(automatic ? { automatic } : {}),
+})
+
+export interface OutboxEntry extends EditContext {
   seq: number
   command: SyncCommandInput
   enqueuedAt: string
@@ -371,6 +392,7 @@ function createdKey({ entityType, data }: CreateCommand): string | null {
  */
 export const enqueue = (
   command: OutboxCommandInput,
+  context: EditContext = {},
 ): Effect.Effect<OutboxEntry, InvalidCommandError | ClientStorageError, ClientStorage> =>
   Effect.gen(function* () {
     const parsed = yield* Effect.try({
@@ -385,6 +407,7 @@ export const enqueue = (
       command: parsed,
       enqueuedAt: new Date().toISOString(),
       attempts: 0,
+      ...editContextOf(context),
     }
 
     return yield* withOutbox('No se pudo encolar el comando.', async (db) => {
@@ -584,6 +607,7 @@ export const rebase = (
             } as SyncCommandInput,
             enqueuedAt: existing.enqueuedAt,
             attempts: 0,
+            ...editContextOf(existing),
           } satisfies OutboxEntry)
         }
         await txDone(tx)
@@ -672,7 +696,14 @@ export const amendPendingCreate = (
     const existing = await requestToPromise(store.get(seq) as IDBRequest<OutboxEntry | undefined>)
     let amended = false
     if (existing && existing.command.action === 'create' && !mayHaveLeft(existing)) {
-      const mergedData = { ...existing.command.data, ...patch }
+      const { balanceChanges, ...fields } = patch
+      const mergedData: Record<string, unknown> = { ...existing.command.data, ...fields }
+      if (balanceChanges) {
+        mergedData.balances = applyBalanceChanges(
+          (mergedData.balances ?? []) as BalanceChange[],
+          balanceChanges as BalanceChange[],
+        )
+      }
       // From here on it is an edit made by hand, which goes over what another device wrote.
       const command = { ...existing.command, data: mergedData }
       delete command.onlyIfMissing

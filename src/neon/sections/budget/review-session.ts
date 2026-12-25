@@ -57,11 +57,12 @@ export function useReviewSession() {
   const applied = computed(
     () => !!position.value && screens.reviewed?.month === position.value.closed,
   )
+  const saving = ref(false)
   /** What was on screen when applying: the plan just written would take its own suggestions away. */
   const appliedCategories = shallowRef<ReviewCategory[] | null>(null)
   const categories = computed(() => {
     if (!position.value) return []
-    if (applied.value && appliedCategories.value) return appliedCategories.value
+    if ((applied.value || saving.value) && appliedCategories.value) return appliedCategories.value
     return reviewCategories(rows.value, position.value, plans.value)
   })
   const monthName = computed(() => (position.value ? formatMonthName(position.value.closed) : ''))
@@ -80,7 +81,9 @@ export function useReviewSession() {
   const totals = computed(() => reviewTotals(categories.value, decisions))
   const changes = computed(() => reviewChanges(categories.value, decisions))
   const summary = computed(() => reviewSummary(categories.value))
-  const canApply = computed(() => from.value !== null && changes.value.length > 0 && !applied.value)
+  const canApply = computed(
+    () => from.value !== null && changes.value.length > 0 && !applied.value && !saving.value,
+  )
   /** Categories whose suggestion is a change. */
   const exceptions = computed(() =>
     categories.value.filter((category) => category.suggestion.mode !== 'keep'),
@@ -144,10 +147,11 @@ export function useReviewSession() {
     return mode === 'up' || mode === 'down'
   }
 
-  function apply(): void {
+  /** False when the changes were not saved. */
+  async function apply(): Promise<boolean> {
     const start = from.value
     const current = position.value
-    if (!start || !current || !canApply.value) return
+    if (!start || !current || !canApply.value) return false
     const stored = plansOf(applyRows.value)
     const changed = applyPlan(plans.value, changes.value, start).map((write) => ({
       ...write,
@@ -160,29 +164,32 @@ export function useReviewSession() {
     // What another device already put in the new year stays, as when copying the plan.
     const options = { onlyIfMissing: current.applyYear !== current.year }
     appliedCategories.value = categories.value
-    budgetStore.saveBudgetPlans(
+    saving.value = true
+    const saved = await budgetStore.saveBudgetPlans(
       writes.map(({ categoryId, after }) => ({ categoryId, plan: after })),
       current.applyYear,
       options,
     )
+    saving.value = false
+    if (!saved) return false
     screens.reviewed = {
       month: current.closed,
       summary: `Cambios aplicados a ${applyRange(current)}`,
-      undo() {
-        undoPlanWrites(writes, current.applyYear, options)
-        screens.reviewed = null
+      async undo() {
+        if (await undoPlanWrites(writes, current.applyYear, options)) screens.reviewed = null
       },
     }
+    return true
   }
 
   /** Takes every suggestion as it is, and applies the result. */
-  function acceptAll(): void {
+  async function acceptAll(): Promise<void> {
     for (const category of exceptions.value) pick(category, category.suggestion.mode)
-    apply()
+    await apply()
   }
 
-  function undo(): void {
-    screens.reviewed?.undo()
+  async function undo(): Promise<void> {
+    await screens.reviewed?.undo()
   }
 
   return {

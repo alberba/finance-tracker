@@ -5,12 +5,15 @@ import { useBudgetStore } from '../../../stores/budget'
 import { useFinancialStateStore } from '../../../stores/financial-state'
 import { undoPlan } from './review-view-model'
 
-/** Puts the plans of a year back as they were before `writes`, except the months changed since. */
+/**
+ * Puts the plans of a year back as they were before `writes`, except the months changed since.
+ * False when that was not saved.
+ */
 export function undoPlanWrites(
   writes: readonly PlanWrite[],
   year: number,
   options: { onlyIfMissing?: boolean } = {},
-): void {
+): Promise<boolean> {
   const financialStateStore = useFinancialStateStore()
   const plans = writes.map((write) => {
     const now = ALL_MONTHS.map((month) =>
@@ -18,5 +21,5 @@ export function undoPlanWrites(
     )
     return { categoryId: write.categoryId, plan: undoPlan(write, now) }
   })
-  useBudgetStore().saveBudgetPlans(plans, year, options)
+  return useBudgetStore().saveBudgetPlans(plans, year, options)
 }
