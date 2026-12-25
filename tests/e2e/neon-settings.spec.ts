@@ -178,24 +178,29 @@ test.describe('Configuración', () => {
     await expect(remove).toHaveCount(1)
   })
 
-  test('sin poder abrir el almacenamiento, la cuenta nueva no se queda en pantalla', async ({
+  test('sin poder abrir el almacenamiento lo dice en español y «Reintentar» enseña los datos sin recargar', async ({
     page,
+    tracker,
   }) => {
     await page.addInitScript(() => {
+      const { open } = IDBFactory.prototype
       IDBFactory.prototype.open = () => {
-        throw new DOMException('Sin acceso', 'SecurityError')
+        throw new DOMException('The operation is insecure.', 'SecurityError')
       }
+      Object.assign(window, { restoreStorage: () => (IDBFactory.prototype.open = open) })
     })
     await page.goto('/configuracion')
-    await section(page).getByRole('button', { name: 'Añadir cuenta' }).click()
-    const panel = page.getByRole('dialog', { name: 'Nueva cuenta' })
-    await panel.getByLabel('Nombre').fill('Cuenta Vacaciones')
-    await panel.getByRole('button', { name: 'Añadir' }).click()
+    const failure = tracker.loadError('No se han podido cargar tus datos.')
+    await expect(failure).toBeVisible()
+    await expect(section(page)).toHaveCount(0)
+    await expect(tracker.toast).toHaveText(/^No se pudo abrir/)
 
-    await expect(page.locator('#toast')).toHaveText('No se pudo guardar. Inténtalo de nuevo.')
-    await expect(panel.getByLabel('Nombre')).toHaveValue('Cuenta Vacaciones')
-    await panel.getByRole('button', { name: 'Cancelar' }).click()
-    await expect(section(page).locator('[data-account-id]')).toHaveCount(0)
+    await page.evaluate(() => {
+      ;(window as unknown as { restoreStorage: () => void }).restoreStorage()
+    })
+    await failure.getByRole('button', { name: 'Reintentar' }).click()
+    await expect(section(page).locator('[data-account-id]').first()).toBeVisible()
+    await expect(failure).toHaveCount(0)
   })
 
   test('crea una regla recurrente, la pausa y la elimina desde su historial', async ({

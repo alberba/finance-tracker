@@ -1,4 +1,7 @@
 import { test as base, expect } from './fixtures'
+import { FinanceTrackerPage } from './pages/FinanceTrackerPage'
+
+const DATA_NOT_LOADED = 'No se han podido cargar tus datos. No se ha borrado nada.'
 
 const test = base.extend({
   page: async ({ page }, use) => {
@@ -23,4 +26,33 @@ test('opens without network after one visit, from the page the service worker st
 
   await tracker.goto()
   await tracker.openTransactions()
+})
+
+test('sin copia local y con el servidor caído, no parece una cuenta vacía y se recupera sola', async ({
+  page,
+  tracker,
+  browser,
+  testUserEmail,
+}) => {
+  // Another device of the same person: the fixture's page already keeps a copy.
+  const context = await browser.newContext({
+    baseURL: new URL(page.url()).origin,
+    extraHTTPHeaders: { 'X-Test-User-Email': testUserEmail },
+  })
+  try {
+    await expect(tracker.dashboardSection).toBeVisible()
+    const other = await context.newPage()
+    const device = new FinanceTrackerPage(other)
+    await context.route('**/api/bootstrap', (route) => route.fulfill({ status: 502, body: '' }))
+    await other.goto('/')
+
+    await expect(device.loadError(DATA_NOT_LOADED)).toBeVisible()
+    await expect(device.dashboardSection).toHaveCount(0)
+
+    await context.unroute('**/api/bootstrap')
+    await expect(device.dashboardSection).toBeVisible()
+    await expect(device.loadError(DATA_NOT_LOADED)).toHaveCount(0)
+  } finally {
+    await context.close()
+  }
 })

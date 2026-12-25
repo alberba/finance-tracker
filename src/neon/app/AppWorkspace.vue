@@ -6,7 +6,9 @@ import { useFinanceReady } from '../../composables/useFinanceReady'
 import { useUserTheme } from '../../composables/useNeonTheme'
 import { pageTitle } from '../../config/app-sections'
 import { recoverFocus } from '../../lib/client/focus'
+import { retryLoad } from '../../scripts/app/load-retry'
 import type { SectionId } from '../../scripts/types'
+import NeonLoadError from './NeonLoadError.vue'
 import { reportsLoader, sectionLoaders } from './section-loaders'
 import { useYearTurn } from './use-year-turn'
 import { useFinancialStateStore } from '../../stores/financial-state'
@@ -130,11 +132,20 @@ function onPageMounted(): void {
 }
 // A section shows once the shell has the data (sync, or the demo's local copy),
 // not before: mounted on the empty state it would draw its empty cards and
-// then jump when the data arrives, its entrance spent on nothing. If loading
-// fails, it shows anyway, with whatever the client has.
+// then jump when the data arrives, its entrance spent on nothing. If nothing
+// could be loaded, it never shows: it would read as an account with no data.
 const financeReady = useFinanceReady()
 const financialStateStore = useFinancialStateStore()
-const canShow = computed(() => financeReady.value || financialStateStore.status === 'error')
+const loadFailed = computed(() => financialStateStore.status === 'error')
+const canShow = computed(() => financeReady.value || loadFailed.value)
+const retrying = ref(false)
+async function retryData(): Promise<void> {
+  // The button that had the focus leaves with the screen: it goes on to the title.
+  moved = true
+  retrying.value = true
+  await retryLoad()
+  retrying.value = false
+}
 </script>
 
 <template>
@@ -144,6 +155,12 @@ const canShow = computed(() => financeReady.value || financialStateStore.status 
     <!-- «Mis reportes» reads nothing of the financial data: it does not wait for it. -->
     <ReportsPage v-if="isReportsPage" @vue:mounted="onPageMounted" />
     <template v-else-if="!canShow" />
+    <NeonLoadError
+      v-else-if="loadFailed"
+      message="No se han podido cargar tus datos. No se ha borrado nada."
+      :busy="retrying"
+      @retry="retryData"
+    />
     <component
       :is="activeSectionComponent"
       v-else
