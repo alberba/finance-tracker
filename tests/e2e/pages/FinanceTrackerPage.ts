@@ -617,6 +617,11 @@ export class FinanceTrackerPage {
     return this.page.locator('#sidebar-sync-status')
   }
 
+  /** The sync state always in sight, under the email of the desktop frame's user menu. */
+  get menuSyncLine(): Locator {
+    return this.page.locator('#save-status')
+  }
+
   /** What takes the place of a page whose data or code could not be downloaded. */
   loadError(message: string): Locator {
     return this.page.getByRole('alert').filter({ hasText: message })

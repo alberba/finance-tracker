@@ -7,8 +7,8 @@ import { initReportsBadge } from './app/reports-badge'
 import { getNeonThemeController } from '../lib/client/neon-theme'
 import { logOut } from './app/logout'
 import { pinia } from '../stores/pinia'
-import { SESSION_EXPIRED_MESSAGE, useSyncStore } from '../stores/sync'
-import { describeCheckAge } from '../lib/client/sync-connection'
+import { SESSION_EXPIRED_MESSAGE, useSyncStore, type SyncStatus } from '../stores/sync'
+import { DEMO_SYNC_LABEL, syncView } from '../lib/sync-status'
 import { isRecurringIntentKind, runRecurringIntentAction } from '../lib/client/recurring-write'
 import { recoverFocus } from '../lib/client/focus'
 import { loadSession } from '../lib/client/session'
@@ -226,22 +226,19 @@ function initUnsavedBanner(): void {
   )
 }
 
-const SYNC_STATUS_LABELS: Record<string, string> = {
-  idle: 'Sincronizado',
-  syncing: 'Sincronizando…',
-  error: 'Error de sincronización',
-}
-
 /**
  * Wires the menu's identity and logout entries for every authenticated
  * session. Authenticated sync always uses the per-user store; logout also
  * clears any stale client data left by an older build.
  */
 function initSyncMenu(): void {
+  const lineEl = document.getElementById('save-status')
   if (isDemoMode()) {
+    lineEl?.replaceChildren(DEMO_SYNC_LABEL)
     return
   }
 
+  const moreEl = document.querySelector<HTMLElement>('[data-more-sync]')
   const emailEl = document.getElementById('sidebar-user-email')
   const statusEl = document.getElementById('sidebar-sync-status')
   const intentEl = document.getElementById('sidebar-intent-status')
@@ -259,15 +256,11 @@ function initSyncMenu(): void {
         (view) =>
           view.intent.failure !== null || view.steps.some((step) => step.state === 'failed'),
       ) ?? null
-    const pendingIntent = () =>
-      actionableIntent() ??
-      syncStore.intents.find(
-        (view) =>
-          view.intent.state === 'local-saved' ||
-          view.intent.state === 'waiting' ||
-          view.intent.state === 'sending',
-      ) ??
-      null
+    /**
+     * The last state a cycle ended in: the lines always in sight keep it instead of
+     * blinking «Sincronizando…» at every routine check.
+     */
+    let settled: SyncStatus = 'syncing'
 
     const renderStatus = () => {
       // The workspace owns the startup session lookup; the shell only mirrors
@@ -276,28 +269,34 @@ function initSyncMenu(): void {
       if (emailEl && email && emailEl.textContent !== email) {
         emailEl.replaceChildren(email)
       }
-      if (!statusEl) {
-        return
-      }
-      const pending = syncStore.pendingCount
       const failure = actionableIntent()
-      const open = pendingIntent()
-      // Never present a local acceptance as server confirmation: while an
-      // intent is unresolved the label says so instead of "Sincronizado".
-      const label = failure
-        ? SYNC_STATUS_LABELS.error
-        : open && syncStore.syncStatus === 'idle'
-          ? open.intent.state === 'sending'
-            ? 'Sincronizando…'
-            : 'Guardado local'
-          : (SYNC_STATUS_LABELS[syncStore.syncStatus] ?? syncStore.syncStatus)
-      const suffix = pending > 0 ? ` (${pending} pendiente${pending === 1 ? '' : 's'})` : ''
-      const checked =
-        syncStore.lastCheckedAt === null
-          ? ''
-          : ` · ${describeCheckAge(Date.now() - syncStore.lastCheckedAt)}`
-      statusEl.hidden = false
-      statusEl.replaceChildren(`${label}${suffix}${checked}`)
+      const { lastCheckedAt, pendingCount } = syncStore
+      // Before the first check nothing says that this device is up to date.
+      const status =
+        syncStore.syncStatus === 'idle' && lastCheckedAt === null ? 'syncing' : syncStore.syncStatus
+      if (status !== 'syncing') settled = status
+      const input = {
+        demo: false,
+        online: syncStore.connection === 'online',
+        failed: syncStore.failedIntentCount > 0,
+        pendingCount,
+        lastCheckedAt,
+        now: Date.now(),
+      }
+      const line = syncView({
+        ...input,
+        status: pendingCount === 0 || settled === 'error' ? settled : status,
+      })
+      lineEl?.replaceChildren(line.text)
+      if (moreEl) {
+        moreEl.hidden = pendingCount === 0 && line.dot !== 'pending'
+        moreEl.querySelector('[data-more-sync-text]')?.replaceChildren(line.text)
+      }
+      if (statusEl) {
+        const { text, since } = syncView({ ...input, status })
+        statusEl.hidden = false
+        statusEl.replaceChildren([text, since].filter(Boolean).join(' · '))
+      }
 
       if (intentEl) {
         intentEl.hidden = !failure

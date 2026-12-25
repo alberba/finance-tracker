@@ -140,3 +140,24 @@ test('vincula desde la hoja del activo la compra que está en otro instrumento',
   await expect(sheet).toBeHidden()
   await expect(row).not.toContainText('Revisar')
 })
+
+test('«Más» dice que hay cambios sin enviar, y solo entonces', async ({
+  page,
+  context,
+  tracker,
+}) => {
+  const more = page.getByRole('dialog', { name: 'Más secciones' })
+  const pending = more.getByText('Sin conexión (1 pendiente)')
+  await page.getByRole('button', { name: 'Más secciones' }).click()
+  await expect(more).toBeVisible()
+  await expect(more.locator('[data-more-sync]')).toBeHidden()
+  await more.getByRole('button', { name: 'Cerrar menú' }).click()
+
+  await tracker.open('transactions')
+  await context.setOffline(true)
+  await tracker.openEntrySheet()
+  await tracker.entryAmount.fill('9')
+  await tracker.entrySaveButton.click()
+  await page.getByRole('button', { name: 'Más secciones' }).click()
+  await expect(pending).toBeVisible()
+})
