@@ -276,6 +276,18 @@ describe('round trip: dos dispositivos cambian lo mismo', () => {
     )
   })
 
+  it('al cambiar de día con la app abierta, no vuelve el cobro que el otro ya hizo y borró', async () => {
+    await otherDevice('subscription', 'cuota', { nextChargeDate: '2026-09-01' })
+    vi.setSystemTime(new Date('2026-08-02T10:00:00'))
+    await trip.syncStore.syncNow()
+
+    const { subscriptions, transactions } = await trip.reload()
+    expect(transactions.filter((row) => row.subscriptionId === 'cuota')).toEqual([])
+    expect(subscriptions).toContainEqual(
+      expect.objectContaining({ id: 'cuota', nextChargeDate: '2026-09-01' }),
+    )
+  })
+
   describe('el avance automático de una suscripción', () => {
     /** The app reaches the charge date without a connection: the charge and the next date wait. */
     async function advanceOffline(): Promise<void> {

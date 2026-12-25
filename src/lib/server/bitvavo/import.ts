@@ -106,7 +106,8 @@ function existingConnection(
  * its UTC instant when the configured timezone changes. Each correction goes
  * through the common reconciliation service (operation + movement + sync
  * changes in one transaction, idempotent). Operations without a link only
- * update their stored timezone.
+ * update their stored timezone; one waiting for review keeps waiting, since the
+ * next sync would take an old timezone for a correction and could import it.
  */
 function rematerialize(
   userId: string,
@@ -118,7 +119,7 @@ function rematerialize(
     let changed = 0
     for (const operation of operations) {
       if (
-        operation.compatibility !== 'compatible' ||
+        operation.compatibility === 'incompatible' ||
         !operation.executedAt ||
         operation.timeZone === timeZone
       ) {

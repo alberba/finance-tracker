@@ -9,6 +9,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { startRoundTrip, type RoundTrip } from './harness'
 import { runWithDb } from '../../../../src/db/database'
+import type { State } from '../../../../src/scripts/types'
 
 describe('round trip: subscriptions', () => {
   let trip: RoundTrip
@@ -155,11 +156,12 @@ describe('round trip: subscriptions', () => {
 
     const { accountId, ocioId, subscription } = await createNetflix('2026-09-13')
 
-    // Solo cambia la frecuencia, pero el próximo cobro guardado ya pasó
-    // (estado heredado, p. ej. cuenta borrada mientras tanto): se conserva el
+    // Solo cambia la frecuencia, pero el próximo cobro guardado ya pasó sin
+    // poder apuntarse (su cuenta se borró mientras tanto): se conserva el
     // ancla y rige el primer avance futuro con la nueva frecuencia.
     useFinancialStateStore().commitState((draft) => {
       draft.subscriptions[0].nextChargeDate = '2026-08-15'
+      draft.subscriptions[0].accountId = 'borrada'
     })
     expect(
       await useMovementsStore().updateSubscription(subscription.id, {
@@ -250,6 +252,78 @@ describe('round trip: subscriptions', () => {
         .map((transaction) => transaction.date),
     ).toEqual(['2026-09-20'])
     expect(afterCharge.subscriptions[0].nextChargeDate).toBe('2026-10-20')
+  })
+
+  describe('un cobro que vence con la app abierta', () => {
+    const chargesOf = (state: State) =>
+      state.transactions
+        .filter((transaction) => transaction.description === 'Netflix')
+        .map(({ date, amount }) => [date, amount])
+        .toSorted()
+
+    it('se apunta sin recargar, una sola vez', async () => {
+      await createNetflix('2026-09-14')
+      vi.setSystemTime('2026-09-15T10:00:00Z')
+      await trip.syncStore.syncNow()
+
+      const { useFinancialStateStore } = await import('../../../../src/stores/financial-state')
+      const { state } = useFinancialStateStore()
+      expect(chargesOf(state)).toEqual([['2026-09-14', 13.99]])
+      expect(state.subscriptions[0].nextChargeDate).toBe('2026-10-14')
+
+      expect(chargesOf(await trip.reload())).toEqual([['2026-09-14', 13.99]])
+    })
+
+    it.each([
+      ['el importe', {}, '2026-08-31', '2026-10-31'],
+      ['la frecuencia', { frequency: 'quarterly' as const }, '2026-08-31', '2026-12-31'],
+      ['la fecha', { nextChargeDate: '2026-10-20' }, '2026-10-20', '2026-10-20'],
+    ])(
+      'al cambiar %s antes de que se apunte, no se pierde y lleva el importe de entonces',
+      async (_, change, startDate, nextChargeDate) => {
+        const { useMovementsStore } = await import('../../../../src/stores/movements')
+        const { accountId, ocioId, subscription } = await createNetflix('2026-08-31')
+        vi.setSystemTime('2026-10-01T10:00:00Z')
+        expect(
+          await useMovementsStore().updateSubscription(subscription.id, {
+            name: 'Netflix',
+            amount: 19.99,
+            accountId,
+            categoryId: ocioId,
+            frequency: 'monthly',
+            nextChargeDate: '2026-09-30',
+            ...change,
+          }),
+        ).toBe(true)
+
+        const reloaded = await trip.reload()
+        expect(chargesOf(reloaded)).toEqual([['2026-09-30', 13.99]])
+        expect(reloaded.subscriptions[0]).toMatchObject({
+          amount: 19.99,
+          startDate,
+          nextChargeDate,
+        })
+      },
+    )
+
+    it('al pausarla antes de que se apunte, no se pierde y lo dice', async () => {
+      const { useMovementsStore } = await import('../../../../src/stores/movements')
+      const { subscription } = await createNetflix('2026-09-14')
+      vi.setSystemTime('2026-09-15T10:00:00Z')
+      const toast = document.createElement('div')
+      toast.id = 'toast'
+      document.body.append(toast)
+      await useMovementsStore().setSubscriptionActive(subscription.id, false)
+      expect(toast.textContent).toContain('Suscripción pausada y 1 gasto generado.')
+      toast.remove()
+
+      const reloaded = await trip.reload()
+      expect(chargesOf(reloaded)).toEqual([['2026-09-14', 13.99]])
+      expect(reloaded.subscriptions[0]).toMatchObject({
+        active: false,
+        nextChargeDate: '2026-10-14',
+      })
+    })
   })
 
   it('crear una suscripción guarda también el avance de otra vencida, y al arrancar no se cobra de nuevo', async () => {

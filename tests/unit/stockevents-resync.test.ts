@@ -108,6 +108,16 @@ describe('stockEvents syncMovement — skip warning', () => {
     expect(toastText()).toBe('Stock Events: BTC no tiene sincronización activada o lista asignada.')
     expect(console.warn).toHaveBeenCalled()
   })
+
+  it.each([
+    ['no tiene lista', btcBuy, 'BTC no tiene sincronización activada o lista asignada.'],
+    ['no tiene títulos', { ...ethBuy, units: 0 }, 'el movimiento de ETH no tiene datos válidos'],
+  ])('avisa sin haber abierto Configuración si %s', async (_, movement, notice) => {
+    seedState([movement])
+
+    expect(await useStockEventsStore().syncMovement(movement)).toBe('skipped')
+    expect(toastText()).toContain(notice)
+  })
 })
 
 it('comprueba el ticker cripto efectivo en Stock Events', async () => {

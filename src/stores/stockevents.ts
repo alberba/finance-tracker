@@ -272,6 +272,8 @@ export const useStockEventsStore = defineStore('stockEvents', () => {
     const symbol = (tx.symbol || '').trim().toUpperCase()
     const symbolLabel = symbol || 'ese símbolo'
     const mapping = findSyncedMapping(settings.value, tx.symbol)
+    // What is not sent is only told to who has a key, which may not have been asked yet.
+    if (!mapping && settings.value.enabled) await initializeCredential()
     if (!mapping) {
       if (isConnected.value) {
         showToast(`Stock Events: ${symbolLabel} no tiene sincronización activada o lista asignada.`)
@@ -289,6 +291,7 @@ export const useStockEventsStore = defineStore('stockEvents', () => {
       symbolRows.value.some((row) => row.symbol === symbol && row.isCrypto),
     )
     if (!payload) {
+      await initializeCredential()
       if (isConnected.value) {
         showToast(
           `Stock Events: el movimiento de ${symbolLabel} no tiene datos válidos para sincronizar.`,

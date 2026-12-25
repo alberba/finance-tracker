@@ -57,13 +57,3 @@ export function skippedOperationWhen(operation: ProviderOperation, timeZone: str
   }
   return `${formatShortDate(date)}, ${formatTime(operation.executedAt, timeZone)}`
 }
-
-/** «1 creadas, 0 actualizadas, 7 sin cambios y 0 omitidas». */
-export function connectionCountsSummary(counts: {
-  created: number
-  updated: number
-  unchanged: number
-  skipped: number
-}): string {
-  return `${counts.created} creadas, ${counts.updated} actualizadas, ${counts.unchanged} sin cambios y ${counts.skipped} omitidas`
-}

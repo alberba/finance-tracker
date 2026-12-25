@@ -8,9 +8,7 @@ import { menuOption } from '../../ui/arrow-keys'
 // panel is a list of exclusive choices: picking one applies it and closes it.
 // Without them the panel holds the default slot (the day, the amount range).
 // A chip with a filter on inverts to the selection colours. A press outside and
-// Escape close it; Escape also gives the focus back to the chip. With `sheet`
-// (the chips of the phone, in a row that slides sideways and would clip a
-// popover) the panel is a sheet from the bottom of the screen over a scrim.
+// Escape close it; Escape also gives the focus back to the chip.
 export interface FilterOption {
   value: string
   label: string
@@ -35,10 +33,8 @@ const props = withDefaults(
      * (the chips in the right column of the phone grid), so it stays on screen.
      */
     endWhenNarrow?: boolean
-    /** Open the panel as a bottom sheet instead of a popover. */
-    sheet?: boolean
   }>(),
-  { options: undefined, selected: undefined, endWhenNarrow: false, sheet: false },
+  { options: undefined, selected: undefined, endWhenNarrow: false },
 )
 
 const emit = defineEmits<{ select: [value: string] }>()
@@ -61,8 +57,7 @@ function pick(value: string): void {
 
 function onPointerDown(event: Event): void {
   const target = event.target
-  if (target instanceof Node && (root.value?.contains(target) || panel.value?.contains(target)))
-    return
+  if (target instanceof Node && root.value?.contains(target)) return
   close()
 }
 
@@ -142,89 +137,64 @@ defineExpose({ close })
         <path d="M7 10l5 5 5-5" />
       </svg>
     </button>
-    <Teleport to="body" :disabled="!sheet">
-      <div
-        v-if="open && sheet"
-        class="motion-safe:animate-fade-in fixed inset-0 z-[60] bg-[oklch(0%_none_none/0.45)]"
-        aria-hidden="true"
-      ></div>
-      <div
-        v-if="open"
-        :id="panelId"
-        ref="panel"
-        :role="options ? 'menu' : 'dialog'"
-        :aria-label="panelLabel"
-        class="bg-panel text-text grid"
-        :class="[
-          sheet
-            ? 'shadow-sheet motion-safe:animate-sheet-in px-group pbs-sibling fixed inset-x-0 inset-be-0 z-[61] max-h-[85dvh] overflow-y-auto rounded-t-[28px] pbe-[calc(var(--spacing-card)+env(safe-area-inset-bottom,0px))]'
-            : [
-                'border-line rounded-popover shadow-float motion-safe:animate-pop-in mbs-item absolute inset-bs-full z-40 w-max max-w-[calc(100vw-24px)] min-w-[240px] border',
-                options ? 'p-item' : 'gap-group p-group',
-                endWhenNarrow
-                  ? 'inset-e-0 origin-top-right @min-[720px]/registry:inset-s-0 @min-[720px]/registry:inset-e-auto @min-[720px]/registry:origin-top-left'
-                  : 'inset-s-0 origin-top-left',
-              ],
-          sheet && !options && 'gap-group',
-        ]"
-        @keydown="onMenuKey"
-      >
-        <span
-          v-if="sheet"
-          class="bg-ctrl-line mbe-bond h-1 w-9 justify-self-center rounded-full"
-          aria-hidden="true"
-        ></span>
-        <template v-if="options">
-          <p
-            class="px-sibling pbs-item pbe-item font-extrabold"
-            :class="
-              sheet ? 'text-text text-[18px]' : 'text-muted text-label tracking-label uppercase'
-            "
+    <div
+      v-if="open"
+      :id="panelId"
+      ref="panel"
+      :role="options ? 'menu' : 'dialog'"
+      :aria-label="panelLabel"
+      class="bg-panel text-text border-line rounded-popover shadow-float motion-safe:animate-pop-in mbs-item absolute inset-bs-full z-40 grid w-max max-w-[calc(100vw-24px)] min-w-[240px] border"
+      :class="[
+        options ? 'p-item' : 'gap-group p-group',
+        endWhenNarrow
+          ? 'inset-e-0 origin-top-right @min-[720px]/registry:inset-s-0 @min-[720px]/registry:inset-e-auto @min-[720px]/registry:origin-top-left'
+          : 'inset-s-0 origin-top-left',
+      ]"
+      @keydown="onMenuKey"
+    >
+      <template v-if="options">
+        <p
+          class="px-sibling pbs-item pbe-item text-muted text-label tracking-label font-extrabold uppercase"
+        >
+          {{ panelLabel }}
+        </p>
+        <button
+          v-for="option in options"
+          :key="option.value"
+          type="button"
+          role="menuitemradio"
+          tabindex="-1"
+          :aria-checked="option.value === selected"
+          class="outline-accent gap-sibling px-sibling flex min-h-11 w-full items-center rounded-[14px] text-start text-[15px] font-bold focus-visible:outline-2 focus-visible:-outline-offset-2"
+          :class="
+            option.value === selected
+              ? 'bg-panel2 text-text'
+              : 'text-soft pointer-fine:hover:bg-panel2 pointer-fine:hover:text-text'
+          "
+          @click="pick(option.value)"
+        >
+          <span
+            class="size-2 flex-none rounded-full"
+            :class="option.dot ?? 'bg-ctrl-line'"
+            aria-hidden="true"
+          ></span>
+          <span class="min-w-0 flex-1 truncate">{{ option.label }}</span>
+          <svg
+            v-if="option.value === selected"
+            class="text-accent-text size-[18px] flex-none"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
           >
-            {{ panelLabel }}
-          </p>
-          <button
-            v-for="option in options"
-            :key="option.value"
-            type="button"
-            role="menuitemradio"
-            tabindex="-1"
-            :aria-checked="option.value === selected"
-            class="outline-accent gap-sibling px-sibling flex w-full items-center rounded-[14px] text-start font-bold focus-visible:outline-2 focus-visible:-outline-offset-2"
-            :class="[
-              sheet ? 'min-h-[52px] text-[16px]' : 'min-h-11 text-[15px]',
-              option.value === selected
-                ? 'bg-panel2 text-text'
-                : 'text-soft pointer-fine:hover:bg-panel2 pointer-fine:hover:text-text',
-            ]"
-            @click="pick(option.value)"
-          >
-            <span
-              class="size-2 flex-none rounded-full"
-              :class="option.dot ?? 'bg-ctrl-line'"
-              aria-hidden="true"
-            ></span>
-            <span class="min-w-0 flex-1 truncate">{{ option.label }}</span>
-            <svg
-              v-if="option.value === selected"
-              class="text-accent-text size-[18px] flex-none"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              aria-hidden="true"
-            >
-              <path d="M5 12.5l4.5 4.5L19 7.5" />
-            </svg>
-          </button>
-        </template>
-        <template v-else>
-          <p v-if="sheet" class="text-[18px] font-extrabold">{{ panelLabel }}</p>
-          <slot :close="close" />
-        </template>
-      </div>
-    </Teleport>
+            <path d="M5 12.5l4.5 4.5L19 7.5" />
+          </svg>
+        </button>
+      </template>
+      <slot v-else :close="close" />
+    </div>
   </div>
 </template>

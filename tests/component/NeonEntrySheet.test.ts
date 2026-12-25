@@ -106,13 +106,16 @@ describe('NeonEntrySheet', () => {
     expect(transactions()).toMatchObject([{ amount: 1250 }])
   })
 
-  it.each(['1.250,50\u00a0€', '1,250.50'])('guarda el importe pegado «%s»', async (text) => {
-    const wrapper = await openSheet()
-    await wrapper.get('[name="amount"]').setValue(text)
-    await submit(wrapper)
+  it.each(['1.250,50\u00a0€', '1,250.50', '−1.250,50 EUR'])(
+    'guarda el importe pegado «%s»',
+    async (text) => {
+      const wrapper = await openSheet()
+      await wrapper.get('[name="amount"]').setValue(text)
+      await submit(wrapper)
 
-    expect(transactions()).toMatchObject([{ amount: 1250.5 }])
-  })
+      expect(transactions()).toMatchObject([{ amount: 1250.5 }])
+    },
+  )
 
   it('asks for the operation when «Inversión» is chosen outside Inversión, and lets one go back', async () => {
     useFinancialStateStore().commitState((draft) => {
@@ -371,6 +374,63 @@ describe('NeonEntrySheet: apertura desde el cierre (#703)', () => {
   })
 })
 
+describe('NeonEntrySheet: Stock Events sin haber abierto Configuración', () => {
+  /** Answers only for Stock Events; returns the operations sent to it. */
+  async function openPurchase(keyStatus: () => Promise<Response>) {
+    const sent: Array<Record<string, unknown>> = []
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+      if (url === '/api/integrations/stockevents') return keyStatus()
+      if (url !== '/api/stockevents/transactions') throw new TypeError('Failed to fetch')
+      sent.push(JSON.parse(String(init?.body)).transaction)
+      return Response.json({ transaction: { id: 'x', watchlistId: 'w', symbol: 'VWCE' } })
+    })
+    useFinancialStateStore().commitState((draft) => {
+      draft.accounts = [
+        ...draft.accounts,
+        { id: 'broker', kind: 'investment', name: 'Broker', openingBalance: 0 },
+      ]
+      draft.stockEvents = {
+        ...draft.stockEvents,
+        enabled: true,
+        tradesToCash: true,
+        symbolMappings: [
+          { symbol: 'VWCE', sync: true, watchlistId: 'w', targetSymbol: '', hidden: false },
+        ],
+      }
+    })
+    const wrapper = await openSheet()
+    await wrapper.get('[data-entry-type="investment"]').trigger('click')
+    await flushPromises()
+    await wrapper.get('[name="symbol"]').setValue('VWCE')
+    await wrapper.get('[name="units"]').setValue('2')
+    await wrapper.get('[name="unitPrice"]').setValue('100')
+    return { wrapper, sent }
+  }
+  const cashSwitch = '[role="switch"][aria-label="Descontar del efectivo en Stock Events"]'
+
+  it('ofrece descontar el efectivo y manda lo que se elige', async () => {
+    const { wrapper, sent } = await openPurchase(async () => Response.json({ configured: true }))
+    expect(wrapper.get(cashSwitch).attributes('aria-checked')).toBe('true')
+    await wrapper.get(cashSwitch).trigger('click')
+    await submit(wrapper)
+
+    await vi.waitFor(() => expect(sent).toHaveLength(1))
+    expect(sent[0]).not.toHaveProperty('toCash')
+  })
+
+  it.each([
+    ['falla', () => Promise.reject(new TypeError('Failed to fetch'))],
+    ['no llega', () => new Promise<Response>(() => {})],
+  ])('si la consulta de la clave %s, guarda y manda el ajuste guardado', async (_, keyStatus) => {
+    const { wrapper, sent } = await openPurchase(keyStatus)
+    expect(wrapper.find(cashSwitch).exists()).toBe(false)
+    await submit(wrapper)
+
+    expect(transactions()).toHaveLength(1)
+    await vi.waitFor(() => expect(sent).toMatchObject([{ symbol: 'VWCE', toCash: true }]))
+  })
+})
+
 describe('NeonEntrySheet: vender más títulos de los que hay', () => {
   beforeEach(() => {
     useFinancialStateStore().commitState((draft) => {
@@ -508,6 +568,23 @@ describe('NeonEntrySheet: teclado del móvil', () => {
     await submit(wrapper)
 
     expect(transactions()).toMatchObject([{ amount }])
+  })
+
+  it.each([
+    ['una cifra', ['1', '2'], '12'],
+    ['una cuenta', ['1', '2', 'Sumar'], ''],
+  ])('pegar un importe con signo detrás de %s no toca el campo', async (_, keys, shown) => {
+    const wrapper = await openSheet()
+    for (const key of keys) await wrapper.get(`button[aria-label="${key}"]`).trigger('click')
+    const amount = wrapper.get<HTMLInputElement>('[name="amount"]')
+    expect(amount.element.value).toBe(shown)
+    amount.element.value = `${shown}-45,30`
+    amount.element.dispatchEvent(
+      new InputEvent('input', { data: '-45,30', inputType: 'insertFromPaste' }),
+    )
+    await nextTick()
+
+    expect(amount.element.value).toBe(shown)
   })
 })
 

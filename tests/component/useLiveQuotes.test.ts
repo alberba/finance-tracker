@@ -6,6 +6,7 @@ import { defineComponent } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { useLiveQuotes } from '../../src/composables/useLiveQuotes'
+import { useToday } from '../../src/composables/useToday'
 import { fetchExchangeRates, fetchMarketQuotes } from '../../src/services/market-api'
 import { ApiClientError } from '../../src/lib/client/api-error'
 import { useFinancialStateStore } from '../../src/stores/financial-state'
@@ -44,6 +45,8 @@ describe('actualización automática de cotizaciones', () => {
   const views: VueWrapper[] = []
 
   beforeEach(() => {
+    // The page's clock starts once and never stops: out of the timers counted here.
+    useToday()
     vi.useFakeTimers()
     vi.setSystemTime(new Date('2026-10-18T12:00:00Z'))
     pinia = createPinia()

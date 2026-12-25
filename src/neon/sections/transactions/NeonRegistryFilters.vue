@@ -14,10 +14,7 @@ import { amountFilterLabel, hasExtraFilters, type ExtraFilters } from './registr
 // panel, so what narrows the list shows without opening anything. Search, type
 // and account are the registry's shared filters; the day and the amounts only
 // exist and come in as `extra`. The registry's own actions
-// (select, export) go at the end of the row. `compact` is the phone: the search
-// shares its row with the actions (a «⋯» menu) and the chips slide sideways
-// under it, each opening its panel as a bottom sheet.
-const props = withDefaults(defineProps<{ compact?: boolean }>(), { compact: false })
+// (select, export) go at the end of the row.
 const extra = defineModel<ExtraFilters>('extra', { required: true })
 const emit = defineEmits<{ clear: [] }>()
 
@@ -59,13 +56,11 @@ const fieldClass =
 <template>
   <section
     aria-label="Buscar y filtrar"
-    class="gap-sibling min-w-0 items-center"
-    :class="props.compact ? 'grid grid-cols-[minmax(0,1fr)_auto]' : 'flex flex-wrap'"
+    class="gap-sibling flex min-w-0 flex-wrap items-center"
     data-registry-filters
   >
     <label
-      class="border-ctrl-line text-muted rounded-pill focus-within:outline-accent gap-sibling px-group flex min-h-[46px] min-w-0 items-center border focus-within:outline-2 focus-within:outline-offset-2"
-      :class="!props.compact && 'flex-[1_1_100%] @min-[720px]/registry:flex-[0_1_340px]'"
+      class="border-ctrl-line text-muted rounded-pill focus-within:outline-accent gap-sibling px-group flex min-h-[46px] min-w-0 flex-[1_1_100%] items-center border focus-within:outline-2 focus-within:outline-offset-2 @min-[720px]/registry:flex-[0_1_340px]"
     >
       <svg
         class="size-[18px] shrink-0"
@@ -88,20 +83,10 @@ const fieldClass =
       />
     </label>
 
-    <div v-if="props.compact && $slots.actions" class="flex items-center">
-      <slot name="actions" />
-    </div>
-
     <div
-      class="gap-item min-w-0"
-      :class="
-        props.compact
-          ? '-mx-group px-group col-span-full flex [scrollbar-width:none] overflow-x-auto [&::-webkit-scrollbar]:hidden [&>*]:flex-none'
-          : 'grid flex-[1_1_100%] grid-cols-2 @min-[720px]/registry:flex @min-[720px]/registry:flex-none @min-[720px]/registry:flex-wrap'
-      "
+      class="gap-item grid min-w-0 flex-[1_1_100%] grid-cols-2 @min-[720px]/registry:flex @min-[720px]/registry:flex-none @min-[720px]/registry:flex-wrap"
     >
       <NeonFilterChip
-        :sheet="props.compact"
         name="Tipo"
         :value="typeLabel"
         :active="Boolean(type)"
@@ -111,7 +96,6 @@ const fieldClass =
         @select="setType"
       />
       <NeonFilterChip
-        :sheet="props.compact"
         name="Cuenta"
         end-when-narrow
         :value="accountLabel"
@@ -123,7 +107,6 @@ const fieldClass =
       />
       <NeonFilterChip
         v-slot="{ close }"
-        :sheet="props.compact"
         name="Fecha"
         :value="dateLabel"
         :active="Boolean(extra.date)"
@@ -147,7 +130,6 @@ const fieldClass =
       </NeonFilterChip>
       <NeonFilterChip
         v-slot="{ close }"
-        :sheet="props.compact"
         name="Importe"
         end-when-narrow
         :value="amountLabel"
@@ -187,7 +169,6 @@ const fieldClass =
       <NeonFilterChip
         v-if="extra.categoryId !== undefined"
         v-slot="{ close }"
-        :sheet="props.compact"
         name="Categoría"
         :value="categoryNameOf(financialStateStore.state.categories, extra.categoryId)"
         active
@@ -203,7 +184,6 @@ const fieldClass =
       <NeonFilterChip
         v-if="extra.only"
         v-slot="{ close }"
-        :sheet="props.compact"
         name="Solo"
         :value="extra.only.label"
         active
@@ -213,15 +193,11 @@ const fieldClass =
           <NeonButton @click="clearExtra(['only'], close)">Ver todos</NeonButton>
         </div>
       </NeonFilterChip>
-      <NeonButton v-if="props.compact && anyFilter" @click="emit('clear')">Limpiar</NeonButton>
     </div>
 
-    <NeonButton v-if="!props.compact && anyFilter" @click="emit('clear')">Limpiar</NeonButton>
+    <NeonButton v-if="anyFilter" @click="emit('clear')">Limpiar</NeonButton>
 
-    <div
-      v-if="!props.compact && $slots.actions"
-      class="gap-bond ms-auto flex shrink-0 items-center"
-    >
+    <div v-if="$slots.actions" class="gap-bond ms-auto flex shrink-0 items-center">
       <slot name="actions" />
     </div>
   </section>

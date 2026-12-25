@@ -51,6 +51,7 @@ import {
   type SubscriptionFrequency,
 } from '../scripts/types'
 import {
+  advanceSubscriptionDate,
   getFirstUpcomingChargeDate,
   materializeDueSubscriptions,
   type DroppedAdvance,
@@ -99,6 +100,36 @@ function editedSubscriptionDates(
       ? getFirstUpcomingChargeDate(subscription, today)
       : subscription.nextChargeDate,
   }
+}
+
+/** The next charge under `frequency`, counted from the last one made between both states of the row. */
+function nextChargeAfter(
+  before: Subscription,
+  charged: Subscription,
+  frequency: SubscriptionFrequency,
+): string {
+  let last = before.nextChargeDate
+  for (;;) {
+    const next = advanceSubscriptionDate({ ...before, nextChargeDate: last })
+    if (next <= last || next >= charged.nextChargeDate) break
+    last = next
+  }
+  const schedule = { startDate: before.startDate, frequency }
+  return getFirstUpcomingChargeDate(
+    { ...schedule, nextChargeDate: advanceSubscriptionDate({ ...schedule, nextChargeDate: last }) },
+    todayISO(),
+  )
+}
+
+/** «Suscripción pausada y 1 gasto generado.» */
+function withCharges(done: string, count: number): string {
+  if (count === 0) return `${done}.`
+  return `${done} y ${count} ${count === 1 ? 'gasto generado' : 'gastos generados'}.`
+}
+
+/** It has a charge to make, today's or a past one. */
+function isDue({ active, nextChargeDate }: Subscription): boolean {
+  return active && nextChargeDate <= todayISO()
 }
 
 export interface NewTransactionInput {
@@ -778,19 +809,17 @@ export const useMovementsStore = defineStore('movements', () => {
     return saved
   }
 
+  /** Returns the ids of the charges it made and saved. */
   async function refreshSubscriptions(
     recoveredIds: readonly string[] = [],
     dropped: readonly DroppedAdvance[] = [],
-  ): Promise<void> {
+  ): Promise<readonly string[]> {
     let generatedIds: string[] = []
     let advancedIds: string[] = []
     const today = todayISO()
     const known = financialStateStore.state.subscriptions
     // Runs on every startup: a commit copies the whole State, so only with something due.
-    const due = known.some(
-      (subscription) => subscription.active && subscription.nextChargeDate <= today,
-    )
-    if (due) {
+    if (known.some(isDue)) {
       financialStateStore.commitState((draft) => {
         const materialized = materializeDueSubscriptions(draft, today, dropped)
         generatedIds = materialized.generatedIds
@@ -799,7 +828,7 @@ export const useMovementsStore = defineStore('movements', () => {
     }
     // Recovered dates must be saved even when their first charge is still in
     // the future; advanced ones carry their new next charge (#612).
-    await publishCharges(
+    const saved = await publishCharges(
       generatedIds,
       known
         .filter(({ id }) => recoveredIds.includes(id) || advancedIds.includes(id))
@@ -808,6 +837,7 @@ export const useMovementsStore = defineStore('movements', () => {
           recoveredIds.includes(row.id) ? { ...row, startDate: '', nextChargeDate: '' } : row,
         ),
     )
+    return saved ? generatedIds : []
   }
 
   /** False when it was not saved. */
@@ -865,18 +895,32 @@ export const useMovementsStore = defineStore('movements', () => {
       return true
     }
     return confirmSaved(published, {
-      saved:
-        generatedCount > 0
-          ? `Suscripción guardada y ${generatedCount} gasto generado.`
-          : 'Suscripción guardada.',
+      saved: withCharges('Suscripción guardada', generatedCount),
       failed: SUBSCRIPTION_NOT_SAVED,
     })
   }
 
+  /**
+   * The subscription about to change, with what it already owes charged as it was: its new dates
+   * would leave that charge behind.
+   */
+  async function chargedUpToToday(
+    seen: Subscription,
+  ): Promise<{ known: Subscription | undefined; charges: number }> {
+    const made = await refreshSubscriptions()
+    const { subscriptions: rows, transactions } = financialStateStore
+    return {
+      known: rows.find(({ id }) => id === seen.id),
+      charges: transactions.filter(
+        ({ id, subscriptionId }) => subscriptionId === seen.id && made.includes(id),
+      ).length,
+    }
+  }
+
   /** False when it was not saved. */
   async function updateSubscription(id: string, input: EditedSubscriptionInput): Promise<boolean> {
-    const known = financialStateStore.subscriptions.find((item) => item.id === id)
-    if (!known) return refuseDeleted()
+    const seen = financialStateStore.subscriptions.find((item) => item.id === id)
+    if (!seen) return refuseDeleted()
     const name = input.name.trim()
     if (
       !name ||
@@ -888,6 +932,13 @@ export const useMovementsStore = defineStore('movements', () => {
       showToast('Completa nombre, cuenta, categoría, fecha e importe válido.')
       return false
     }
+    const { known, charges } = isDue(seen)
+      ? await chargedUpToToday(seen)
+      : { known: seen, charges: 0 }
+    if (!known) return refuseDeleted()
+    // A date left as it was follows the charge just made, and the schedule keeps its anchor.
+    const followsCharge =
+      input.nextChargeDate === seen.nextChargeDate && known.nextChargeDate !== seen.nextChargeDate
 
     financialStateStore.commitState((draft) => {
       const subscription = draft.subscriptions.find((item) => item.id === id)
@@ -899,18 +950,26 @@ export const useMovementsStore = defineStore('movements', () => {
       subscription.accountId = input.accountId
       subscription.categoryId = input.categoryId
       subscription.frequency = input.frequency
+      if (followsCharge) {
+        subscription.nextChargeDate = nextChargeAfter(seen, known, input.frequency)
+        return
+      }
       const dates = editedSubscriptionDates(subscription, input.nextChargeDate, todayISO())
       subscription.startDate = dates.startDate
       subscription.nextChargeDate = dates.nextChargeDate
     })
     return confirmSaved(publishSubscriptionEdit(known), {
-      saved: 'Suscripción actualizada.',
+      saved: withCharges('Suscripción actualizada', charges),
       failed: SUBSCRIPTION_NOT_SAVED,
     })
   }
 
   async function setSubscriptionActive(id: string, active: boolean): Promise<boolean> {
-    const known = financialStateStore.subscriptions.find((item) => item.id === id)
+    const seen = financialStateStore.subscriptions.find((item) => item.id === id)
+    if (!seen) return refuseDeleted()
+    const { known, charges } = isDue(seen)
+      ? await chargedUpToToday(seen)
+      : { known: seen, charges: 0 }
     if (!known) return refuseDeleted()
     financialStateStore.commitState((draft) => {
       const subscription = draft.subscriptions.find((item) => item.id === id)
@@ -922,7 +981,7 @@ export const useMovementsStore = defineStore('movements', () => {
       }
     })
     return confirmSaved(publishSubscriptionEdit(known), {
-      saved: active ? 'Suscripción reactivada.' : 'Suscripción pausada.',
+      saved: withCharges(active ? 'Suscripción reactivada' : 'Suscripción pausada', charges),
       failed: SUBSCRIPTION_NOT_SAVED,
     })
   }
