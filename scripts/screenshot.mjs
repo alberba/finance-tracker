@@ -372,7 +372,14 @@ async function run(argv) {
           console.log(targetVideo)
         } else {
           const path = resolve(out, shotName(route, width, values))
-          await page.screenshot({ path, fullPage: values.full })
+          // The desktop zoom makes `fullPage` alone wider than the page.
+          const clip = values.full
+            ? await page.evaluate(() => {
+                const { scrollWidth: width, scrollHeight: height } = document.documentElement
+                return { x: 0, y: 0, width, height }
+              })
+            : undefined
+          await page.screenshot({ path, fullPage: values.full, clip })
           console.log(path)
         }
       }

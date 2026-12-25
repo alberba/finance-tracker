@@ -7,6 +7,7 @@ import {
   CHART_HEIGHT,
   COMPACT_HEIGHT,
   compactChart,
+  dropRows,
   feeRows,
   leadFigure,
   maxDrawdown,
@@ -208,6 +209,15 @@ describe('maxDrawdown y dropRows', () => {
     const drawdown = maxDrawdown([0, 10, 4, -1, 12, 13])
     expect(drawdown).toMatchObject({ peak: 1, trough: 3, recovery: 4 })
     expect(drawdown?.depth).toBeCloseTo(-0.1, 6)
+  })
+
+  it('lo que supuso la caída sale en la moneda base', () => {
+    const drawdown = maxDrawdown([0, 10, 4, -1, 12])
+    expect(dropRows(drawdown, [1000, 1100, 1040, 990, 1120], 'USD')[1]).toEqual({
+      label: 'En dinero',
+      value: '−110,00\u00a0US$',
+      tone: 'loss',
+    })
   })
 })
 

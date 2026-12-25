@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useMoneyFormatter } from '../../../composables/useMoneyFormatter'
+import { currencyName } from '../../../lib/format'
 import { formatDecimalInput } from '../../../lib/number'
 import NeonButton from '../../ui/NeonButton.vue'
 import NeonEmptyState from '../../ui/NeonEmptyState.vue'
@@ -187,7 +188,9 @@ const iconButton =
                     </svg>
                   </button>
                   <label class="gap-item flex items-center">
-                    <span class="sr-only">{{ row.category }} en {{ targetName }}, en euros</span>
+                    <span class="sr-only"
+                      >{{ row.category }} en {{ targetName }}, en {{ currencyName(currency) }}</span
+                    >
                     <input
                       type="text"
                       inputmode="decimal"

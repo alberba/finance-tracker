@@ -607,7 +607,7 @@ export interface Card {
   rows: readonly CardRow[]
 }
 
-/** «Caídas máximas»: the worst fall, what it meant in euros on the peak and its recovery; empty without one. */
+/** «Caídas máximas»: the worst fall, what it meant in money on the peak and its recovery; empty without one. */
 export function dropRows(
   drawdown: Drawdown | null,
   values: readonly number[],
@@ -618,7 +618,7 @@ export function dropRows(
   return [
     { label: 'Peor caída', value: signedPct(drawdown.depth * 100), tone: 'loss' },
     {
-      label: 'En euros',
+      label: 'En dinero',
       value: formatSignedMoney((values[drawdown.peak] ?? 0) * drawdown.depth, currency),
       tone: 'loss',
     },

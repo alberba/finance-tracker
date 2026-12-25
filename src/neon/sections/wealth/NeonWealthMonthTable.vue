@@ -2,6 +2,7 @@
 import { computed, nextTick, useTemplateRef, watch } from 'vue'
 
 import { useMoneyFormatter } from '../../../composables/useMoneyFormatter'
+import { currencyName } from '../../../lib/format'
 import type { Month } from '../../../lib/month'
 import type { AccountKind } from '../../../scripts/types'
 import NeonScrollArea from '../../ui/NeonScrollArea.vue'
@@ -18,7 +19,7 @@ const props = defineProps<{
   month: Month
 }>()
 const emit = defineEmits<{ pick: [month: Month] }>()
-const { currencySymbol } = useMoneyFormatter()
+const { currency, currencySymbol } = useMoneyFormatter()
 
 const colored = computed(() =>
   props.table.rows.some((row) =>
@@ -77,7 +78,7 @@ const TONE_CLASS: Record<FigureTone, string> = {
     >
       <div
         role="table"
-        aria-label="Saldo de cada cuenta por mes, en euros redondeados"
+        :aria-label="`Saldo de cada cuenta por mes, en ${currencyName(currency)} redondeados`"
         class="gap-x-item grid min-w-max"
         :style="{
           gridTemplateColumns: `minmax(180px, 2fr) repeat(${table.months.length}, minmax(56px, 1fr))`,
