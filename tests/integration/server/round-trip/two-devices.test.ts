@@ -211,6 +211,26 @@ describe('round trip: dos dispositivos cambian lo mismo', () => {
     })
   })
 
+  it('no dice que un cambio se ha aplicado si el servidor lo rechaza al repetirlo', async () => {
+    await offline(() => editMovement('gasto', { categoryId: 'ocio', amount: '80' }))
+    await otherDevice('transaction', 'gasto', { amount: 75 })
+    await trip.asOtherDevice([
+      {
+        commandId: 'otro-borra-ocio',
+        action: 'remove',
+        entityType: 'category',
+        entityId: 'ocio',
+        baseVersion: 1,
+      },
+    ])
+
+    trip.setOffline(false)
+    await trip.syncStore.syncNow()
+    expect(await trip.pending()).toEqual([])
+    expect(trip.syncStore.unsavedNotice).not.toBeNull()
+    expect(toast.textContent).not.toContain('una versión más reciente')
+  })
+
   describe('la categoría de un movimiento y su tipo', () => {
     const movement = async () =>
       (await reconnect()).transactions.find((item) => item.id === 'gasto')
