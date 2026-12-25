@@ -211,13 +211,15 @@ test.describe('Configuración', () => {
     await confirm.getByRole('button', { name: 'Eliminar cuenta' }).click()
     await expect(row).toHaveCount(0)
 
+    await section(page).getByRole('link', { name: /^Categorías/ }).click()
     const expenses = section(page).locator('[data-category-list="expenseCategories"]')
     const categories = expenses.locator('[data-category]')
     const count = await categories.count()
     const taken = (await categories.first().getAttribute('data-category'))!
-    const name = expenses.getByLabel('Nueva categoría de gastos')
+    await section(page).getByRole('button', { name: 'Nueva categoría' }).click()
+    const name = section(page).getByLabel('Nueva categoría de gastos')
     await name.fill(` ${taken.toUpperCase()} `)
-    await expenses.getByRole('button', { name: 'Añadir' }).click()
+    await section(page).getByRole('button', { name: 'Añadir', exact: true }).click()
     await expect(name).toHaveAccessibleDescription('Ese elemento ya existe.')
     await expect(categories).toHaveCount(count)
   })
