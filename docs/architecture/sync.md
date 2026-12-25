@@ -218,6 +218,11 @@ La petición sale ya desde el `<head>` (`src/lib/client/early-bootstrap.ts`), si
 `/api/bootstrap` contesta `304` si el `ETag` guardado sigue valiendo; ese `ETag` se olvida en cuanto
 se incorpora cualquier cambio a la copia, porque deja de ser la que el servidor describió.
 
+Las peticiones de sincronización llevan un límite de 30 s sin recibir nada (`sendWithinSilence`), no de
+duración total: mientras una petición espera, retiene el candado entre pestañas. Cada KB que se envía suma
+1 s, porque mientras sube no llega nada. Al vencer cuenta como un corte de red: el envío sigue en la cola y
+se repite con el mismo `commandId`, por si el servidor lo aplicó.
+
 Si el servidor responde 401, la sesión ha caducado (`sessionExpired`). Se puede seguir editando: los
 cambios entran en la cola de ese usuario (`isReady`), pero no sale ninguna petición de sincronización
 (`canReachServer`) hasta que vuelve a entrar. Al recuperar el foco o la visibilidad, la pestaña

@@ -90,7 +90,7 @@ import {
 } from '../lib/client/idb-cache'
 import {
   readJson,
-  sendRequest,
+  sendWithinSilence,
   ClientJsonError,
   type ClientHttp,
   type ClientNetworkError,
@@ -609,7 +609,7 @@ export const useSyncStore = defineStore('sync', () => {
     recheckingSession = true
     const checked = runtime
     try {
-      const response = await run(sendRequest('/api/session', { headers: identityHeaders() }))
+      const response = await run(sendWithinSilence('/api/session', { headers: identityHeaders() }))
       if (response.ok && runtime === checked && sessionExpired.value) await resumeSession()
     } catch {
       // No network: the next return to the page asks again.
@@ -1140,7 +1140,7 @@ export const useSyncStore = defineStore('sync', () => {
           : null
       const response =
         early ??
-        (yield* sendRequest('/api/bootstrap', {
+        (yield* sendWithinSilence('/api/bootstrap', {
           headers: { ...identityHeaders(), ...(knownEtag ? { 'If-None-Match': knownEtag } : {}) },
         }))
       if (userId.value !== loadingUserId || runtime !== loadingRuntime) return
@@ -1987,7 +1987,7 @@ export const useSyncStore = defineStore('sync', () => {
 
       syncStatus.value = 'syncing'
       postedBatches += 1
-      const outcome = yield* sendRequest('/api/sync', {
+      const outcome = yield* sendWithinSilence('/api/sync', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'X-Finance-User-Id': sendingUserId! },
         body: JSON.stringify({ commands: batch.map((entry) => entry.command) }),
@@ -2420,7 +2420,7 @@ export const useSyncStore = defineStore('sync', () => {
       if (!canReachServer() || !readModel) return
       let hasMore: boolean
       do {
-        const response = yield* sendRequest(`/api/changes?since=${revision.value}`, {
+        const response = yield* sendWithinSilence(`/api/changes?since=${revision.value}`, {
           headers: identityHeaders(),
         })
         yield* rejectExpiredSession(response)

@@ -28,6 +28,23 @@ test('opens without network after one visit, from the page the service worker st
   await tracker.openTransactions()
 })
 
+test('con el servidor caído, recargar una sección abierta desde el menú abre la app', async ({
+  page,
+  tracker,
+  context,
+}) => {
+  await tracker.expectStoredForOffline('/')
+  await tracker.openBudget()
+  // Playwright cannot answer for a preloaded navigation, only for the service worker's own request.
+  await page.evaluate(async () => (await navigator.serviceWorker.ready).navigationPreload.disable())
+  await context.route('**/presupuesto', (route) =>
+    route.fulfill({ status: 502, contentType: 'text/html', body: '<h1>502 Bad Gateway</h1>' }),
+  )
+
+  await tracker.reload()
+  await expect(tracker.budgetSection).toBeVisible()
+})
+
 test('sin copia local y con el servidor caído, no parece una cuenta vacía y se recupera sola', async ({
   page,
   tracker,

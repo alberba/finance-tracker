@@ -67,6 +67,8 @@ export interface RoundTrip {
   commandBatches: () => unknown[][]
   /** Applies the next batch on the server, then loses the response (network error). */
   loseNextResponse: () => void
+  /** Applies the next batch on the server, which then never answers (it hangs). */
+  hangNextResponse: () => void
   /** Rejects one command id on the next matching batch (definitive failure). */
   rejectSyncCommand: (commandId: string, message: string) => void
   /** Makes the next request answer 401, as an expired session. */
@@ -151,6 +153,7 @@ export async function startRoundTrip(
   let enterSyncGate: (() => void) | null = null
   let syncGateMatches: ((commands: unknown[]) => boolean) | null = null
   let loseResponse = false
+  let hangResponse = false
   let rejectCommand: { commandId: string; message: string } | null = null
   let expireSession = false
   let changesFailing = false
@@ -226,6 +229,12 @@ export async function startRoundTrip(
           loseResponse = false
           throw new TypeError('Failed to fetch')
         }
+        if (hangResponse) {
+          hangResponse = false
+          await new Promise((_, reject) =>
+            init?.signal?.addEventListener('abort', () => reject(new TypeError('Failed to fetch'))),
+          )
+        }
         if (failChangesAfterSync) {
           failChangesAfterSync = false
           changesFailing = true
@@ -299,6 +308,9 @@ export async function startRoundTrip(
     commandBatches: () => sentBatches,
     loseNextResponse: () => {
       loseResponse = true
+    },
+    hangNextResponse: () => {
+      hangResponse = true
     },
     rejectSyncCommand: (commandId, message) => {
       rejectCommand = { commandId, message }

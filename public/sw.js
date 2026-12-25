@@ -280,7 +280,10 @@ async function fromNetwork(event) {
   return (await event.preloadResponse) || fetch(event.request)
 }
 
-/** The stored copy of the page is for when the server is down, hung or out of reach; any other answer is shown. */
+/**
+ * The stored copy of the page is for when the server is down, hung or out of reach; any other answer
+ * is shown. A section opened from the menu has no copy: `/` carries the same app, which opens it.
+ */
 async function networkFirst(event) {
   const { request } = event
   const forgotten = pagesForgotten
@@ -290,20 +293,16 @@ async function networkFirst(event) {
   const cache = await caches.open(CACHE_VERSION)
 
   if (!response || SERVER_DOWN.includes(response.status)) {
-    const stored = await cache.match(request, { ignoreVary: true })
+    const stored = (await cache.match(request, { ignoreVary: true })) ?? (await cache.match('/'))
     if (stored) {
       event.waitUntil(refreshPage(event, cache, network, forgotten).catch(() => undefined))
       return stored
     }
   }
 
-  try {
-    const answer = await network
-    keepCopy(event, cache, answer, forgotten)
-    return answer
-  } catch {
-    return cache.match('/')
-  }
+  const answer = await network
+  keepCopy(event, cache, answer, forgotten)
+  return answer
 }
 
 /** Opens on the stored copy, without waiting for the server, and refreshes it for the next launch. */

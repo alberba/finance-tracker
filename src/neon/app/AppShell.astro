@@ -85,17 +85,34 @@ const activeSection = page === 'reports' ? null : getSectionFromPath(Astro.url.p
         }
         const headers = { 'X-Finance-User-Id': user.content }
         if (etag) headers['If-None-Match'] = etag
+        // The same limit without receiving anything as `sendWithinSilence`.
+        const silence = new AbortController()
+        let timer
+        const heard = () => {
+          clearTimeout(timer)
+          timer = setTimeout(() => silence.abort(), 30000)
+        }
+        heard()
         window.__financeBootstrap = {
           userId: user.content,
           etag,
           startedAt: performance.now(),
           // Read to the end here: an unread body fills the browser's buffer and the
           // download stands still until the app is up to take it.
-          response: fetch('/api/bootstrap', { headers })
-            .then(async (response) =>
-              response.ok ? new Response(await response.arrayBuffer(), response) : response,
-            )
-            .catch(() => null),
+          response: fetch('/api/bootstrap', { headers, signal: silence.signal })
+            .then(async (response) => {
+              if (!response.ok) return response
+              const reader = response.body.getReader()
+              const chunks = []
+              for (;;) {
+                heard()
+                const { done, value } = await reader.read()
+                if (done) return new Response(new Blob(chunks), response)
+                chunks.push(value)
+              }
+            })
+            .catch(() => null)
+            .finally(() => clearTimeout(timer)),
         }
       })()
     </script>
