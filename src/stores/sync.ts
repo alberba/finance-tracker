@@ -127,6 +127,7 @@ import { forgetMarket, recallQuotes, type RememberedQuote } from '../lib/client/
 import { closeLocalNotes, wipeAllClientData } from '../lib/client/wipe'
 import { budgetCellKey } from '../lib/budget-cells'
 import { snapshotMonthKey } from '../lib/wealth-snapshots'
+import { Unattended } from '../lib/client/unattended'
 import { UnsavedRows } from '../lib/client/unsaved-rows'
 import { quoteSourceKey } from '../domain/investment/symbol-matching'
 import { byDateThenId, useFinancialStateStore } from './financial-state'
@@ -414,6 +415,8 @@ export const useSyncStore = defineStore('sync', () => {
   let chargedOn = ''
   /** The same for the rules. Opening the app generates its own once it has loaded (`app.ts`). */
   let rulesRefreshedOn = ''
+  /** The day a failed write to this device was told; empty once one works. */
+  let storageFailureToldOn = ''
   let stopConnection: (() => void) | null = null
   let recheckingSession = false
 
@@ -908,7 +911,7 @@ export const useSyncStore = defineStore('sync', () => {
         syncAgainRequested = false
         syncStatus.value = 'syncing'
         try {
-          await run(syncCycle())
+          await run(syncCycle().pipe(Effect.provideService(Unattended, true)))
           // A rejected command leaves a visible error on this cycle; the next
           // successful one clears it instead of this same pass overwriting it.
           if ((syncStatus.value as SyncStatus) === 'error') break
@@ -1248,7 +1251,7 @@ export const useSyncStore = defineStore('sync', () => {
    * fire-and-forget, so an unhandled rejection here would reach the user as
    * nothing at all (audit's transversal guardrail, issue #138).
    */
-  function surfaceEnqueueError(error: unknown): void {
+  function surfaceEnqueueError(error: unknown, told = false): void {
     const message =
       error instanceof InvalidCommandError
         ? error.message
@@ -1257,7 +1260,17 @@ export const useSyncStore = defineStore('sync', () => {
           : 'No se pudo encolar el cambio.'
     lastError.value = message
     syncStatus.value = 'error'
-    showToast(message)
+    if (!told) showToast(message)
+  }
+
+  /** A write to this device failed: what runs by itself says so once a day, until one works. */
+  function surfaceStorageError(error: ClientStorageError): Effect.Effect<null> {
+    return Effect.map(Unattended, (unattended) => {
+      const day = todayISO()
+      surfaceEnqueueError(error, unattended && storageFailureToldOn === day)
+      storageFailureToldOn = day
+      return null
+    })
   }
 
   /**
@@ -1280,6 +1293,7 @@ export const useSyncStore = defineStore('sync', () => {
         canonical ? ({ ...command, entityId: canonical } as OutboxCommandInput) : command,
         context,
       )
+      storageFailureToldOn = ''
       showsQueued = true
       pendingCount.value = yield* countDurableWork().pipe(
         Effect.orElseSucceed(() => pendingCount.value),
@@ -1346,6 +1360,7 @@ export const useSyncStore = defineStore('sync', () => {
     return Effect.gen(function* () {
       if (!isReady() || inputs.length === 0) return unresolvedPublications(inputs)
       const results = yield* publishMovementCommandsPrimitive(inputs)
+      if (results.some((result) => result.outcome === 'published')) storageFailureToldOn = ''
       showsQueued = true
       // It is already queued: whoever saves it does not wait for the recount, only the sending does.
       void run(refreshIntentState())
@@ -1386,16 +1401,10 @@ export const useSyncStore = defineStore('sync', () => {
     return Effect.gen(function* () {
       if (isReadOnlyDemoActive() || !isReady()) return null
       const view = yield* acceptDurableIntentPrimitive(input)
+      storageFailureToldOn = ''
       yield* refreshIntentState()
       return view
-    }).pipe(
-      Effect.catchTag('ClientStorageError', (error) =>
-        Effect.sync(() => {
-          surfaceEnqueueError(error)
-          return null
-        }),
-      ),
-    )
+    }).pipe(Effect.catchTag('ClientStorageError', surfaceStorageError))
   }
 
   /** Accepts an intent only after its record and fixed targets are durable. */
@@ -1438,6 +1447,7 @@ export const useSyncStore = defineStore('sync', () => {
     return Effect.gen(function* () {
       if (isReadOnlyDemoActive() || !isReady()) return null
       const result = yield* publishIntentCommandsPrimitive(id, commands)
+      if (result.published.length > 0) storageFailureToldOn = ''
       yield* refreshIntentState()
       if (result.published.length > 0) void syncNow()
       return result
@@ -1448,12 +1458,7 @@ export const useSyncStore = defineStore('sync', () => {
           return null
         }),
       ),
-      Effect.catchTag('ClientStorageError', (error) =>
-        Effect.sync(() => {
-          surfaceEnqueueError(error)
-          return null
-        }),
-      ),
+      Effect.catchTag('ClientStorageError', surfaceStorageError),
     )
   }
 
@@ -1688,14 +1693,7 @@ export const useSyncStore = defineStore('sync', () => {
       const { view } = yield* acceptOrReadDurableIntent(input)
       yield* refreshIntentState()
       return view
-    }).pipe(
-      Effect.catchTag('ClientStorageError', (error) =>
-        Effect.sync(() => {
-          surfaceEnqueueError(error)
-          return null
-        }),
-      ),
-    )
+    }).pipe(Effect.catchTag('ClientStorageError', surfaceStorageError))
   }
 
   function deleteIntentEffect(id: string): SyncEffect<boolean> {

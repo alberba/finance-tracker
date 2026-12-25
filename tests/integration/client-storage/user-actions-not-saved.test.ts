@@ -181,6 +181,7 @@ const movement = {
   amount: 12,
 }
 const MOVEMENT = 'No se pudo guardar el movimiento. Inténtalo de nuevo.'
+const NOT_ON_DEVICE = 'No se pudo guardar la vinculación en este dispositivo.'
 const select = (ids: string[]) => (useUiStore().ui.txSelectedIds = ids)
 
 const buyNewSymbol = () =>
@@ -748,7 +749,9 @@ it.each<[string, Date, () => Promise<unknown>]>([
     vi.setSystemTime(today)
     breakQueue()
     await generate()
-    expect(toasts.at(-1)).toMatch('No se pudo encolar el cambio')
+    await useSyncStore().syncNow()
+    await useSyncStore().syncNow()
+    expect(toasts.filter((message) => message.includes(NOT_ON_DEVICE))).toHaveLength(1)
     expect(shown().pendingMovements).toEqual([])
     vi.mocked(IDBDatabase.prototype.transaction).mockRestore()
 
@@ -762,3 +765,52 @@ it.each<[string, Date, () => Promise<unknown>]>([
     expect(shown().pendingMovements).toHaveLength(1)
   },
 )
+
+it('un cambio a medias que no se puede guardar avisa una vez al día, hasta que un guardado funcione', async () => {
+  const told = () => toasts.filter((message) => message.startsWith('No se pudo encolar')).length
+  const cycles = async () => {
+    for (let cycle = 0; cycle < 3; cycle += 1) await useSyncStore().syncNow()
+  }
+
+  // The rule is accepted, and what it generates cannot be stored after it.
+  const { transaction } = IDBDatabase.prototype
+  let writes = 0
+  vi.spyOn(IDBDatabase.prototype, 'transaction').mockImplementation(function (
+    this: IDBDatabase,
+    stores,
+    mode,
+  ) {
+    if (mode === 'readwrite' && this.name.includes('outbox') && (writes += 1) > 1)
+      throw new DOMException('Sin espacio', 'QuotaExceededError')
+    return transaction.call(this, stores, mode)
+  })
+  const added = await useRecurringStore().addRule({
+    type: 'expense',
+    accountId: 'nomina',
+    categoryId: 'ocio',
+    description: 'Alquiler',
+    amount: 900,
+    frequency: 'yearly',
+    interval: 1,
+    startDate: '2026-03-15',
+  })
+  expect(added).toBe(true)
+  await cycles()
+  expect(told()).toBe(1)
+
+  vi.setSystemTime(new Date(2026, 2, 21))
+  await cycles()
+  expect(told()).toBe(2)
+
+  // What the user asks for is told every time.
+  const [due] = useRecurringStore().openPendingMovements
+  expect(await useRecurringStore().confirmPending(due!.id)).toMatchObject({ accepted: false })
+  expect(told()).toBe(3)
+
+  vi.mocked(IDBDatabase.prototype.transaction).mockRestore()
+  await cycles()
+  breakQueue()
+  // The next occurrence, with the same day on the clock.
+  await useRecurringStore().refreshPending('2027-03-16')
+  expect(told()).toBe(4)
+})
