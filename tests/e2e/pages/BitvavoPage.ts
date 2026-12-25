@@ -11,7 +11,7 @@ export class BitvavoPage {
     return this.page.getByRole('dialog', { name: 'Bitvavo', exact: true })
   }
   async open() {
-    await this.tracker.openSettings()
+    await this.tracker.openSettings('Conexiones')
     await this.page
       .locator('#settings')
       .getByRole('button', { name: 'Bitvavo', exact: true })

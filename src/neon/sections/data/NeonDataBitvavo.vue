@@ -70,7 +70,7 @@ async function importAll(): Promise<void> {
     <template v-else-if="!configured">
       <p class="text-soft text-[15px]">Conecta antes tu cuenta de Bitvavo en Configuración.</p>
       <a
-        :href="getPathFromSection('settings')"
+        :href="`${getPathFromSection('settings')}#conexiones`"
         class="text-text outline-accent rounded-pill text-note px-group inline-flex min-h-11 items-center self-start font-extrabold underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2"
       >
         Ir a Configuración

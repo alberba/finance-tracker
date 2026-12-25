@@ -17,10 +17,7 @@ test.describe('Configuración', () => {
       await expect(
         section(page).getByRole('heading', { name: 'Configuración', level: 1 }),
       ).toBeVisible()
-      const index = section(page).getByRole('navigation', { name: 'Índice de configuración' })
-      await expect(index.getByRole('link', { name: /Cuentas/ })).toBeVisible()
-
-      await index.getByRole('link', { name: 'Preferencias' }).click()
+      await tracker.openSettings('Preferencias')
       const year = section(page).getByLabel('Año de trabajo')
       const current = await year.inputValue()
       await year.fill('1999')
@@ -46,6 +43,73 @@ test.describe('Configuración', () => {
       await expect(section(page).getByLabel('Moneda')).toHaveValue('USD')
     },
   )
+
+  test('enseña un bloque cada vez y no pierde lo que está a medio escribir', async ({
+    page,
+    tracker,
+  }) => {
+    const heading = (name: string) => section(page).getByRole('heading', { name, level: 2 })
+    const field = section(page).getByLabel(/^Saldo inicial de /)
+    await tracker.openSettings()
+    await expect(heading('Cuentas')).toBeVisible()
+    await expect(heading('Categorías')).toBeHidden()
+    await field.nth(0).fill('abc')
+    await field.nth(1).fill('750')
+
+    // The field left halfway is saved; what cannot be saved waits as typed.
+    const saved = expectSyncCommand(
+      page,
+      (command) =>
+        command.action === 'update' &&
+        command.entityType === 'account' &&
+        command.patch.openingBalance === 750,
+    )
+    await tracker.openSettings('Categorías')
+    await saved
+    await expect(heading('Categorías')).toBeFocused()
+    await expect(heading('Cuentas')).toBeHidden()
+    await expect(tracker.settingsIndexLink('Categorías')).toHaveAttribute('aria-current')
+    await expect(tracker.settingsIndexLink('Cuentas')).not.toHaveAttribute('aria-current')
+
+    await page.goBack()
+    await expect(heading('Cuentas')).toBeFocused()
+    await expect(field.nth(0)).toHaveValue('abc')
+    await expect(field.nth(0)).toHaveAccessibleDescription('El saldo inicial no es un número.')
+    await expect(field.nth(1)).toHaveValue(/^750,00/)
+
+    // «Adelante» with the field still focused leaves it like a click does.
+    const again = expectSyncCommand(
+      page,
+      (command) =>
+        command.action === 'update' &&
+        command.entityType === 'account' &&
+        command.patch.openingBalance === 800,
+    )
+    await field.nth(1).fill('800')
+    await page.goForward()
+    await again
+    await expect(heading('Categorías')).toBeFocused()
+
+    await tracker.reload()
+    await expect(heading('Categorías')).toBeVisible()
+    await expect(heading('Cuentas')).toBeHidden()
+  })
+
+  test('«Atrás» con una hoja abierta la conserva y cambia de bloque al cerrarla', async ({
+    page,
+    tracker,
+  }) => {
+    await tracker.openSettings('Activos')
+    await tracker.openSettings('Cuentas')
+    await section(page).getByRole('button', { name: 'Añadir cuenta' }).click()
+    const panel = page.getByRole('dialog', { name: 'Nueva cuenta' })
+    await panel.getByLabel('Nombre').fill('Cuenta Vacaciones')
+    await page.goBack()
+    await expect(page).toHaveURL(/#activos$/)
+    await expect(panel.getByLabel('Nombre')).toHaveValue('Cuenta Vacaciones')
+    await panel.getByRole('button', { name: 'Cancelar' }).click()
+    await expect(section(page).getByRole('heading', { name: 'Activos', level: 2 })).toBeFocused()
+  })
 
   test('edita una cuenta en su fila y ve el total al recargar', async ({ page, tracker }) => {
     await tracker.openSettings()
@@ -85,7 +149,7 @@ test.describe('Configuración', () => {
     page,
     tracker,
   }) => {
-    await tracker.openSettings()
+    await tracker.openSettings('Activos')
     await splitFundInstrument(page)
     const row = section(page)
       .locator('[data-asset-id]')
@@ -165,12 +229,15 @@ test.describe('Configuración', () => {
     await expect(balance).toHaveAccessibleDescription('No se ha guardado.')
     await expect(balance).toHaveValue('750')
 
+    await tracker.openSettings('Activos')
     const ticker = section(page).locator('[data-asset-quote]').first()
     await ticker.fill('OTRO.DE')
     await ticker.press('Enter')
     await expect(ticker).toHaveAccessibleDescription('No se ha guardado.')
     await expect(ticker).toHaveValue('OTRO.DE')
 
+    await tracker.openSettings('Cuentas')
+    await expect(balance).toHaveValue('750')
     await remove.click()
     const confirm = page.getByRole('alertdialog', { name: '¿Eliminar Cuenta Vacaciones?' })
     await confirm.getByRole('button', { name: 'Eliminar cuenta' }).click()
