@@ -782,6 +782,39 @@ describe('round trip: recurring rules and pending movements', () => {
       })
     })
 
+    it('una a medias cuya regla rechazó el servidor no se cierra: su movimiento está guardado', async () => {
+      const opened = (trip = await openRent('2026-03-02'))
+      await opened.reload()
+      opened.setOffline(true)
+      const [{ accountId, categoryId }] = useRecurringStore().rules
+      await useRecurringStore().addRule({
+        type: 'expense',
+        accountId,
+        categoryId,
+        description: 'Gimnasio',
+        amount: 30,
+        frequency: 'monthly',
+        interval: 1,
+        startDate: '2026-03-01',
+      })
+      const gym = useRecurringStore().pendingMovements.find(
+        (item) => item.description === 'Gimnasio',
+      )!
+      await useRecurringStore().confirmPending(gym.id)
+      const created = (
+        (await opened.pending()) as Array<{ command: { commandId: string; entityType: string } }>
+      ).find(({ command }) => command.entityType === 'recurringRule')!
+      opened.rejectSyncCommand(created.command.commandId, 'Rechazada.')
+      opened.setOffline(false)
+      await opened.reboot()
+      await opened.reboot()
+
+      expect(await useRecurringStore().pendingConfirmationStatus(gym.id)).toMatchObject({
+        movementConfirmed: true,
+        pendingLinked: false,
+      })
+    })
+
     it.each([
       {
         cause: 'borró la regla',

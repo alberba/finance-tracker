@@ -115,6 +115,8 @@ que la cola de otro dispositivo encuentre sus cuentas y movimientos. El resto re
 ya borrada (ADR 0001), una copia de otra persona o una añadida sin reemplazar. Cada tabla queda en una
 versión posterior a todas las que tenía, así que un cambio o un borrado pendiente choca y se reaplica
 encima (ADR 0003). Lo que no está en la copia ya no existe: un cambio pendiente sobre ello se rechaza y se avisa.
+Un pendiente que se quedó a medio confirmar se vuelve a enlazar una sola vez cuando reaparece; si el servidor
+ya no tiene su movimiento, queda otra vez por confirmar.
 
 **Dos ediciones seguidas de la misma fila no chocan entre sí.** Ambas nacen sobre la versión que se
 veía, así que nunca viajan en el mismo envío: al confirmarse la primera, la misma transacción que la

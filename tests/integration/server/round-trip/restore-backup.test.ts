@@ -227,6 +227,129 @@ describe('round trip: restaurar una copia con otro dispositivo en uso', () => {
     ])
   })
 
+  describe('un pendiente creado aquí y confirmado mientras se restaura una copia anterior', () => {
+    /** The restoration lands between the movement and the link of its occurrence. */
+    async function confirmWhileRestoring(copy: string, description: string): Promise<void> {
+      const pending = useRecurringStore().openPendingMovements.find(
+        (item) => item.description === description && item.occurrenceDate === '2026-08-01',
+      )!
+      const link = trip.holdSync((commands) =>
+        (commands as Array<{ entityType: string; action: string }>).some(
+          ({ entityType, action }) => entityType === 'pendingMovement' && action === 'update',
+        ),
+      )
+      await useRecurringStore().confirmPending(pending.id)
+      void trip.syncStore.syncNow()
+      await link.entered
+      expect(await storedMovements()).toHaveLength(3)
+      await restore(copy)
+      link.release()
+      await vi.waitFor(async () => {
+        await trip.syncStore.syncNow()
+        expect(await trip.pending()).toEqual([])
+      })
+    }
+
+    const august = (state: State) =>
+      state.pendingMovements.filter(({ occurrenceDate }) => occurrenceDate === '2026-08-01')
+
+    it('vuelve a quedar por confirmar, sin un gasto que el servidor no tiene', async () => {
+      const copy = await exportCopy()
+      vi.setSystemTime(new Date('2026-08-02T10:00:00'))
+      await useRecurringStore().refreshPending()
+      await confirmWhileRestoring(copy, 'Alquiler')
+      await useRecurringStore().refreshPending()
+
+      const state = await trip.reload()
+
+      expect(listed(state)).toEqual(['Cine 50', 'Súper 50'])
+      expect(august(state)).toMatchObject([{ status: 'pending', transactionId: null }])
+      expect(trip.syncStore.failedIntentCount).toBe(0)
+    })
+
+    it('si otro dispositivo lo confirma después, solo queda su gasto', async () => {
+      const copy = await exportCopy()
+      vi.setSystemTime(new Date('2026-08-02T10:00:00'))
+      await useRecurringStore().refreshPending()
+      await confirmWhileRestoring(copy, 'Alquiler')
+      const row = { accountId: 'banco', categoryId: 'casa', type: 'expense', currency }
+      await trip.asOtherDevice([
+        {
+          commandId: 'gasto-del-otro',
+          action: 'create',
+          entityType: 'transaction',
+          data: { ...row, id: 'otro', date: '2026-08-01', description: 'Alquiler', amount: 710 },
+        },
+        {
+          commandId: 'pendiente-del-otro',
+          action: 'create',
+          entityType: 'pendingMovement',
+          data: {
+            ...row,
+            id: 'agosto-del-otro',
+            recurringRuleId: 'alquiler',
+            dueDate: '2026-08-01',
+            description: 'Alquiler',
+            amount: 710,
+            status: 'confirmed',
+            transactionId: 'otro',
+          },
+        },
+      ])
+
+      const state = await trip.reload()
+
+      expect(listed(state)).toEqual(['Alquiler 710', 'Cine 50', 'Súper 50'])
+      expect(august(state)).toMatchObject([{ status: 'confirmed', transactionId: 'otro' }])
+      expect(trip.syncStore.failedIntentCount).toBe(0)
+    })
+
+    it('si la copia tampoco tiene su regla, no queda nada de él', async () => {
+      const copy = await exportCopy()
+      vi.setSystemTime(new Date('2026-08-02T10:00:00'))
+      await useRecurringStore().addRule({
+        type: 'expense',
+        accountId: 'banco',
+        categoryId: 'casa',
+        description: 'Gimnasio',
+        amount: 30,
+        frequency: 'monthly',
+        interval: 1,
+        startDate: '2026-08-01',
+      })
+      await confirmWhileRestoring(copy, 'Gimnasio')
+
+      const state = await trip.reload()
+
+      expect(listed(state)).toEqual(['Cine 50', 'Súper 50'])
+      expect(state.recurringRules.map(({ id }) => id)).toEqual(['alquiler'])
+      const waiting = (await trip.intents()).map(({ intent }) => intent.kind)
+      expect(waiting).not.toContain('pendingConfirmation')
+    })
+
+    it('si el servidor lo rechaza por otra causa, no se reenvía en cada sincronización', async () => {
+      const copy = await exportCopy()
+      vi.setSystemTime(new Date('2026-08-02T10:00:00'))
+      await useRecurringStore().refreshPending()
+      await confirmWhileRestoring(copy, 'Alquiler')
+      const network = vi.mocked(fetch).getMockImplementation()!
+      let links = 0
+      vi.mocked(fetch).mockImplementation(async (url, init) => {
+        const { commands = [] } = JSON.parse(String(init?.body ?? '{}'))
+        const [{ commandId, entityType, action } = {} as Record<string, string>] = commands
+        if (entityType !== 'pendingMovement' || action !== 'update') return network(url, init)
+        links += 1
+        const results = [{ commandId, status: 'rejected', message: 'Rechazada.' }]
+        return new Response(JSON.stringify({ results, revision: 0, halted: false }))
+      })
+      await useRecurringStore().refreshPending()
+      await trip.reload()
+      await trip.reload()
+
+      expect(links).toBe(1)
+    })
+  })
+
   it('el dispositivo queda como el servidor: sin lo posterior a la copia y sin repetidos', async () => {
     const copy = await exportCopy()
     await addExpense('Posterior', 5)
