@@ -17,10 +17,7 @@ test.describe('Configuración', () => {
       await expect(
         section(page).getByRole('heading', { name: 'Configuración', level: 1 }),
       ).toBeVisible()
-      const index = section(page).getByRole('navigation', { name: 'Índice de configuración' })
-      await expect(index.getByRole('link', { name: /Cuentas/ })).toBeVisible()
-
-      await index.getByRole('link', { name: 'Preferencias' }).click()
+      await tracker.openSettings('Preferencias')
       const year = section(page).getByLabel('Año de trabajo')
       const current = await year.inputValue()
       await year.fill('1999')
@@ -55,7 +52,7 @@ test.describe('Configuración', () => {
     page,
     tracker,
   }) => {
-    await tracker.openSettings()
+    await tracker.openSettings('Preferencias')
     const currency = section(page).getByLabel('Moneda')
     const dialog = page.getByRole('alertdialog', { name: '¿Cambiar a US$?' })
     const cancel = dialog.getByRole('button', { name: 'Cancelar' })
@@ -80,7 +77,7 @@ test.describe('Configuración', () => {
     await expect(currency).toBeFocused()
 
     await tracker.reload()
-    await tracker.openSettings()
+    await tracker.openSettings('Preferencias')
     await expect(currency).toHaveValue('EUR')
   })
 
@@ -88,7 +85,7 @@ test.describe('Configuración', () => {
     page,
     tracker,
   }) => {
-    await tracker.openSettings()
+    await tracker.openSettings('Preferencias')
     const currency = section(page).getByLabel('Moneda')
     await section(page).getByRole('button', { name: 'Puesta en marcha' }).click()
     const setup = page.locator('[data-setup]')
@@ -106,13 +103,22 @@ test.describe('Configuración', () => {
     page,
     tracker,
   }) => {
-    await tracker.openSettings()
+    await tracker.openSettings('Preferencias')
     const currency = section(page).getByLabel('Moneda')
     await currency.fill('usd')
+    // «Atrás» to another apartado asks, with the field still on screen.
     await page.goBack()
+    const dialog = page.getByRole('alertdialog', { name: '¿Cambiar a US$?' })
+    await dialog.getByRole('button', { name: 'Cancelar' }).click()
+    await expect(section(page).getByRole('heading', { name: 'Cuentas', level: 2 })).toBeFocused()
+
+    await tracker.openSettings('Preferencias')
+    await currency.fill('usd')
+    // Out of Configuración: past the entry of the first apartado.
+    await page.evaluate(() => history.go(-2))
     await expect(page.locator('#toast')).toHaveText('No se ha cambiado la moneda.')
 
-    await tracker.openSettings()
+    await tracker.openSettings('Preferencias')
     await expect(currency).toHaveValue('EUR')
   })
 
@@ -154,7 +160,7 @@ test.describe('Configuración', () => {
     page,
     tracker,
   }) => {
-    await tracker.openSettings()
+    await tracker.openSettings('Activos')
     await splitFundInstrument(page)
     const row = section(page)
       .locator('[data-asset-id]')
@@ -234,12 +240,15 @@ test.describe('Configuración', () => {
     await expect(balance).toHaveAccessibleDescription('No se ha guardado.')
     await expect(balance).toHaveValue('750')
 
+    await tracker.openSettings('Activos')
     const ticker = section(page).locator('[data-asset-quote]').first()
     await ticker.fill('OTRO.DE')
     await ticker.press('Enter')
     await expect(ticker).toHaveAccessibleDescription('No se ha guardado.')
     await expect(ticker).toHaveValue('OTRO.DE')
 
+    await tracker.openSettings('Cuentas')
+    await expect(balance).toHaveValue('750')
     await remove.click()
     const confirm = page.getByRole('alertdialog', { name: '¿Eliminar Cuenta Vacaciones?' })
     await confirm.getByRole('button', { name: 'Eliminar cuenta' }).click()
@@ -331,5 +340,103 @@ test.describe('Configuración', () => {
     await confirm.getByRole('button', { name: 'Eliminar regla' }).click()
     await expect(history).toBeHidden()
     await expect(rule).toHaveCount(0)
+  })
+
+  test('enseña un bloque cada vez y no pierde lo que está a medio escribir', async ({
+    page,
+    tracker,
+  }) => {
+    const heading = (name: string) => section(page).getByRole('heading', { name, level: 2 })
+    const field = section(page).getByLabel(/^Saldo inicial de /)
+    await tracker.openSettings()
+    await expect(heading('Cuentas')).toBeVisible()
+    await expect(heading('Categorías')).toBeHidden()
+    await field.nth(0).fill('abc')
+    await field.nth(1).fill('750')
+
+    // The field left halfway is saved; what cannot be saved waits as typed.
+    const saved = expectSyncCommand(
+      page,
+      (command) =>
+        command.action === 'update' &&
+        command.entityType === 'account' &&
+        command.patch.openingBalance === 750,
+    )
+    await tracker.openSettings('Categorías')
+    await saved
+    await expect(heading('Categorías')).toBeFocused()
+    await expect(heading('Cuentas')).toBeHidden()
+    await expect(tracker.settingsIndexLink('Categorías')).toHaveAttribute('aria-current')
+    await expect(tracker.settingsIndexLink('Cuentas')).not.toHaveAttribute('aria-current')
+
+    await page.getByRole('link', { name: 'Saltar al contenido' }).press('Enter')
+    await expect(page).toHaveURL(/#app-main$/)
+    await expect(heading('Categorías')).toBeVisible()
+    await page.goBack()
+    await expect(page).toHaveURL(/#categorias$/)
+
+    await page.goBack()
+    await expect(heading('Cuentas')).toBeFocused()
+    await expect(field.nth(0)).toHaveValue('abc')
+    await expect(field.nth(0)).toHaveAccessibleDescription('El saldo inicial no es un número.')
+    await expect(field.nth(1)).toHaveValue(/^750,00/)
+
+    // «Adelante» with the field still focused leaves it like a click does.
+    const again = expectSyncCommand(
+      page,
+      (command) =>
+        command.action === 'update' &&
+        command.entityType === 'account' &&
+        command.patch.openingBalance === 800,
+    )
+    await field.nth(1).fill('800')
+    await page.goForward()
+    await again
+    await expect(heading('Categorías')).toBeFocused()
+
+    await tracker.reload()
+    await expect(heading('Categorías')).toBeVisible()
+    await expect(heading('Cuentas')).toBeHidden()
+  })
+
+  test('«Atrás» con una hoja abierta la conserva y cambia de bloque al cerrarla', async ({
+    page,
+    tracker,
+  }) => {
+    await tracker.openSettings('Activos')
+    await tracker.openSettings('Cuentas')
+    await section(page).getByRole('button', { name: 'Añadir cuenta' }).click()
+    const panel = page.getByRole('dialog', { name: 'Nueva cuenta' })
+    await panel.getByLabel('Nombre').fill('Cuenta Vacaciones')
+    await page.goBack()
+    await expect(page).toHaveURL(/#activos$/)
+    await expect(panel.getByLabel('Nombre')).toHaveValue('Cuenta Vacaciones')
+    await panel.getByRole('button', { name: 'Cancelar' }).click()
+    await expect(section(page).getByRole('heading', { name: 'Activos', level: 2 })).toBeFocused()
+  })
+
+  test('«Nueva categoría» la crea en el grupo elegido', async ({ page, tracker }) => {
+    // The link other sections use: straight to the apartado.
+    await tracker.openDashboard()
+    await page.goto('/configuracion#categorias')
+    await expect(section(page).getByRole('heading', { name: 'Categorías', level: 2 })).toBeVisible()
+    await expect(section(page).getByRole('textbox')).toHaveCount(0)
+    await section(page).getByRole('button', { name: 'Nueva categoría' }).click()
+    await expect(section(page).getByLabel('Nueva categoría de gastos')).toBeFocused()
+    await page.keyboard.type('Boda')
+    await section(page).getByRole('radio', { name: 'Ahorro' }).click()
+    const created = expectSyncCommand(
+      page,
+      (command) =>
+        command.action === 'create' &&
+        command.entityType === 'category' &&
+        command.data.name === 'Boda' &&
+        command.data.kind === 'saving',
+    )
+    await section(page).getByRole('button', { name: 'Añadir', exact: true }).click()
+    await created
+    await expect(
+      section(page).getByRole('list', { name: 'Categorías de ahorro' }).getByText('Boda'),
+    ).toBeVisible()
   })
 })

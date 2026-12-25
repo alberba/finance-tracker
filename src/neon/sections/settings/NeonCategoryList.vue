@@ -7,23 +7,28 @@ import type { BudgetType } from '../../../scripts/types'
 import { useSettingsStore } from '../../../stores/settings'
 import NeonButton from '../../ui/NeonButton.vue'
 import { blockedDeletion, type PendingDeletion } from './deletion'
+import NeonCategoryAdd from './NeonCategoryAdd.vue'
 import NeonDeleteButton from './NeonDeleteButton.vue'
 import NeonSettingsField from './NeonSettingsField.vue'
 
 // One list of categories in the order the
 // selects show them. A row unfolds to rename it, change its emoji, move it or
 // remove it, and stays unfolded while it moves; a new one goes at the end.
-const props = defineProps<{
-  title: string
-  /** «de ingresos», for the names of controls. */
-  noun: string
-  kind: BudgetType
-  tags: CategoryTagViewModel[]
-}>()
+const props = withDefaults(
+  defineProps<{
+    title: string
+    /** «de ingresos», for the names of controls. */
+    noun: string
+    kind: BudgetType
+    tags: CategoryTagViewModel[]
+    /** Whether it ends with the field for a new one. */
+    addable?: boolean
+  }>(),
+  { addable: true },
+)
 const emit = defineEmits<{ ask: [deletion: PendingDeletion] }>()
 
 const settingsStore = useSettingsStore()
-const name = ref('')
 const editing = ref<string | null>(null)
 const emoji = ref('')
 const newName = ref('')
@@ -34,20 +39,8 @@ const ICON_BUTTON =
   'bg-panel2 text-muted outline-accent grid size-9 pointer-coarse:size-11 shrink-0 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-40 pointer-fine:hover:text-text motion-safe:transition-transform motion-safe:duration-140 motion-safe:active:scale-[0.96]'
 
 type Field = InstanceType<typeof NeonSettingsField>
-const newField = useTemplateRef<Field>('newField')
 // Only the unfolded row has it, so the list holds one at most.
 const renameField = useTemplateRef<Field[]>('renameField')
-
-const adding = ref(false)
-
-async function add(): Promise<void> {
-  if (adding.value || !newField.value?.validate()) return
-  adding.value = true
-  const added = await settingsStore
-    .addCategory(props.kind, name.value)
-    .finally(() => (adding.value = false))
-  if (added) name.value = ''
-}
 
 function edit(tag: CategoryTagViewModel): void {
   editing.value = editing.value === tag.id ? null : tag.id
@@ -211,18 +204,11 @@ function askDelete(tag: CategoryTagViewModel): void {
         </div>
       </li>
     </ol>
-    <div
-      class="border-line gap-item pbs-sibling grid grid-cols-[minmax(0,1fr)_auto] items-start border-t"
-    >
-      <NeonSettingsField
-        ref="newField"
-        v-model="name"
-        :check="(value) => settingsStore.categoryNameProblem(kind, value)"
-        :label="`Nueva categoría ${noun}`"
-        placeholder="Nueva categoría"
-        @keydown.enter="add"
-      />
-      <NeonButton @click="add">Añadir</NeonButton>
-    </div>
+    <NeonCategoryAdd
+      v-if="addable"
+      :kind="kind"
+      :noun="noun"
+      class="border-line pbs-sibling border-t"
+    />
   </div>
 </template>

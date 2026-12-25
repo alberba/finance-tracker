@@ -28,6 +28,7 @@ import { BARE_BLOCK } from './settings-layout'
 import { MOBILE_CARD, PRESS } from './table-styles'
 import {
   assetMeta,
+  CATEGORY_KINDS,
   investmentRulesTable,
   mobileIndex,
   ruleMeta,
@@ -158,19 +159,8 @@ onMounted(() => {
 })
 
 // ---- Categorías ----
-const CATEGORY_TABS = [
-  { kind: 'income', tagsKey: 'incomeCategories', label: 'Ingresos', noun: 'de ingresos' },
-  { kind: 'expense', tagsKey: 'expenseCategories', label: 'Gastos', noun: 'de gastos' },
-  { kind: 'saving', tagsKey: 'savingCategories', label: 'Ahorro', noun: 'de ahorro' },
-  { kind: 'investment', tagsKey: 'investmentCategories', label: 'Inversión', noun: 'de inversión' },
-] as const satisfies ReadonlyArray<{
-  kind: BudgetType
-  tagsKey: 'incomeCategories' | 'expenseCategories' | 'savingCategories' | 'investmentCategories'
-  label: string
-  noun: string
-}>
 const categoryTab = ref<BudgetType>('expense')
-const category = computed(() => CATEGORY_TABS.find((tab) => tab.kind === categoryTab.value)!)
+const category = computed(() => CATEGORY_KINDS.find((tab) => tab.kind === categoryTab.value)!)
 
 // ---- Recurrentes ----
 const ruleRows = computed(() =>
@@ -369,7 +359,7 @@ function newRule(): void {
         class="bg-panel2 rounded-pill gap-bond p-bond flex w-fit max-w-full justify-self-center"
       >
         <button
-          v-for="tab in CATEGORY_TABS"
+          v-for="tab in CATEGORY_KINDS"
           :key="tab.kind"
           type="button"
           class="rounded-pill text-note px-item min-h-9 font-extrabold pointer-coarse:min-h-11"

@@ -2,7 +2,7 @@
 import { baseCurrencyOf } from '../../../domain/investment/exchange-rates'
 import { lastReportOutcome } from '../../../lib/client/report-observations'
 import { useScreenDiagnostic } from '../../reports/use-report-diagnostic'
-import { computed, nextTick, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, provide, ref } from 'vue'
 
 import { useMediaQuery } from '../../../composables/useMediaQuery'
 import { usePriceSourceRequest } from '../../../composables/usePriceSourceRequest'
@@ -13,6 +13,7 @@ import { accountsOfKind } from '../../../lib/accounts'
 import { useFinancialStateStore } from '../../../stores/financial-state'
 import { useRecurringStore } from '../../../stores/recurring'
 import { useStockEventsStore } from '../../../stores/stockevents'
+import { isDemoMode } from '../../../scripts/demo-mode'
 import { useUiStore } from '../../../stores/ui'
 import NeonConfirmDialog from '../../ui/NeonConfirmDialog.vue'
 import { FRAME_QUERY } from '../../ui/sheet-drag'
@@ -27,8 +28,10 @@ import NeonRulesBlock from './NeonRulesBlock.vue'
 import NeonSecurityBlock from './NeonSecurityBlock.vue'
 import NeonSettingsMobile from './NeonSettingsMobile.vue'
 import type { PendingDeletion } from './deletion'
-import { scrollToId, useScrollSpy } from './use-scroll-spy'
+import { OPEN_BLOCK } from './settings-layout'
+import { useSettingsPart } from './use-settings-part'
 import {
+  ACCOUNT_PART,
   accountsTable,
   alertsLabel,
   assetsTable,
@@ -41,9 +44,8 @@ import {
 } from './view-model'
 
 // Configuración (artboard «Configuración · 2560 px», #443):
-// one page with an index of its apartados on the left and, on the right, a
-// panel with each of them in turn. Tables edit in place; the index follows the
-// scroll and takes you to an apartado. The mobile frame gets its own
+// an index of its apartados on the left and, on the right, a panel with the one
+// the URL names. Tables edit in place. The mobile frame gets its own
 // composition of the same tables (NeonSettingsMobile, #444): it is the frame,
 // not the container, that decides, so its media query picks.
 withDefaults(defineProps<{ isActive?: boolean }>(), { isActive: false })
@@ -82,11 +84,14 @@ const alerts = computed(() => alertsLabel(assetRows.value.alerts))
 
 // «Acceso y seguridad» only exists where Better Auth is the sign-in.
 const { available: securityAvailable } = useSecuritySettings()
-const parts = computed(() =>
-  SETTINGS_PARTS.filter((part) => part.id !== 'seguridad' || securityAvailable.value),
-)
-const ids = computed(() => parts.value.map((part) => `cfg-${part.id}`))
-const current = useScrollSpy(ids)
+const parts = computed(() => [
+  ...SETTINGS_PARTS.filter((part) => part.id !== 'seguridad' || securityAvailable.value).map(
+    (part) => ({ ...part, count: counts.value[part.id] }),
+  ),
+  ...(isDemoMode() ? [] : [{ ...ACCOUNT_PART, count: null }]),
+])
+const current = useSettingsPart(parts)
+provide(OPEN_BLOCK, current)
 const diagnosticViews = {
   cuentas: 'accounts',
   activos: 'assets',
@@ -99,7 +104,7 @@ const diagnosticViews = {
   cuenta: 'account',
 } as const
 useScreenDiagnostic('settings', () => {
-  const view = desktopFrame.value ? current.value?.replace(/^cfg-/, '') : mobileView.value
+  const view = desktopFrame.value ? current.value : mobileView.value
   const subview =
     view && Object.hasOwn(diagnosticViews, view)
       ? diagnosticViews[view as keyof typeof diagnosticViews]
@@ -107,14 +112,14 @@ useScreenDiagnostic('settings', () => {
   return { subview, checks: [lastReportOutcome('settings', subview) ?? 'insufficient'] }
 })
 
-function goTo(id: SettingsPartId): void {
-  scrollToId(`cfg-${id}`)
-}
-
-// Presupuesto sends the user to an apartado through the old tab names.
+// Presupuesto also names the apartado this way: the mobile frame does not read the URL.
+// It is taken once, so the next visit starts at the index.
 const FROM_TAB: Record<string, SettingsPartId> = {
   categories: 'categorias',
 }
+const fromTab = FROM_TAB[uiStore.settingsTab]
+uiStore.settingsTab = 'accounts'
+if (fromTab && !desktopFrame.value) mobileView.value = fromTab
 
 onMounted(async () => {
   if (priceSource && desktopFrame.value) {
@@ -128,13 +133,6 @@ onMounted(async () => {
   // The watchlists feed the Stock Events lists the accounts and assets show.
   await stockEventsStore.initializeCredential()
   if (stockEventsStore.credentialConfigured) await stockEventsStore.loadWatchlists()
-  if (priceSource) return
-  const target = FROM_TAB[uiStore.settingsTab]
-  if (target && !desktopFrame.value) mobileView.value = target
-  else if (target) {
-    await nextTick()
-    goTo(target)
-  }
 })
 
 const deletion = ref<PendingDeletion | null>(null)
@@ -188,16 +186,15 @@ function confirmDeletion(): void {
       >
         Configuración
       </h1>
-      <button
+      <a
         v-if="alerts"
-        type="button"
+        href="#activos"
         class="text-text outline-accent gap-sibling px-group inline-flex min-h-11 items-center text-[14px] font-extrabold underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2"
         data-settings-alerts
-        @click="goTo('activos')"
       >
         <span class="bg-accent size-2 rounded-full" aria-hidden="true" />
         {{ alerts }}
-      </button>
+      </a>
     </header>
 
     <div v-if="desktopFrame" class="gap-card grid items-start @3xl:grid-cols-[232px_minmax(0,1fr)]">
@@ -208,15 +205,14 @@ function confirmDeletion(): void {
         <a
           v-for="part in parts"
           :key="part.id"
-          :href="`#cfg-${part.id}`"
+          :href="`#${part.id}`"
           class="outline-accent rounded-field gap-sibling px-group flex min-h-[46px] shrink-0 items-center text-[15px] focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:transition-transform motion-safe:duration-160 motion-safe:active:scale-[0.97]"
           :class="
-            current === `cfg-${part.id}`
+            current === part.id
               ? 'bg-nav-active-bg text-nav-active-text font-bold'
               : 'text-soft pointer-fine:hover:bg-panel2 font-semibold'
           "
-          :aria-current="current === `cfg-${part.id}` ? 'location' : undefined"
-          @click.prevent="goTo(part.id)"
+          :aria-current="current === part.id ? 'location' : undefined"
         >
           <svg
             class="size-5 shrink-0"
@@ -232,11 +228,11 @@ function confirmDeletion(): void {
           </svg>
           <span class="min-w-0 flex-1 truncate">{{ part.label }}</span>
           <span
-            v-if="counts[part.id] !== null"
+            v-if="part.count !== null"
             class="text-muted text-meta shrink-0 font-bold"
             :data-settings-count="part.id"
           >
-            {{ counts[part.id] }}
+            {{ part.count }}
           </span>
         </a>
       </nav>

@@ -62,7 +62,7 @@ y 390×844 si cambia la maquetación:
 
 ```sh
 bun run shot /configuracion --width 1440 --height 900 \
-  --step "click:Bitvavo" --step "drag:1210,150>260,300" \
+  --step "click:Conexiones" --step "click:Bitvavo" --step "drag:1210,150>260,300" \
   --video captures/bitvavo-despues.webm
 ```
 
@@ -74,7 +74,7 @@ git worktree add ../finance-antes origin/main
 (cd ../finance-antes && bun run setup:worktree)
 # arranca allí su servidor (bun run dev:worktree) y mira su URL con bun run dev:status
 bun run shot /configuracion --width 1440 --height 900 \
-  --step "click:Bitvavo" --step "drag:1210,150>260,300" \
+  --step "click:Conexiones" --step "click:Bitvavo" --step "drag:1210,150>260,300" \
   --base http://localhost:<puerto> --video captures/bitvavo-antes.webm
 ```
 
