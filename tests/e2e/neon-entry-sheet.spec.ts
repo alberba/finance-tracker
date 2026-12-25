@@ -299,6 +299,8 @@ test.describe('Mini modal de alta', () => {
     // It shrinks to stay whole, with its currency sign.
     const currency = amount.locator('xpath=preceding-sibling::span')
     await expect.poll(async () => (await currency.boundingBox())!.x).toBeGreaterThanOrEqual(0)
+    // Nothing is left out, so its start does not fade.
+    await expect(amount.locator('xpath=..')).toHaveCSS('mask-image', 'none')
 
     for (let key = 0; key < 4; key += 1) await amount.press('Backspace')
     await expect(amount).toHaveValue('123.456')
