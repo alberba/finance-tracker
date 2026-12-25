@@ -159,13 +159,13 @@ const iconButton =
               </svg>
             </button>
             <span
-              class="border-ctrl-line bg-panel rounded-field gap-bond px-sibling flex min-h-11 w-26 items-center border"
+              class="border-ctrl-line bg-panel rounded-field gap-bond px-item flex min-h-11 w-26 items-center border"
             >
               <input
                 :value="shareText(row.id)"
                 inputmode="decimal"
                 :aria-label="`Al mes para ${row.name}`"
-                class="font-display text-text min-w-0 flex-1 bg-transparent text-end text-[15px] font-semibold outline-none pointer-coarse:min-h-11"
+                class="font-display text-text min-w-0 flex-1 bg-transparent text-end text-[16px] font-semibold outline-none pointer-coarse:min-h-11"
                 @input="type(row.id, ($event.target as HTMLInputElement).value)"
               />
               <span class="text-muted text-[14px]" aria-hidden="true">{{ currencySymbol }}</span>
