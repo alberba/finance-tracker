@@ -116,7 +116,7 @@ import {
   watchSyncConnection,
   withSyncLock,
 } from '../lib/client/sync-connection'
-import type { State } from '../scripts/types'
+import type { State, Transaction } from '../scripts/types'
 import { todayISO } from '../scripts/utils'
 import { projectSyncState, type SyncBootstrap } from '../lib/client/state-projection'
 import { noteBootstrapEtag, takeEarlyBootstrap } from '../lib/client/early-bootstrap'
@@ -1830,18 +1830,21 @@ export const useSyncStore = defineStore('sync', () => {
     const shown = new Map(
       useFinancialStateStore(ownPinia).transactions.map((row) => [row.id, row] as const),
     )
-    const confirmed: Array<[row: { version?: number }, version: number]> = []
+    const confirmed: Array<[row: Transaction, entity: { version: number; createdAt?: string }]> = []
     for (const [index, { command }] of batch.entries()) {
       const result = results[index]
       if (result?.status !== 'applied') return false
       if (!('entityType' in command) || command.entityType !== 'transaction') return false
       if (command.action === 'remove') continue
-      const entity = result.entity as { id: string; version: number } | undefined
+      const entity = result.entity as
+        { id: string; version: number; createdAt?: string } | undefined
       const row = entity && shown.get(entity.id)
       if (!row || entity.version !== (row.version ?? 0) + 1) return false
-      confirmed.push([row, entity.version])
+      confirmed.push([row, entity])
     }
-    for (const [row, version] of confirmed) row.version = version
+    // `createdAt` places it in its day.
+    for (const [row, { version, createdAt }] of confirmed)
+      Object.assign(row, { version, createdAt })
     return true
   }
 

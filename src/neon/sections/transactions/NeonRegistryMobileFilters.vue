@@ -100,6 +100,12 @@ const chipClass =
 const fieldClass =
   'bg-panel border-ctrl-line text-text outline-accent rounded-field min-h-[46px] w-full min-w-0 border px-group text-[16px] font-bold focus-visible:outline-2 focus-visible:outline-offset-2'
 const labelClass = 'text-muted text-label tracking-label font-extrabold uppercase'
+
+/** «Limpiar» leaves with the last filter: the focus goes on to the button beside it. */
+function clearAll({ currentTarget }: Event): void {
+  ;((currentTarget as HTMLElement).nextElementSibling as HTMLElement).focus()
+  emit('clear')
+}
 </script>
 
 <template>
@@ -236,7 +242,7 @@ const labelClass = 'text-muted text-label tracking-label font-extrabold uppercas
       </fieldset>
     </div>
     <template #footer>
-      <NeonButton v-if="sheetCount" @click="emit('clear')">Limpiar</NeonButton>
+      <NeonButton v-if="sheetCount" @click="clearAll">Limpiar</NeonButton>
       <NeonButton variant="primary" @click="open = false">
         Ver {{ shownCount }} {{ shownCount === 1 ? 'movimiento' : 'movimientos' }}
       </NeonButton>

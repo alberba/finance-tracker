@@ -71,3 +71,32 @@ it('los gastos de un mismo día salen del último apuntado al primero, antes y d
   await trip.reboot()
   expect(listed()).toEqual(written)
 })
+
+it('no saltan mientras la cola se envía a trozos ni al deshacer un borrado', async () => {
+  await write('pan')
+  await trip.reload()
+  trip.setOffline(true)
+  const names = ['uno', 'dos', 'tres', 'cuatro', 'cinco', 'seis', 'siete']
+  for (const name of names) await write(name)
+  const written = [...names.toReversed(), 'pan']
+
+  const rest = trip.holdSync((commands) => JSON.stringify(commands).includes('seis'))
+  trip.setOffline(false)
+  vi.useRealTimers()
+  void trip.syncStore.syncNow()
+  await rest.entered
+  expect(listed()).toEqual(written)
+  rest.release()
+  await trip.reload()
+
+  const movements = useMovementsStore()
+  const bread = movements.monthGroups
+    .flatMap(({ rows }) => rows)
+    .find((tx) => tx.description === 'pan')!
+  await movements.deleteTransaction(bread.id)
+  await movements.restoreTransaction(bread)
+  const restored = ['pan', ...names.toReversed()]
+  expect(listed()).toEqual(restored)
+  await trip.reload()
+  expect(listed()).toEqual(restored)
+})

@@ -93,6 +93,10 @@ test('busca, filtra por tipo y por importe desde «Filtros»', async ({ page, tr
   await page.getByRole('button', { name: 'Quitar filtro: Gastos' }).press('Enter')
   await expect(page.getByRole('button', { name: 'Quitar filtro: Gastos' })).toHaveCount(0)
   await expect(page.getByRole('heading', { name: 'Movimientos', level: 1 })).toBeFocused()
+
+  await filtersButton(page).click()
+  await filters.getByRole('button', { name: 'Limpiar' }).press('Enter')
+  await expect(filters.getByRole('button', { name: /^Ver \d+ movimientos?$/ })).toBeFocused()
 })
 
 test('filtrando por inversión, el total del mes resta lo vendido', async ({ page, tracker }) => {
