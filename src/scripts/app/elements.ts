@@ -5,5 +5,3 @@ export function getAppElements() {
     navTabs: getRequiredElement<HTMLElement>('nav-tabs'),
   } as const
 }
-
-export type AppElements = ReturnType<typeof getAppElements>

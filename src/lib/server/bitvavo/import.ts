@@ -11,7 +11,7 @@
  * movement/occurrence reconciliation to the common service (#662/#663).
  */
 
-import { Data, Effect } from 'effect'
+import { Effect } from 'effect'
 
 import { DatabaseError, transaction, type Database } from '../../../db/database'
 import * as credentials from '../../../db/repositories/integration-credentials'
@@ -52,10 +52,7 @@ export { connectionSchema }
 /** Each sync re-reads this much before the cursor to catch remote corrections. */
 export const SYNC_OVERLAP_MS = BITVAVO_OVERLAP_MS
 
-export class ImportError extends Data.TaggedError('ImportError')<{ message: string }> {}
-
-type FacadeFailure =
-  DatabaseError | DataEncryptionError | IntegrationError | RejectedCommandError | ImportError
+type FacadeFailure = DatabaseError | DataEncryptionError | IntegrationError | RejectedCommandError
 
 type ConnectionInput = BitvavoConnectionInput
 

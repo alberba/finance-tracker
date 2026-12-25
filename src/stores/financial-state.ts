@@ -6,7 +6,6 @@ import { DEFAULT_INVESTMENT_GROUPING } from '../lib/investment-grouping'
 import { activeEntities } from '../lib/finance-core'
 import { newId } from '../lib/client/ids'
 import type { State } from '../scripts/types'
-import { clone } from '../scripts/utils'
 
 type FinanceStoreStatus = 'idle' | 'loading' | 'saving' | 'error'
 
@@ -141,7 +140,7 @@ export const useFinancialStateStore = defineStore('financial-state', () => {
    * year's reading is derived. A failed load stays failed: editing loads nothing.
    */
   function commitState(mutator: (draft: State) => void): State {
-    const draft = clone(state.value)
+    const draft = structuredClone(state.value)
     mutator(draft)
     draft.transactions.sort(byDateThenId)
     draft.contributions.sort((a, b) =>
