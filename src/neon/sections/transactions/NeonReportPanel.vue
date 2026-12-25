@@ -16,7 +16,7 @@ import { useMarketStore } from '../../../stores/market'
 import { useUiStore } from '../../../stores/ui'
 import NeonButton from '../../ui/NeonButton.vue'
 import NeonDetailPanel from '../../ui/NeonDetailPanel.vue'
-import { reportExtraFilters, type ExtraFilters } from './registry-view-model'
+import { reportExtraFilters, reportPeriod, type ExtraFilters } from './registry-view-model'
 
 // «Exportar» of the registry: pick a period, see what it
 // covers and download it as a PDF or as the CSV of the same movements. The
@@ -42,7 +42,7 @@ resetPeriod()
 watch(open, (isOpen) => {
   if (!isOpen) return
   today.value = todayISO()
-  resetPeriod()
+  Object.assign(period, reportPeriod(props.extra, financialState.state.transactions, today.value))
   downloadFailed.value = false
   // The report states today's position, with the investment at market.
   void marketStore.refreshQuotes()
@@ -163,7 +163,11 @@ const labelClass = 'text-muted grid min-w-0 gap-item text-[13px] font-bold'
           </div>
         </dl>
       </div>
-      <p v-if="report.appliedFilters.length" class="text-soft text-[14px]" data-report-filters>
+      <p
+        v-if="report.appliedFilters.length"
+        class="text-soft text-[14px] wrap-anywhere"
+        data-report-filters
+      >
         Incluye solo lo filtrado: {{ report.appliedFilters.join(' · ') }}
       </p>
       <p v-else class="text-soft text-[14px]">Incluye todos los movimientos del periodo.</p>

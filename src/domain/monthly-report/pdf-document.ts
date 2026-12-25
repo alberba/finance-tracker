@@ -267,18 +267,19 @@ export function buildMonthlyReportDocument(report: MonthlyReportViewModel): TDoc
     },
   )
 
+  const within = report.appliedFilters.length ? 'con estos filtros' : 'en el periodo'
   if (report.hasMovements) {
     content.push(heading('02', 'Gastos por categoría'))
     content.push(
       report.expenseCategories.length
         ? categoryTable(report.expenseCategories, currency, true)
-        : { text: 'Sin gastos en el periodo.', color: MUTED },
+        : { text: `Sin gastos ${within}.`, color: MUTED },
     )
     content.push(heading('03', 'Ingresos por categoría'))
     content.push(
       report.incomeCategories.length
         ? categoryTable(report.incomeCategories, currency, false)
-        : { text: 'Sin ingresos en el periodo.', color: MUTED },
+        : { text: `Sin ingresos ${within}.`, color: MUTED },
     )
     content.push(heading('04', 'Últimos movimientos'))
     content.push(movementsTable(report.movements, currency))

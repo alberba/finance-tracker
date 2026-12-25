@@ -14,6 +14,7 @@ import {
   narrowMonthGroups,
   NO_EXTRA_FILTERS,
   reportExtraFilters,
+  reportPeriod,
 } from '../../src/neon/sections/transactions/registry-view-model'
 import {
   subscriptionRows,
@@ -103,6 +104,24 @@ describe('extra filters', () => {
       expect.stringMatching(/^Importe: desde 20,00\s€$/),
       '2 compras sin títulos',
     ])
+  })
+
+  it('opens the report on the days of the movements asked for alone, or on the previous month', () => {
+    const rows = [
+      tx('b', '2026-02-20', 'investment', 100),
+      tx('a', '2026-01-20', 'investment', 100),
+      tx('c', '2025-12-01', 'expense', 10),
+    ]
+    const only = { ids: ['a', 'b'], label: '2 compras sin títulos' }
+
+    expect(reportPeriod({ ...NO_EXTRA_FILTERS, only }, rows, '2026-04-05')).toEqual({
+      from: '2026-01-20',
+      to: '2026-02-20',
+    })
+    expect(reportPeriod(NO_EXTRA_FILTERS, rows, '2026-04-05')).toEqual({
+      from: '2026-03-01',
+      to: '2026-03-31',
+    })
   })
 
   it('recounts the net of a month it narrows and drops the months left empty', () => {

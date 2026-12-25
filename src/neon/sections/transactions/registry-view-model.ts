@@ -11,6 +11,10 @@ import {
   priceCurrencyOf,
   type CurrencyAmount,
 } from '../../../domain/investment/operation-exchange'
+import {
+  previousMonthPeriod,
+  type MonthlyReportPeriod,
+} from '../../../domain/monthly-report/period'
 import type { MonthlyReportExtraFilters } from '../../../domain/monthly-report/view-model'
 import {
   accountingYear,
@@ -138,6 +142,22 @@ export function reportExtraFilters(
     described.push(`Categoría: ${resolveCategoryName(categories, extra.categoryId)}`)
   if (extra.only) described.push(extra.only.label)
   return { matches: extraMatcher({ ...extra, date: '' }), described }
+}
+
+/**
+ * The period the report opens with: the previous month or, for the movements asked for alone,
+ * which show whatever their month, the days they span.
+ */
+export function reportPeriod(
+  { only }: ExtraFilters,
+  transactions: readonly Transaction[],
+  today: string,
+): MonthlyReportPeriod {
+  const dates = transactions
+    .filter(({ id, date }) => only?.ids.includes(id) && date <= today)
+    .map(({ date }) => date)
+    .toSorted()
+  return dates.length ? { from: dates[0], to: dates.at(-1)! } : previousMonthPeriod(today)
 }
 
 export function hasExtraFilters(extra: ExtraFilters): boolean {
