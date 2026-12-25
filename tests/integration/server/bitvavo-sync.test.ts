@@ -1007,3 +1007,50 @@ describe('conciliación común en sync y vista previa (#663)', () => {
     expect(firstRule.id).not.toBe(secondRule.id)
   })
 })
+
+describe('instrument of an imported operation', () => {
+  const newCoin = {
+    ...purchase,
+    transactionId: 'example-new-coin',
+    executedAt: '2020-01-02T10:00:00.000Z',
+    receivedCurrency: 'SOL',
+  }
+  const published = async (userId: string) =>
+    (await db(syncRepository.listChangesSince(userId, 0))).filter(
+      (change) => change.entityType === 'userInstrument',
+    )
+  const followed = (userId: string) => db(market.listUserInstrumentsByUser(userId))
+
+  it('publishes the instrument it starts to follow, once and before its movement', async () => {
+    const { user } = await importedUser()
+    const before = (await published(user.id)).length
+    remote = [purchase, sale, newCoin]
+    await run(syncBitvavo(user.id, env))
+    await run(syncBitvavo(user.id, env))
+
+    const [change, ...others] = (await published(user.id)).slice(before)
+    expect(others).toEqual([])
+    const movement = await movementByExternal(user.id, 'example-new-coin')
+    expect(change).toMatchObject({ changeType: 'create' })
+    expect(JSON.parse(change.payload!)).toMatchObject({
+      id: change.entityId,
+      instrumentId: movement!.tradeDetail!.instrumentId,
+    })
+    const created = (await db(syncRepository.listChangesSince(user.id, 0))).find(
+      (candidate) => candidate.entityId === movement!.id,
+    )
+    expect(change.revision).toBeLessThan(created!.revision)
+  })
+
+  it('does not follow an instrument that it could not publish', async () => {
+    const { user } = await importedUser()
+    const before = await followed(user.id)
+    remote = [purchase, sale, newCoin]
+    testDb.sqlite.exec(
+      `CREATE TRIGGER fail_publish BEFORE INSERT ON sync_changes
+       WHEN NEW.entity_type = 'userInstrument' BEGIN SELECT RAISE(ABORT, 'simulated'); END`,
+    )
+    await expect(run(syncBitvavo(user.id, env))).rejects.toThrow()
+    expect(await followed(user.id)).toEqual(before)
+  })
+})

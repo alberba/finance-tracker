@@ -796,3 +796,62 @@ test('shows fulfilled recurring provenance, local editable fields and rule histo
     await context.close()
   }
 })
+
+// The server syncs by itself: what it imports reaches a page nobody touches.
+test('shows the position of a coin new to the person on a page that was already open', async ({
+  browser,
+}) => {
+  const email = `bitvavo-open-page-${randomUUID()}@e2e.test`
+  const baseHeaders = { 'X-Test-User-Email': email }
+  const history = (...items: unknown[]) => ({
+    ...baseHeaders,
+    'X-Test-Bitvavo-History': JSON.stringify(items),
+  })
+  const context = await browser.newContext({ extraHTTPHeaders: history(purchase) })
+  try {
+    const syncHeaders = await syncTestHeaders(context.request, email)
+    const ids = await seedBitvavoScenario(context.request, syncHeaders)
+    const page = await context.newPage()
+    const bitvavo = new BitvavoPage(page)
+    await bitvavo.tracker.goto()
+    await bitvavo.open()
+    await bitvavo.connect(ids.cashId)
+    await bitvavo.previewFor(1, 0)
+    await bitvavo.confirm()
+    await bitvavo.close()
+    await bitvavo.tracker.openInvestment()
+    const instruments = bitvavo.tracker.investmentInstrumentRows
+    await bitvavo.tracker.investmentAccounts.getByRole('button', { name: 'Por cuenta' }).click()
+    await page
+      .getByRole('menu', { name: 'Agrupar por' })
+      .getByRole('menuitemradio', { name: 'Instrumento' })
+      .click()
+    await expect(instruments).toHaveCount(1)
+
+    const noticed = page.waitForResponse(
+      async (response) =>
+        response.url().includes('/api/changes') &&
+        ((await response.json()) as { changes: Array<{ entityType: string }> }).changes.some(
+          (change) => change.entityType === 'transaction',
+        ),
+    )
+    const synced = await context.request.post('/api/integrations/bitvavo', {
+      headers: {
+        ...syncHeaders,
+        ...history(purchase, {
+          ...purchase,
+          transactionId: 'example-new-coin',
+          executedAt: '2020-01-02T10:00:00.000Z',
+          receivedCurrency: 'SOL',
+        }),
+      },
+      data: { action: 'sync' },
+    })
+    expect(synced.ok(), await synced.text()).toBe(true)
+
+    await noticed
+    await expect(instruments.filter({ hasText: 'SOL' })).toContainText('1 cuenta')
+  } finally {
+    await context.close()
+  }
+})
