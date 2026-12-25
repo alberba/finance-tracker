@@ -1917,6 +1917,7 @@ export const useSyncStore = defineStore('sync', () => {
       if (peeked.length === 0) {
         // Another tab sent what this one was waiting for.
         sayVersionNotice()
+        if (pendingCount.value > 0) yield* refreshIntentState()
         return
       }
       if (userId.value !== sendingUserId || runtime !== sendingRuntime) return
