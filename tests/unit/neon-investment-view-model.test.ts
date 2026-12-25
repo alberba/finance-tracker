@@ -17,6 +17,7 @@ import {
   maxDrawdown,
   periodFigures,
   portfolioChart,
+  scoreCaption,
   accountRows,
   sortLabel,
   sortByKey,
@@ -155,6 +156,11 @@ describe('periodFigures', () => {
     expect(value.label).toBe('Valía a 31 mar 2026')
   })
 
+  it('sin aportación positiva, el guion no se colorea aunque haya ganancia', () => {
+    const [first] = periodFigures(withdrawn(), 'simple', { latest: true, twr: 0 })
+    expect(first).toMatchObject({ value: '—', tone: 'neutral' })
+  })
+
   it('una pérdida lleva el tono de pérdida y el menos tipográfico', () => {
     const state = portfolio({
       wealthSnapshots: [
@@ -163,6 +169,17 @@ describe('periodFigures', () => {
     })
     const [first] = periodFigures(simple(state), 'simple', { latest: true, twr: 0 })
     expect(first).toMatchObject({ value: '−12,5 %', sub: '−300,00 €', tone: 'loss' })
+  })
+})
+
+describe('scoreCaption', () => {
+  it('dice sobre cuánto se ha ganado', () => {
+    expect(scoreCaption(420, 2400)).toBe('+420,00\u00a0€ sobre 2.400,00\u00a0€')
+  })
+
+  it('sin aportación positiva dice solo si es ganancia o pérdida', () => {
+    expect(scoreCaption(5420, -2600)).toBe('+5.420,00\u00a0€ de ganancia')
+    expect(scoreCaption(-100, 0)).toBe('−100,00\u00a0€ de pérdida')
   })
 })
 
@@ -295,6 +312,7 @@ describe('leadFigure', () => {
       gain: '+420\u00a0€',
       ret: '+17,5\u00a0%',
       tone: 'gain',
+      retTone: 'gain',
       falling: false,
       when: null,
     })
@@ -337,6 +355,14 @@ describe('leadFigure', () => {
       ret: '−12,5\u00a0%',
       tone: 'loss',
       falling: true,
+    })
+  })
+
+  it('sin aportación positiva, el tono de ganancia es solo de la cifra en euros', () => {
+    expect(leadFigure(withdrawn(), 'simple', twr, 2026, null)).toMatchObject({
+      ret: '—',
+      tone: 'gain',
+      retTone: 'neutral',
     })
   })
 

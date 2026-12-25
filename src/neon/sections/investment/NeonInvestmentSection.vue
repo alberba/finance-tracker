@@ -63,6 +63,7 @@ import {
   portfolioChart,
   quoteNotice,
   returnText,
+  scoreCaption,
   signedPct,
   sortKeyFor,
   toneOf,
@@ -219,12 +220,12 @@ const difference = computed(() => {
 // Over the chart: the return, with what it is on (simple) or what the
 // portfolio is worth (TWR, whose chart has no euros).
 const score = computed(() => {
-  const { result, value, invested } = figures.value
+  const { result, value } = figures.value
   return {
     value: result.value,
     caption:
       method.value === 'simple'
-        ? `${result.sub} sobre ${invested.value}`
+        ? scoreCaption(vm.value.gain, vm.value.investedCapital)
         : `TWR · vale ${value.value}`,
     tone: result.tone,
   }
