@@ -148,7 +148,8 @@ haya resuelto o creado. Un Instrumento nuevo se crea en el catálogo sin consult
 externos (ADR 0012).
 
 La política versionada (`src/domain/reconciliation/policy.ts`, versión 1) fija la ventana de tres
-días naturales alrededor del vencimiento de una ocurrencia —recortada al punto medio con las
+días naturales alrededor del vencimiento de una ocurrencia (o de la fecha de su Movimiento, si está
+cumplida sin registro externo) —recortada al punto medio con las
 ocurrencias vecinas de la misma regla para que una fecha no caiga en dos ventanas— y tolera 0.02
 en el importe de un Movimiento manual, además del histórico bruto+comisión de venta. El
 emparejador puro solo considera ocurrencias pendientes o cumplidas y Movimientos manuales de

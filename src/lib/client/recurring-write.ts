@@ -160,6 +160,12 @@ function findPendingConfirmationView(
 export const PARTIAL_CONFIRMATION_MESSAGE =
   'El movimiento se guardó sin enlazar con su pendiente; reintenta, no se duplicará.'
 
+/** How the server refused a confirmation dated on another due date, before it kept its own. */
+const DUE_DATE_TAKEN_MESSAGE = 'Ya existe una ocurrencia para esa regla y fecha.'
+
+/** How the server refuses to link a movement that it no longer has. */
+const MOVEMENT_GONE_MESSAGE = 'El movimiento indicado no existe o no pertenece al usuario.'
+
 interface StoredDecision {
   pendingId: string
   ruleId: string
@@ -302,10 +308,12 @@ export function confirmPendingMovement(
  * Before publishing it adopts any server-confirmed occurrence link (#658), so
  * an offline confirmation replaced by a canonical Movement never creates a
  * ghost one. `publish: false` keeps the startup projection offline-safe while
- * the full bootstrap/pull runs first.
+ * the full bootstrap/pull runs first. `downloaded` says the server's state was
+ * just read: only then is a half-done confirmation recovered or closed, because
+ * an old copy, or none, would take what it lacks for removed.
  */
 export function resumePendingConfirmations(
-  options: { publish?: boolean } = {},
+  options: { publish?: boolean; downloaded?: boolean } = {},
 ): Effect.Effect<void, IntentionError, ClientRuntimeServices> {
   const publish = options.publish !== false
   return Effect.gen(function* () {
@@ -316,7 +324,7 @@ export function resumePendingConfirmations(
     for (const view of views) {
       if (view.intent.kind !== PENDING_CONFIRMATION_KIND) continue
       if (view.intent.ownerUserId !== syncStore.userId) continue
-      const decision = decodeDecision(view.intent.payload)
+      let decision = decodeDecision(view.intent.payload)
       if (!decision) {
         if (!isUnresolvedIntent(view.intent)) continue
         // An unreadable stored request can never rebuild its commands: fail
@@ -334,13 +342,23 @@ export function resumePendingConfirmations(
         }
         continue
       }
+      if (options.downloaded && (yield* closeIfUndone(view, decision))) continue
       // A definitive failure or a discard waits for the user's explicit retry.
       // If the movement was already confirmed, the pending must still be
       // re-projected as confirmed and linked after a reload: the server may
       // still report the pending row open (its update was the rejected step),
       // and reopening it locally would offer a second confirmation. The
       // reservation remains either way.
-      if (view.intent.failure || view.intent.discardRequested) {
+      if (options.downloaded && refusedForItsDate(view, decision)) {
+        // Its edit is an old one: if another device fulfilled the occurrence since, that stands.
+        decision = { ...decision, adoptedEditApplied: true }
+        yield* syncStore.adoptIntentResolutionEffect({
+          intentId: view.intent.id,
+          resolution: { occurrenceId: decision.pendingId, transactionId: null },
+          payload: { adoptedEditApplied: true },
+        })
+        yield* syncStore.retryIntentEffect(view.intent.id)
+      } else if (view.intent.failure || view.intent.discardRequested) {
         if (stepOf(view, MOVEMENT_STEP)?.state === 'confirmed') reconcileConfirmedLink(decision)
         continue
       }
@@ -532,15 +550,13 @@ type ProjectionOutcome =
 
 function findDraftPending<T extends { id: string; ruleId: string; occurrenceDate: string }>(
   pendingMovements: T[],
-  decision: Pick<StoredDecision, 'pendingId' | 'ruleId' | 'originalOccurrenceDate' | 'resolved'>,
+  decision: Pick<StoredDecision, 'pendingId' | 'ruleId' | 'originalOccurrenceDate'>,
 ): T | undefined {
   const direct = pendingMovements.find((item) => item.id === decision.pendingId)
   if (direct) return direct
-  const dates = new Set(
-    [decision.originalOccurrenceDate, decision.resolved.occurrenceDate].filter(Boolean),
-  )
   return pendingMovements.find(
-    (item) => item.ruleId === decision.ruleId && dates.has(item.occurrenceDate),
+    (item) =>
+      item.ruleId === decision.ruleId && item.occurrenceDate === decision.originalOccurrenceDate,
   )
 }
 
@@ -698,7 +714,7 @@ function buildAdoptedLocalEditPlan(
     const occurrence = yield* syncStore.serverPendingMovementEffect(
       canonicalOccurrenceId,
       decision.ruleId,
-      [decision.originalOccurrenceDate, decision.resolved.occurrenceDate],
+      decision.originalOccurrenceDate,
     )
     if (!occurrence || occurrence.id !== canonicalOccurrenceId) return null
     const resolved = decision.resolved
@@ -795,9 +811,6 @@ function buildAdoptedLocalEditPlan(
         occurrencePatch.categoryId = resolved.categoryId
       }
       if (occurrence.type !== resolved.type) occurrencePatch.type = resolved.type
-      if (occurrence.occurrenceDate !== resolved.occurrenceDate) {
-        occurrencePatch.dueDate = resolved.occurrenceDate
-      }
       if ((occurrence.description ?? '') !== resolved.description) {
         occurrencePatch.description = resolved.description
       }
@@ -869,7 +882,7 @@ function adoptIfServerConfirmed(
     const confirmed = yield* syncStore.serverPendingMovementEffect(
       decision.pendingId,
       decision.ruleId,
-      [decision.originalOccurrenceDate, decision.resolved.occurrenceDate],
+      decision.originalOccurrenceDate,
     )
     if (!confirmed || confirmed.status !== 'confirmed' || !confirmed.transactionId) return false
     yield* adoptPendingConfirmation(intentId, decision, {
@@ -929,7 +942,7 @@ function adoptPendingConfirmation(
     const retireTransaction = oldTransaction
       ? { id: decision.transaction.id, baseVersion: oldTransaction.version ?? 1 }
       : null
-    const preserveEdit = txChanged && decision.edited
+    const preserveEdit = txChanged && decision.edited && !decision.adoptedEditApplied
     let commands: OutboxCommandInput[] = []
     let notice: string | null = null
     let editPublished = false
@@ -1085,16 +1098,15 @@ function buildPendingConfirmationCommand(
   decision: StoredDecision,
 ): Effect.Effect<OutboxCommandInput | null, IntentionError, ClientRuntimeServices> {
   return Effect.gen(function* () {
-    // References are ids (#624). The pending update bases on the version seen
-    // at acceptance, stored with the reservation; reservations written before
-    // that fall back to the version the State carries now. Without any
-    // version the pending row has not been acknowledged yet and the
+    // References are ids (#624). The pending update bases on the current
+    // version, which after a conflict or a restored backup is not the one seen
+    // at acceptance: that one only counts when this device has no copy. Without
+    // any version the pending row has not been acknowledged yet and the
     // reservation waits instead of inventing a link.
     const pendingVersion =
-      decision.pendingVersion ??
       useFinancialStateStore().state.pendingMovements.find((item) => item.id === decision.pendingId)
-        ?.version
-    if (typeof pendingVersion !== 'number') return null
+        ?.version ?? decision.pendingVersion
+    if (pendingVersion === undefined) return null
     const recurringRuleId = decision.ruleId
     if (!recurringRuleId) return null
     yield* awaitQueuedCreate('recurringRule', recurringRuleId)
@@ -1126,7 +1138,6 @@ function buildPendingConfirmationCommand(
         categoryId,
         amount: decision.resolved.amount,
         currency: useFinancialStateStore().currency,
-        dueDate: decision.resolved.occurrenceDate,
         accountingMonth: decision.resolved.accountingMonth ?? null,
         type: decision.resolved.type,
         description: decision.resolved.description,
@@ -1266,6 +1277,59 @@ function decodeDecision(payload: IntentPayload): StoredDecision | null {
     adoptedEditApplied: payload.adoptedEditApplied === true,
     resolutionNotice,
   }
+}
+
+/**
+ * A confirmation of an earlier version, stuck because it took its movement's date as due date.
+ * It no longer sends it, so it goes through now, also if the person had tried to discard it.
+ */
+function refusedForItsDate(view: DurableIntentView, decision: StoredDecision): boolean {
+  return (
+    !view.intent.discardRequested &&
+    decision.originalOccurrenceDate !== decision.resolved.occurrenceDate &&
+    stepOf(view, MOVEMENT_STEP)?.state === 'confirmed' &&
+    (view.intent.failure === DUE_DATE_TAKEN_MESSAGE ||
+      view.intent.failure === PARTIAL_CONFIRMATION_MESSAGE)
+  )
+}
+
+/**
+ * Forgets a half-done confirmation that another device left without object: it removed the
+ * movement, or removed or skipped the occurrence. What the server holds is shown instead.
+ */
+function closeIfUndone(
+  view: DurableIntentView,
+  decision: StoredDecision,
+): Effect.Effect<boolean, IntentionError, ClientRuntimeServices> {
+  return Effect.gen(function* () {
+    if (stepOf(view, MOVEMENT_STEP)?.state !== 'confirmed' || !needsExplicitRetry(view))
+      return false
+    const link = stepOf(view, PENDING_STEP)?.state
+    if (link === 'queued' || link === 'sending') return false
+    const syncStore = useSyncStore()
+    const occurrence = yield* syncStore.serverPendingMovementEffect(
+      decision.pendingId,
+      decision.ruleId,
+      decision.originalOccurrenceDate,
+    )
+    // Without a seen version the occurrence may not have reached the server yet.
+    const occurrenceGone = occurrence
+      ? occurrence.status === 'skipped' || occurrence.status === 'cancelled'
+      : decision.pendingVersion !== undefined
+    // Only the server's refusal proves the movement gone: right after sending it, this device's
+    // copy does not have it either, and reopening the occurrence then would allow a second one.
+    const movementGone = view.intent.failure === MOVEMENT_GONE_MESSAGE
+    if (!occurrenceGone && !movementGone) return false
+    const intentId = view.intent.id
+    yield* syncStore.adoptIntentResolutionEffect({
+      intentId,
+      resolution: { occurrenceId: decision.pendingId, transactionId: null },
+      complete: true,
+    })
+    if (!(yield* syncStore.deleteIntentEffect(intentId))) return false
+    yield* syncStore.renderReadModelEffect()
+    return true
+  })
 }
 
 function needsExplicitRetry(view: DurableIntentView): boolean {

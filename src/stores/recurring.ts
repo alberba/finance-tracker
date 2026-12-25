@@ -11,6 +11,7 @@ import {
   generatePendingMovements,
   isValidSaving,
   resolvePendingEdit,
+  resumeRecurringRule,
   type PendingMovementEdit,
 } from '../domain/recurring/pending'
 import { carriesDestination, isTrade } from '../domain/transactions/movement-types'
@@ -238,14 +239,14 @@ export const useRecurringStore = defineStore('recurring', () => {
     )
   }
 
-  /** Pausing or resuming only changes the rule; no occurrence is generated. */
+  /** Pausing or resuming only changes the rule; what fell due in the pause is not generated. */
   async function toggleRule(id: string, active: boolean): Promise<void> {
     const current = rules.value.find((rule) => rule.id === id)
     if (!current || current.active === active) return
     const outcome = await syncStore.runIntention(
       saveRecurringRule({
         action: 'update',
-        rule: { ...current, active },
+        rule: active ? resumeRecurringRule(current, resolveToday()) : { ...current, active },
         pendings: [],
         calendar: null,
       }),
@@ -332,7 +333,7 @@ export const useRecurringStore = defineStore('recurring', () => {
     if (!pending) return false
     const fields = resolvePendingEdit(pending, edit)
     if (!fields) return false
-    const draft = { ...pending }
+    const draft = { ...pending, occurrenceDate: fields.occurrenceDate }
     applyPendingEdit(draft, fields, new Date().toISOString())
     const saved = await syncStore.runIntention(savePendingMovementWrite(draft), { accepted: false })
     if (!saved.accepted) {

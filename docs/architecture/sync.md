@@ -56,7 +56,9 @@ coincidencia única y deja los ambiguos con `instrument_id` NULL para reparació
 Cada ocurrencia (`pending_movements`) es una entidad con id propio y clave natural única
 `(user_id, recurring_rule_id, due_date)` en base de datos; las cumplidas guardan una instantánea
 de su regla y plantilla, sobreviven a editar o borrar la regla y un Movimiento tiene como máximo
-una ocurrencia (`transaction_id` único con FK) (#656). El calendario puro de
+una ocurrencia (`transaction_id` único con FK) (#656). Confirmarla con otra fecha cambia la del
+Movimiento, nunca `due_date`: el servidor ignora el `dueDate` de una confirmación, que mandan las
+versiones anteriores. El calendario puro de
 `src/domain/recurring/` también se materializa en el servidor
 (`src/lib/server/recurring/occurrences.ts`) de forma idempotente y publicando los cambios de sync.
 
