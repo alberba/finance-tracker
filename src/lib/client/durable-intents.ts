@@ -203,7 +203,8 @@ export interface CommitIntentCommandsInput {
 }
 
 export interface AppliedEdit {
-  entityType: SyncEntityType
+  entityType: SyncEntityType | 'userSettings'
+  /** Empty for the settings: each user has only one row. */
   entityId: string
   baseVersion: number
   /** The version the edit left. */
@@ -1546,12 +1547,13 @@ async function readdressToOwnEdits(
   )) as OutboxEntry[]
   for (const entry of entries) {
     const { command } = entry
-    if (!isRebasable(entry) || (command.action !== 'update' && command.action !== 'remove'))
-      continue
+    if (!isRebasable(entry) || !('baseVersion' in command)) continue
+    const row =
+      command.action === 'settingsUpdate' ? { entityType: 'userSettings', entityId: '' } : command
     const edit = edits.find(
       ({ entityType, entityId, baseVersion }) =>
-        entityType === command.entityType &&
-        entityId === command.entityId &&
+        entityType === row.entityType &&
+        entityId === row.entityId &&
         baseVersion === command.baseVersion,
     )
     if (!edit) continue

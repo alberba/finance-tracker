@@ -446,12 +446,17 @@ export function syncSettingsUpdate(patch: {
 }): Effect.Effect<boolean, IntentionError, ClientRuntimeServices> {
   const syncStore = useSyncStore()
   return Effect.gen(function* () {
+    const seen = yield* syncStore.seenSettingsEffect(patch)
+    // Read last: a version read long before queueing may already be an older one of this device's.
     const baseVersion = yield* syncStore.getSettingsVersionEffect()
-    const entry = yield* syncStore.enqueueCommandEffect({
-      action: 'settingsUpdate',
-      ...(baseVersion === null ? {} : { baseVersion }),
-      patch,
-    })
+    const entry = yield* syncStore.enqueueCommandEffect(
+      {
+        action: 'settingsUpdate',
+        ...(baseVersion === null ? {} : { baseVersion }),
+        patch,
+      },
+      { seen },
+    )
     return entry !== null
   })
 }
