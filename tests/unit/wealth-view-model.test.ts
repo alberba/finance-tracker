@@ -35,7 +35,7 @@ describe('parseSnapshotInput', () => {
     expect(parseSnapshotInput(text)).toBeNull()
   })
 
-  it.each(['doce', '−', 'US$ x'])('does not take «%s» as empty', (text) => {
+  it.each(['doce', 'MIL', '−', 'US$ x'])('does not take «%s» as empty', (text) => {
     expect(parseSnapshotInput(text)).toBeNaN()
   })
 })

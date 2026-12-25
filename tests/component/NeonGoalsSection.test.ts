@@ -155,4 +155,32 @@ describe('Objetivos: repartir el ahorro', () => {
       250.5, 99.75,
     ])
   })
+
+  it('en yenes, que no tienen decimales, lo que queda cuenta lo que se va a guardar', async () => {
+    useFinancialStateStore().commitState((draft) => {
+      draft.currency = 'JPY'
+      draft.goals.push({ ...COCHE, id: 'moto', key: 'saving:moto', name: 'Moto' })
+    })
+    await nextTick()
+    await button('Repartir el ahorro').trigger('click')
+    await wrapper.get('input[name="splitTotal"]').setValue('101')
+    for (const name of ['Coche', 'Moto'])
+      await wrapper.get(`input[aria-label="Al mes para ${name}"]`).setValue('50,50')
+
+    // Each one is saved as 51.
+    expect(wrapper.get('[data-split-rest]').text()).toMatch(/^Repartes más de lo que ahorras\s*1\s/)
+  })
+
+  it('sumar 10 € conserva los céntimos', async () => {
+    useFinancialStateStore().commitState((draft) => {
+      draft.goals[0].monthlyAmount = 250.5
+      draft.goals.push({ ...COCHE, id: 'moto', key: 'saving:moto', name: 'Moto' })
+    })
+    await nextTick()
+    await button('Repartir el ahorro').trigger('click')
+    await wrapper.get('button[aria-label="Sumar 10 € a Coche"]').trigger('click')
+
+    const share = wrapper.get<HTMLInputElement>('input[aria-label="Al mes para Coche"]')
+    expect(share.element.value).toBe('260,50')
+  })
 })

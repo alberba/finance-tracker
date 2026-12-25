@@ -5,7 +5,8 @@ import { useMoneyFormatter } from '../../../composables/useMoneyFormatter'
 import { keepUntouched } from '../../../lib/changed-fields'
 import NeonButton from '../../ui/NeonButton.vue'
 import NeonDetailPanel from '../../ui/NeonDetailPanel.vue'
-import { parseMoneyInput, round2 } from '../../../lib/number'
+import { roundMoney } from '../../../lib/money'
+import { parseMoneyInput } from '../../../lib/number'
 import { amountText, clampAmount, MAX_MONTHLY, splitView, type GoalPlan } from './view-model'
 
 // «Repartir el ahorro»: what is saved each month (the saving budget of this
@@ -45,8 +46,13 @@ watch(
   { immediate: true },
 )
 
+/** An amount as it will be saved: yen have no decimals. */
+function amountOf(value: number): number {
+  return roundMoney(clampAmount(value, MAX_MONTHLY), currency.value)
+}
+
 const totalAmount = computed(() => {
-  return round2(clampAmount(parseMoneyInput(total.value), MAX_MONTHLY))
+  return amountOf(parseMoneyInput(total.value))
 })
 const view = computed(() =>
   splitView(props.plans, shares, totalAmount.value, props.today, currency.value),
@@ -62,13 +68,13 @@ function shareText(id: string): string {
 
 function step(id: string, delta: number): void {
   delete drafts[id]
-  shares[id] = clampAmount(round2((shares[id] ?? 0) + delta), MAX_MONTHLY)
+  shares[id] = amountOf((shares[id] ?? 0) + delta)
 }
 
 function type(id: string, text: string): void {
   drafts[id] = text
   const value = parseMoneyInput(text)
-  shares[id] = round2(clampAmount(value, MAX_MONTHLY))
+  shares[id] = amountOf(value)
 }
 
 function save(): void {
