@@ -1228,9 +1228,15 @@ export const useSyncStore = defineStore('sync', () => {
     return Effect.gen(function* () {
       const day = todayISO()
       const { useRecurringStore } = yield* Effect.promise(() => import('./recurring'))
-      yield* Effect.promise(() => useRecurringStore(ownPinia).refreshPending())
+      // Before the pass, which takes it back if an occurrence is not saved.
       rulesRefreshedOn = day
+      yield* Effect.promise(() => useRecurringStore(ownPinia).refreshPending())
     })
+  }
+
+  /** An occurrence that fell due was not saved: the next cycle generates it again. */
+  function refreshRulesAgain(): void {
+    rulesRefreshedOn = ''
   }
 
   /**
@@ -2723,6 +2729,7 @@ export const useSyncStore = defineStore('sync', () => {
     // and the only runner those modules' callers use.
     runEffect,
     runIntention,
+    refreshRulesAgain,
     queueShownSettings,
     queueShown,
     publishShown,

@@ -11,6 +11,7 @@ import { useFinancialStateStore } from '../../../src/stores/financial-state'
 import { useGoalsStore } from '../../../src/stores/goals'
 import { useInvestmentStore } from '../../../src/stores/investment'
 import { useMovementsStore } from '../../../src/stores/movements'
+import { useRecurringStore } from '../../../src/stores/recurring'
 import { useSettingsStore } from '../../../src/stores/settings'
 import { useStockEventsStore } from '../../../src/stores/stockevents'
 import { useSyncStore } from '../../../src/stores/sync'
@@ -710,3 +711,54 @@ it.each<[string, () => Promise<boolean>]>([
   expect(await save()).toBe(false)
   expect(toasts).toEqual(['Ya no existe: se borró en otro dispositivo.'])
 })
+
+it.each<[string, Date, () => Promise<unknown>]>([
+  ['al abrir', new Date(2026, 2, 20), () => useRecurringStore().refreshPending()],
+  ['al cambiar de día', new Date(2026, 3, 16), () => useSyncStore().syncNow()],
+])(
+  'el vencimiento de una regla que no se pudo guardar %s se crea una vez en la siguiente pasada',
+  async (_when, today, generate) => {
+    const rule = {
+      id: 'alquiler',
+      name: 'Alquiler',
+      type: 'expense',
+      accountId: 'nomina',
+      destinationAccountId: null,
+      categoryId: 'ocio',
+      amount: 900,
+      currency: 'EUR',
+      frequency: 'monthly',
+      interval: 1,
+      startDate: '2026-03-15',
+      endDate: null,
+      lastExecutionDate: today.getMonth() === 2 ? null : '2026-03-15',
+      nextRunDate: today.getMonth() === 2 ? '2026-03-15' : '2026-04-15',
+      status: 'active',
+      version: 1,
+    }
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        if (url === '/api/bootstrap') return Response.json({ ...BOOTSTRAP, recurringRules: [rule] })
+        if (url.startsWith('/api/changes')) return Response.json({ revision: 1, changes: [] })
+        throw new TypeError('sin red')
+      }),
+    )
+    await restart(`user-actions-not-saved-${(users += 1)}`)
+    vi.setSystemTime(today)
+    breakQueue()
+    await generate()
+    expect(toasts.at(-1)).toMatch('No se pudo encolar el cambio')
+    expect(shown().pendingMovements).toEqual([])
+    vi.mocked(IDBDatabase.prototype.transaction).mockRestore()
+
+    await useSyncStore().syncNow()
+    await useSyncStore().syncNow()
+
+    const created = (await pending()).filter(
+      ({ command }) => command.action === 'create' && command.entityType === 'pendingMovement',
+    )
+    expect(created).toHaveLength(1)
+    expect(shown().pendingMovements).toHaveLength(1)
+  },
+)
