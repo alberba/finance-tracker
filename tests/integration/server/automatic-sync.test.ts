@@ -21,6 +21,7 @@ import {
   previewIntegration,
   syncIntegration,
 } from '../../../src/lib/server/integrations/engine'
+import { IntegrationCredentialError } from '../../../src/lib/server/integrations/errors'
 import type { NormalizedExternalRecord } from '../../../src/lib/server/integrations/contract'
 import { registerProviderAdapter } from '../../../src/lib/server/integrations/registry'
 import {
@@ -482,6 +483,35 @@ describe('sincronización automática de integraciones', () => {
       await nextPass()
       expect(await movements(owner.userId)).toBe(2)
     })
+
+    it.each(modes)(
+      'el éxito tardío no tapa el rechazo de la clave nueva (%s)',
+      async (_mode, sync) => {
+        const fake = broker('auto-broker')
+        const owner = await imported(fake)
+        let previewing = false
+        registerProviderAdapter({
+          ...fake.adapter,
+          fetchRange: (input) => {
+            if (previewing)
+              return Effect.fail(new IntegrationCredentialError({ message: 'Clave rechazada.' }))
+            return Effect.promise(async () => {
+              await replaceKey(fake, owner)
+              previewing = true
+              await run(previewIntegration(owner.userId, owner.connectionId, env)).catch(() => {})
+            }).pipe(Effect.flatMap(() => fake.adapter.fetchRange(input)))
+          },
+        })
+
+        await sync(owner)
+
+        expect(await stored(owner)).toMatchObject({
+          needsAttention: true,
+          lastAttemptStatus: 'attention',
+          lastError: 'Clave rechazada.',
+        })
+      },
+    )
 
     it.each(modes)('el éxito tardío no da por probada la clave nueva (%s)', async (_mode, sync) => {
       const fake = broker('auto-broker')

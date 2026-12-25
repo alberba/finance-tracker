@@ -1088,7 +1088,7 @@ describe('instrument of an imported operation', () => {
     expect(await followed(user.id)).toEqual([])
   })
 
-  it('follows it again only when an operation waiting for a local account becomes a movement', async () => {
+  it('follows and publishes it again only when an operation waiting for a local account becomes a movement', async () => {
     const { user, investment } = await createUser()
     await db(accounts.update(user.id, investment.id, { isArchived: true }))
     const account = (await db(accounts.listByUser(user.id))).find((row) => row.kind === 'cash')!
@@ -1100,10 +1100,24 @@ describe('instrument of an imported operation', () => {
 
     await run(syncBitvavo(user.id, env))
     expect(await followed(user.id)).toEqual([])
+    const before = (await published(user.id)).length
 
     await db(accounts.update(user.id, investment.id, { isArchived: false }))
     await run(syncBitvavo(user.id, env))
     expect(await movements(user.id)).toHaveLength(2)
     expect(await followed(user.id)).toHaveLength(1)
+    expect(await published(user.id)).toHaveLength(before + 1)
+  })
+
+  it('resolves the instrument again when the provider corrects the coin', async () => {
+    const { user } = await importedUser()
+    remote = [{ ...purchase, receivedCurrency: 'SOL' }, sale]
+    await run(syncBitvavo(user.id, env))
+
+    const corrected = (await providerOperations(user.id)).find(
+      (operation) => operation.externalId === purchase.transactionId,
+    )!
+    const instrument = await db(market.getInstrument(corrected.instrumentId!))
+    expect(instrument).toMatchObject({ symbol: 'SOL' })
   })
 })

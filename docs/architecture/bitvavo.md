@@ -22,7 +22,8 @@ conciliación, vínculos de procedencia, reservas, cursores, auditoría y public
   Movimientos.
 - Tras la primera importación los movimientos nuevos entran solos: el servidor sincroniza cada 15
   minutos ([sync automático](integrations.md#conexión-reserva-cursor-y-vista-previa)) y el panel lo dice,
-  cuando es así (no con la clave rechazada, sin clave o con la cuenta archivada). «Sincronizar ahora» sirve para no esperar.
+  salvo con la clave rechazada, sin clave guardada o con la cuenta archivada, que no entran.
+  «Sincronizar ahora» sirve para no esperar.
 - Los Movimientos importados se consultan en Inversión → Movimientos y en Movimientos. Su detalle
   usa la procedencia genérica: insignia del proveedor, sección «Operación remota» y, si nace de
   una ocurrencia, comparación planificado/ejecutado e historial de la regla. No hay una vista ni
