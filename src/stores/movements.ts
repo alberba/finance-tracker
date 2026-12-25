@@ -101,6 +101,11 @@ function editedSubscriptionDates(
   }
 }
 
+/** It has a charge to make, today's or a past one. */
+function isDue({ active, nextChargeDate }: Subscription): boolean {
+  return active && nextChargeDate <= todayISO()
+}
+
 export interface NewTransactionInput {
   date: string
   month: Month
@@ -787,10 +792,7 @@ export const useMovementsStore = defineStore('movements', () => {
     const today = todayISO()
     const known = financialStateStore.state.subscriptions
     // Runs on every startup: a commit copies the whole State, so only with something due.
-    const due = known.some(
-      (subscription) => subscription.active && subscription.nextChargeDate <= today,
-    )
-    if (due) {
+    if (known.some(isDue)) {
       financialStateStore.commitState((draft) => {
         const materialized = materializeDueSubscriptions(draft, today, dropped)
         generatedIds = materialized.generatedIds
@@ -873,10 +875,19 @@ export const useMovementsStore = defineStore('movements', () => {
     })
   }
 
+  /**
+   * The subscription about to change, with what it already owes charged as it was: its new dates
+   * would leave that charge behind.
+   */
+  async function chargedUpToToday(due: Subscription): Promise<Subscription | undefined> {
+    await refreshSubscriptions()
+    return financialStateStore.subscriptions.find(({ id }) => id === due.id)
+  }
+
   /** False when it was not saved. */
   async function updateSubscription(id: string, input: EditedSubscriptionInput): Promise<boolean> {
-    const known = financialStateStore.subscriptions.find((item) => item.id === id)
-    if (!known) return refuseDeleted()
+    const seen = financialStateStore.subscriptions.find((item) => item.id === id)
+    if (!seen) return refuseDeleted()
     const name = input.name.trim()
     if (
       !name ||
@@ -888,6 +899,12 @@ export const useMovementsStore = defineStore('movements', () => {
       showToast('Completa nombre, cuenta, categoría, fecha e importe válido.')
       return false
     }
+    const known = isDue(seen) ? await chargedUpToToday(seen) : seen
+    if (!known) return refuseDeleted()
+    // Left as it was, the date is the one that follows the charge just made.
+    const keepsSchedule =
+      input.nextChargeDate === seen.nextChargeDate && input.frequency === seen.frequency
+    const nextChargeDate = keepsSchedule ? known.nextChargeDate : input.nextChargeDate
 
     financialStateStore.commitState((draft) => {
       const subscription = draft.subscriptions.find((item) => item.id === id)
@@ -899,7 +916,7 @@ export const useMovementsStore = defineStore('movements', () => {
       subscription.accountId = input.accountId
       subscription.categoryId = input.categoryId
       subscription.frequency = input.frequency
-      const dates = editedSubscriptionDates(subscription, input.nextChargeDate, todayISO())
+      const dates = editedSubscriptionDates(subscription, nextChargeDate, todayISO())
       subscription.startDate = dates.startDate
       subscription.nextChargeDate = dates.nextChargeDate
     })
@@ -910,7 +927,8 @@ export const useMovementsStore = defineStore('movements', () => {
   }
 
   async function setSubscriptionActive(id: string, active: boolean): Promise<boolean> {
-    const known = financialStateStore.subscriptions.find((item) => item.id === id)
+    const seen = financialStateStore.subscriptions.find((item) => item.id === id)
+    const known = seen && isDue(seen) ? await chargedUpToToday(seen) : seen
     if (!known) return refuseDeleted()
     financialStateStore.commitState((draft) => {
       const subscription = draft.subscriptions.find((item) => item.id === id)
