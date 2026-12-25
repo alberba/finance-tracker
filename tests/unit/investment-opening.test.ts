@@ -53,7 +53,7 @@ function stateWith(transactions: Transaction[], extraInstrument: Partial<Instrum
 }
 
 describe('movimiento de apertura (#622)', () => {
-  it('la posición suma la apertura (títulos y coste, sin importe) y la compra posterior', () => {
+  it('la posición suma los títulos y el coste de la apertura y de la compra posterior', () => {
     const state = stateWith([
       tx('t-open', '2026-01-05', {
         side: 'opening',
@@ -78,7 +78,7 @@ describe('movimiento de apertura (#622)', () => {
       instrumentId: 'i-xdwh',
       units: 15,
       averagePrice: (10 * 100 + 5 * 120) / 15,
-      invested: 600,
+      invested: 1600,
     })
   })
 

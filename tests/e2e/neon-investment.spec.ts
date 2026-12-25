@@ -142,6 +142,44 @@ test.describe('Inversión', () => {
     await expect(tracker.transactionRow('Venta 10 NUEVO')).toBeVisible()
   })
 
+  for (const { name, provider, value } of [
+    { name: 'con cotización gana sobre él', provider: 'yahoo', value: '1.100,00 €' },
+    { name: 'sin precio vale lo mismo', provider: null, value: '1.000,00 €' },
+  ]) {
+    test(`con saldo inicial 0, el coste de una apertura es lo puesto: ${name}`, async ({
+      page,
+      tracker,
+    }) => {
+      await serveLateQuotes(page, { price: 110 })
+      await tracker.goto()
+      await holdVwceInFondos(page)
+      await editScenarioState(page, (state) => {
+        for (const account of state.accounts)
+          if (account.kind === 'investment') account.openingBalance = 0
+        state.wealthSnapshots = []
+        // The catalogue is shared: each case has its own instrument.
+        const id = `e2e-opening-${provider}`
+        Object.assign(state.instruments[0], { id, market: id, provider })
+        const bought = state.transactions.find((tx) => tx.description === 'Compra 10 VWCE')!
+        state.transactions = [
+          {
+            ...bought,
+            description: 'Apertura 10 VWCE',
+            instrumentId: id,
+            amount: 0,
+            side: 'opening',
+          },
+        ]
+      })
+      await tracker.openInvestment()
+
+      await expect(figure(tracker, 'return')).toContainText('sobre 1.000,00 €')
+      await expect(tracker.investmentAccounts).toContainText(value)
+      await tracker.investmentSection.getByRole('button', { name: 'Ver Fondos Indexados' }).click()
+      await expect(tracker.investmentSection).toContainText('VWCE')
+    })
+  }
+
   test('avisa cuando el proveedor devuelve una cotización atrasada', async ({ page, tracker }) => {
     await serveLateQuotes(page)
     await tracker.goto()

@@ -136,7 +136,7 @@ describe('la inversión del mes en curso, a mercado', () => {
     expect(bought.displayReturn).toBeCloseTo((1.05 * (1 + 350 / 1550) - 1) * 100, 6)
   })
 
-  it('una apertura sin cierre todavía entra en la TWR con lo que vale hoy, sin ganancia', () => {
+  it('una apertura sin cierre todavía entra en la TWR con lo que costó', () => {
     const accounts: State['accounts'] = [
       { kind: 'investment', id: 'fund', name: 'Plan', openingBalance: 0 },
       { kind: 'investment', id: 'broker', name: 'Fondos', openingBalance: 0 },
@@ -155,9 +155,10 @@ describe('la inversión del mes en curso, a mercado', () => {
       'twr',
       buildInvestmentToday(state, { date: TODAY }),
     )
-    // The plan is still worth 1.000 €; the opening, 50 × 120 €.
+    // The plan is still worth 1.000 €; the opening, 50 × 120 €: 2.000 € won on 1.000 € and
+    // the 4.000 € it cost for 15 of 20 days.
     expect(vm.portfolioValue).toBe(7000)
-    expect(vm.displayReturn).toBeCloseTo(0, 6)
+    expect(vm.displayReturn).toBeCloseTo(50, 6)
   })
 
   it('el cierre se reparte por lo que costó lo que se tiene, sin lo que ya se vendió entero', () => {
@@ -1168,6 +1169,107 @@ describe('un cierre que guarda qué tenía la cuenta', () => {
       other: null,
       before: { etf: { units: 10, cost: 1000 }, plan: { units: 10, cost: 1000 } },
     })
+  })
+})
+
+describe('una apertura en una cuenta con saldo inicial 0', () => {
+  const opening = trade('a1', '2026-01-10', 'vwce', 10, 100, 'opening')
+  const openings = (transactions: Transaction[], overrides: Partial<State> = {}, balance = 0) =>
+    portfolio({ quotes: { vwce: quote('vwce', 110) }, transactions, ...overrides }, balance)
+  const twrOf = (state: State) =>
+    buildInvestmentDashboardViewModel(state, 3, 'twr', buildInvestmentToday(state, { date: TODAY }))
+      .displayReturn
+
+  it('lo que costó es dinero puesto, igual que con ese saldo inicial, en euros y en TWR', () => {
+    const figures = (balance: number) => {
+      const state = openings([opening], {}, balance)
+      const { portfolioValue, investedCapital, gain, valueSeries } = cover(state, 3)
+      return { portfolioValue, investedCapital, gain, valueSeries, twr: twrOf(state) }
+    }
+
+    expect(figures(0)).toMatchObject({ portfolioValue: 1100, investedCapital: 1000, gain: 100 })
+    expect(figures(0).twr).toBeCloseTo(10, 6)
+    expect(figures(0)).toEqual(figures(1000))
+  })
+
+  it('sin precio vale lo que costó y la posición se ve', () => {
+    const vm = cover(openings([opening], { quotes: {} }), 3)
+
+    expect(vm).toMatchObject({ portfolioValue: 1000, investedCapital: 1000, gain: 0 })
+    expect(vm.positions).toMatchObject([{ value: 1000, invested: 1000, priced: false }])
+  })
+
+  it('varias aperturas, una en dólares y otra vendida en parte, cuadran con el total', () => {
+    const inDollars = {
+      ...trade('a2', '2026-01-10', 'fund', 10, 100, 'opening'),
+      movementCurrency: 'EUR',
+      exchange: { currency: 'USD', rate: 0.5, shownIn: 'base' as const },
+    }
+    const sale = trade('s1', '2026-02-10', 'vwce', 5, 120, 'sell')
+    const vm = cover(openings([opening, inDollars, sale]), 3)
+
+    // 5 × 110 € and the 500 € the fund cost, on 1.500 € less the 600 € taken out.
+    expect(vm).toMatchObject({ portfolioValue: 1050, investedCapital: 900, gain: 150 })
+    expect(
+      Object.fromEntries(vm.positions.map((item) => [item.instrumentId, item.invested])),
+    ).toEqual({ vwce: 400, fund: 500 })
+    expect(vm.uninstrumented).toEqual([])
+  })
+
+  const fund = trade('f1', '2026-01-10', 'fund', 5, 100)
+  const late = { ...opening, date: '2026-03-05', month: 3 as Month }
+
+  it.each([
+    ['con precio', { vwce: quote('vwce', 110) }, 1600, 100],
+    ['sin precio', {}, 1500, 0],
+  ])(
+    'posterior a un cierre que no la tenía, entra como una compra y no mueve ese mes: %s',
+    (_, quotes, value, gain) => {
+      const closed = { ...close(1, 500), parts: { broker: { holdings: { fund: null } } } }
+      const state = openings([fund, late], { quotes, wealthSnapshots: [closed] })
+      const vm = cover(state, 3)
+
+      expect(vm).toMatchObject({ portfolioValue: value, investedCapital: 1500, gain })
+      expect(vm.valueSeries.map(({ values }) => values.slice(1, 3))).toEqual([
+        [500, 500],
+        [500, 500],
+      ])
+    },
+  )
+
+  it('la que ya estaba en el saldo de un cierre no se cuenta dos veces', () => {
+    const vm = (wealthSnapshots: State['wealthSnapshots']) => {
+      const state = openings([late], { wealthSnapshots })
+      return { ...cover(state, 3), twr: twrOf(state) }
+    }
+
+    const byHand = vm([close(1, 1050)])
+    expect(byHand).toMatchObject({ portfolioValue: 1100, investedCapital: 1000, gain: 100 })
+    expect(byHand.valueSeries[0].values.slice(1, 3)).toEqual([1050, 1050])
+    expect(byHand.twr).toBeCloseTo(10, 6)
+
+    const [{ value, parts }] = buildCloseProposals(openings([late]), 1, {
+      unitPrices: { vwce: { amount: 105, doubtful: false } },
+    })
+    const proposed = vm([{ ...close(1, value!), parts: { broker: parts } }])
+    expect(proposed).toMatchObject({ portfolioValue: 1100, investedCapital: 1000, gain: 100 })
+    expect(proposed.valueSeries[0].values.slice(1, 3)).toEqual([1050, 1050])
+
+    // Beside the fund, January kept 1.050 € with no instrument: the titles written down later.
+    const untitled = { holdings: { fund: 500 }, other: 1050 }
+    const state = openings([fund, late], {
+      wealthSnapshots: [{ ...close(1, 1550), parts: { broker: untitled } }],
+    })
+    expect(cover(state, 3)).toMatchObject({ portfolioValue: 1600, investedCapital: 1500 })
+  })
+
+  it('en una cuenta nueva no cambia los meses cerrados sin ella', () => {
+    const bankOnly = { id: 'feb', year: 2026, month: 2 as Month, balances: { bank: 3000 } }
+    const state = openings([late], { wealthSnapshots: [bankOnly] })
+
+    expect(cover(state, 3).valueSeries[0].values).toEqual([0, 0, 0, 1100])
+    expect(cover(state, 3).gain).toBe(100)
+    expect(twrOf(state)).toBeCloseTo(10, 6)
   })
 })
 

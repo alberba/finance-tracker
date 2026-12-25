@@ -172,7 +172,8 @@ function accountMove(
   }
   return {
     instrumentId: positionInstrument(instruments, tx)?.id ?? null,
-    date: tx.date,
+    // An opening was held before any sale, whenever it was written down.
+    date: tx.side === 'opening' ? '' : tx.date,
     at,
     units: tx.side === 'sell' ? -units : units,
     cost: tx.side === 'opening' ? openingCost() : tx.side === 'sell' ? 0 : Number(tx.amount) || 0,
@@ -229,15 +230,9 @@ function accountRecords(
   const startCosts = costOfHeld(moves, ACCOUNT_START)
   const startWritten = heldAsWritten(moves, ACCOUNT_START)
   const startCost = sum(startCosts.values())
-  // Of the opening balance; a balance of 0 leaves them with their own cost.
   const shareOf = (cost: number) =>
     openingBalance * (startCost > 0 ? cost / startCost : 1 / startCosts.size)
-  const started = new Map(
-    [...startCosts].map(([id, cost]) => [
-      id,
-      { cost: openingBalance === 0 ? cost : shareOf(cost), invested: shareOf(cost) },
-    ]),
-  )
+  const started = new Map([...startCosts].map(([id, cost]) => [id, shareOf(cost)]))
 
   const holdings = new Map<string, Holding>()
   for (const { tx, amount } of counted) {
@@ -249,7 +244,7 @@ function accountRecords(
       instrument,
       units: 0,
       cost: 0,
-      invested: started.get(instrument.id)?.invested ?? 0,
+      invested: started.get(instrument.id) ?? 0,
       lastMovementDate: '',
     }
     holdings.set(instrument.id, holding)
@@ -260,7 +255,7 @@ function accountRecords(
   }
   return {
     moves: [
-      ...[...started].map(([instrumentId, { cost, invested }]) => ({
+      ...[...started].map(([instrumentId, cost]) => ({
         instrumentId,
         date: '',
         at: ACCOUNT_START,
@@ -270,7 +265,7 @@ function accountRecords(
             .map((move) => move.units),
         ),
         cost,
-        amount: invested,
+        amount: cost,
         written: startWritten.get(instrumentId)?.cost ?? 0,
         unpriced: moves.some(
           (move) => atStart(move) && move.instrumentId === instrumentId && move.unpriced,

@@ -178,7 +178,7 @@ describe('TWR sin aportaciones guardadas: el flujo sale de los movimientos', () 
     expectTwr(state, 2, [0, 0, (300 / (3000 + (500 * 23) / 28)) * 100])
   })
 
-  it('una cuenta que llega con una apertura no hace ganar lo que ya valía', () => {
+  it('una cuenta que llega con una apertura entra con lo que costó', () => {
     const state = stateOf({
       accounts: [
         { kind: 'investment', id: 'fund', name: 'Fondo', openingBalance: 0 },
@@ -199,8 +199,8 @@ describe('TWR sin aportaciones guardadas: el flujo sale de los movimientos', () 
         close('2026-03', { fund: 1000, old: 5600 }),
       ],
     })
-    // Only March moves the index: 6.600 € on 6.000 €.
-    expectTwr(state, 3, [0, 0, 0, 10])
+    // February: 1.000 € won on 1.000 € and the 4.000 € it cost for 18 of 28 days. March, 10 % more.
+    expectTwr(state, 3, [0, 0, 28, 40.8])
   })
 
   it('una cuenta que aparece en un cierre sin movimientos entra con lo que vale', () => {

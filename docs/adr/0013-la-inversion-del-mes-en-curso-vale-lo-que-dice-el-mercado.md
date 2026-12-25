@@ -60,12 +60,18 @@ salen también el valor contable y el capital invertido de la inversión:
 - El saldo inicial es único. Corresponde al comienzo del primer año con un cierre de esa cuenta o, si
   no hay ninguno, del año activo. Los movimientos de años anteriores ya están dentro; los demás suman
   todos. Un saldo inicial de 0 no incluye nada: suman todos.
+- Con un saldo inicial de 0, lo que costó una apertura es dinero puesto y hace de saldo inicial: diez títulos
+  a 100 € cuentan igual que con un saldo de 1.000 €, también sin precio y en la TWR. Si antes de su fecha se cerró
+  un mes sin esos títulos, cuenta desde su mes, como una compra, y ese cierre no cambia. El cierre los tenía si
+  los nombra o si guarda dinero sin instrumento que los explica; sin desglose, si su valor está más cerca de lo
+  puesto con ellos que sin ellos. Un saldo inicial distinto de 0 ya incluye las aperturas.
 - El valor de un mes parte del último cierre de esa cuenta hasta ese mes, de cualquier año, y suma los
   movimientos posteriores. En enero manda el de diciembre. Un cierre que no incluye la cuenta no cuenta
   para ella, y un mes pasado no lee cierres posteriores.
 - En el efectivo suman ingresos, restan gastos y compras de inversión, y un ahorro cuenta en la cuenta de
   origen y en la de destino. Un pasivo no tiene movimientos: vale su último cierre o su saldo inicial.
-- El capital invertido es el saldo inicial más los movimientos que cuentan.
+- El capital invertido es el saldo inicial (o el coste de las aperturas que hace de él) más los movimientos que
+  cuentan.
 - Si la cuenta empezó con posiciones (aperturas o títulos de años anteriores), el saldo inicial es el
   valor de esas posiciones, repartido según su coste, y no hay dinero sin instrumento. Si empezó sin
   ninguna, todo el saldo es dinero sin instrumento.
@@ -146,7 +152,12 @@ llevan una marca propia, «a mano», que calla los motivos y nada más.
 - Los meses anteriores al comienzo de una cuenta enseñan su saldo inicial, sin sus movimientos.
 - El coste de una apertura en otra divisa usa el cambio con el que se apuntó
   ([ADR 0014](0014-el-importe-va-en-la-moneda-base-y-la-operacion-guarda-su-cambio.md)). Una anterior a
-  guardar el cambio se convierte con el tipo de hoy, así que lo puesto en esa posición varía con él.
+  guardar el cambio se convierte con el tipo de hoy para repartir el saldo inicial, así que lo puesto en esa
+  posición varía con él. Con saldo inicial 0 cuenta sin convertir, como una compra de entonces.
+- Con saldo inicial 0, apuntar una apertura cambia los meses pasados sin cerrar: suman lo que costó. Un mes que se
+  cerró sin esa cuenta también, si la fecha de la apertura no es posterior.
+- **Límite conocido:** en un cierre sin desglose, una apertura posterior que ya estaba dentro puede contarse dos
+  veces si lo que costó es menos del doble de lo que la cuenta había perdido.
 - Un mes pasado sin cierre usa el valor contable, que puede quedar negativo si en él se vendió todo con
   ganancia.
 - Un Instrumento sin fuente de precio cuenta hoy como no cotizado y sale del cierre o, sin ninguno, de su
