@@ -388,13 +388,18 @@ describe('maxDrawdown y dropRows', () => {
     expect(maxDrawdown([0, 10, 5, 12])).toBeNull()
   })
 
-  it('escribe la caída, lo que supuso en euros sobre el máximo y lo que tardó en recuperarse', () => {
+  it('escribe la caída, lo que supuso en la moneda base sobre el máximo y lo que tardó en recuperarse', () => {
     const drawdown = maxDrawdown([0, 10, 4, -1, 12])
     expect(dropRows(drawdown, [1000, 1100, 1040, 990, 1120], 'EUR')).toEqual([
       { label: 'Peor caída', value: '−10,0\u00a0%', tone: 'loss' },
       { label: 'En euros', value: '−110,00\u00a0€', tone: 'loss' },
       { label: 'Recuperación', value: '3 meses', tone: 'neutral' },
     ])
+    expect(dropRows(drawdown, [1000, 1100, 1040, 990, 1120], 'USD')[1]).toEqual({
+      label: 'En dólares estadounidenses',
+      value: '−110,00\u00a0US$',
+      tone: 'loss',
+    })
   })
 
   it('una caída sin recuperar lo dice', () => {
