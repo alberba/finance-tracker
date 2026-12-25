@@ -658,9 +658,7 @@ export const useMovementsStore = defineStore('movements', () => {
       [id],
       publishShown([id], publishMovementRemove({ id, lastKnown: target })),
       {
-        saved: notify
-          ? stockEventsStore.withReminder('Movimiento eliminado.', [{ before: target }])
-          : undefined,
+        saved: notify ? 'Movimiento eliminado.' : undefined,
         failed,
       },
     )
@@ -747,7 +745,10 @@ export const useMovementsStore = defineStore('movements', () => {
     return confirmSaved(
       publishShown([...knownById.keys()], publishMovementsUpdate([...knownById.keys()], knownById)),
       {
-        saved: stockEventsStore.withReminder(`Actualizadas ${updated} filas.`, edits),
+        saved: stockEventsStore.withReminder(
+          updated === 1 ? 'Actualizada 1 fila.' : `Actualizadas ${updated} filas.`,
+          edits,
+        ),
         failed: 'No se pudieron guardar los cambios. Inténtalo de nuevo.',
       },
     )
@@ -807,7 +808,7 @@ export const useMovementsStore = defineStore('movements', () => {
       {
         saved: notify
           ? stockEventsStore.withReminder(
-              `Eliminadas ${removals.length} filas.`,
+              removals.length === 1 ? 'Eliminada 1 fila.' : `Eliminadas ${removals.length} filas.`,
               removed.map((before) => ({ before })),
             )
           : undefined,

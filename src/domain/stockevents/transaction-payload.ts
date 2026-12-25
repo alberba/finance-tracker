@@ -88,11 +88,15 @@ export interface MovementChange {
 export function changesWhatStockEventsKeeps(
   settings: StockEventsSettings,
   { before, after }: MovementChange,
+  baseCurrency: string,
 ): boolean {
   const mapping = findSyncedMapping(settings, before.symbol)
-  const sent = mapping && buildStockEventsTransactionPayload(before, mapping.watchlistId)
+  if (!mapping) return false
+  const payload = (movement: Transaction) =>
+    buildStockEventsTransactionPayload(movement, mapping.watchlistId, baseCurrency)
+  const sent = payload(before)
   if (!sent) return false
-  const current = after && buildStockEventsTransactionPayload(after, mapping.watchlistId)
+  const current = after && payload(after)
   return JSON.stringify(sent) !== JSON.stringify(current)
 }
 

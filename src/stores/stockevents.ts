@@ -331,9 +331,10 @@ export const useStockEventsStore = defineStore('stockEvents', () => {
    * recorded, so it only asks to do the same there.
    */
   function withReminder(done: string, changes: readonly MovementChange[]): string {
+    const baseCurrency = baseCurrencyOf(financialStateStore.state)
     const reminds =
       isConnected.value &&
-      changes.some((change) => changesWhatStockEventsKeeps(settings.value, change))
+      changes.some((change) => changesWhatStockEventsKeeps(settings.value, change, baseCurrency))
     return reminds ? `${done.replace(/\.$/, '')}. Hazlo también en Stock Events.` : done
   }
 

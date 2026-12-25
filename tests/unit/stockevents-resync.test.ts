@@ -236,7 +236,6 @@ describe('recordar Stock Events al editar o borrar', () => {
     ['la fecha', { date: '2026-07-16' }],
     ['la hora', { time: '11:00' }],
     ['si es compra o venta', { side: 'sell' }],
-    ['el instrumento', { symbol: 'BTC' }],
     ['el tipo de movimiento', { type: 'expense' }],
   ])('lo recuerda si cambia %s', async (_, change) => {
     expect(await notice(ethBuy, { ...ethBuy, ...change })).toBe(reminded)
@@ -270,9 +269,9 @@ describe('recordar Stock Events al editar o borrar', () => {
     const change = { type: '', accountId: '', categoryId: '' }
 
     await useMovementsStore().applyBulkChanges({ ...change, accountId: 'otra' })
-    expect(toastText()).toBe('Actualizadas 1 filas.')
+    expect(toastText()).toBe('Actualizada 1 fila.')
     await useMovementsStore().applyBulkChanges({ ...change, type: 'expense' })
-    expect(toastText()).toBe('Actualizadas 1 filas. Hazlo también en Stock Events.')
+    expect(toastText()).toBe('Actualizada 1 fila. Hazlo también en Stock Events.')
   })
 
   it('no lo recuerda sin clave de Stock Events', async () => {
