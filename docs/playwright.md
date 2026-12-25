@@ -38,8 +38,8 @@ y la imagen:
 
 `docker pull mcr.microsoft.com/playwright:v$(node -p 'require("@playwright/test/package.json").version')-noble`
 
-En CI cada job instala el Chromium de la versión
-de `@playwright/test` del lockfile y lo restaura de una caché cuya clave es esa versión.
+En CI cada job de navegador descarga el Chromium sin ventana de la versión de `@playwright/test` del
+lockfile; las librerías del sistema ya están en la imagen del runner.
 
 El comando devuelve error si hay fallos o supera 360 segundos. Guarda el resultado, los tiempos
 por fase, las fases fallidas y la carga media de la máquina (al empezar y al acabar) en
@@ -67,6 +67,9 @@ Chromium y Pixel 5. Tras instalar los navegadores con `bun run test:e2e:install:
 con `bun run test:e2e --project=firefox` o `bun run test:e2e --project=webkit`. Los proyectos opcionales
 comparten los escenarios de desktop.
 `bun run test:e2e --project='*'` incluye todos los proyectos.
+
+Los navegadores piden movimiento reducido: cada clic esperaba a que acabara la animación. La regresión
+semanal corre con las animaciones; para un fallo que dependa de ellas, `E2E_MOTION=full`.
 
 ## Diagnóstico
 
@@ -125,12 +128,13 @@ repetidos, la capa de prueba y el aislamiento antes de modificar concurrencia.
   pásalo con `PLAYWRIGHT_BASE_URL`.
 - Las compilaciones y las cachés Vite de los tests viven en `.scratch/playwright/`, separadas de
   `dist/` y del dev server del usuario. Se compila una vez por estado del código y la comparten
-  funcional, sync y bitvavo: repetir un spec sin tocar la app no vuelve a compilar. Para forzarlo,
+  funcional, sync, bitvavo y auth: repetir un spec sin tocar la app no vuelve a compilar. Para forzarlo,
   borra `.scratch/playwright/`. Llevan la compresión rápida de `server/precompress.mjs`, no la de
   producción: para medir pesos, usa `bun run build`. Las que llevan un día sin usarse se borran solas. Las bases de datos son temporales por invocación y se borran al salir.
   SQLite usa tmpfs en Linux para evitar fsync por fila al preparar datos; los contenedores reservan 1 GiB
   de memoria compartida. `PLAYWRIGHT_STORAGE_DIR` permite elegir otro directorio temporal.
-- Auth tiene su propia compilación, con los proveedores simulados dentro. No pares el `bun run dev` del usuario.
+- Auth arranca esa misma compilación con `--import tests/e2e/authentication/provider-network.mjs`, que
+  desvía Google y GitHub al proveedor simulado. No pares el `bun run dev` del usuario.
 
 Para saber si un fallo ya existía, lanza el spec en un worktree de `main`; `git stash` usa una
 pila compartida entre worktrees y no se toca:

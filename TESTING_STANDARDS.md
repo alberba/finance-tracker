@@ -117,7 +117,8 @@ narrativa.
 - `bun run test` es el comando por defecto (las tres capas). Durante el trabajo, acota por fichero o
   capa (`bun run test:unit <ruta>`); no esperes al final para el bucle rojo.
   `bun run test:changed` corre solo los tests que importan lo que has cambiado sin commitear
-  (`bun run test:changed main`, lo cambiado en la rama); la suite completa, en el gate.
+  (`bun run test:changed main`, lo cambiado en la rama); la suite completa, en el gate. El CI de la PR
+  usa la misma selección; la regresión semanal pasa todo.
 - Verificación final, antes de la PR: `bun run gate` (dependencias, documentos, lint, tipos y suite) y
   después las specs E2E que cubren lo que has tocado; el CI ejecuta las suites de navegador completas.
   El gate va paso a paso, reutiliza el lint y los tipos de lo que no ha cambiado (`.scratch/cache/`) y

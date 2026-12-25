@@ -1,5 +1,6 @@
 import { defineConfig, devices } from '@playwright/test'
 import { browserConnectionOptions } from './playwright.browser'
+import { contextOptions } from './playwright.shared'
 import { randomUUID } from 'node:crypto'
 import { tmpdir } from 'node:os'
 import { resolve } from 'node:path'
@@ -15,6 +16,7 @@ export default defineConfig({
   use: {
     connectOptions: browserConnectionOptions,
     baseURL: `http://localhost:${port}`,
+    contextOptions,
     trace: process.env.CI ? 'on-first-retry' : 'off',
     screenshot: 'only-on-failure',
   },

@@ -1,7 +1,6 @@
 import { createHash } from 'node:crypto'
 import { existsSync, readdirSync, writeFileSync } from 'node:fs'
-import { createRequire } from 'node:module'
-import { dirname, resolve } from 'node:path'
+import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { AstroIntegration } from 'astro'
 import { defineConfig } from 'astro/config'
@@ -18,25 +17,9 @@ import { sentryAstro as sentry } from '@sentry/astro/integration'
 import { hoistTransitiveImports } from './scripts/lib/vite-hoist-transitive-imports'
 import { precompressDirectory } from './server/precompress.mjs'
 
-const require = createRequire(import.meta.url)
 const sqlitePath = resolve(process.env.SQLITE_PATH ?? '.data/finance.sqlite')
 // The browser suites build on every source change: they skip what only a deploy needs.
 const isTestBuild = Boolean(process.env.PLAYWRIGHT_BUILD_DIR)
-const oauthNetwork = process.env.AUTH_E2E_NETWORK === 'true'
-const oauthNetworkAliases = oauthNetwork
-  ? [
-      {
-        find: /^@better-fetch\/fetch$/,
-        replacement: resolve('tests/e2e/authentication/oauth-fetch.mjs'),
-      },
-      {
-        find: 'authentication-external-fetch',
-        replacement: require
-          .resolve('@better-fetch/fetch', { paths: [dirname(require.resolve('better-auth'))] })
-          .replace('index.cjs', 'index.js'),
-      },
-    ]
-  : []
 
 /**
  * `astro dev` reads the worktree's `.dev.vars` into the process environment,
@@ -68,7 +51,7 @@ export default defineConfig({
   },
 
   vite: {
-    // Test builds/auth dev must not invalidate the developer's running Vite cache.
+    // Test builds must not invalidate the developer's running Vite cache.
     cacheDir: process.env.PLAYWRIGHT_VITE_CACHE_DIR,
     // Discovering these during hydration replaces Vue's shared chunks mid-page.
     optimizeDeps: {
@@ -101,13 +84,6 @@ export default defineConfig({
         ],
       },
     },
-    resolve: {
-      alias: oauthNetworkAliases,
-    },
-    // The aliases only reach code Vite bundles: the authentication E2E build
-    // bundles Better Auth so its provider calls go through the simulated network.
-    ssr: oauthNetwork ? { noExternal: [/^better-auth/, /^@better-auth\//] } : {},
-    envPrefix: ['PUBLIC_', 'AUTH_TEST_PORT'],
     plugins: [tailwindcss(), svgLoader(), hoistTransitiveImports()],
   },
 

@@ -28,6 +28,7 @@ if (SINCE) HEAVY.splice(-1, 1, ['test', 'node', ['scripts/test-affected.mjs', SI
 const LOGS = '.scratch/gate'
 const TAIL = 40
 
+/** @param {[name: string, command: string, args: string[], env?: Record<string, string>]} step */
 export function step([name, command, args, env]) {
   const log = resolve(LOGS, `${name}.log`)
   const out = createWriteStream(log)

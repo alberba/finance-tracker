@@ -70,17 +70,12 @@ function waitForTurn(lock, output) {
  * The production build the browser suites serve, made once per state of the sources: running
  * another spec or suite without touching the app starts from the same folder.
  */
-export function e2eBuild(env, { name = 'app', inputs = [] } = {}) {
+export function e2eBuild(env) {
   const publicEnv = Object.entries(env)
-    .filter(([key]) => key.startsWith('PUBLIC_') || key.startsWith('AUTH_'))
-    .filter(([key]) => key !== 'AUTH_TEST_STATE_PATH')
+    .filter(([key]) => key.startsWith('PUBLIC_'))
     .sort()
-  const testInputs = inputs.length ? fingerprint(inputs) : ''
-  const key = fingerprint(
-    ['.', ...NOT_BUILT.map((path) => `:!${path}`)],
-    JSON.stringify([publicEnv, testInputs]),
-  )
-  const output = resolve(BUILDS, `build-${name}-${key}`)
+  const key = fingerprint(['.', ...NOT_BUILT.map((path) => `:!${path}`)], JSON.stringify(publicEnv))
+  const output = resolve(BUILDS, `build-app-${key}`)
   const release = existsSync(output) ? undefined : waitForTurn(`${output}.lock`, output)
   if (existsSync(output)) {
     console.log(`E2E build reused: ${output}`)
@@ -101,7 +96,7 @@ export function e2eBuild(env, { name = 'app', inputs = [] } = {}) {
     env: {
       ...env,
       PLAYWRIGHT_BUILD_DIR: partial,
-      PLAYWRIGHT_VITE_CACHE_DIR: resolve(BUILDS, `vite-${name}`),
+      PLAYWRIGHT_VITE_CACHE_DIR: resolve(BUILDS, 'vite-app'),
     },
   })
   if (build.status !== 0) {
