@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
+import { connectionsToAttend } from '../../src/domain/integrations/attention'
 import { importedTwin, LINK_REASON } from '../../src/domain/reconciliation'
 import type { Transaction } from '../../src/scripts/types'
 
@@ -35,5 +36,27 @@ describe('compra apuntada a mano que un proveedor ya trajo (R10-1)', () => {
   it('leaves out one written by hand, which no provider brought', () => {
     const byHand = { ...broughtBecause(''), provenance: undefined }
     expect(importedTwin([byHand], typed)).toBeNull()
+  })
+})
+
+describe('compra apuntada sin conexión que el proveedor ya había traído', () => {
+  const connection = { id: 'c', provider: 'broker-x', accountId: 'cash', needsAttention: false }
+  const brought = broughtBecause(LINK_REASON.imported)
+  const imported = { ...brought, provenance: { ...brought.provenance!, connectionId: 'c' } }
+  const byHand = { ...broughtBecause('a mano'), provenance: undefined, notImported: false }
+  const twinsOf = (movement: Transaction, accountId: string | null = 'cash') =>
+    connectionsToAttend([{ ...connection, accountId }], [], [imported, movement]).flatMap(
+      ({ twins }) => twins,
+    )
+
+  it.each<[string, Partial<Transaction>]>([
+    ['the row was kept from before the field', { notImported: undefined }],
+    ['it fulfils a recurring occurrence', { provenance: { recurring: true } }],
+  ])('does not ask when %s', (_case, change) => {
+    expect(twinsOf({ ...byHand, ...change })).toEqual([])
+  })
+
+  it('does not ask once the connection is disconnected', () => {
+    expect(twinsOf(byHand, null)).toEqual([])
   })
 })

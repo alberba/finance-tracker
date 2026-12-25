@@ -49,6 +49,8 @@ export const transactions = sqliteTable(
     // Not a foreign key: a charge outlives its subscription and stays the same charge.
     subscriptionId: text('subscription_id'),
     subscriptionChargeDate: text('subscription_charge_date'),
+    // The person said it is none of the movements a provider brought, alike as they are.
+    notImported: integer('not_imported', { mode: 'boolean' }).notNull().default(false),
     createdAt: createdAtColumn(),
     updatedAt: updatedAtColumn(),
     version: versionColumn(),

@@ -143,7 +143,7 @@ export const useInvestmentStore = defineStore('investment', () => {
 
   /**
    * Saves an operation; with `askIfImported`, one a provider already brought is asked about
-   * instead, and with `askIfShort`, one that sells units not held.
+   * instead; without it, the person already said it is another one. With `askIfShort`, one that sells units not held.
    * False when it was not saved.
    */
   async function addMovement(
@@ -214,20 +214,18 @@ export const useInvestmentStore = defineStore('investment', () => {
     const knownInstrumentId =
       financialStateStore.instruments.find(({ id }) => id === input.instrumentId)?.id ??
       findInstrumentId(computed.normalizedSymbol)
-    const imported =
-      askIfImported &&
-      importedTwin(financialStateStore.transactions, {
-        type: 'investment',
-        accountId,
-        date,
-        side,
-        instrumentId: knownInstrumentId,
-        symbol: computed.normalizedSymbol,
-        amount: computed.signedAmount,
-        fee: computed.normalizedFee,
-        movementCurrency,
-      })
-    if (imported) {
+    const imported = importedTwin(financialStateStore.transactions, {
+      type: 'investment',
+      accountId,
+      date,
+      side,
+      instrumentId: knownInstrumentId,
+      symbol: computed.normalizedSymbol,
+      amount: computed.signedAmount,
+      fee: computed.normalizedFee,
+      movementCurrency,
+    })
+    if (imported && askIfImported) {
       askIfImported(imported)
       return false
     }
@@ -289,6 +287,7 @@ export const useInvestmentStore = defineStore('investment', () => {
       movementCurrency,
       ...(exchange ? { exchange } : {}),
       declared: input.declared,
+      ...(imported ? { notImported: true } : {}),
       createdAt: new Date().toISOString(),
     }
     financialStateStore.commitState((draft) => {

@@ -189,6 +189,8 @@ export type ReconciliationReviewDecision =
   | { kind: 'create' }
   | { kind: 'linkOccurrence'; occurrenceId: string }
   | { kind: 'linkMovement'; transactionId: string }
+  /** The operation's imported Movement and this one, written by hand, are the same. */
+  | { kind: 'mergeTwin'; transactionId: string }
 
 /** Outcome of resolving one record from the review inbox (#664). */
 export interface ReconciliationResolutionResult {

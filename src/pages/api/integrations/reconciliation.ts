@@ -11,6 +11,7 @@ import type {
 import { jsonResponse, requirePrincipal, withApiErrorHandling } from '../../../lib/server/api-auth'
 import {
   listPendingReconciliationReviews,
+  mergeImportedTwin,
   resolveReconciliationReview,
 } from '../../../lib/server/reconciliation/service'
 import { runServer } from '../../../lib/server/runtime'
@@ -19,6 +20,7 @@ const decisionSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('create') }).strict(),
   z.object({ kind: z.literal('linkOccurrence'), occurrenceId: z.string().min(1) }).strict(),
   z.object({ kind: z.literal('linkMovement'), transactionId: z.string().min(1) }).strict(),
+  z.object({ kind: z.literal('mergeTwin'), transactionId: z.string().min(1) }).strict(),
 ])
 
 const requestSchema = z
@@ -71,9 +73,24 @@ export const POST: APIRoute = async ({ locals, request }) =>
     const principal = requirePrincipal(locals)
     try {
       const input = requestSchema.parse(await request.json())
+      const { operationId, decision } = input
+      if (decision.kind === 'mergeTwin') {
+        const { transactionId } = await runServer(
+          getDb(),
+          mergeImportedTwin(principal.userId, operationId, decision.transactionId),
+        )
+        const merged: ReconciliationResolutionResult = {
+          outcome: 'linked',
+          operationId,
+          transactionId,
+          occurrenceId: null,
+          reason: null,
+        }
+        return jsonResponse(merged, 200)
+      }
       const result = await runServer(
         getDb(),
-        resolveReconciliationReview(principal.userId, input.operationId, input.decision),
+        resolveReconciliationReview(principal.userId, operationId, decision),
       )
       const outcome: ReconciliationResolutionResult['outcome'] =
         result.outcome === 'created' ||

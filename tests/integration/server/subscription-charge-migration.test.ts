@@ -56,7 +56,12 @@ it('la clave de los cargos conserva los movimientos guardados y no vuelve a cobr
   migrateLocalDatabase(sqlite)
 
   expect(sqlite.prepare(movements).all()).toEqual(
-    before.map((row) => ({ ...row, subscription_id: null, subscription_charge_date: null })),
+    before.map((row) => ({
+      ...row,
+      subscription_id: null,
+      subscription_charge_date: null,
+      not_imported: 0,
+    })),
   )
   expect(sqlite.pragma('foreign_key_check')).toEqual([])
 

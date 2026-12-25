@@ -595,9 +595,10 @@ test('resolves an ambiguous operation from the reconciliation inbox without dupl
     await inbox
       .getByRole('button', { name: /^Vincular a la ocurrencia/ })
       .first()
-      .click()
+      .press('Enter')
     await expect(page.locator('[data-reconciliation-item]')).toHaveCount(0)
     await expect(page.locator('[data-reconciliation-notice]')).toContainText('conciliada')
+    await expect(page.getByRole('heading', { name: 'Conciliación' })).toBeFocused()
     await bitvavo.tracker.openInvestment()
     await expect(bitvavo.investmentAttention).toHaveCount(0)
 
@@ -739,6 +740,104 @@ test('asks before saving by hand a purchase Bitvavo already brought', async ({ b
     await question.getByRole('button', { name: 'Apuntar igualmente' }).click()
     await expect(tracker.entrySheet).toBeHidden()
     await expect.poll(saved).toBe(2)
+    // It was answered: nothing asks again.
+    await tracker.reload()
+    await tracker.openData()
+    await expect(bitvavo.possibleTwins).toHaveCount(0)
+  } finally {
+    await context.close()
+  }
+})
+
+// Written before what Bitvavo imported reached this device: nobody could ask while saving.
+test('asks in Conciliación about purchases written offline that Bitvavo had brought', async ({
+  browser,
+}) => {
+  const email = `bitvavo-offline-twice-${randomUUID()}@e2e.test`
+  const history = (...items: unknown[]) => ({
+    'X-Test-User-Email': email,
+    'X-Test-Bitvavo-History': JSON.stringify(items),
+  })
+  const context = await browser.newContext({ extraHTTPHeaders: history(purchase) })
+  try {
+    const syncHeaders = await syncTestHeaders(context.request, email)
+    const ids = await seedBitvavoScenario(context.request, syncHeaders)
+    const page = await context.newPage()
+    const bitvavo = new BitvavoPage(page)
+    const { tracker } = bitvavo
+    const stored = async () =>
+      (await (await context.request.get('/api/bootstrap')).json()).transactions as Array<{
+        date: string
+        description: string
+      }>
+    await tracker.goto()
+    await bitvavo.open()
+    await bitvavo.connect(ids.cashId)
+    await bitvavo.previewFor(1, 0)
+    await bitvavo.confirm()
+    await bitvavo.close()
+    await tracker.openInvestment()
+
+    await context.setOffline(true)
+    const days = ['2020-01-02', '2020-01-03']
+    const synced = await context.request.post('/api/integrations/bitvavo', {
+      headers: {
+        ...syncHeaders,
+        ...history(
+          purchase,
+          ...days.map((day) => ({
+            ...purchase,
+            transactionId: `example-${day}`,
+            executedAt: `${day}T10:00:00.000Z`,
+          })),
+        ),
+      },
+      data: { action: 'sync' },
+    })
+    expect(synced.ok(), await synced.text()).toBe(true)
+    for (const date of days) {
+      await tracker.fillInvestmentMovement({
+        side: 'buy',
+        symbol: 'BTC',
+        units: 0.00008878285,
+        unitPrice: 76953,
+        fee: 0.02,
+        date,
+        time: '12:00',
+      })
+      await tracker.entrySheet.getByRole('button', { name: 'Guardar' }).click()
+      await expect(tracker.entrySheet).toBeHidden()
+    }
+    await context.setOffline(false)
+
+    await expect(bitvavo.investmentAttention).toHaveText('Bitvavo · 2 operaciones por revisar')
+    expect(await stored()).toHaveLength(5)
+    await bitvavo.investmentAttention.click()
+    await expect(bitvavo.possibleTwins).toHaveCount(2)
+    await bitvavo.possibleTwins
+      .getByRole('button', { name: /^Es la misma: Compra BTC del 2 ene/ })
+      .press('Enter')
+    await expect(bitvavo.possibleTwins).toHaveCount(1)
+    await expect(bitvavo.possibleTwins.getByRole('heading')).toBeFocused()
+    await bitvavo.possibleTwins
+      .getByRole('button', { name: /^Son dos: Compra BTC del 3 ene/ })
+      .press('Enter')
+    await expect(bitvavo.possibleTwins).toHaveCount(0)
+    await expect(page.getByRole('heading', { name: 'Conciliación' })).toBeFocused()
+    await tracker.waitForSync()
+
+    await tracker.reload()
+    await tracker.openInvestment()
+    await expect(
+      tracker.investmentInstrumentRows.or(tracker.investmentAccounts).first(),
+    ).toBeVisible()
+    await expect(bitvavo.investmentAttention).toHaveCount(0)
+    expect((await stored()).map(({ date }) => date).sort()).toEqual([
+      '2020-01-01',
+      '2020-01-02',
+      '2020-01-03',
+      '2020-01-03',
+    ])
   } finally {
     await context.close()
   }

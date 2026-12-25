@@ -318,6 +318,7 @@ const entityCreateFields = {
     // the charges of a client from before the key existed.
     subscriptionId: optionalText,
     subscriptionChargeDate: Schema.optional(Schema.NullOr(isoDate)),
+    notImported: optionalBoolean,
     // Nested, so amount and operation are written in the same command and
     // cannot drift apart. `null` says this movement has no operation.
     operation: Schema.optional(Schema.NullOr(transactionOperationSchema.schema)),
@@ -677,6 +678,7 @@ const transactionRow = Schema.Struct({
   accountingMonth: Schema.optional(Schema.NullOr(monthInRange)),
   subscriptionId: Schema.optional(nullableString),
   subscriptionChargeDate: Schema.optional(nullableString),
+  notImported: optionalFlag,
   tradeDetail: Schema.optional(Schema.NullOr(tradeDetailRow)),
   createdAt: Schema.optional(Schema.String),
   version: optionalVersion,
@@ -696,6 +698,8 @@ const transactionDecoded = Schema.Struct({
   declared: Schema.Boolean,
   subscriptionId: Schema.optional(Schema.String),
   subscriptionChargeDate: Schema.optional(Schema.String),
+  /** Absent until the server says it: a row kept from before the field is not asked about. */
+  notImported: Schema.optional(Schema.Boolean),
   // The operation flattened (#623): the decoded movement carries the same
   // fields the `State` holds, so no downstream reader special-cases it.
   instrumentId: Schema.optional(Schema.String),
@@ -721,6 +725,7 @@ const transactionRowCodec = rowCodec(transactionRow, transactionDecoded, (row) =
   currency: row.currency ?? '',
   time: row.time ?? null,
   declared: flagToBool(row.declared),
+  ...(row.notImported == null ? {} : { notImported: flagToBool(row.notImported) }),
   ...(row.subscriptionId && row.subscriptionChargeDate
     ? { subscriptionId: row.subscriptionId, subscriptionChargeDate: row.subscriptionChargeDate }
     : {}),

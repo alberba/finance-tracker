@@ -148,10 +148,7 @@ export function projectSyncState(bootstrap: SyncBootstrap, year = new Date().get
     quotes: {},
     recurringRules: [],
     pendingMovements: [],
-    connectionAttention: connectionsToAttend(
-      bootstrap.integrationConnections,
-      bootstrap.providerOperations,
-    ),
+    connectionAttention: [],
     stockEvents: {
       enabled: false,
       apiKey: '',
@@ -241,6 +238,7 @@ export function projectSyncState(bootstrap: SyncBootstrap, year = new Date().get
             subscriptionChargeDate: transaction.subscriptionChargeDate,
           }
         : {}),
+      ...(transaction.notImported !== undefined ? { notImported: transaction.notImported } : {}),
       movementCurrency: transaction.currency || projected.currency,
       ...(occurrenceId ? { occurrenceId } : {}),
       ...(provenance ? { provenance } : {}),
@@ -259,6 +257,12 @@ export function projectSyncState(bootstrap: SyncBootstrap, year = new Date().get
         : {}),
     }
   })
+
+  projected.connectionAttention = connectionsToAttend(
+    bootstrap.integrationConnections,
+    bootstrap.providerOperations,
+    projected.transactions,
+  )
 
   projected.subscriptions = bootstrap.subscriptions
     .map((subscription) => {

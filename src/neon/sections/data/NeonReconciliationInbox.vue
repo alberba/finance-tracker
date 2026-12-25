@@ -1,21 +1,23 @@
 <script setup lang="ts">
 import { storeToRefs } from 'pinia'
-import { computed, onMounted, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 
+import { recoverFocus } from '../../../lib/client/focus'
 import type { ReconciliationReviewDecision } from '../../../lib/integration-types'
 import { useFinancialStateStore } from '../../../stores/financial-state'
+import { useMovementsStore } from '../../../stores/movements'
 import { useReconciliationStore } from '../../../stores/reconciliation'
 import { useSyncStore } from '../../../stores/sync'
 import NeonButton from '../../ui/NeonButton.vue'
 import NeonCard from '../../ui/NeonCard.vue'
 import NeonDisclosure from '../../ui/NeonDisclosure.vue'
-import { reconciliationReviewViews } from './reconciliation-view-model'
+import { possibleTwinViews, reconciliationReviewViews } from './reconciliation-view-model'
 
 // Conciliación (#664): external records waiting for an explicit decision.
 // Each one shows the provider, its canonical operation and the candidates
 // (recurring occurrences with rule/date/planned amount, manual Movements);
 // linking or creating goes through the common reconciliation service. With
-// nothing to decide, no error and nothing just resolved, there is no block.
+// nothing to decide, no error and nothing being or just resolved, there is no block.
 const store = useReconciliationStore()
 const financialStateStore = useFinancialStateStore()
 const { connection, lastCheckedAt, revision } = storeToRefs(useSyncStore())
@@ -28,8 +30,10 @@ const views = computed(() =>
     pendingMovements: financialStateStore.state.pendingMovements,
   }),
 )
+const twins = computed(() => possibleTwinViews(financialStateStore.state))
 const message = computed(() => error.value || loadError.value)
-const busy = computed(() => busyOperationId.value !== null)
+const keeping = ref(false)
+const busy = computed(() => busyOperationId.value !== null || keeping.value)
 
 onMounted(() => {
   error.value = ''
@@ -42,25 +46,59 @@ watch(lastCheckedAt, () => {
   if (loadError.value) void store.load()
 })
 
-function resolve(operationId: string, decision: ReconciliationReviewDecision): void {
-  void store.resolve(operationId, decision)
+/** An answered row leaves with its button: the focus goes on to the next one, or to the block's title. */
+async function answer(event: MouseEvent, send: () => Promise<unknown>): Promise<void> {
+  const button = event.currentTarget as HTMLElement
+  const block = button.closest('[data-reconciliation]')
+  const rows = () => [
+    ...(block?.querySelectorAll('[data-possible-twin], [data-reconciliation-item]') ?? []),
+  ]
+  const index = rows().findIndex((row) => row.contains(button))
+  await send()
+  await nextTick()
+  const left = rows()
+  const title = (left[index] ?? left.at(-1) ?? block)?.querySelector<HTMLElement>('h2, h3')
+  title?.setAttribute('tabindex', '-1')
+  recoverFocus(title)
+}
+
+function resolve(
+  event: MouseEvent,
+  operationId: string,
+  decision: ReconciliationReviewDecision,
+): Promise<void> {
+  return answer(event, () => store.resolve(operationId, decision))
+}
+
+function keepBoth(event: MouseEvent, movementId: string): Promise<void> {
+  return answer(event, async () => {
+    keeping.value = true
+    error.value = ''
+    notice.value = ''
+    try {
+      const saved = await useMovementsStore().keepBoth(movementId)
+      if (saved) notice.value = 'Se quedan los dos movimientos.'
+    } finally {
+      keeping.value = false
+    }
+  })
 }
 </script>
 
 <template>
   <NeonCard
-    v-if="views.length || message || notice"
+    v-if="views.length || twins.length || message || notice || busy"
     title="Conciliación"
     title-id="data-reconciliation-title"
     data-reconciliation
   >
     <template #badge>
       <span
-        v-if="views.length"
+        v-if="views.length + twins.length"
         class="bg-panel2 text-text rounded-pill px-item grid h-5.5 min-w-5.5 place-items-center text-xs font-extrabold"
         data-reconciliation-count
       >
-        {{ views.length }}
+        {{ views.length + twins.length }}
       </span>
     </template>
     <p v-if="views.length" class="text-muted text-note -mt-item">
@@ -72,6 +110,51 @@ function resolve(operationId: string, decision: ReconciliationReviewDecision): v
     <p v-if="notice" role="status" class="text-gain text-note" data-reconciliation-notice>
       {{ notice }}
     </p>
+    <ul v-if="twins.length" class="gap-group grid list-none" aria-label="Posibles repetidas">
+      <li
+        v-for="twin in twins"
+        :key="twin.movementId"
+        class="border-line gap-sibling pbs-group grid border-t"
+        :data-possible-twin="twin.movementId"
+      >
+        <header class="gap-x-group gap-y-bond flex flex-wrap items-start justify-between">
+          <div class="gap-bond grid min-w-0">
+            <span class="text-muted text-label tracking-label font-extrabold uppercase">
+              {{ twin.providerName }}
+            </span>
+            <h3 class="text-[17px] font-extrabold">{{ twin.title }}</h3>
+          </div>
+          <span class="text-muted text-meta font-bold">{{ twin.dateLabel }}</span>
+        </header>
+        <p class="text-loss text-note font-bold">Está a mano e importada: ¿es la misma?</p>
+        <NeonDisclosure label="Detalle">
+          <p class="text-muted text-note">{{ twin.detail }}</p>
+          <p class="text-muted text-note">{{ twin.outcome }}</p>
+        </NeonDisclosure>
+        <div class="gap-item flex flex-wrap">
+          <NeonButton
+            :disabled="busy"
+            :aria-busy="busyOperationId === twin.operationId"
+            :aria-label="`Es la misma: ${twin.title} del ${twin.dateLabel}`"
+            @click="
+              resolve($event, twin.operationId, {
+                kind: 'mergeTwin',
+                transactionId: twin.movementId,
+              })
+            "
+          >
+            Es la misma
+          </NeonButton>
+          <NeonButton
+            :disabled="busy"
+            :aria-label="`Son dos: ${twin.title} del ${twin.dateLabel}`"
+            @click="keepBoth($event, twin.movementId)"
+          >
+            Son dos
+          </NeonButton>
+        </div>
+      </li>
+    </ul>
     <ul
       v-if="views.length"
       class="gap-group grid list-none"
@@ -125,7 +208,7 @@ function resolve(operationId: string, decision: ReconciliationReviewDecision): v
               :disabled="busy"
               :aria-busy="busyOperationId === review.id"
               :aria-label="review.linked.actionLabel"
-              @click="resolve(review.id, review.linked.decision)"
+              @click="resolve($event, review.id, review.linked.decision)"
             >
               Mantener
             </NeonButton>
@@ -153,7 +236,7 @@ function resolve(operationId: string, decision: ReconciliationReviewDecision): v
                 :disabled="busy"
                 :aria-label="candidate.actionLabel"
                 :data-reconcile-candidate="candidate.id"
-                @click="resolve(review.id, candidate.decision)"
+                @click="resolve($event, review.id, candidate.decision)"
               >
                 Vincular
               </NeonButton>
@@ -168,7 +251,7 @@ function resolve(operationId: string, decision: ReconciliationReviewDecision): v
             :aria-busy="busyOperationId === review.id"
             :aria-label="`Crear un movimiento nuevo para ${review.title}`"
             :data-reconcile-create="review.id"
-            @click="resolve(review.id, review.createDecision)"
+            @click="resolve($event, review.id, review.createDecision)"
           >
             Crear movimiento nuevo
           </NeonButton>

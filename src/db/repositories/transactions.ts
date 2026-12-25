@@ -97,6 +97,7 @@ export interface CreateTransactionInput {
   /** The natural key of a subscription charge; fixed at creation, no update carries it. */
   subscriptionId?: string | null
   subscriptionChargeDate?: string | null
+  notImported?: boolean
   operation?: MovementOperationInput | null
 }
 
@@ -112,6 +113,7 @@ export interface UpdateTransactionInput {
   time?: string | null
   declared?: boolean
   accountingMonth?: number | null
+  notImported?: boolean
   operation?: MovementOperationInput | null
 }
 
@@ -232,6 +234,7 @@ function newMovementValues(
     accountingMonth: input.accountingMonth ?? null,
     subscriptionId: input.subscriptionId ?? null,
     subscriptionChargeDate: input.subscriptionChargeDate ?? null,
+    notImported: input.notImported ?? false,
     createdAt: now,
     updatedAt: now,
   }
@@ -442,6 +445,7 @@ async function updateSql(
       declared: input.declared === undefined ? existing.declared : input.declared,
       accountingMonth:
         input.accountingMonth === undefined ? existing.accountingMonth : input.accountingMonth,
+      notImported: input.notImported ?? existing.notImported,
       updatedAt: nowIso(),
       version: existing.version + 1,
     })

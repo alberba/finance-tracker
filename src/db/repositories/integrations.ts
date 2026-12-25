@@ -898,6 +898,28 @@ async function createMovementLinkSql(
   return row
 }
 
+/** The external record is another movement of the user's from now on: the person said so. */
+async function relinkMovementSql(
+  db: Db,
+  userId: string,
+  id: string,
+  transactionId: string,
+  reason: string,
+): Promise<MovementLinkRow | undefined> {
+  const [row] = await db
+    .update(movementLinks)
+    .set({
+      transactionId,
+      reason,
+      confidence: 'explicit',
+      updatedAt: nowIso(),
+      version: sql`${movementLinks.version} + 1`,
+    })
+    .where(and(eq(movementLinks.id, id), eq(movementLinks.userId, userId)))
+    .returning()
+  return row
+}
+
 export const listConnectionsByUser = lift(listConnectionsByUserSql)
 export const listAutomaticSyncConnections = lift(listAutomaticSyncConnectionsSql)
 export const getConnection = lift(getConnectionSql)
@@ -927,3 +949,4 @@ export const getMovementLink = lift(getMovementLinkSql)
 export const getMovementLinkByTransactionId = lift(getMovementLinkByTransactionIdSql)
 export const getMovementLinkByProviderOperationId = lift(getMovementLinkByProviderOperationIdSql)
 export const createMovementLink = lift(createMovementLinkSql)
+export const relinkMovement = lift(relinkMovementSql)

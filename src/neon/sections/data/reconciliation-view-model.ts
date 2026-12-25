@@ -11,6 +11,7 @@ import type {
   ReconciliationReviewDecision,
   ProviderOperation,
 } from '../../../lib/integration-types'
+import { mergedDescription } from '../../../domain/reconciliation'
 import type { ReconciliationProposal } from '../../../domain/reconciliation/types'
 import type { State } from '../../../scripts/types'
 import { providerDisplayName } from '../../providers'
@@ -53,6 +54,57 @@ export interface ReconciliationLinkedView {
   detail: string
   actionLabel: string
   decision: ReconciliationReviewDecision
+}
+
+/** A movement written by hand that may be the one a provider brought. */
+export interface PossibleTwinView {
+  movementId: string
+  operationId: string
+  providerName: string
+  title: string
+  dateLabel: string
+  /** What tells one from the other: the name it was given and, if they differ, both figures. */
+  detail: string
+  /** What «Es la misma» leaves, said before pressing it: there is no undo. */
+  outcome: string
+}
+
+export function possibleTwinViews(
+  state: Pick<State, 'connectionAttention' | 'transactions' | 'currency'>,
+): PossibleTwinView[] {
+  const byId = new Map(state.transactions.map((movement) => [movement.id, movement]))
+  return state.connectionAttention.flatMap(({ provider, twins }) =>
+    twins.flatMap(({ movementId, importedId }) => {
+      const movement = byId.get(movementId)
+      const imported = byId.get(importedId)
+      const operationId = imported?.provenance?.providerOperationId
+      if (!movement || movement.notImported || !imported || !operationId) return []
+      const name = providerDisplayName(provider)
+      const figures = (of: typeof movement) =>
+        [
+          `${formatDecimal(of.units ?? 0)} ${of.symbol ?? ''}`.trim(),
+          formatMoney(Math.abs(of.amount), of.movementCurrency || state.currency),
+        ].join(' por ')
+      const { kept, lost } = mergedDescription(movement, imported, imported.symbol ?? '')
+      const [written, brought] = [figures(movement), figures(imported)]
+      return [
+        {
+          movementId,
+          operationId,
+          providerName: name,
+          title: `${movement.side === 'sell' ? 'Venta' : 'Compra'} ${movement.symbol ?? ''}`.trim(),
+          dateLabel: formatShortDate(movement.date),
+          detail: [
+            movement.description,
+            written === brought ? written : `${written} a mano, ${brought} en ${name}`,
+          ]
+            .filter(Boolean)
+            .join(' · '),
+          outcome: `Si es la misma, queda «${kept}» con las cifras de ${name}${lost ? ` y se pierde «${lost}»` : ''}.`,
+        },
+      ]
+    }),
+  )
 }
 
 function ruleNameFor(

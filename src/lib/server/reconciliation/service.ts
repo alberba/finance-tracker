@@ -51,6 +51,8 @@ import type {
 } from '../../../db/repositories/transactions'
 import {
   LINK_REASON,
+  matchesManualMovement,
+  mergedDescription,
   localExecutionDateTime,
   matchProviderOperation,
   normalizeReconciliationSymbol,
@@ -738,8 +740,10 @@ function persistOperation(
   })
 }
 
+type ChangeScope = Pick<ReconcileScope, 'userId' | 'revision'>
+
 function recordMovementChange(
-  scope: ReconcileScope,
+  scope: ChangeScope,
   changeType: 'create' | 'update',
   movement: TransactionRow,
   detail: InvestmentTradeDetailRow | null,
@@ -798,8 +802,27 @@ function createLink(
   })
 }
 
-function updateMovementFinancials(
+/** Choosing something else for the operation says that these movements are not it. */
+function markNotImported(
   scope: ReconcileScope,
+  proposals: readonly ReconciliationProposal[],
+): Effect.Effect<void, DatabaseError | RejectedCommandError, Database> {
+  return Effect.gen(function* () {
+    for (const proposal of proposals) {
+      if (proposal.kind !== 'manualMovement') continue
+      const { transactionId } = proposal
+      if (scope.context.transactionsById.get(transactionId)?.notImported) continue
+      const row = yield* transactionsRepository.update(scope.userId, transactionId, {
+        notImported: true,
+      })
+      const detail = scope.context.detailsByTransactionId.get(transactionId)
+      if (row) yield* recordMovementChange(scope, 'update', row, detail ?? null)
+    }
+  })
+}
+
+function updateMovementFinancials(
+  scope: ChangeScope,
   movement: TransactionRow,
   detail: InvestmentTradeDetailRow | null,
   financials: UpdateProviderFinancialsInput,
@@ -1452,6 +1475,9 @@ function reconcileInTransaction(
     } else {
       applied = yield* applyCreateMovement(scope, operation)
     }
+    if (explicit && action.kind !== 'linkMovement') {
+      yield* markNotImported(scope, evaluation.proposals)
+    }
     const revision = yield* flushReadOnlyChanges(scope)
     return {
       outcome: applied.outcome,
@@ -1608,6 +1634,93 @@ export function resolveReconciliationReview(
       decision,
     })
   })
+}
+
+/**
+ * «Es la misma»: the movement written by hand and the one this record had brought become one, with
+ * the record's figures and what the person wrote. The one by hand stays, unless the imported one
+ * fulfilled a recurring occurrence. Repeating it changes nothing.
+ */
+export function mergeImportedTwin(
+  userId: string,
+  operationId: string,
+  movementId: string,
+): Effect.Effect<{ transactionId: string }, DatabaseError | RejectedCommandError, Database> {
+  const reject = (message: string) => Effect.fail(new RejectedCommandError(message))
+  const merge = Effect.gen(function* () {
+    const link = yield* integrationsRepository.getMovementLinkByProviderOperationId(
+      userId,
+      operationId,
+    )
+    if (!link) return yield* reject('La operación ya no tiene su movimiento importado.')
+    if (link.transactionId === movementId) return { transactionId: movementId }
+    const context = yield* loadContext(userId)
+    const candidates = new Map(context.matcherManualMovements.map((row) => [row.id, row]))
+    const [byHand, brought] = [movementId, link.transactionId].map((id) => candidates.get(id))
+    const imported = yield* loadMovementView(userId, link.transactionId)
+    const movement = yield* loadMovementView(userId, movementId)
+    // Already merged into the imported one: the answer was lost on the way.
+    if (imported && !movement) return { transactionId: imported.id }
+    const detail = imported?.tradeDetail
+    if (!byHand || !brought || !imported || !detail || !movement?.tradeDetail) {
+      return yield* reject('El movimiento ya no existe.')
+    }
+    const same = matchesManualMovement(
+      { ...brought, amount: String(brought.amount), fee: String(detail.fee) },
+      byHand,
+    )
+    // Linked to one the person had written: that one is not the import's to remove.
+    const taken = link.reason === LINK_REASON.explicitMovement
+    if (taken || byHand.externallyLinked || byHand.occurrenceLinked || !same) {
+      return yield* reject('El movimiento ya no coincide con el importado.')
+    }
+    const scope: ChangeScope = { userId }
+    const [kept, removed] = brought.occurrenceLinked ? [imported, movement] : [movement, imported]
+    if (kept === movement) {
+      const relinked = yield* integrationsRepository.relinkMovement(
+        userId,
+        link.id,
+        movementId,
+        LINK_REASON.explicitMovement,
+      )
+      yield* recordReadOnlyChanges(userId, [
+        { entityType: 'movementLink', entityId: link.id, changeType: 'update', payload: relinked },
+      ])
+      yield* updateMovementFinancials(scope, movement, movement.tradeDetail, {
+        date: imported.date,
+        time: imported.time,
+        amount: imported.amount,
+        currency: imported.currency,
+        operation: {
+          instrumentId: movement.tradeDetail.instrumentId,
+          side: detail.side,
+          units: detail.units,
+          unitPrice: detail.unitPrice,
+          fee: detail.fee,
+          exchange: null,
+        },
+      })
+    }
+    const own = {
+      description: mergedDescription(movement, imported, brought.symbol ?? '').kept,
+      categoryId: movement.categoryId ?? imported.categoryId,
+      declared: movement.declared || imported.declared,
+      accountingMonth: movement.accountingMonth ?? imported.accountingMonth,
+    }
+    if ((Object.keys(own) as (keyof typeof own)[]).some((field) => own[field] !== kept[field])) {
+      const row = yield* transactionsRepository.update(userId, kept.id, own)
+      const stored = yield* transactionsRepository.getTradeDetailByTransaction(userId, kept.id)
+      if (row) yield* recordMovementChange(scope, 'update', row, stored ?? null)
+    }
+    yield* transactionsRepository.remove(userId, removed.id)
+    yield* recordSyncChange(userId, {
+      entityType: 'transaction',
+      entityId: removed.id,
+      changeType: 'remove',
+    })
+    return { transactionId: kept.id }
+  })
+  return transaction(merge)
 }
 
 /**

@@ -655,6 +655,26 @@ export const useMovementsStore = defineStore('movements', () => {
     })
   }
 
+  /** «Son dos»: it is not the one a provider brought, nor asked about again. Conciliación says so. */
+  async function keepBoth(id: string): Promise<boolean> {
+    const known = financialStateStore.transactions.find((item) => item.id === id)
+    if (!known) return false
+    financialStateStore.commitState((draft) => {
+      draft.transactions = draft.transactions.map((item) =>
+        item.id === id ? { ...item, notImported: true } : item,
+      )
+      // Offline nothing projects it again.
+      draft.connectionAttention = draft.connectionAttention.flatMap((item) => {
+        const twins = item.twins.filter(({ movementId }) => movementId !== id)
+        const reviews = item.reviews - (item.twins.length - twins.length)
+        return item.keyRejected || reviews ? [{ ...item, reviews, twins }] : []
+      })
+    })
+    return confirmSaved(publishShown([id], publishMovementUpdate(id, known)), {
+      failed: RETRY_MOVEMENT,
+    })
+  }
+
   /** The first sale that deleting these movements would leave without units. */
   function shortfallWithout(ids: readonly string[]): UnitShortfall | null {
     const { transactions } = financialStateStore
@@ -1096,6 +1116,7 @@ export const useMovementsStore = defineStore('movements', () => {
     clearSelection,
     addTransaction,
     saveEdit,
+    keepBoth,
     shortfallWithout,
     deleteTransaction,
     restoreTransaction,

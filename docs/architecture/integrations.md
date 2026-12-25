@@ -192,7 +192,13 @@ símbolo normalizado y, en Movimientos manuales, misma fecha y divisa:
 
 En el orden contrario (la operación ya importada y la persona la apunta después), el alta avisa antes
 de guardar con los mismos criterios (`importedTwin`, `src/domain/reconciliation/imported-twin.ts`) y
-deja elegir. Es una comprobación del cliente: lo apuntado sin conexión no se vuelve a comparar.
+deja elegir. Lo apuntado sin conexión, o antes de que lo importado llegue a ese dispositivo, se guarda
+siempre y se compara después: `possibleTwins` lo calcula en la proyección del cliente, sin guardar nada,
+con cada movimiento a mano cuyo `notImported` es `false`. «Es la misma» (`mergeImportedTwin`) deja uno:
+el apuntado a mano, con el vínculo y las cifras del registro, o el importado si cumplía una ocurrencia.
+«Son dos» pone `notImported`, que es del movimiento y no del par, viaja en su comando y en la copia y no
+se quita. También lo ponen «Apuntar igualmente» en el alta y, en las propuestas de movimiento manual,
+crear un Movimiento o enlazar una ocurrencia. Una fila sin el campo (caché o copia anteriores) no se pregunta.
 
 Lo que pide atención en una conexión (clave rechazada u operaciones en revisión) lo decide
 `connectionsToAttend` (`src/domain/integrations/attention.ts`) sobre las entidades de solo lectura, y

@@ -289,6 +289,8 @@ function movementFields(movement: Transaction, currency: string) {
     declared: Boolean(movement.declared),
     // Only a month other than the date's is stored; otherwise it follows the date.
     accountingMonth: movement.month === monthFromISO(movement.date) ? null : movement.month,
+    // Said once and never taken back.
+    ...(movement.notImported ? { notImported: true } : {}),
   }
 }
 
@@ -465,5 +467,6 @@ export function movementFingerprint(movement: Transaction): string {
     movement.unitPrice ?? null,
     movement.fee ?? null,
     movement.exchange ?? null,
+    ...(movement.notImported ? [true] : []),
   ])
 }
