@@ -141,11 +141,11 @@ function assetMovements(state: State, position: InvestmentAccount): Transaction[
   const investmentAccounts = accountsOfKind(state.accounts, 'investment')
   const asset = investmentAccounts.find((candidate) => candidate.id === position.id)
   if (!asset) return []
-  return state.transactions
-    .filter(
-      (tx): tx is Transaction => isTrade(tx.type) && movementBelongsToInvestmentAsset(tx, asset),
-    )
-    .sort(newestFirst)
+  return newestFirst(
+    state.transactions.filter(
+      (tx) => isTrade(tx.type) && movementBelongsToInvestmentAsset(tx, asset),
+    ),
+  )
 }
 
 /**

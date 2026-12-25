@@ -2,6 +2,7 @@ import { editScenarioState, readScenarioState } from './seed-sync'
 import type { Page } from '@playwright/test'
 import type { RecurringRule } from '../../src/scripts/types'
 import { test, expect } from './fixtures'
+import { FinanceTrackerPage } from './pages/FinanceTrackerPage'
 import { blockSyncApi, expectSyncCommand } from './pages/sync'
 
 /**
@@ -189,5 +190,45 @@ test.describe('reanudar una regla en pausa', () => {
     await expect(row.getByRole('switch')).toBeChecked()
     await expect(row).toContainText('5 dic')
     expect((await readScenarioState(page)).pendingMovements).toEqual([])
+  })
+})
+
+test.describe('una regla que vence con la app abierta', () => {
+  test.use({ fixedTime: '2026-11-04T10:00:00Z' })
+
+  test('sale en «Por confirmar» sin recargar, una sola vez con dos pestañas', async ({
+    page,
+    context,
+    tracker,
+  }) => {
+    await seedRent(page, { lastExecutionDate: '2026-10-05', nextOccurrenceDate: DUE_DATE }, [])
+    const otherPage = await context.newPage()
+    await otherPage.clock.setFixedTime(new Date('2026-11-04T10:00:00Z'))
+    const other = new FinanceTrackerPage(otherPage)
+    await other.goto()
+    const tabs = [
+      { tab: page, dashboard: tracker },
+      { tab: otherPage, dashboard: other },
+    ]
+    for (const { dashboard } of tabs) {
+      await expect(dashboard.dashboardPendingCard).not.toContainText('Alquiler E2E')
+    }
+
+    await Promise.all(
+      tabs.map(async ({ tab }) => {
+        await tab.clock.setFixedTime(new Date('2026-11-06T10:00:00Z'))
+        await tab.evaluate(() => window.dispatchEvent(new Event('focus')))
+      }),
+    )
+    for (const { dashboard } of tabs) {
+      await expect(dashboard.dashboardPendingCard).toContainText('Alquiler E2E')
+    }
+    for (const { dashboard } of tabs) await dashboard.waitForSync()
+    for (const { dashboard } of tabs) {
+      await dashboard.reload()
+      await expect(dashboard.dashboardPendingCard.getByText('Alquiler E2E')).toHaveCount(1)
+    }
+    const { pendingMovements } = await readScenarioState(page)
+    expect(pendingMovements.map(({ occurrenceDate }) => occurrenceDate)).toEqual([DUE_DATE])
   })
 })

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useMoneyFormatter } from '../../../composables/useMoneyFormatter'
+import { currencyName } from '../../../lib/format'
 import { formatDecimalInput } from '../../../lib/number'
 import NeonButton from '../../ui/NeonButton.vue'
 import NeonEmptyState from '../../ui/NeonEmptyState.vue'
@@ -187,12 +188,14 @@ const iconButton =
                     </svg>
                   </button>
                   <label class="gap-item flex items-center">
-                    <span class="sr-only">{{ row.category }} en {{ targetName }}, en euros</span>
+                    <span class="sr-only"
+                      >{{ row.category }} en {{ targetName }}, en {{ currencyName(currency) }}</span
+                    >
                     <input
                       type="text"
                       inputmode="decimal"
                       :value="drafts[row.key] ?? formatDecimalInput(values[row.key] ?? 0)"
-                      class="bg-panel text-text outline-accent rounded-field font-display px-group min-h-[46px] w-[104px] border text-end text-[15px] font-semibold tabular-nums focus-visible:outline-2 focus-visible:outline-offset-2"
+                      class="bg-panel text-text outline-accent rounded-field font-display px-sibling min-h-[46px] w-[104px] border text-end text-[16px] font-semibold tabular-nums focus-visible:outline-2 focus-visible:outline-offset-2"
                       :class="row.key in drafts ? 'border-accent' : 'border-ctrl-line'"
                       @input="onInput(row.key, $event)"
                       @blur="onBlur(row.key)"

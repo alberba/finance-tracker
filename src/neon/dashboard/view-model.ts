@@ -25,6 +25,7 @@ import {
   signedAmount,
 } from '../../domain/transactions/registry'
 import { isSpending, isTransfer } from '../../domain/transactions/movement-types'
+import { latestFirst } from '../../domain/transactions/order'
 import { buildGoalsViewModel, buildSavingGoals } from '../../domain/goals/view-model'
 import { goalPlans, monthLabel } from '../sections/goals/view-model'
 import {
@@ -818,12 +819,7 @@ function recentBlock(
   signed: (value: number) => string,
   today: string,
 ): NeonDashboardViewModel['recent'] {
-  const items = transactions
-    .filter((tx) => inPeriod(tx, period))
-    .sort(
-      (a, b) =>
-        String(b.date).localeCompare(String(a.date)) || String(b.id).localeCompare(String(a.id)),
-    )
+  const items = latestFirst(transactions.filter((tx) => inPeriod(tx, period)))
     .slice(0, RECENT_LIMIT)
     .map((tx, index, list) => {
       const date = String(tx.date)

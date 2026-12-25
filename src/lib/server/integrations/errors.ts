@@ -51,9 +51,13 @@ export class IntegrationStateError extends Data.TaggedError('IntegrationStateErr
   message: string
 }> {}
 
-/** A failure that leaves the range resumable with the same call. */
+/**
+ * A failure that leaves the range resumable with the same call. `cause` is only
+ * for the internal report: it is never persisted, audited or sent to a client.
+ */
 export class IntegrationRetryableError extends Data.TaggedError('IntegrationRetryableError')<{
   message: string
+  cause?: unknown
 }> {}
 
 /** Errors an adapter may return while validating or reading a provider. */

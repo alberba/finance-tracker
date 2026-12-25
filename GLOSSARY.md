@@ -66,8 +66,9 @@ _Avoid_: transferencia, traspaso, inversión de bajo riesgo
 **Objetivo de ahorro**:
 Un objetivo creado por el usuario cuyo progreso es la suma de los ahorros de una categoría de
 ahorro, incluidos los anteriores a su creación. Puede tener un mes límite y una aportación
-mensual prevista, que fija «Repartir el ahorro»; con ellos se calcula cuándo llega. Los objetivos de patrimonio (corto, medio y largo
-plazo) se siguen midiendo contra el patrimonio y no se ligan a una categoría. Se guardan por su
+mensual prevista, que fija «Repartir el ahorro»; con ellos se calcula cuándo llega. El mes en curso
+cuenta como disponible mientras no tenga ahorro, salvo que el objetivo se haya creado en él. Los
+objetivos de patrimonio (corto, medio y largo plazo) se siguen midiendo contra el patrimonio y no se ligan a una categoría. Se guardan por su
 slot y solo existen si hay fila en el servidor: el cliente no inventa importes para un slot sin fila.
 _Avoid_: meta de ahorro, objetivo ligado a una cuenta
 
@@ -127,6 +128,11 @@ divisa y las cifras exactas recibidas. Declara si es compatible, si queda pendie
 si es incompatible, con el motivo; puede existir sin Movimiento y es la procedencia de un
 Movimiento o de una ocurrencia recurrente. No es un Movimiento ni una Operación.
 _Avoid_: transacción externa, trade importado, payload
+
+**Sincronización automática**:
+La que lanza el servidor cada cierto tiempo sobre las conexiones de proveedor ya importadas, sin que la
+persona la pida. Lee y concilia igual que la manual; solo deja rastro cuando hay novedades.
+_Avoid_: importación programada, cron, sondeo
 
 **Vínculo de procedencia**:
 La relación uno a uno entre un Registro externo y el Movimiento que lo originó: como mucho un

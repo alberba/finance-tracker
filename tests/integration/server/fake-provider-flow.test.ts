@@ -401,6 +401,75 @@ describe('flujo completo con el adaptador falso (#665)', () => {
       expect(serializedAudit).not.toContain(forbidden)
   })
 
+  it('recoge el Instrumento que el proveedor corrige en un registro ya importado', async () => {
+    const { user, cash, instrument } = await seed()
+    const other = await db(
+      market.createInstrument({ symbol: 'ACME', market: 'NYSE', type: 'stock', currency: 'EUR' }),
+    )
+    const connection = await run(
+      configureIntegration(
+        user.id,
+        { provider: FAKE_PROVIDER_ID, accountId: cash.id, settings, credentialSecret: secret },
+        env,
+      ),
+    )
+    const declaring = (instrumentId: string) =>
+      compatible('fake-declared', '2026-02-10T10:00:00.000Z', { instrumentId })
+    fake.state.records = [declaring(instrument.id)]
+    const preview = await run(previewIntegration(user.id, connection.id, env))
+    await run(confirmIntegrationPreview(user.id, preview.id, []))
+
+    fake.state.records = [declaring(other.id)]
+    const { counts } = await run(syncIntegration(user.id, connection.id, env))
+
+    expect(counts).toMatchObject({ updated: 1, unchanged: 0 })
+    expect(await operations(user.id, connection.id)).toMatchObject([{ instrumentId: other.id }])
+  })
+
+  it('una regla recurrente antigua sin cuenta destino no impide sincronizar', async () => {
+    const { user, cash, investment, category, instrument } = await seed()
+    const connection = await run(
+      configureIntegration(
+        user.id,
+        { provider: FAKE_PROVIDER_ID, accountId: cash.id, settings, credentialSecret: secret },
+        env,
+      ),
+    )
+    const preview = await run(previewIntegration(user.id, connection.id, env))
+    await run(confirmIntegrationPreview(user.id, preview.id, []))
+    const rule = {
+      type: 'investment',
+      accountId: cash.id,
+      destinationAccountId: investment.id,
+      categoryId: category.id,
+      amount: 500,
+      currency: 'EUR',
+      frequency: 'yearly',
+      startDate: '2026-03-01',
+      nextRunDate: '2026-03-01',
+      instrumentId: instrument.id,
+      side: 'buy',
+      units: 10,
+      unitPrice: 50,
+    }
+    const incomplete = await db(recurringRules.create(user.id, { ...rule, name: 'Antigua' }))
+    const complete = await db(recurringRules.create(user.id, { ...rule, name: 'Completa' }))
+    // Los repositorios ya no dejan guardarla así: las de antes de exigir la cuenta siguen en la base.
+    testDb.sqlite
+      .prepare('UPDATE recurring_rules SET destination_account_id = NULL WHERE id = ?')
+      .run(incomplete.id)
+    fake.state.records = [compatible('fake-after-rule', '2026-05-10T10:00:00.000Z')]
+
+    const synced = await run(syncIntegration(user.id, connection.id, env))
+
+    expect(synced.counts).toMatchObject({ created: 1 })
+    expect((await occurrences(user.id)).map((item) => item.recurringRuleId)).toEqual([complete.id])
+    expect(await db(recurringRules.get(user.id, incomplete.id))).toMatchObject({
+      nextRunDate: '2026-03-01',
+      lastExecutionDate: null,
+    })
+  })
+
   it('respeta el lease, no avanza el cursor ante un fallo y reintenta de forma idempotente', async () => {
     const { user, cash } = await seed()
     const connection = await run(

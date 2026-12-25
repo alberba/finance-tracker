@@ -117,13 +117,14 @@ export const SYNC_ENTITY_TYPES = [
   'category',
   // Before `transaction`: a backup is restored in this order and a charge names its subscription.
   'subscription',
+  // Before `transaction` too: restoring a purchase tracks its instrument, which would take a new id.
+  'userInstrument',
   'transaction',
   'recurringRule',
   'pendingMovement',
   'budgetEntry',
   'goal',
   'contribution',
-  'userInstrument',
   'wealthSnapshot',
   'stockeventsMapping',
   'stockeventsCashEntry',
@@ -974,6 +975,7 @@ const goalRow = Schema.Struct({
   monthlyAmount: Schema.optional(nullableFinite),
   targetAmount: finite,
   currency: Schema.optional(Schema.String),
+  createdAt: Schema.optional(Schema.String),
   version: optionalVersion,
 })
 const goalDecoded = Schema.Struct({
@@ -985,6 +987,7 @@ const goalDecoded = Schema.Struct({
   targetMonth: Schema.NullOr(int),
   monthlyAmount: Schema.NullOr(finite),
   targetAmount: finite,
+  createdAt: Schema.optional(Schema.String),
   version: optionalVersion,
 })
 const goalRowCodec = rowCodec(goalRow, goalDecoded, (row) => ({
@@ -996,6 +999,7 @@ const goalRowCodec = rowCodec(goalRow, goalDecoded, (row) => ({
   targetMonth: row.targetMonth ?? null,
   monthlyAmount: row.monthlyAmount ?? null,
   targetAmount: row.targetAmount,
+  ...(row.createdAt !== undefined ? { createdAt: row.createdAt } : {}),
   ...(row.version !== undefined ? { version: row.version } : {}),
 }))
 

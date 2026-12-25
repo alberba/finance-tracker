@@ -103,6 +103,9 @@ expone la app a Internet.
 - **Mantenimiento**: `MAINTENANCE_MODE=true` en el `.env` y recrear el contenedor responde 503
   a todo (el healthcheck de `/login` marcará el contenedor como no saludable, sin reiniciarlo).
   Quítalo antes de desplegar: con él, la imagen nueva no pasa la prueba y no se sustituye nada.
+- **Integraciones**: el propio proceso sincroniza las conexiones importadas (Bitvavo) un minuto
+  después de la primera petición y luego cada 15 minutos; no hay cron que configurar. En mantenimiento no
+  corre. El contenedor de prueba de un despliegue no llama a ningún proveedor: arranca sin red.
 - **Copias**: un timer de systemd (`finance-backup.timer`) ejecuta cada día
   `sqlite3 .backup` sobre el volumen, comprueba la integridad y guarda 14 copias comprimidas en
   `/var/backups/finance`. Para restaurar: parar la app, descomprimir sobre

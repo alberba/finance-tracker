@@ -90,6 +90,7 @@ cambia nada no se envía.
 Un formulario se rellena al abrirlo y la fila puede cambiar en otro dispositivo antes de guardar.
 `keepUntouched` (`src/lib/changed-fields.ts`) deja al guardar solo lo que la persona cambió desde
 que lo abrió y toma el resto de la fila de ahora; lo que se valida junto se queda como está escrito.
+Si mientras tanto se hizo el cobro de una suscripción, su frecuencia nueva cuenta desde ese cobro (`chargedSince`).
 
 **Los saldos de una foto se mezclan por cuenta.** Guardarla otra vez manda `balanceChanges`: solo las
 cuentas editadas, con `balance: null` para quitar una. El `create` que cae en la foto de otro
@@ -110,6 +111,18 @@ se fechan por la intención, y la diferencia entre su reloj y `serverTime` cuent
 Si el reloj se corrige entre apuntar un cambio y recibir el vaciado, esa diferencia ya no se ve y el
 cambio puede quedar en el lado equivocado.
 
+**Restaurar conserva el id de las filas que el usuario tiene en ese momento** (`restoreBackup`), para
+que la cola de otro dispositivo encuentre sus cuentas y movimientos. El resto recibe uno nuevo: una fila
+ya borrada (ADR 0001), una copia de otra persona o una añadida sin reemplazar. Cada tabla queda en una
+versión posterior a todas las que tenía, así que un cambio o un borrado pendiente choca y se reaplica
+encima (ADR 0003). Lo que no está en la copia ya no existe: un cambio pendiente sobre ello se rechaza y se avisa.
+Tampoco se queda en la cola lo que lleva intención (regla, confirmación, vínculo): si el servidor lo rechaza y, recién
+descargado su estado, no tiene aquello de lo que depende (`serverMayHaveEffect`), se cierra y se avisa una vez
+(`abandonIntentEffect`). Cualquier otro rechazo sigue esperando a que la persona reintente o descarte. Una confirmación
+cuyo movimiento sí llegó se cierra sin aviso: el movimiento se queda.
+Un pendiente que se quedó a medio confirmar se vuelve a enlazar una sola vez cuando reaparece; si el servidor
+ya no tiene su movimiento, queda otra vez por confirmar.
+
 **Dos ediciones seguidas de la misma fila no chocan entre sí.** Ambas nacen sobre la versión que se
 veía, así que nunca viajan en el mismo envío: al confirmarse la primera, la misma transacción que la
 retira pasa las que esperaban sobre esa versión a la que ha dejado (`appliedEdits`). Si otro
@@ -119,6 +132,11 @@ entrada de la cola (`OutboxEntry.reapplied`): avisa la pestaña que la envía, a
 se ha combinado solo si la fila del servidor conserva lo que se veía en los campos editados
 (`OutboxEntry.seen`, `stillHolds`); si no, que se ha aplicado sobre una versión más reciente. Los comandos
 de una intención o de un vínculo no se mueven así; los reconstruye su dueño.
+
+**Los ajustes siguen la misma regla.** Son una sola fila, y cada cambio lleva solo los que toca: si
+otro dispositivo cambió uno distinto quedan los dos. Como el servidor no devuelve la fila en ese
+conflicto, `seen` se compara con el modelo de lectura, recién descargado (`settingsStillHold`), y por
+eso los cambios de ajustes viajan de uno en uno.
 
 **El calendario de una suscripción viaja entero.** Si la persona cambia la frecuencia, el inicio o el
 próximo cobro, van los tres. El avance que hace la app sola manda solo las fechas y va marcado

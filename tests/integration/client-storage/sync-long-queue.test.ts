@@ -279,6 +279,23 @@ describe('una cola larga de movimientos', () => {
     },
   )
 
+  it('lo que envía otra pestaña deja de contar aquí como pendiente', async () => {
+    const mine = useSyncStore()
+    const other = await otherTab()
+    networkDown = true
+    moveTo('home', ['t06'])
+    await vi.waitFor(() => expect(mine.syncStatus).toBe('error'))
+    expect(mine.pendingCount).toBe(1)
+
+    networkDown = false
+    const sent = other.syncNow()
+    await answerBatch(1)
+    await sent
+    await mine.syncNow()
+
+    expect(mine).toMatchObject({ pendingCount: 0, syncStatus: 'idle' })
+  })
+
   it('el rechazo que recibe otra pestaña deshace lo que esta página abrió ya en cola', async () => {
     inUse = 't06'
     networkDown = true

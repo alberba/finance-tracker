@@ -13,7 +13,9 @@ import {
   withoutQueryParameters,
 } from './lib/server/error-tracking'
 import { isPublicDemoNavigation } from './lib/server/demo-access'
+import { startAutomaticSync } from './lib/server/integrations/automatic-sync'
 import { isMaintenanceMode, maintenanceResponse } from './lib/server/maintenance'
+import './lib/server/provider-adapters'
 import { publicOrigin } from './lib/server/public-origin'
 import {
   isLocalTestRequest,
@@ -68,6 +70,8 @@ export const onRequest = defineMiddleware(async (context, next) => {
   initServerErrorTracking(env?.SENTRY_DSN)
 
   if (isMaintenanceMode(env)) return maintenanceResponse(context.request)
+  // Una vez por proceso: el healthcheck pide /login, así que no espera a que alguien abra la app.
+  startAutomaticSync({ env, dev: import.meta.env.DEV, db: getDb })
 
   try {
     return await answer(context, next, env)
