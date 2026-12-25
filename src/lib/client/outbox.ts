@@ -30,7 +30,7 @@ import { safeParse } from '../schema'
 import { applyBalanceChanges, type BalanceChange } from '../wealth-snapshots'
 import { ClientStorage, storageError, type ClientStorageError } from './storage'
 
-export const OUTBOX_DB_VERSION = 3
+export const OUTBOX_DB_VERSION = 4
 const STORE = 'commands'
 /**
  * Persisted publication generation per movement (#489), in the same database
@@ -49,6 +49,11 @@ export const MOVEMENT_PUBLICATIONS_STORE = 'movementPublications'
 export const INTENTS_STORE = 'intents'
 export const INTENT_PROGRESS_STORE = 'intentProgress'
 export const COMMANDS_STORE = STORE
+/**
+ * The versions this device's own edits have taken each row through (`OwnEdits`), written with the
+ * confirmation that proves them. In the queue's database, so every tab that sends sees them.
+ */
+export const OWN_EDITS_STORE = 'ownEdits'
 
 /**
  * Client-only provenance of a queued command. It never travels to the server:
@@ -176,7 +181,7 @@ export const openOutbox = (userId: string): Effect.Effect<IDBDatabase, ClientSto
             db.createObjectStore(STORE, { keyPath: 'seq', autoIncrement: true })
           }
           // Version 2 added movement publications; version 3 added the durable
-          // intent header/progress records (#490).
+          // intent header/progress records (#490); version 4, the own edits.
           if (!db.objectStoreNames.contains(MOVEMENT_PUBLICATIONS_STORE)) {
             db.createObjectStore(MOVEMENT_PUBLICATIONS_STORE, { keyPath: 'id' })
           }
@@ -185,6 +190,9 @@ export const openOutbox = (userId: string): Effect.Effect<IDBDatabase, ClientSto
           }
           if (!db.objectStoreNames.contains(INTENT_PROGRESS_STORE)) {
             db.createObjectStore(INTENT_PROGRESS_STORE, { keyPath: 'id' })
+          }
+          if (!db.objectStoreNames.contains(OWN_EDITS_STORE)) {
+            db.createObjectStore(OWN_EDITS_STORE, { keyPath: ['entityType', 'entityId'] })
           }
         }
 
@@ -636,6 +644,14 @@ export const markBeforeRestore = (): Effect.Effect<void, ClientStorageError, Cli
     await txDone(tx)
   })
 
+/** Forgets which versions are this device's own, once the server may give the same ones again. */
+export const forgetOwnEdits = (): Effect.Effect<void, ClientStorageError, ClientStorage> =>
+  withOutbox('No se pudo actualizar la cola.', async (db) => {
+    const tx = db.transaction(OWN_EDITS_STORE, 'readwrite')
+    tx.objectStore(OWN_EDITS_STORE).clear()
+    await txDone(tx)
+  })
+
 /** Records a failed send attempt (retry/backoff bookkeeping) without dequeuing. */
 export const recordFailure = (
   seq: number,
@@ -655,10 +671,11 @@ export const recordFailure = (
 export const clear = (): Effect.Effect<void, ClientStorageError, ClientStorage> =>
   withOutbox('No se pudo vaciar el outbox.', async (db) => {
     const tx = db.transaction(
-      [STORE, MOVEMENT_PUBLICATIONS_STORE, INTENTS_STORE, INTENT_PROGRESS_STORE],
+      [STORE, MOVEMENT_PUBLICATIONS_STORE, INTENTS_STORE, INTENT_PROGRESS_STORE, OWN_EDITS_STORE],
       'readwrite',
     )
     tx.objectStore(STORE).clear()
+    tx.objectStore(OWN_EDITS_STORE).clear()
     tx.objectStore(MOVEMENT_PUBLICATIONS_STORE).clear()
     tx.objectStore(INTENTS_STORE).clear()
     tx.objectStore(INTENT_PROGRESS_STORE).clear()

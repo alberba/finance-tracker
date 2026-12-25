@@ -123,9 +123,14 @@ cuyo movimiento sí llegó se cierra sin aviso: el movimiento se queda.
 Un pendiente que se quedó a medio confirmar se vuelve a enlazar una sola vez cuando reaparece; si el servidor
 ya no tiene su movimiento, queda otra vez por confirmar.
 
-**Dos ediciones seguidas de la misma fila no chocan entre sí.** Ambas nacen sobre la versión que se
-veía, así que nunca viajan en el mismo envío: al confirmarse la primera, la misma transacción que la
-retira pasa las que esperaban sobre esa versión a la que ha dejado (`appliedEdits`). Si otro
+**Dos ediciones seguidas de la misma fila no chocan entre sí.** Cada una nace sobre la versión que se
+veía, que puede ser anterior a otra propia, así que nunca viajan en el mismo envío. Al confirmarse una, la
+misma transacción que la retira apunta en `ownEdits` qué versión consumió y cuál dejó (`recordOwnEdits`).
+La versión base se decide al reclamar el comando para enviarlo: si es una que los cambios propios ya han
+dejado atrás, pasa a la última de ellos (`onOwnEdits`), aunque haya entrado en la cola después de
+confirmarse el primero o desde otra pestaña. Solo cuentan las respuestas a comandos propios, nunca lo
+descargado: una versión de otro dispositivo corta la serie. La serie se olvida tras un `reset` o si el
+servidor retrocede, porque las versiones pueden repetirse. Si otro
 dispositivo cambia la fila entre medias, el conflicto es real: se reaplica y, cuando el servidor lo acepta,
 se avisa (si lo rechaza, solo sale el aviso de lo que no se guardó). Lo que hay que decir viaja en la
 entrada de la cola (`OutboxEntry.reapplied`): avisa la pestaña que la envía, aunque sea tras recargar. El aviso dice que

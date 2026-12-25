@@ -449,6 +449,21 @@ describe('round trip: empezar de cero', () => {
       expect(await accounts()).toMatchObject([{ name: 'De antes', openingBalance: 77 }])
     })
 
+    it('los ajustes, que empiezan de nuevo, no chocan con los cambios que se hicieron antes', async () => {
+      const { useSettingsStore } = await import('../../../../src/stores/settings')
+      const change = async (theme: string) => {
+        await useSettingsStore().applySettingsPatch({ theme })
+        await vi.waitFor(async () => expect(await trip.pending()).toEqual([]))
+      }
+      for (const theme of ['oscuro-suave', 'oscuro-fuerte', 'claro-blanco']) await change(theme)
+      await wipeElsewhere()
+      await trip.syncStore.syncNow()
+
+      await change('oscuro-suave')
+
+      expect(toast()).not.toContain('una versión más reciente')
+    })
+
     it('restaurar la copia tras vaciar conserva todo lo que esperaba', async () => {
       const copy = await (await callServer('/api/data/export')).text()
       await noteOffline('De antes')
