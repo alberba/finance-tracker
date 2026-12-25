@@ -177,6 +177,7 @@ interface StoredDecision {
   originalOccurrenceDate: string
   adopted: boolean
   adoptedEditPending: boolean
+  adoptedEditApplied: boolean
   resolutionNotice: string | null
 }
 
@@ -323,7 +324,7 @@ export function resumePendingConfirmations(
     for (const view of views) {
       if (view.intent.kind !== PENDING_CONFIRMATION_KIND) continue
       if (view.intent.ownerUserId !== syncStore.userId) continue
-      const decision = decodeDecision(view.intent.payload)
+      let decision = decodeDecision(view.intent.payload)
       if (!decision) {
         if (!isUnresolvedIntent(view.intent)) continue
         // An unreadable stored request can never rebuild its commands: fail
@@ -350,6 +351,7 @@ export function resumePendingConfirmations(
       // reservation remains either way.
       if (options.downloaded && refusedForItsDate(view, decision)) {
         // Its edit is an old one: if another device fulfilled the occurrence since, that stands.
+        decision = { ...decision, adoptedEditApplied: true }
         yield* syncStore.adoptIntentResolutionEffect({
           intentId: view.intent.id,
           resolution: { occurrenceId: decision.pendingId, transactionId: null },
@@ -940,7 +942,7 @@ function adoptPendingConfirmation(
     const retireTransaction = oldTransaction
       ? { id: decision.transaction.id, baseVersion: oldTransaction.version ?? 1 }
       : null
-    const preserveEdit = txChanged && decision.edited
+    const preserveEdit = txChanged && decision.edited && !decision.adoptedEditApplied
     let commands: OutboxCommandInput[] = []
     let notice: string | null = null
     let editPublished = false
@@ -1096,16 +1098,15 @@ function buildPendingConfirmationCommand(
   decision: StoredDecision,
 ): Effect.Effect<OutboxCommandInput | null, IntentionError, ClientRuntimeServices> {
   return Effect.gen(function* () {
-    // References are ids (#624). The pending update bases on the version seen
-    // at acceptance, or the current one when the server has moved on: after a
-    // conflict the accepted version alone would conflict again forever. Without
+    // References are ids (#624). The pending update bases on the current
+    // version, which after a conflict or a restored backup is not the one seen
+    // at acceptance: that one only counts when this device has no copy. Without
     // any version the pending row has not been acknowledged yet and the
     // reservation waits instead of inventing a link.
-    const current = useFinancialStateStore().state.pendingMovements.find(
-      (item) => item.id === decision.pendingId,
-    )?.version
-    if (decision.pendingVersion === undefined && current === undefined) return null
-    const pendingVersion = Math.max(decision.pendingVersion ?? 0, current ?? 0)
+    const pendingVersion =
+      useFinancialStateStore().state.pendingMovements.find((item) => item.id === decision.pendingId)
+        ?.version ?? decision.pendingVersion
+    if (pendingVersion === undefined) return null
     const recurringRuleId = decision.ruleId
     if (!recurringRuleId) return null
     yield* awaitQueuedCreate('recurringRule', recurringRuleId)
@@ -1273,6 +1274,7 @@ function decodeDecision(payload: IntentPayload): StoredDecision | null {
     originalOccurrenceDate,
     adopted: payload.adopted === true,
     adoptedEditPending: payload.adoptedEditPending === true,
+    adoptedEditApplied: payload.adoptedEditApplied === true,
     resolutionNotice,
   }
 }

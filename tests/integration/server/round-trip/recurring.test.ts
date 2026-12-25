@@ -12,6 +12,9 @@ import type { State } from '../../../../src/scripts/types'
 import { seedRentPending } from './harness'
 import { materializeDueOccurrences } from '../../../../src/lib/server/recurring/occurrences'
 
+const showToast = vi.hoisted(() => vi.fn())
+vi.mock('../../../../src/scripts/toast', () => ({ showToast }))
+
 describe('round trip: recurring rules and pending movements', () => {
   let trip: RoundTrip | undefined
   let seededRuleId = ''
@@ -19,6 +22,7 @@ describe('round trip: recurring rules and pending movements', () => {
 
   afterEach(() => {
     trip?.cleanup()
+    showToast.mockClear()
     vi.useRealTimers()
     vi.unstubAllEnvs()
     delete (window as Window & { __FINANCE_TODAY__?: string }).__FINANCE_TODAY__
@@ -574,6 +578,10 @@ describe('round trip: recurring rules and pending movements', () => {
         transactionId: 'corrected-tx',
         amount: 945,
       })
+      // Its edit was not kept, so the notice must not say so.
+      expect(showToast).not.toHaveBeenCalledWith(
+        expect.stringContaining('se conservaron tus cambios'),
+      )
     })
 
     it('una atascada no se resuelve con la copia guardada: si el otro dispositivo borró su gasto, queda el de este', async () => {
@@ -632,17 +640,33 @@ describe('round trip: recurring rules and pending movements', () => {
       expect(trip.commandBatches()).toHaveLength(sent + 1)
     })
 
-    it('si el servidor rechaza siempre la versión, deja de reenviar y ofrece reintentar', async () => {
-      const trip = await leaveStuck()
-      // As after restoring a backup: the server goes back behind the version this device saw.
-      const seen = await serverVersion(trip)
-      await trip.testDb.db.update(pendingRows).set({ version: seen - 1 })
-      const sent = trip.commandBatches().length
+    it('si el servidor rechaza siempre la versión, deja de reenviar y «Reintentar» la completa cuando la admite', async () => {
+      const opened = (trip = await openRent('2026-03-02'))
+      await opened.reload()
+      // As after restoring a backup: the server goes back behind the version this device holds.
+      const seen = await serverVersion(opened)
+      await opened.testDb.db.update(pendingRows).set({ version: seen - 1 })
+      const links = () =>
+        (opened.commandBatches().flat() as Array<{ entityType?: string }>).filter(
+          (command) => command.entityType === 'pendingMovement',
+        )
 
-      await trip.reboot()
-      await trip.reload()
-      expect(trip.syncStore.failedIntentCount).toBe(1)
-      expect(trip.commandBatches().length - sent).toBe(5)
+      await useRecurringStore().confirmPending('pending-rent')
+      await vi.waitFor(async () => {
+        await opened.syncStore.syncNow()
+        expect(opened.syncStore.failedIntentCount).toBe(1)
+      })
+      expect(links()).toHaveLength(5)
+
+      // Opening the application again brings the server's copy, and its version.
+      await opened.reboot()
+      expect(opened.syncStore.failedIntentCount).toBe(1)
+      await useRecurringStore().retryConfirmation('pending-rent')
+      const completed = await opened.reload()
+      expect(opened.syncStore.failedIntentCount).toBe(0)
+      expect(links()).toHaveLength(6)
+      expect(completed.transactions).toHaveLength(1)
+      expect(occurrences(completed)).toContainEqual(['2026-02-01', 'confirmed'])
     })
 
     it('una a medias cuyo pendiente aún no llegó al servidor no se cierra: se podría confirmar dos veces', async () => {
