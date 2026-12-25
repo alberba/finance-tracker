@@ -147,7 +147,7 @@ function categoryTable(
     )
     return cells
   })
-  const widths = withBars ? ['*', 28, BAR_WIDTH, 84, 52] : ['*', 28, 84, 52]
+  const widths = withBars ? ['*', 28, BAR_WIDTH, 'auto', 52] : ['*', 28, 'auto', 52]
   return ledger({ widths, body: [head, ...body] })
 }
 
@@ -173,7 +173,7 @@ function movementsTable(rows: MonthlyReportMovementRow[], currency: string): Con
     td(TYPE_NAME[row.type]),
     amountCell(movementAmount(row, currency)),
   ])
-  return ledger({ widths: [58, '*', 64, 52, 42, 80], body: [head, ...body] })
+  return ledger({ widths: [58, '*', 64, 52, 42, 'auto'], body: [head, ...body] })
 }
 
 const FIGURE_SIZE = 15

@@ -109,6 +109,9 @@ function rightmostLine(content: string): number {
   return Math.max(...Array.from(content.matchAll(/^([\d.]+) [\d.]+ l$/gm), ([, x]) => Number(x)))
 }
 
+/** How many pieces of text the page draws: an amount split over two lines adds one. */
+const drawnTexts = (content: string): number => content.match(/^BT$/gm)?.length ?? 0
+
 describe('buildMonthlyReportDocument', () => {
   const full = buildMonthlyReportDocument(
     report([
@@ -191,6 +194,16 @@ describe('buildMonthlyReportDocument', () => {
       expect(rightmostLine(content)).toBeLessThanOrEqual(555.3)
     },
   )
+
+  it('keeps an amount of eight figures in one line of every table', async () => {
+    const drawn = (amount: number) =>
+      draw(report([movement('casa', 'expense', amount), movement('venta', 'income', amount)]))
+    const [small, large] = [await drawn(12.34), await drawn(99_999_999.99)]
+
+    expect(drawnTexts(small.content)).toBeGreaterThan(0)
+    expect(drawnTexts(large.content)).toBe(drawnTexts(small.content))
+    expect(rightmostLine(large.content)).toBeLessThanOrEqual(555.3)
+  })
 
   it('lists a category with a net refund with no bar nor percentage', () => {
     const refunded = report([movement('super', 'expense', 100), movement('dev', 'expense', -40)])
