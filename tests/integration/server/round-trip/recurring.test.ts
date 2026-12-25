@@ -83,7 +83,9 @@ describe('round trip: recurring rules and pending movements', () => {
     async (missing) => {
       trip = await startRoundTrip((db, userId) => seedIncompletePurchase(db, userId, missing))
       const restorable = () => assertBackupRestorable(trip!.testDb.db, trip!.userId)
-      await expect(restorable()).rejects.toThrow('Faltaría: movimientos por confirmar (1).')
+      await expect(restorable()).rejects.toThrow(
+        'Faltaría: movimientos por confirmar (1). Confírmalos o sáltalos antes.',
+      )
       const [pending] = useFinancialStateStore().state.pendingMovements
 
       await useRecurringStore().skipPending(pending.id)

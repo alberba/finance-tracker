@@ -531,7 +531,8 @@ export async function assertBackupRestorable(db: Db, userId: string): Promise<vo
     if (lost.size > 0) {
       const missing = [...lost].map(([key, count]) => `${SKIPPED_LABEL[key]} (${count})`)
       throw new InvalidBackupError(
-        `La copia no podría devolverte todo. Faltaría: ${missing.join(', ')}.`,
+        `La copia no podría devolverte todo. Faltaría: ${missing.join(', ')}.` +
+          (lost.has('pendingMovements') ? ' Confírmalos o sáltalos antes.' : ''),
       )
     }
     throw new RehearsalDone()
