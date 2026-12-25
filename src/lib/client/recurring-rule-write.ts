@@ -1028,7 +1028,9 @@ function buildPendingData(
     if (!accountId) return null
     yield* awaitQueuedCreate('account', accountId)
     const destinationAccountId = yield* resolveDestination(pending)
-    if (destinationAccountId === undefined) return null
+    // An old one may lack it, and it can still be skipped or dismissed.
+    const discarded = pending.status === 'skipped' || pending.status === 'cancelled'
+    if (destinationAccountId === undefined && !discarded) return null
     const categoryId = pending.categoryId
     if (!categoryId) return null
     yield* awaitQueuedCreate('category', categoryId)
@@ -1038,7 +1040,7 @@ function buildPendingData(
     return {
       recurringRuleId,
       accountId,
-      destinationAccountId,
+      destinationAccountId: destinationAccountId ?? null,
       categoryId,
       amount: pending.amount,
       currency,

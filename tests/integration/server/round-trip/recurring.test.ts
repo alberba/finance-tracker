@@ -38,8 +38,13 @@ async function seedIncompletePurchase(
     db,
     market.createUserInstrument(userId, { symbol: 'VWCE', type: 'etf', currency: 'EUR' }),
   )
+  const category = await runWithDb(
+    db,
+    accounts.createCategory(userId, { name: 'Fondos', kind: 'investment' }),
+  )
   const purchase = {
     type: 'investment',
+    categoryId: category.id,
     accountId: broker.id,
     destinationAccountId: broker.id,
     instrumentId: link.instrumentId,
