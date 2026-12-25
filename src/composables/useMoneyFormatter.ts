@@ -2,7 +2,6 @@ import { computed } from 'vue'
 
 import {
   currencySymbol,
-  formatAveragePrice as formatAveragePriceIn,
   formatCompactMoney,
   formatMoney as formatMoneyIn,
   formatSignedMoney as formatSignedMoneyIn,
@@ -29,10 +28,6 @@ export function useMoneyFormatter() {
     return formatSignedMoneyIn(value, currency.value)
   }
 
-  function formatAveragePrice(value: number): string {
-    return formatAveragePriceIn(value, currency.value)
-  }
-
   /** A movement's amount as the user reads it: signed by its effect, or plain for a saving. */
   function formatMovementAmount(movement: { type: string; amount: unknown }): string {
     if (isTransfer(movement.type)) return formatMoney(Math.abs(Number(movement.amount) || 0))
@@ -48,7 +43,6 @@ export function useMoneyFormatter() {
     currencySymbol: symbol,
     formatMoney,
     formatSignedMoney,
-    formatAveragePrice,
     formatMovementAmount,
     formatMoneyCompact,
   }

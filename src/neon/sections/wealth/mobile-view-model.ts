@@ -1,9 +1,4 @@
-import {
-  formatMoney,
-  formatMonthName,
-  formatWholeAmount,
-  formatWholeMoney,
-} from '../../../lib/format'
+import { formatMoney, formatMonthName, formatWholeMoney } from '../../../lib/format'
 import type { Month } from '../../../lib/month'
 import { snapshotKey, type WealthViewModel } from '../../../domain/wealth/view-model'
 import type { AccountKind } from '../../../scripts/types'
