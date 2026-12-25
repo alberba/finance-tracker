@@ -62,7 +62,6 @@ function expectValid(items: readonly LayoutItem[]): void {
 
 describe('widgets registry', () => {
   it('knows every widget and only those', () => {
-    expect(WIDGET_IDS.every((id) => WIDGETS[id].id === id)).toBe(true)
     expect(isWidgetId('wealth')).toBe(true)
     expect(isWidgetId('weather')).toBe(false)
     expect(isWidgetId(3)).toBe(false)

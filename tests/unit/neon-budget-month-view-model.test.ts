@@ -4,7 +4,6 @@ import { buildBudgetViewModel } from '../../src/domain/budget/view-model'
 import { dailyCumulative } from '../../src/domain/transactions/registry'
 import type { Month } from '../../src/lib/month'
 import {
-  averageLabel,
   categoryAria,
   categoryDetail,
   categoryStatus,
@@ -309,11 +308,5 @@ describe('categoryDetail', () => {
     expect(detailReading(0, 0)).toBe('')
     expect(detailReading(1, 9)).toBe('Se pasó un mes.')
     expect(detailReading(4, 9)).toBe('Se pasó 4 de 9 meses; quizá el presupuesto se queda corto.')
-  })
-
-  it('names the span of the average', () => {
-    expect(averageLabel(0)).toBe('Media')
-    expect(averageLabel(1)).toBe('Media de enero')
-    expect(averageLabel(9)).toBe('Media ene–sep')
   })
 })

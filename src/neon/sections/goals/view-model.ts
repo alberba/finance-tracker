@@ -1,6 +1,6 @@
 import { buildSavingGoals } from '../../../domain/goals/view-model'
 import { movementType } from '../../../domain/transactions/movement-types'
-import { categoryById, categoryNameOf } from '../../../lib/categories'
+import { categoryById } from '../../../lib/categories'
 import { savingGoals } from '../../../lib/goals'
 import { formatMonthName, formatWholeMoney } from '../../../lib/format'
 import { asMonth } from '../../../lib/month'
@@ -53,7 +53,6 @@ export interface GoalPlan {
   id: string
   name: string
   categoryId: string | null
-  category: string
   target: number
   /** Everything saved in its category. */
   saved: number
@@ -81,7 +80,6 @@ export function goalPlans(state: Pick<State, 'goals' | 'transactions' | 'categor
       id: goal.id,
       name: goal.name,
       categoryId: goal.categoryId,
-      category: categoryNameOf(state.categories, goal.categoryId),
       target: measured.get(goal.id)?.target ?? goal.targetAmount,
       saved: measured.get(goal.id)?.saved ?? 0,
       due:
@@ -99,7 +97,6 @@ export function goalPlans(state: Pick<State, 'goals' | 'transactions' | 'categor
 /** Where a goal gets to at a monthly amount. */
 export interface GoalForecast {
   met: boolean
-  remaining: number
   /** The month it arrives; null when it does not advance. */
   arrival: number | null
   /** Months after the deadline it arrives (negative: before); null without both. */
@@ -114,7 +111,6 @@ export function forecast(plan: GoalPlan, monthly: number, now: number): GoalFore
   const arrival = met ? now : monthly > 0 ? now + Math.ceil(remaining / monthly) : null
   return {
     met,
-    remaining,
     arrival,
     late: arrival !== null && plan.due !== null ? arrival - plan.due : null,
     needed: plan.due !== null ? Math.ceil(remaining / Math.max(plan.due - now, 1)) : null,

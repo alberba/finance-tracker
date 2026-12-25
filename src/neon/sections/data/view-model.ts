@@ -4,7 +4,6 @@ import type { OutboxEntry } from '../../../lib/client/outbox'
 import type { SyncEntityType } from '../../../lib/server/sync/command-schemas'
 import type { SyncStatus } from '../../../stores/sync'
 import { providerDisplayName } from '../../providers'
-import { needsResolution } from '../../providers/preview'
 
 // Presentation of Datos (artboard «Datos · 2560 px», #446):
 // what an export contains, the state of the sync with its queue, the steps of
@@ -191,8 +190,6 @@ export interface IntegrationPreviewSummary {
   duplicates: number
   /** Not imported yet; these are the ones «Importar» brings. */
   fresh: number
-  /** Fresh ones that look like a movement of yours and need a choice. */
-  toResolve: number
   incompatible: number
 }
 
@@ -201,12 +198,10 @@ export function integrationPreviewSummary(preview: IntegrationPreview): Integrat
     (operation) => operation.compatibility !== 'incompatible',
   )
   const duplicates = compatible.filter((operation) => operation.alreadyImported).length
-  const toResolve = compatible.filter(needsResolution).length
   return {
     found: compatible.length,
     duplicates,
     fresh: compatible.length - duplicates,
-    toResolve,
     incompatible: preview.operations.length - compatible.length,
   }
 }

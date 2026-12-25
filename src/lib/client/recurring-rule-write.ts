@@ -643,20 +643,12 @@ function settleOutcome(
   outcome: PublicationOutcome,
 ): Effect.Effect<boolean, IntentionError, ClientRuntimeServices> {
   return Effect.gen(function* () {
-    switch (outcome) {
-      case 'published':
-      case 'completed':
-        return true
-      case 'skipped':
-        // Another tab advanced this step first: re-read the record instead of
-        // publishing a second command for the same effect.
-        return true
-      case 'blocked':
-        yield* useSyncStore().markIntentWaitingEffect(intentId, 'private-configuration')
-        return false
-      case 'failed':
-        return false
+    if (outcome === 'blocked') {
+      yield* useSyncStore().markIntentWaitingEffect(intentId, 'private-configuration')
     }
+    // 'skipped': another tab advanced this step first, so the record is re-read
+    // instead of publishing a second command for the same effect.
+    return outcome !== 'blocked' && outcome !== 'failed'
   })
 }
 
@@ -760,7 +752,6 @@ function publishPendingStep(
     }
     const step = pendingStep(pendingId)
     const ruleId = stored.rule.id
-    if (!ruleId) return (yield* discardIfRuleGone(intentId, stored)) ? 'completed' : 'blocked'
     yield* awaitQueuedCreate('recurringRule', ruleId)
     // This device already shows the occurrence: no command is needed for it.
     if (pendingAlreadyShown(pending)) {
@@ -1080,10 +1071,6 @@ function resolveDestination(template: {
 
 function projectWrite(request: RecurringRuleWriteRequest): void {
   useFinancialStateStore().commitState((draft) => {
-    if (request.action === 'remove') {
-      applyRemoval(draft, request.rule.id)
-      return
-    }
     const existing = draft.recurringRules.find((rule) => rule.id === request.rule.id)
     if (existing) {
       if (request.action !== 'refresh') {
@@ -1147,7 +1134,6 @@ function projectFromIntent(
 }
 
 function applyCalendar(request: RecurringRuleWriteRequest): void {
-  if (!request.calendar) return
   useFinancialStateStore().commitState((draft) => {
     const rule = draft.recurringRules.find((item) => item.id === request.rule.id)
     if (!rule) return

@@ -143,7 +143,6 @@ export function useMonthCover() {
   return {
     viewModel,
     position,
-    expenseRows,
     categories,
     unbudgeted,
     hero,

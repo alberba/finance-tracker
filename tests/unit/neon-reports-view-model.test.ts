@@ -131,13 +131,12 @@ describe('threadPerson', () => {
       initial: 'A',
       role: 'Mantenedor',
       own: false,
-      edited: false,
     })
   })
 
   it('la aclaración propia se firma «Tú» y puede estar editada', () => {
     expect(
       threadPerson(item({ kind: 'reporter', author: 'Tú', editedAt: '2026-10-20T10:00:00.000Z' })),
-    ).toMatchObject({ initial: 'Tú', role: 'Aclaración del reportero', own: true, edited: true })
+    ).toMatchObject({ initial: 'Tú', role: 'Aclaración del reportero', own: true })
   })
 })

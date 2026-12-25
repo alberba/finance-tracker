@@ -74,8 +74,6 @@ export interface AccountPosition {
   returnPct: number
   /** Share of the value of the account's positions, 0–100. */
   weight: number
-  /** ISO date of the latest movement up to the month. */
-  lastMovementDate: string
 }
 
 /** A position priced in a currency other than the base one. */
@@ -120,7 +118,6 @@ interface Holding extends HeldCost {
   accountId: string
   instrument: Instrument
   invested: number
-  lastMovementDate: string
 }
 
 /**
@@ -248,11 +245,9 @@ function accountRecords(
       units: 0,
       cost: 0,
       invested: started.get(instrument.id) ?? 0,
-      lastMovementDate: '',
     }
     holdings.set(instrument.id, holding)
     holding.invested += amount
-    if (tx.date > holding.lastMovementDate) holding.lastMovementDate = tx.date
     const cost = units * Number(tx.unitPrice || 0) * exchangeRateOf(tx)
     Object.assign(holding, afterTrade(holding, tx.side === 'sell' ? -units : units, cost))
   }
@@ -326,7 +321,6 @@ function toPosition(
     gain,
     returnPct: returnPercent(gain, holding.invested),
     weight: 0,
-    lastMovementDate: holding.lastMovementDate,
   }
 }
 

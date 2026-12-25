@@ -11,7 +11,6 @@ export interface MobilePoint {
 
 export interface MobileLine {
   points: MobilePoint[]
-  dashed?: boolean
 }
 
 const round2 = (value: number) => Math.round(value * 100) / 100
@@ -22,7 +21,7 @@ const round2 = (value: number) => Math.round(value * 100) / 100
  * inside the range and returned as the height the main area closes on.
  */
 export function sharedScale(
-  series: ReadonlyArray<{ values: readonly number[]; dashed?: boolean }>,
+  series: ReadonlyArray<{ values: readonly number[] }>,
   count: number,
   base?: number,
 ): { lines: MobileLine[]; baseTop: number | null } {
@@ -37,9 +36,8 @@ export function sharedScale(
   const top = (value: number) => round2((1 - (value - low) / (high - low)) * 100)
   const x = (index: number) => round2((index / Math.max(count - 1, 1)) * 100)
   return {
-    lines: series.map(({ values, dashed }) => ({
+    lines: series.map(({ values }) => ({
       points: values.map((value, index) => ({ x: x(index), top: top(value) })),
-      dashed,
     })),
     baseTop: base === undefined ? null : top(base),
   }

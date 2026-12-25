@@ -80,7 +80,7 @@ async function remove(movement: Transaction): Promise<void> {
   if (!(await movementsStore.deleteTransaction(movement.id, { notify: false }))) return
   // Another movement may be on the panel by now.
   if (detailMovement.value?.id === movement.id) detailOpen.value = false
-  offerUndo(movement, `Movimiento eliminado: ${movement.description || 'Movimiento'}`)
+  offerUndo(movement, movement.description || 'Movimiento')
 }
 
 // --- Selection and bulk delete ---------------------------------------------

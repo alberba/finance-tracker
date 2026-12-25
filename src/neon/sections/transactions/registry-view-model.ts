@@ -109,16 +109,6 @@ export function narrowMonthGroups(groups: MonthGroup[], extra: ExtraFilters): Mo
   })
 }
 
-/** «Más filtros», with how many of its filters are on («Más filtros · 2»). */
-export function moreFiltersLabel(accountIds: string[], extra: ExtraFilters): string {
-  const count =
-    (accountIds.length ? 1 : 0) +
-    (extra.date ? 1 : 0) +
-    (extra.min.trim() ? 1 : 0) +
-    (extra.max.trim() ? 1 : 0)
-  return count ? `Más filtros · ${count}` : 'Más filtros'
-}
-
 /** What the «Importe» chip says: the range typed, or «Cualquiera». */
 export function amountFilterLabel(extra: ExtraFilters, currency = 'EUR'): string {
   const min = amountBound(extra.min)
@@ -153,11 +143,6 @@ export function chosenType(types: string[]): TransactionType | null {
   return types.length === 1 && (TRANSACTION_TYPES as readonly string[]).includes(types[0])
     ? (types[0] as TransactionType)
     : null
-}
-
-/** Pressing a chip picks its type; pressing the chosen one goes back to every type. */
-export function toggleTypeChip(types: string[], type: TransactionType): TransactionType[] {
-  return chosenType(types) === type ? [] : [type]
 }
 
 export const TYPE_LABEL: Record<TransactionType, string> = {
@@ -231,10 +216,6 @@ export interface LedgerRowView {
   tone: AmountTone
   /** Accessible name of the row's button: what, when and how much. */
   label: string
-  /** Provider-governed movement via its provenance link. */
-  remote: boolean
-  /** Provider id from the movement's link, for its generic provenance badge. */
-  provider: string | null
   /** Visible provider name resolved from the provider registry. */
   providerName: string | null
   /** Confirmed recurring occurrence linked to this movement. */
@@ -284,8 +265,6 @@ export function ledgerRow(tx: Transaction, context: LedgerContext): LedgerRowVie
     amount,
     tone: amountTone(tx.type),
     label: `${description}, ${dayLabel(tx.date, context.today).toLowerCase()}, ${amount}`,
-    remote: Boolean(tx.provenance?.provider),
-    provider: tx.provenance?.provider ?? null,
     providerName: tx.provenance?.provider ? providerDisplayName(tx.provenance.provider) : null,
     recurring: Boolean(tx.provenance?.recurring),
   }
@@ -546,7 +525,10 @@ export function movementDetail(
       fields.push({ label: 'Títulos', value: formatDecimal(Number(tx.units) || 0) })
       fields.push({
         label: 'Precio',
-        value: formatUnitPrice(Number(tx.unitPrice) || 0, tx.exchange?.currency ?? context.currency),
+        value: formatUnitPrice(
+          Number(tx.unitPrice) || 0,
+          tx.exchange?.currency ?? context.currency,
+        ),
       })
     }
     if (Number(tx.fee) > 0) {
@@ -628,10 +610,8 @@ export interface ProvenanceComparisonRow {
 }
 
 export interface MovementProvenanceView {
-  providerId: string | null
   providerName: string | null
   recurring: boolean
-  occurrenceId: string | null
   ruleId: string | null
   occurrenceStatus: string | null
   comparison: ProvenanceComparisonRow[]
@@ -772,10 +752,8 @@ export function movementProvenanceView(
     { label: 'Vinculado', value: provenance.linkedAt && formatStamp(provenance.linkedAt) },
   ].flatMap(({ label, value }) => (value ? [{ label, value }] : []))
   return {
-    providerId,
     providerName,
     recurring: Boolean(provenance.recurring),
-    occurrenceId: occurrence?.id ?? tx.occurrenceId ?? null,
     ruleId,
     occurrenceStatus: occurrence
       ? (OCCURRENCE_STATUS_LABEL[occurrence.status] ?? occurrence.status)
@@ -785,11 +763,6 @@ export function movementProvenanceView(
       unplanned || comparison.some((row) => row.planned !== '—' && row.planned !== row.executed),
     links,
   }
-}
-
-/** «5 oct» for an occurrence row, or the long date in its detail. */
-export function occurrenceDateLabel(date: string): string {
-  return formatShortDate(date)
 }
 
 // --- The phone's month line ---------------------------------------------------

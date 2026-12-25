@@ -1,14 +1,13 @@
-import { accountById } from './accounts'
 import type { Month } from './month'
-import type { Account, AccountKind, WealthSnapshot } from '../scripts/types'
+import type { WealthSnapshot } from '../scripts/types'
 
 /**
  * Derived readings of the wealth snapshot collection (#610, following the
  * pattern #607 fixed for categories, #608 for accounts and #609 for budget
  * cells): the store keeps every snapshot by the server's id, with one
- * balance per account, and «the snapshots of a year», «the balance of this
- * account» and «the balances of the cash accounts» are computed from that
- * one collection — never stored apart, and never split by the active year.
+ * balance per account, and «the snapshots of a year» and «the balance of this
+ * account» are computed from that one collection — never stored apart, and
+ * never split by the active year.
  * An account's type is the `kind` it carries (#608), so the balances by type
  * are read from the accounts, not from buckets on the snapshot.
  */
@@ -136,21 +135,4 @@ export function applyBalanceChanges<Balance extends StoredBalance>(
 /** Whether a snapshot holds any balance: without balances it is not a snapshot (GLOSSARY). */
 export function hasSnapshotBalances(snapshot: WealthSnapshot | null | undefined): boolean {
   return Boolean(snapshot && Object.keys(snapshot.balances).length > 0)
-}
-
-/**
- * The balances of one snapshot that belong to accounts of `kind`: the type of
- * an account is read from the account itself (#608), so a kind change moves
- * its balance between these readings without touching the snapshot.
- */
-export function snapshotBalancesOfKind(
-  snapshot: WealthSnapshot,
-  accounts: readonly Account[],
-  kind: AccountKind,
-): Record<string, number> {
-  const balances: Record<string, number> = {}
-  for (const [accountId, balance] of Object.entries(snapshot.balances)) {
-    if (accountById(accounts, accountId)?.kind === kind) balances[accountId] = balance
-  }
-  return balances
 }

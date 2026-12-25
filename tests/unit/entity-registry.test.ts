@@ -110,7 +110,7 @@ describe('el registro de entidades de solo lectura de integraciones (#659)', () 
   it('expone solo lectura y descodificación de copia, sin alta/edición/borrado de comando', () => {
     for (const entityType of READ_ONLY_ENTITY_TYPES) {
       const entry = READ_ONLY_ENTITY_REGISTRY[entityType]
-      expect(Object.keys(entry.repository).sort(), entityType).toEqual(['get', 'list'])
+      expect(Object.keys(entry.repository).sort(), entityType).toEqual(['list'])
       expect(typeof entry.backup.decode, `${entityType}.backup.decode`).toBe('function')
       expect(typeof entry.backup.restore, `${entityType}.backup.restore`).toBe('function')
     }

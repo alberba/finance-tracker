@@ -94,7 +94,6 @@ export interface ReviewCategory {
   planLine: number
   /** How many of the months in `bars` went over their budget. */
   overCount: number
-  average: number | null
   step: number
   suggestion: Suggestion
   /** Whether a month to come has this budget; otherwise there is nothing to raise or lower. */
@@ -216,7 +215,6 @@ export function reviewCategories(
         }),
         planLine: pct(plan),
         overCount,
-        average,
         step,
         suggestion,
         adjustable: coming.includes(plan),
