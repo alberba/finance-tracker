@@ -171,7 +171,7 @@ function figureClass(tone: 'gain' | 'loss' | null, actual: number | null): strin
                   :class="view === 'year' ? 'relative block min-h-8 w-full' : 'contents'"
                 >
                   <!-- Wider than a month's column: it lies over its neighbour instead of cutting the amount. -->
-                  <span :class="view === 'year' ? 'absolute end-0 -top-0.5 z-10 w-36' : 'contents'">
+                  <span :class="view === 'year' ? 'absolute end-0 top-0 z-10 w-36' : 'contents'">
                     <NeonBudgetPlanEditor
                       :plan="cell.plan"
                       :label="cell.editLabel"
