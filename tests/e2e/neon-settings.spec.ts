@@ -301,8 +301,9 @@ test.describe('Configuración', () => {
     context,
     tracker,
   }) => {
-    await context.setOffline(true)
+    // The section's code has to be down before the network goes.
     await tracker.openEntrySheet()
+    await context.setOffline(true)
     await tracker.entryAmount.fill('12,5')
     await tracker.entrySaveButton.click()
     await expect(tracker.syncStatus).toContainText('(1 pendiente)')
