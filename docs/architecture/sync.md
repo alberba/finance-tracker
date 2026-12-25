@@ -116,6 +116,8 @@ que la cola de otro dispositivo encuentre sus cuentas y movimientos. El resto re
 ya borrada (ADR 0001), una copia de otra persona o una añadida sin reemplazar. Cada tabla queda en una
 versión posterior a todas las que tenía, así que un cambio o un borrado pendiente choca y se reaplica
 encima (ADR 0003). Lo que no está en la copia ya no existe: un cambio pendiente sobre ello se rechaza y se avisa.
+Si la respuesta de la restauración se pierde, el cliente no la repite: busca un `reset` de tipo `update` posterior a la
+revisión leída antes de enviarla. Si está, se restauró; si no, dice que no lo sabe, porque podría seguir en marcha.
 Tampoco se queda en la cola lo que lleva intención (regla, confirmación, vínculo): si el servidor lo rechaza y, recién
 descargado su estado, no tiene aquello de lo que depende (`serverMayHaveEffect`), se cierra y se avisa una vez
 (`abandonIntentEffect`). Cualquier otro rechazo sigue esperando a que la persona reintente o descarte. Una confirmación
