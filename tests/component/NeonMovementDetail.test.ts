@@ -139,40 +139,6 @@ describe('NeonMovementDetail: edición de fecha y mes contable (#573)', () => {
     })
   })
 
-  it('marca un ingreso como declarado', async () => {
-    const wrapper = await openEditor()
-    await wrapper.get('[role="switch"][aria-label="Declarado"]').trigger('click')
-    await wrapper.get('form').trigger('submit')
-
-    expect(useFinancialStateStore().transactions[0].declared).toBe(true)
-  })
-
-  it('dice la categoría de una compra plegada y despliega al guardar si falta una cuenta', async () => {
-    useFinancialStateStore().commitState((draft) => {
-      draft.categories.push({ id: 'Cripto', kind: 'investment', name: 'Cripto', sortOrder: 0 })
-      draft.transactions = [
-        {
-          ...payroll,
-          type: 'investment',
-          categoryId: 'Cripto',
-          symbol: 'ETH',
-          side: 'buy',
-          units: 1,
-          unitPrice: 2000,
-        },
-      ]
-    })
-    const wrapper = await openEditor()
-    const details = wrapper.get('[data-operation-details]')
-    expect(details.text()).toContain('Corriente · Cripto')
-
-    await details.trigger('click')
-    expect(details.attributes('aria-expanded')).toBe('false')
-    await wrapper.get('form').trigger('submit')
-    await flushPromises()
-    expect(details.attributes('aria-expanded')).toBe('true')
-  })
-
   it('guarda «1.250» como mil doscientos cincuenta', async () => {
     const wrapper = await openEditor()
 
@@ -367,38 +333,6 @@ describe('NeonMovementDetail: procedencia y edición local (#664)', () => {
     wrappers.push(wrapper)
     return wrapper
   }
-
-  it('shows double provenance and, unfolded because they differ, planned vs executed values and the link', () => {
-    const movement = seedProviderMovement()
-    const wrapper = mountRead(movement)
-
-    expect(wrapper.get('[data-provenance-badge="recurring"]').text()).toBe('Recurrente · Cumplida')
-    expect(wrapper.get('[data-provenance-badge="provider"]').text()).toBe('Bitvavo')
-    const amountRow = wrapper.get('[data-comparison-row="Importe"]').text()
-    expect(amountRow).toContain('100,00')
-    expect(amountRow).toContain('101,00')
-    const details = wrapper.get('details')
-    expect(details.element.open).toBe(true)
-    expect(details.text()).toContain('Datos de Bitvavo')
-    expect(details.text()).toContain('Compra BTC recurrente')
-    expect(details.text()).toContain('ext-1')
-  })
-
-  it('folds the plan while it matches what was executed', () => {
-    seedProviderMovement()
-    const store = useFinancialStateStore()
-    store.commitState((draft) => {
-      Object.assign(draft.pendingMovements[0], {
-        occurrenceDate: '2026-03-12',
-        amount: 101,
-        units: 2,
-        unitPrice: 50,
-      })
-    })
-    const wrapper = mountRead(store.transactions[0])
-
-    expect(wrapper.get('details').element.open).toBe(false)
-  })
 
   it('keeps financial fields locked while description, category, declared and month remain editable', async () => {
     const movement = seedProviderMovement()

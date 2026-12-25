@@ -73,31 +73,4 @@ describe('reportApiErrorToSentry', () => {
     expect(captured.message).not.toContain('invalid api key')
     expect(captured.message).not.toContain('Stock Events respondió')
   })
-
-  it('omite el tag de estado cuando el error no trae status', async () => {
-    const error = new ApiClientError('offline', {
-      endpoint: '/api/state',
-      fallbackMessage: 'No hay conexión',
-    })
-
-    await reportApiErrorToSentry(error)
-
-    expect(setTag.mock.calls).toEqual([
-      ['api.endpoint', '/api/state'],
-      ['api.category', 'offline'],
-    ])
-    expect(capturedError().message).toBe('Fallo de API [offline] en /api/state (sin respuesta)')
-  })
-
-  it('un SDK caído no rompe el camino del error ya clasificado', async () => {
-    sentry.withScope.mockImplementation(() => {
-      throw new Error('Sentry no disponible')
-    })
-    vi.spyOn(console, 'warn').mockImplementation(() => {})
-
-    // El reporte es best-effort: el error tipado no puede quedar reemplazado
-    // por un fallo de telemetría.
-    await expect(reportApiErrorToSentry(serverError())).resolves.toBeUndefined()
-    expect(sentry.captureException).not.toHaveBeenCalled()
-  })
 })

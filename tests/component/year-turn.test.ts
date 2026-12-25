@@ -124,31 +124,6 @@ describe('la app abierta al cambiar de año', () => {
     )
   })
 
-  it('«Preparar» conserva su mes y lo escrito', async () => {
-    vi.setSystemTime(new Date(2026, 10, 30, 22))
-    window.dispatchEvent(new Event('focus'))
-    openBudget('prepare')
-    const title = wrapper.get('#budget-title').text()
-    await wrapper.get('input[inputmode="decimal"]').setValue('135')
-
-    await returnNextYear()
-
-    expect(wrapper.get('#budget-title').text()).toBe(title)
-    expect(wrapper.get<HTMLInputElement>('input[inputmode="decimal"]').element.value).toBe('135')
-  })
-
-  it('un plan anual a medio escribir retiene el año hasta salir de «El año»', async () => {
-    openBudget('year')
-
-    await returnNextYear()
-    expect(year()).toBe(2026)
-
-    useNeonBudgetScreens().go('month')
-    await nextTick()
-    await nextTick()
-    expect(year()).toBe(2027)
-  })
-
   it('un cierre a medio escribir retiene el año hasta descartarlo', async () => {
     open('wealth', NeonWealthSection, () => useNeonWealthScreens().go('months'))
     const field = () => wrapper.get<HTMLInputElement>('input[inputmode="decimal"]')

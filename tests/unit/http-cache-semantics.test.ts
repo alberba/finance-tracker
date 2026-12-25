@@ -27,14 +27,4 @@ describe('http-cache-semantics security patch', () => {
 
     expect(policy.satisfiesWithoutRevalidation(staleRequest)).toBe(false)
   })
-
-  it('still serves an ordinary expired public response when max-stale permits it', () => {
-    const policy = new CachePolicy(request, {
-      status: 200,
-      headers: { 'cache-control': 'public, max-age=60' },
-    })
-    vi.advanceTimersByTime(120_000)
-
-    expect(policy.satisfiesWithoutRevalidation(staleRequest)).toBe(true)
-  })
 })

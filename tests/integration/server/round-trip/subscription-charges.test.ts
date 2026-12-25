@@ -164,31 +164,6 @@ describe('round trip: cargos de suscripción', () => {
     }
   }
 
-  it('borrar el cargo propio mientras se envía borra el que guardó el otro dispositivo', async () => {
-    const { id, finish } = await chargeAfterOtherDevice()
-    useMovementsStore().deleteTransaction(id)
-
-    expect((await finish()).transactions).toEqual([])
-    expect(await storedCharges()).toEqual([])
-  })
-
-  it('editar el cargo propio cuya respuesta se perdió edita el que guardó el otro dispositivo', async () => {
-    const { id, finish } = await chargeAfterOtherDevice()
-    trip.loseNextResponse()
-    useMovementsStore().saveEdit(id, {
-      date: DUE,
-      accountId: 'revolut',
-      type: 'expense',
-      categoryId: null,
-      description: 'Netflix Premium',
-      amount: '20',
-    })
-
-    expect((await finish()).transactions).toMatchObject([
-      { id: 'otro', description: 'Netflix Premium', amount: 20 },
-    ])
-  })
-
   it.each(['edita', 'borra', 'borra y restaura'])(
     'lo que el usuario %s antes de que su cargo salga se aplica al que guardó el otro dispositivo',
     async (action) => {

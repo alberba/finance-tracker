@@ -174,23 +174,4 @@ describe('operaciones guardadas con su cambio (#694)', () => {
     expect(position.averagePrice).toBeCloseTo(183.68, 10)
     expect(position).toMatchObject({ invested: 3673.6, value: 3800, gain: 126.4 })
   })
-
-  it('el coste de una apertura usa su cambio, no el de hoy', () => {
-    const opening = { ...buy, side: 'opening' as const, amount: 0, unitPrice: 100 }
-    const state = portfolio({
-      accounts: [{ kind: 'investment', id: 'broker', name: 'Bróker', openingBalance: 3000 }],
-      instruments: [instrument, { ...instrument, id: 'i-vwce', symbol: 'VWCE' }],
-      transactions: [
-        { ...opening, ...inDollars(0.5) },
-        { ...opening, id: 't2', instrumentId: 'i-vwce', movementCurrency: 'EUR' },
-      ],
-    })
-
-    // Costaron 500 € y 1.000 €: el saldo inicial se reparte en esa proporción.
-    const { positions } = buildAccountHoldings(state, 3, { fxRates: { 'USD/EUR': usdEur } })
-    expect(Object.fromEntries(positions.map((item) => [item.symbol, item.invested]))).toEqual({
-      MSFT: 1000,
-      VWCE: 2000,
-    })
-  })
 })

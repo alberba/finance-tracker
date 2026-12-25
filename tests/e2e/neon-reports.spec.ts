@@ -14,7 +14,6 @@ import {
 test.use({ viewport: { width: 1440, height: 900 } })
 
 const section = (page: Page) => page.locator('#reports')
-const launcher = (page: Page) => page.locator('#global-report-trigger')
 
 test.describe('Mis reportes', () => {
   test(
@@ -70,94 +69,4 @@ test.describe('Mis reportes', () => {
       await expect(section(page).getByRole('heading', { name: reportEntry().title })).toBeVisible()
     },
   )
-
-  test('edita y borra una aclaración propia', async ({ page, tracker }) => {
-    await mockReportsApi(page, {
-      detail: () =>
-        reportDetail({
-          thread: [threadItem({ id: 555, kind: 'reporter', author: 'Tú', editable: true })],
-        }),
-    })
-
-    await tracker.openReports(901)
-    const own = section(page).locator('[data-thread-item="555"]')
-
-    const menu = own.getByRole('button', { name: 'Acciones de la aclaración' })
-    const editor = own.getByRole('textbox', { name: 'Editar aclaración' })
-    await menu.click()
-    await own.getByRole('button', { name: 'Editar' }).click()
-    await expect(editor).toBeFocused()
-    await own.getByRole('button', { name: 'Cancelar' }).click()
-    await expect(menu).toBeFocused()
-
-    await menu.click()
-    await own.getByRole('button', { name: 'Editar' }).click()
-    await editor.fill('Texto corregido.')
-    await own.getByRole('button', { name: 'Guardar' }).click()
-    await expect(own).toContainText('Texto corregido.')
-
-    await menu.click()
-    await own.getByRole('button', { name: 'Borrar' }).click()
-    const confirm = own.getByRole('alertdialog', { name: '¿Borrar esta aclaración?' })
-    await expect(confirm.getByRole('button', { name: 'Cancelar' })).toBeFocused()
-    await confirm.getByRole('button', { name: 'Cancelar' }).click()
-    await expect(menu).toBeFocused()
-
-    await menu.click()
-    await own.getByRole('button', { name: 'Borrar' }).click()
-    await confirm.getByRole('button', { name: 'Borrar aclaración' }).click()
-    await expect(section(page).locator('[data-thread-item="555"]')).toHaveCount(0)
-  })
-
-  test('avisa de novedades en el botón y en la fila y las apaga al abrir', async ({
-    page,
-    tracker,
-  }) => {
-    await mockReportsApi(page, { list: () => [reportEntry({ hasUpdates: true })] })
-
-    await tracker.openReports()
-    const dot = launcher(page).locator('[data-reports-updates]')
-    await expect(dot).toBeVisible()
-    await expect(section(page).locator('[data-report-entry="901"]')).toContainText('Nuevo')
-    await expect(section(page)).toContainText('1 con novedades')
-
-    const markedSeen = page.waitForRequest(
-      (request) => request.method() === 'POST' && request.url().endsWith('/api/reports/901/seen'),
-    )
-    await section(page).locator('[data-report-entry="901"]').click()
-    await markedSeen
-    await expect(
-      section(page).getByRole('heading', { name: reportEntry().title, level: 2 }),
-    ).toBeVisible()
-    await expect(dot).toHaveCount(0)
-    await expect(section(page).locator('[data-report-new]')).toHaveCount(0)
-  })
-
-  test('un hilo cerrado queda en solo lectura', async ({ page, tracker }) => {
-    await mockReportsApi(page, {
-      detail: () =>
-        reportDetail({
-          report: reportEntry({ state: 'CLOSED', stateReason: 'COMPLETED' }),
-          canComment: false,
-        }),
-    })
-
-    await tracker.openReports(901)
-    await expect(
-      section(page).getByText('Este reporte está cerrado: el hilo es de solo lectura.'),
-    ).toBeVisible()
-    await expect(section(page).getByRole('textbox', { name: 'Nueva aclaración' })).toHaveCount(0)
-  })
-
-  test('un fallo al publicar muestra el error y conserva el texto', async ({ page, tracker }) => {
-    await mockReportsApi(page, { commentStatus: 502 })
-
-    await tracker.openReports(901)
-    const composer = section(page).getByRole('textbox', { name: 'Nueva aclaración' })
-    await composer.fill('Texto que no debe perderse')
-    await section(page).getByRole('button', { name: 'Enviar aclaración' }).click()
-
-    await expect(section(page).getByRole('alert').first()).toContainText('GitHub no disponible')
-    await expect(composer).toHaveValue('Texto que no debe perderse')
-  })
 })

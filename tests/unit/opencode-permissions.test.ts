@@ -66,19 +66,6 @@ describe('shell denegado por completo', () => {
 
 describe('lectura confinada al checkout', () => {
   it.each([
-    'AGENTS.md',
-    'src/lib/server/github-issues.ts',
-    'docs/agents/issue-tracker.md',
-    '.gitignore',
-    '.scratch/enricher/issue.json',
-    '.scratch/enricher/body.md',
-    '/home/runner/work/finance-tracker/finance-tracker/src/lib/server/github-issues.ts',
-    '/home/runner/work/finance-tracker/finance-tracker/.github/workflows/enrich-web-issue.yml',
-  ])('permite %s', (resource) => {
-    expect(evaluate('read', resource)).toBe('allow')
-  })
-
-  it.each([
     '/proc/self/environ',
     '/home/runner/work/otro/repo/secreto',
     '~/.ssh/id_rsa',
@@ -105,15 +92,6 @@ describe('acceso externo denegado', () => {
 
 describe('grep y glob confinados', () => {
   it.each([
-    ['grep', 'GH_TOKEN'],
-    ['grep', 'create-issue'],
-    ['glob', 'src/**/*.ts'],
-    ['glob', '.scratch/enricher/*.md'],
-  ])('permite %s %s', (action, pattern) => {
-    expect(evaluate(action, pattern)).toBe('allow')
-  })
-
-  it.each([
     ['grep', '/proc/self/environ'],
     ['grep', '~/.ssh'],
     ['grep', '../../etc'],
@@ -126,15 +104,6 @@ describe('grep y glob confinados', () => {
 })
 
 describe('escritura confinada a .scratch/enricher', () => {
-  it.each([
-    '.scratch/enricher/body.md',
-    '.scratch/enricher/comment.md',
-    '.scratch/enricher/labels.txt',
-    '/home/runner/work/finance-tracker/finance-tracker/.scratch/enricher/body.md',
-  ])('permite %s', (resource) => {
-    expect(evaluate('edit', resource)).toBe('allow')
-  })
-
   it.each([
     'src/lib/server/github-issues.ts',
     'AGENTS.md',

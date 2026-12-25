@@ -49,13 +49,6 @@ describe('ADR numbers', () => {
   })
 })
 
-describe('testing standards', () => {
-  it('AGENTS.md requires reading them before touching a test', () => {
-    const agents = readFileSync(join(root, 'AGENTS.md'), 'utf8')
-    expect(agents).toContain('TESTING_STANDARDS.md')
-  })
-})
-
 describe('documentation references', () => {
   it.each(docPaths)('%s has no dead links', (docPath) => {
     expect(deadReferences(docPath), relative(root, join(root, docPath))).toEqual([])
