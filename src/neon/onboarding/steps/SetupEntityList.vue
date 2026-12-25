@@ -4,6 +4,7 @@ import { computed, ref } from 'vue'
 import { useMediaQuery } from '../../../composables/useMediaQuery'
 import { useMoneyFormatter } from '../../../composables/useMoneyFormatter'
 import { accountsOfKind } from '../../../lib/accounts'
+import { withoutCurrency } from '../../../lib/number'
 import type { AccountKind } from '../../../scripts/types'
 import { useFinancialStateStore } from '../../../stores/financial-state'
 import { useSettingsStore } from '../../../stores/settings'
@@ -45,7 +46,7 @@ async function submit(): Promise<void> {
   const wrongName = nameProblem(name.value)
   if (wrongName) return fieldError.refuse('name', wrongName)
   // It may be left empty: it starts at zero.
-  const wrongBalance = balance.value.trim() ? balanceProblem(balance.value) : null
+  const wrongBalance = withoutCurrency(balance.value) ? balanceProblem(balance.value) : null
   if (wrongBalance) return fieldError.refuse('balance', wrongBalance)
   const createdName = name.value.trim()
   saving.value = true

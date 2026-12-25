@@ -18,5 +18,10 @@ it('en la puesta en marcha, un saldo que no se entiende avisa bajo su campo y no
   expect(error.text()).toBe('El saldo inicial no es un número.')
   expect(balance.attributes('aria-describedby')).toBe(error.attributes('id'))
   expect(useFinancialStateStore().state.accounts).toHaveLength(before)
+
+  // The currency alone is an empty balance: it starts at zero.
+  await balance.setValue('US$')
+  await wrapper.get('form').trigger('submit')
+  expect(useFinancialStateStore().state.accounts).toHaveLength(before + 1)
   wrapper.unmount()
 })

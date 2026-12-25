@@ -40,6 +40,7 @@ describe('campos escritos a mano', () => {
 
   it('lee el saldo de una fila nueva: vacío es cero y un texto que no es número se rechaza', () => {
     expect(openingBalanceText('')).toBe('0')
+    expect(openingBalanceText('US$')).toBe('0')
     expect(openingBalanceText('1.250')).toBe('1250')
     expect(openingBalanceText('1.250,5')).toBe('1250.5')
     expect(openingBalanceText('mucho')).toBeNull()

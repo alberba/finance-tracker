@@ -44,6 +44,9 @@ test.describe('Patrimonio', () => {
 
       const field = section(page).getByRole('textbox', { name: 'Saldo de Revolut en marzo' })
       const calculated = money((await field.getAttribute('placeholder')) ?? '')
+      // The currency with no figure is still an empty field.
+      await field.fill('US$')
+      await expect(field).toHaveAttribute('aria-invalid', 'false')
       await field.fill('5000')
       const expected = before + (5000 - calculated)
       await expect.poll(async () => money(await net(page).innerText())).toBeCloseTo(expected, 2)

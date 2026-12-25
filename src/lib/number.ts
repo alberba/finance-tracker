@@ -17,11 +17,12 @@ export function formatDecimalInput(value: number): string {
 const COMMA_THOUSANDS = /^[-+]?[1-9]\d{0,2}(,\d{3})+\.\d+$/
 
 /** The currency beside an amount, on either side: a symbol ("US$") or a code apart from it ("CHF"). */
-const CURRENCY = /^(?:[A-Z]{3}\s|[A-Z]{0,3}\p{Sc})|(?:\s[A-Z]{3}|\s?[A-Z]{0,3}\p{Sc})$/u
+const CURRENCY = /^(?:[A-Z]{3}(?:\s|$)|[A-Z]{0,3}\p{Sc})|(?:\s[A-Z]{3}|\s?[A-Z]{0,3}\p{Sc})$/u
 
 /**
  * An amount without the currency it was pasted with: "1.250,00 US$" and "US$ 1.250,00" are
- * "1.250,00". A sign before the currency stays: "−US$ 5" is "−5".
+ * "1.250,00", and a currency with no figure is empty. A sign before the currency stays: "−US$ 5"
+ * is "−5".
  */
 export function withoutCurrency(text: string): string {
   const [, sign, amount] = /^\s*([-−+]?)(.*)$/s.exec(text)!
