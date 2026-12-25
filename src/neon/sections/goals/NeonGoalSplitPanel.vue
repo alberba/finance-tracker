@@ -6,7 +6,9 @@ import { keepUntouched } from '../../../lib/changed-fields'
 import NeonButton from '../../ui/NeonButton.vue'
 import NeonDetailPanel from '../../ui/NeonDetailPanel.vue'
 import { roundMoney } from '../../../lib/money'
-import { parseMoneyInput } from '../../../lib/number'
+import { parseMoneyInput, withoutCurrency } from '../../../lib/number'
+import { useFieldError } from '../../ui/field-error'
+import NeonFieldError from '../../ui/NeonFieldError.vue'
 import { amountText, clampAmount, MAX_MONTHLY, splitView, type GoalPlan } from './view-model'
 
 // «Repartir el ahorro»: what is saved each month (the saving budget of this
@@ -27,6 +29,9 @@ const total = ref('')
 const shares = reactive<Record<string, number>>({})
 /** What is typed in a share while it is not a number yet. */
 const drafts = reactive<Record<string, string>>({})
+/** The goal whose typed share was refused on saving. */
+const refused = ref('')
+const fieldError = useFieldError({ share: () => drafts[refused.value] })
 /** The shares on opening: what still matches them was not changed by the person. */
 let opened: Record<string, number> = {}
 
@@ -78,6 +83,14 @@ function type(id: string, text: string): void {
 }
 
 function save(): void {
+  // An empty share is zero; anything else that is no amount is not saved.
+  const wrong = props.plans.find(
+    ({ id }) => withoutCurrency(drafts[id] ?? '') && !(parseMoneyInput(drafts[id]) >= 0),
+  )
+  if (wrong) {
+    refused.value = wrong.id
+    return fieldError.refuse('share', 'Escribe un importe de 0 o más.')
+  }
   emit('save', keepUntouched({ ...shares }, opened, savedShares()))
 }
 
@@ -164,12 +177,13 @@ const iconButton =
               </svg>
             </button>
             <span
-              class="border-ctrl-line bg-panel rounded-field gap-bond px-item flex min-h-11 w-40 items-center border"
+              class="border-ctrl-line bg-panel rounded-field gap-bond px-item has-aria-invalid:border-loss flex min-h-11 w-40 items-center border"
             >
               <input
                 :value="shareText(row.id)"
                 inputmode="decimal"
                 :aria-label="`Al mes para ${row.name}`"
+                v-bind="row.id === refused ? fieldError.attrs('share') : {}"
                 class="font-display text-text min-w-0 flex-1 bg-transparent text-end text-[16px] font-semibold outline-none pointer-coarse:min-h-11"
                 @input="type(row.id, ($event.target as HTMLInputElement).value)"
               />
@@ -194,6 +208,11 @@ const iconButton =
               </svg>
             </button>
           </span>
+          <NeonFieldError
+            v-if="row.id === refused"
+            v-bind="fieldError.shown('share')"
+            class="basis-full text-end"
+          />
         </li>
       </ul>
 
