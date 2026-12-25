@@ -17,15 +17,33 @@ Una cuenta vale hoy la suma de tres partes:
 
 Las dos últimas tienen un valor propio, que no depende de lo que cotiza:
 
-- **Con un cierre**, su parte del último, en proporción a lo que costó lo que la cuenta tenía entonces,
-  más sus propios movimientos desde ese cierre.
+- **Con un cierre**, su parte del último más sus propios movimientos desde entonces. Un cierre guarda qué
+  tenía la cuenta, lo que valía cada cosa con precio y el dinero sin instrumento. Lo que tenía valor se queda
+  con él; el resto se reparte entre lo demás según su coste. Si se escribe otro saldo, la diferencia va a lo que
+  no tenía precio o, si todo lo tenía, al dinero sin instrumento, si había. Lo que el cierre no nombra se compró
+  después y vale lo que costó hasta tener precio; pero si ya estaba un mes antes (una apertura o una compra
+  olvidada), entra en el reparto junto con el dinero sin instrumento, para no contarlo dos veces. Si nombra un
+  solo instrumento sin movimientos y solo falta por nombrar uno que ya se tenía, es un cambio de instrumento: el
+  nuevo hereda la parte del anterior. El cierre también guarda los títulos de cada instrumento antes de su mes y lo
+  que costaron. Si hoy hay más y costaron más, se escribieron tarde, como apertura o como compra: el dinero sin
+  instrumento del cierre pasa a ellos, salvo el que explican el saldo inicial y lo aportado sin instrumento. Hacen
+  falta las dos cifras porque poner al día un split sube los títulos y no el coste; si algunos se escribieron sin
+  precio, bastan los títulos. Los cierres sin ese desglose
+  se siguen repartiendo por coste: los anteriores a guardarlo y el saldo de una cuenta añadida a un mes ya
+  cerrado, que no tiene propuesta.
 - **Sin ningún cierre**, lo que queda de lo que se puso. Los títulos vendidos que estaban apuntados salen
-  por lo que costaron: restar lo cobrado se llevaría la ganancia de lo demás. Los que no cotizan y nunca se
-  apuntaron salen por lo cobrado, del saldo inicial, que ya los incluía. Así, comprar algo que cotiza no cambia lo
-  que vale lo demás.
+  por lo que costaron: restar lo cobrado se llevaría la ganancia de lo demás. Así, comprar algo que cotiza no
+  cambia lo que vale lo demás.
 
 La alternativa, el reparto de antes, les daba lo que la cotización de hoy dejaba del valor
 contable: si lo cotizado subía, lo demás bajaba lo mismo y el total no se movía.
+
+**Vender títulos que nunca se apuntaron** resta lo cobrado del dinero sin instrumento de la cuenta, coticen o
+no, sin bajar de 0: del saldo inicial o, tras un cierre, de la parte del cierre sin instrumento, que ya los
+incluían. Lo que se cobre de más no resta valor a lo demás. Con aperturas no se resta nada: explican el saldo
+entero. Una compra que tape esos títulos devuelve lo que restaron, nunca más; la del mismo día cuenta como
+anterior a la venta. Sin cierres, lo que no
+cotiza conserva su regla: lo cobrado sale del saldo inicial y, si no alcanza, de lo demás.
 
 Con un cierre, esa regla vale para toda cuenta que tenga o haya tenido algo cotizado desde entonces,
 aunque ya no le quede ningún título: vender a precio de hoy no cambia el patrimonio. «Cotizado» incluye un
@@ -91,12 +109,29 @@ llevan una marca propia, «a mano», que calla los motivos y nada más.
 
 ## Consecuencias
 
-- Un cierre es un importe por cuenta, sin desglose. Repartirlo por coste supone que todo rindió igual
-  hasta ese día; si lo cotizado había subido más, a lo demás le toca de más.
+- Un cierre es un importe por cuenta, con lo que valía cada cosa con precio y el dinero sin instrumento, así
+  que cerrar el mes en curso con el saldo propuesto no mueve el patrimonio. Hay dos excepciones: si se vendió
+  más de lo que había apuntado de algo que no cotiza, y si una cuenta sin fuente de precio lo ha vendido todo,
+  que se cierra a 0 y pierde lo que quedaba del cierre anterior. Cerrar tarde un mes pasado también puede
+  moverlo: las ventas posteriores de lo que no cotiza pasan a restar lo cobrado, no lo que costó.
+- **Límites conocidos al corregir lo anterior a un cierre:**
+  - Con saldo inicial y sin aperturas, una compra olvidada de algo que cotiza y el cierre ya nombra suma su
+    valor de hoy: el saldo inicial sigue explicando el dinero sin instrumento.
+  - La primera apertura explica todo ese dinero aunque valga menos, así que la cuenta baja: de 7.000 € a 3.000 €
+    si había 2.000 € en títulos y se abre con 1.000 €.
+  - Pasar la fecha de una compra a un mes anterior al cierre, o corregir al alza los títulos de una antigua, la
+    hace parecer escrita tarde, y la cuenta también baja si nada más explica el dinero sin instrumento.
+  - Una compra tardía que costó un 1 % o menos de lo que ya había suma su valor de hoy.
+  - Poner al día un split en algo con una apertura sin precio parece traer títulos nuevos.
+  - Borrar un instrumento y escribir otro olvidado parece un cambio de instrumento: solo cambia el reparto.
+  - Si cambian de instrumento varios a la vez, o uno pasa a otro que el cierre ya nombra, no se sabe cuál hereda
+    de cuál y puede perderse parte del valor.
+- Los cierres sin ese desglose se reparten por coste, que supone que todo rindió igual hasta ese día: si lo
+  cotizado había subido más, a lo demás le toca de más.
 - **Límite conocido: operar en el mismo mes del cierre.** Un cierre dice el mes, no el día, así que una
-  compra o una venta de ese mes cuenta como anterior a él. Con marzo ya cerrado, operar después con lo
-  que cotiza altera el reparto y cambia lo que vale lo demás hasta el cierre siguiente. No hay una marca
-  de tiempo fiable para ordenarlos: la del cierre es una para todas las cuentas, cambia al editar
+  compra o una venta de ese mes cuenta como anterior a él. El desglose lo resuelve para lo que cotiza y para
+  lo que se compra nuevo; queda para las ventas de lo que no cotiza y para las cuentas donde nada cotiza. No
+  hay una marca de tiempo fiable para ordenarlos: la del cierre es una para todas las cuentas, cambia al editar
   cualquiera, no llega al `State`, y al importar una copia todo recibe la hora de la importación. La del
   movimiento dice cuándo se apuntó, no cuándo ocurrió.
 - Un saldo inicial que mezclaba posiciones y efectivo se trata entero como posiciones: el efectivo deja

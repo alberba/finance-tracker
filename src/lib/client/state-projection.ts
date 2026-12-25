@@ -15,6 +15,7 @@ import {
 } from '../../scripts/types'
 import { DEFAULT_INVESTMENT_GROUPING } from '../investment-grouping'
 import { asMonth, type Month } from '../month'
+import type { CloseParts } from '../wealth-snapshots'
 import {
   type DecodedCatalogInstrument,
   type DecodedReadOnlyEntity,
@@ -395,15 +396,18 @@ export function projectSyncState(bootstrap: SyncBootstrap, year = new Date().get
   projected.wealthSnapshots = bootstrap.wealthSnapshots
     .map((snapshot) => {
       const balances: Record<string, number> = {}
+      const parts: Record<string, CloseParts> = {}
       for (const balance of snapshot.balances) {
         if (!balance.accountId) continue
         balances[balance.accountId] = balance.balance
+        if (balance.parts) parts[balance.accountId] = balance.parts
       }
       return {
         id: snapshot.id,
         year: snapshot.year,
         month: snapshot.month,
         balances,
+        ...(Object.keys(parts).length ? { parts } : {}),
         ...(snapshot.version !== undefined ? { version: snapshot.version } : {}),
       }
     })

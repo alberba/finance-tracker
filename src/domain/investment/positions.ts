@@ -2,6 +2,7 @@ import { accountsOfKind } from '../../lib/accounts'
 import { round2, round8 } from '../../lib/number'
 import { movementBelongsToInvestmentAsset, type Entity } from '../../lib/finance-core'
 import { asMonth, type Month, type MonthOrStart } from '../../lib/month'
+import type { CloseParts } from '../../lib/wealth-snapshots'
 import type { Instrument, InstrumentType, State, Transaction } from '../../scripts/types'
 import {
   ACCOUNT_START,
@@ -24,6 +25,8 @@ import type { AccountToday, InvestmentToday } from './investment-today'
 import {
   afterTrade,
   costOfHeld,
+  heldAsWritten,
+  soldUnwritten,
   sum,
   unquotedValues,
   valuesAtCost,
@@ -169,10 +172,13 @@ function accountMove(
   }
   return {
     instrumentId: positionInstrument(instruments, tx)?.id ?? null,
+    date: tx.date,
     at,
     units: tx.side === 'sell' ? -units : units,
     cost: tx.side === 'opening' ? openingCost() : tx.side === 'sell' ? 0 : Number(tx.amount) || 0,
     amount,
+    unpriced: tx.side !== 'sell' && units > 0 && !Number(tx.unitPrice),
+    written: tx.side === 'sell' ? 0 : units * Number(tx.unitPrice || 0) * exchangeRateOf(tx),
   }
 }
 
@@ -221,6 +227,7 @@ function accountRecords(
   const moves = counted.map((move) => accountMove(instruments, baseCurrency, move, fxRates))
   const atStart = (move: AccountMove) => move.at === ACCOUNT_START && move.instrumentId !== null
   const startCosts = costOfHeld(moves, ACCOUNT_START)
+  const startWritten = heldAsWritten(moves, ACCOUNT_START)
   const startCost = sum(startCosts.values())
   // Of the opening balance; a balance of 0 leaves them with their own cost.
   const shareOf = (cost: number) =>
@@ -255,6 +262,7 @@ function accountRecords(
     moves: [
       ...[...started].map(([instrumentId, { cost, invested }]) => ({
         instrumentId,
+        date: '',
         at: ACCOUNT_START,
         units: sum(
           moves
@@ -263,6 +271,10 @@ function accountRecords(
         ),
         cost,
         amount: invested,
+        written: startWritten.get(instrumentId)?.cost ?? 0,
+        unpriced: moves.some(
+          (move) => atStart(move) && move.instrumentId === instrumentId && move.unpriced,
+        ),
       })),
       ...moves.filter((move) => !atStart(move)),
     ],
@@ -458,6 +470,12 @@ function recordedValues(
   const holdings = allHoldings.filter(({ instrument }) => !quoted.has(instrument.id))
   const input = { startingCash, moves, unquoted: holdings.map(({ instrument }) => instrument.id) }
   const parts = closed ? unquotedValues({ ...input, close }) : valuesAtCost(input)
+  // Never below 0: what was sold does not take away from what the rest cost.
+  if (!closed && parts.other > 0)
+    parts.other = Math.max(
+      0,
+      parts.other + soldUnwritten(allMoves, close.at, (id) => quoted.has(id)),
+    )
   const known = sum(parts.byInstrument.values()) + parts.other
   const book = closed ? bookValue(ledger, at, ignoredClose) : known
   const closing = ignoredClose !== undefined && !holdings.length
@@ -555,7 +573,8 @@ function accountsAtMarket(
     const otherInvested =
       recorded?.otherInvested ??
       startingCash +
-        sum(moves.filter((move) => move.instrumentId === null).map((move) => move.amount))
+        sum(moves.filter((move) => move.instrumentId === null).map((move) => move.amount)) +
+        soldUnwritten(moves, ACCOUNT_START, () => true)
     result.set(accountId, {
       value: round2(value),
       quoted: own.some(({ price }) => price.unit !== null),
@@ -644,6 +663,8 @@ export interface CloseProposal {
   status: 'priced' | 'partial' | 'unpriced' | 'empty'
   /** What to write down; null when nothing it holds has a price. */
   value: number | null
+  /** What it holds, to keep with the close. */
+  parts: CloseParts
   /** The instruments it holds, to know which prices it is waiting for. */
   instrumentIds: string[]
   /**
@@ -737,6 +758,15 @@ export function buildCloseProposals(
   const unconfirmed = ({ priced, instrumentId }: AccountPosition): boolean =>
     !priced || Boolean(unitPrices[instrumentId]?.doubtful) || splits?.[instrumentId] === null
 
+  const heldBefore = (accountId: string): Record<string, HeldCost> => {
+    const ledger = ledgers.get(accountId)
+    return ledger
+      ? Object.fromEntries(
+          heldAsWritten(accountRecords(accountId, ledger, at, context).moves, at - 1),
+        )
+      : {}
+  }
+
   function reasonsOf(accountId: string, positions: readonly AccountPosition[]): CloseReason[] {
     const ledger = ledgers.get(accountId)
     if (!ledger || manual.has(accountId)) return []
@@ -811,6 +841,15 @@ export function buildCloseProposals(
       accountId,
       status,
       value: status === 'unpriced' ? null : account.value,
+      parts: {
+        holdings: Object.fromEntries(
+          positions.map(({ instrumentId, priced, value }) => [instrumentId, priced ? value : null]),
+        ),
+        ...(account.other.value > 0
+          ? { other: status === 'unpriced' ? null : account.other.value }
+          : {}),
+        before: heldBefore(accountId),
+      },
       instrumentIds: positions.map((position) => position.instrumentId),
       reasons: status === 'partial' || status === 'unpriced' ? reasonsOf(accountId, positions) : [],
     }

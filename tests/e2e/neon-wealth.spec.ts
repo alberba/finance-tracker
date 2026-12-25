@@ -2,6 +2,7 @@ import type { Page } from '@playwright/test'
 import { test, expect } from './fixtures'
 import { expectSyncCommand } from './pages/sync'
 import {
+  editScenarioState,
   holdQuotedAndUnquoted,
   leaveTitlesOut,
   readScenarioState,
@@ -163,6 +164,63 @@ test.describe('Cerrar un mes con inversiones que cotizan', () => {
     await expect(section(page).getByRole('button', { name: 'Guardar cambios' })).toHaveCount(0)
     await february.fill('10')
     await expect(section(page).getByRole('button', { name: 'Guardar cambios' })).toBeVisible()
+  })
+
+  test('cerrar el mes en una cuenta con lo que cotiza y lo que no deja igual el patrimonio', async ({
+    page,
+    tracker,
+  }) => {
+    await serveMarchCloses(page)
+    await page.route('**/api/market/quotes', (route) =>
+      route.fulfill({
+        json: {
+          quotes: {
+            'e2e-aaa': {
+              instrumentId: 'e2e-aaa',
+              price: 200,
+              currency: 'EUR',
+              timestamp: '2026-04-05T10:00:00Z',
+              fetchedAt: '2026-04-05T10:00:00Z',
+              dataType: 'market',
+              source: 'mock-provider',
+              status: 'fresh',
+              isStale: false,
+              previousClose: null,
+              changePercent: null,
+            },
+          },
+        },
+      }),
+    )
+    await holdQuotedAndUnquoted(page)
+    // «Bróker» holds AAA, bought at 100 €, and PLAN, which has no price.
+    await editScenarioState(page, (state) => {
+      const idOf = (name: string) => state.accounts.find((account) => account.name === name)!.id
+      state.transactions = state.transactions.filter(
+        ({ description }) => description !== 'Compra BBB',
+      )
+      state.transactions.find(
+        ({ description }) => description === 'Compra PLAN',
+      )!.destinationAccountId = idOf('Bróker')
+    })
+    await tracker.openWealth()
+    await section(page).getByRole('button', { name: 'Cerrar abril' }).click()
+    await expect(
+      section(page).getByRole('textbox', { name: 'Saldo de Bróker en abril' }),
+    ).toHaveValue('3.000,00')
+    const before = await net(page).innerText()
+
+    const saved = expectSyncCommand(
+      page,
+      (command) => 'entityType' in command && command.entityType === 'wealthSnapshot',
+    )
+    await section(page).getByRole('button', { name: 'Cerrar abril' }).click()
+    await saved
+    await expect(status(page)).toHaveText('Abril cerrado')
+
+    await expect(net(page)).toHaveText(before)
+    await tracker.reload()
+    await expect(net(page)).toHaveText(before)
   })
 
   test('completa las compras sin títulos desde su aviso sin perder lo ya escrito', async ({

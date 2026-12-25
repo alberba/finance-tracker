@@ -38,6 +38,7 @@ export function publishWealthSnapshotSave(
       accountId: edit.id,
       balance: edit.value,
       currency,
+      parts: snapshot.parts?.[edit.id] ?? null,
       ...(edit.filled ? { onlyIfMissing: true } : {}),
     }))
     for (const { accountId } of balanceChanges) yield* awaitQueuedCreate('account', accountId)
@@ -50,6 +51,7 @@ export function publishWealthSnapshotSave(
       accountId,
       balance,
       currency,
+      parts: snapshot.parts?.[accountId] ?? null,
     }))
     return yield* syncUpsertByKey(
       'wealthSnapshot',

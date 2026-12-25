@@ -27,7 +27,7 @@
  * example also travels export → import → export.
  */
 
-import { Effect } from 'effect'
+import { Effect, Option } from 'effect'
 import type { SQLiteTable } from 'drizzle-orm/sqlite-core'
 
 import { query, type Database, type DatabaseError } from '../../../db/database'
@@ -70,6 +70,7 @@ import type {
   ReadOnlyEntityType,
   SyncEntityType,
 } from './command-schemas'
+import { decodeCloseParts } from './command-schemas'
 import type {
   IntegrationSyncStatus,
   MovementLinkRole,
@@ -77,7 +78,7 @@ import type {
   ProviderOperationSide,
 } from '../../integration-types'
 import { nestOperation, type FlatOperation } from '../../operation'
-import { applyBalanceChanges } from '../../wealth-snapshots'
+import { applyBalanceChanges, keepParts, type CloseParts } from '../../wealth-snapshots'
 import { asMonth } from '../../month'
 import { monthFromISO } from '../../../scripts/utils'
 import { isTrade } from '../../../domain/transactions/movement-types'
@@ -273,6 +274,21 @@ interface EntityEntry<
   yearFilter?: EntityEntryBase['yearFilter']
   projectExportRow?: EntityEntryBase['projectExportRow']
   backup: BackupCodec<Backup>
+}
+
+/** What a close held, with the instruments' ids in this database. */
+function partsFromBackup(value: unknown, refs: BackupRefs): CloseParts | null {
+  const parts = Option.getOrNull(decodeCloseParts(value))
+  if (!parts) return null
+  const withIdsHere = <T>(byInstrument: Readonly<Record<string, T>>): Record<string, T> =>
+    Object.fromEntries(
+      Object.entries(byInstrument).map(([id, held]) => [refs.instruments.get(id) ?? id, held]),
+    )
+  return {
+    ...parts,
+    holdings: withIdsHere(parts.holdings),
+    ...(parts.before ? { before: withIdsHere(parts.before) } : {}),
+  }
 }
 
 const asRow = (row: unknown): VersionedEntityRow => row as VersionedEntityRow
@@ -1845,7 +1861,16 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
         month: 2,
         balances: [
           { accountId: 'contract-seed-cash', balance: 1250.4, currency: 'EUR' },
-          { accountId: 'contract-seed-investment', balance: 2500.75, currency: 'EUR' },
+          {
+            accountId: 'contract-seed-investment',
+            balance: 2500.75,
+            currency: 'EUR',
+            parts: {
+              holdings: { 'contract-catalog-instrument': 1500.5 },
+              other: 1000.25,
+              before: { 'contract-catalog-instrument': { units: 12.5, cost: 1400.25 } },
+            },
+          },
         ],
       },
       bootstrap: {
@@ -1855,7 +1880,16 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
         month: 2,
         balances: [
           { accountId: 'contract-seed-cash', balance: 1250.4, currency: 'EUR' },
-          { accountId: 'contract-seed-investment', balance: 2500.75, currency: 'EUR' },
+          {
+            accountId: 'contract-seed-investment',
+            balance: 2500.75,
+            currency: 'EUR',
+            parts: {
+              holdings: { 'contract-catalog-instrument': 1500.5 },
+              other: 1000.25,
+              before: { 'contract-catalog-instrument': { units: 12.5, cost: 1400.25 } },
+            },
+          },
         ],
       },
       state: {
@@ -1866,6 +1900,13 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
           'contract-seed-cash': 1250.4,
           'contract-seed-investment': 2500.75,
         },
+        parts: {
+          'contract-seed-investment': {
+            holdings: { 'contract-catalog-instrument': 1500.5 },
+            other: 1000.25,
+            before: { 'contract-catalog-instrument': { units: 12.5, cost: 1400.25 } },
+          },
+        },
       },
       update: {
         command: {
@@ -1874,7 +1915,12 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
           month: 2,
           balances: [
             { accountId: 'contract-seed-cash', balance: 3000.1, currency: 'USD' },
-            { accountId: 'contract-seed-investment', balance: 4000.2, currency: 'USD' },
+            {
+              accountId: 'contract-seed-investment',
+              balance: 4000.2,
+              currency: 'USD',
+              parts: { holdings: { 'contract-catalog-instrument': null } },
+            },
           ],
         },
         bootstrap: {
@@ -1884,7 +1930,12 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
           month: 2,
           balances: [
             { accountId: 'contract-seed-cash', balance: 3000.1, currency: 'USD' },
-            { accountId: 'contract-seed-investment', balance: 4000.2, currency: 'USD' },
+            {
+              accountId: 'contract-seed-investment',
+              balance: 4000.2,
+              currency: 'USD',
+              parts: { holdings: { 'contract-catalog-instrument': null } },
+            },
           ],
         },
         state: {
@@ -1894,6 +1945,9 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
           balances: {
             'contract-seed-cash': 3000.1,
             'contract-seed-investment': 4000.2,
+          },
+          parts: {
+            'contract-seed-investment': { holdings: { 'contract-catalog-instrument': null } },
           },
         },
       },
@@ -1930,7 +1984,7 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
                 balances ?? stored,
                 balanceChanges,
               )
-            : balances
+            : balances && keepParts(stored, balances)
           const balanceRows = next
             ? yield* wealthRepository.replaceBalances(
                 userId,
@@ -1979,6 +2033,7 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
                 accountId,
                 balance: numberOr(balance.balance, 0),
                 currency: stringOr(balance.currency, 'EUR'),
+                parts: partsFromBackup(balance.parts, refs),
               },
             ]
           }),

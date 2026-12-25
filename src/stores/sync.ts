@@ -253,6 +253,8 @@ export const SESSION_EXPIRED_MESSAGE =
 
 const RETRY_BASE_DELAY_MS = 1000
 const RETRY_MAX_DELAY_MS = 30_000
+/** Refusals over one version after which an intent step stops being sent on its own. */
+const MAX_REFUSALS_PER_VERSION = 5
 
 type ShownCollection =
   | 'accounts'
@@ -363,6 +365,15 @@ export const useSyncStore = defineStore('sync', () => {
   let flushAgainRequested = false
   /** Batches posted to `/api/sync`: a bootstrap cycle that sent none has nothing new to pull back. */
   let postedBatches = 0
+  /** Complete reads of the server's state, and what had been posted when the last one ended. */
+  let downloads = 0
+  let postedAtDownload = 0
+  function noteDownload(): void {
+    downloads += 1
+    postedAtDownload = postedBatches
+  }
+  /** Intent steps the server refused for their version, and how many times over the same one. */
+  const refusedVersions = new Map<string, { baseVersion: number; times: number }>()
   let retryAttempt = 0
   let retryTimer: ReturnType<typeof setTimeout> | null = null
   let initialized = false
@@ -700,14 +711,13 @@ export const useSyncStore = defineStore('sync', () => {
   function serverPendingMovementEffect(
     pendingId: string,
     ruleId: string,
-    dueDates: readonly string[],
+    dueDate: string,
   ): SyncEffect<DecodedPendingMovement | null> {
     return Effect.sync(() => {
       const rows = readModel?.pendingMovements ?? []
       const direct = rows.find((row) => row.id === pendingId)
       if (direct) return direct
-      const dates = new Set(dueDates.filter(Boolean))
-      return rows.find((row) => row.ruleId === ruleId && dates.has(row.occurrenceDate)) ?? null
+      return rows.find((row) => row.ruleId === ruleId && row.occurrenceDate === dueDate) ?? null
     })
   }
 
@@ -774,7 +784,7 @@ export const useSyncStore = defineStore('sync', () => {
    * next startup/reconnection retries it.
    */
   function resumeIntents(
-    options: { publishPendingConfirmations?: boolean } = {},
+    options: { publishPendingConfirmations?: boolean; downloaded?: boolean } = {},
   ): SyncEffect<void> {
     return Effect.gen(function* () {
       if (!isReady() || isReadOnlyDemoActive()) return
@@ -792,6 +802,7 @@ export const useSyncStore = defineStore('sync', () => {
       yield* resumeInstrumentLinks()
       yield* resumePendingConfirmations({
         publish: options.publishPendingConfirmations !== false,
+        downloaded: options.downloaded === true,
       })
       yield* resumeRecurringRuleWrites()
     }).pipe(
@@ -908,13 +919,16 @@ export const useSyncStore = defineStore('sync', () => {
       // catches whatever came since, as it does after any pull.
       const bootstrapped = !readModel || readModelStale
       const postedBefore = postedBatches
+      const downloadsBefore = downloads
+      // A copy recovered from this device, or older than what was just sent, proves nothing.
+      const downloaded = () => downloads > downloadsBefore && postedAtDownload === postedBatches
       // Before sending what was waiting here, the changes tell whether the
       // user has started from scratch since; a bootstrap does not say.
       if (readModel && (!readModelStale || pendingCount.value > 0)) yield* pullUnlocked()
       if (!readModel || readModelStale) yield* bootstrapUnlocked()
       // Publish whatever is ready before the flush, so a link accepted
       // offline reaches the queue in this same cycle.
-      yield* resumeIntents()
+      yield* resumeIntents({ downloaded: downloaded() })
       yield* flushEffect()
       if (configurationConfirmed) {
         // The flush confirmed a quote configuration: its absorbed row is the
@@ -932,7 +946,7 @@ export const useSyncStore = defineStore('sync', () => {
       }
       if ((syncStatus.value as SyncStatus) === 'error') return
       if (!bootstrapped || postedBatches !== postedBefore) yield* pullUnlocked()
-      yield* resumeIntents()
+      yield* resumeIntents({ downloaded: downloaded() })
       if (advancesDue && readModel) {
         advancesDue = false
         yield* refreshLoadedSubscriptions(readModel)
@@ -1088,6 +1102,7 @@ export const useSyncStore = defineStore('sync', () => {
       if (response.status === 304 && readModel) {
         // Exactly what this device already holds and shows: nothing to decode, store or render.
         readModelStale = false
+        noteDownload()
         yield* refreshLoadedSubscriptions(readModel)
         return
       }
@@ -1118,6 +1133,7 @@ export const useSyncStore = defineStore('sync', () => {
       readModel = stored
       setReadModelEtag(stored === bootstrap ? etag : null)
       readModelStale = false
+      noteDownload()
       revision.value = readModel.revision
       if (!firstVisit || stored !== bootstrap) yield* renderReadModel()
       // The cache was ahead: another tab moved on, or the server went back. The pull tells which.
@@ -2087,7 +2103,21 @@ export const useSyncStore = defineStore('sync', () => {
             // The owning module rebuilds this step from the movement's current
             // state after this cycle pulled the server's rows. Never rebase
             // the stored patch (#489/#487).
-            intentOutcomes.push({ entry, status: 'pending', message: result.message })
+            const step = `${entry.intent.intentId}:${entry.intent.step}`
+            const baseVersion = 'baseVersion' in command ? (command.baseVersion ?? 0) : 0
+            const last = refusedVersions.get(step)
+            const times = last?.baseVersion === baseVersion ? last.times + 1 : 1
+            refusedVersions.set(step, { baseVersion, times })
+            // A step rebuilt before the download that brings the new version is refused again, but
+            // one that never moves on would be sent forever: it fails, and the user can retry it.
+            const stalled = times >= MAX_REFUSALS_PER_VERSION
+            if (stalled) refusedVersions.delete(step)
+            intentOutcomes.push({
+              entry,
+              status: stalled ? 'failed' : 'pending',
+              message: result.message,
+            })
+            if (stalled) lastDropMessage = result.message ?? 'No se pudo aplicar un cambio.'
           } else if (
             entry.publication?.origin === 'instrumentLink' &&
             command.action === 'update'
@@ -2353,6 +2383,7 @@ export const useSyncStore = defineStore('sync', () => {
         }
         hasMore = body.hasMore === true
       } while (hasMore)
+      noteDownload()
       // Another tab emptied the queue; what the server rejected there comes in no change.
       if (showsQueued && (yield* peekBatch(1)).length === 0) yield* renderReadModel()
     })
