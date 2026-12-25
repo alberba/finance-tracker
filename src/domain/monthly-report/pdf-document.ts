@@ -294,7 +294,10 @@ export function buildMonthlyReportDocument(report: MonthlyReportViewModel): TDoc
 
   const position = report.position
   content.push(
-    heading('05', `Posición global actual (a ${formatShortDate(position.asOf)})`),
+    heading(
+      report.hasMovements ? '05' : '03',
+      `Posición global actual (a ${formatShortDate(position.asOf)})`,
+    ),
     figureStrip([
       ['Efectivo', formatMoney(position.cash, currency)],
       ['Inversión', formatMoney(position.investment, currency)],
