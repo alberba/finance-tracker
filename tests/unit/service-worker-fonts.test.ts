@@ -63,6 +63,7 @@ function startServiceWorker() {
 
   vi.stubGlobal('self', {
     location: { origin: ORIGIN },
+    registration: {},
     addEventListener: (type: string, handler: (event: FetchEventLike) => void) =>
       listeners.set(type, handler),
     skipWaiting: () => undefined,
@@ -79,6 +80,7 @@ function startServiceWorker() {
 }
 
 afterEach(() => {
+  vi.useRealTimers()
   vi.unstubAllGlobals()
 })
 
@@ -148,13 +150,36 @@ describe('launch of the installed app', () => {
     expect(page).toBe('fresh')
   })
 
-  it('with the session over, forgets the stored page and takes the open one to the server', async () => {
+  it.each([
+    ['is down', async () => new Response('Bad Gateway', { status: 502 })],
+    ['is in maintenance', async () => new Response('notice', { status: 503 })],
+    ['does not answer', () => new Promise<Response>(() => undefined)],
+  ])('a reload opens on the stored page when the server %s', async (_name, network) => {
+    vi.useFakeTimers()
+    const reload = launch(network, 'no-cache')
+    await vi.advanceTimersByTimeAsync(5_000)
+
+    expect((await reload).page).toBe('stored')
+  })
+
+  it('a reload shows an error of the app itself, not the stored page', async () => {
+    const { page } = await launch(async () => new Response('error', { status: 500 }), 'no-cache')
+
+    expect(page).toBe('error')
+  })
+
+  it('with the session over, forgets every stored page and leaves the open one alone, which may hold a half-written form', async () => {
     const redirect = { type: 'opaqueredirect', ok: false, redirected: false } as Response
-    const { cache, client, work } = await launch(async () => redirect)
+    let answer: (response: Response) => void = () => {}
+    const { cache, client, work } = await launch(() => new Promise((resolve) => (answer = resolve)))
+    const budget = new Request(`${ORIGIN}/presupuesto`)
+    await cache.put(budget, new Response('stored', HTML))
+    answer(redirect)
     await Promise.all(work)
 
     expect(await cache.match(new Request(`${ORIGIN}/`))).toBeUndefined()
-    expect(client.navigate).toHaveBeenCalledWith(`${ORIGIN}/`)
+    expect(await cache.match(budget)).toBeUndefined()
+    expect(client.navigate).not.toHaveBeenCalled()
   })
 })
 
@@ -289,6 +314,39 @@ describe('launches around a deploy', () => {
     expect(await (await caches.open('any')).match('/')).toBeUndefined()
   })
 
+  it('a page that arrives late, after the login opened, is not kept for the next user', async () => {
+    const { dispatch, open } = startApp(build('a'))
+    await open()
+    const fetchNow = globalThis.fetch
+    let release = () => {}
+    const held = new Promise<void>((resolve) => (release = resolve))
+    vi.stubGlobal('fetch', async (target: Request | string) => {
+      await held
+      return fetchNow(target)
+    })
+    vi.useFakeTimers()
+
+    const reload = open('/', 'no-cache')
+    await vi.advanceTimersByTimeAsync(5_000)
+    await dispatch('fetch', {
+      request: { url: `${ORIGIN}/login`, method: 'GET', mode: 'navigate' },
+      preloadResponse: Promise.resolve(new Response('login')),
+    })
+    release()
+    await reload
+
+    expect(await (await caches.open('any')).match('/')).toBeUndefined()
+  })
+
+  it('a support case is never kept: it is from another person and expires on the server', async () => {
+    const { dispatch, open } = startApp(build('a'))
+    const path = '/soporte/reportes?numero=12'
+    await open(path)
+    await dispatch('message', { data: { type: 'CACHE_RESOURCE_URLS', urls: [path] } })
+
+    expect(await (await caches.open('any')).match(path)).toBeUndefined()
+  })
+
   it('deletes the files of old builds, but not those of the previous one, which open tabs still use', async () => {
     const [a, b, c] = [build('a'), build('b'), build('c')]
     const { server, open, cachedFiles } = startApp(a)
@@ -332,5 +390,39 @@ describe('launches around a deploy', () => {
 
     expect(await open('/movimientos')).toBe(b.page)
     expect(await cachedFiles()).toEqual(expect.arrayContaining(b.all))
+  })
+})
+
+describe('private support cases', () => {
+  const CASE = `${ORIGIN}/soporte/reportes?numero=12`
+  const HTML = { headers: { 'Content-Type': 'text/html; charset=utf-8' } }
+
+  it('an update deletes the cases already stored and keeps the pages that open offline', async () => {
+    const listeners = startServiceWorker()
+    // What browsers hold today. A new version name would open an empty store in its place,
+    // and the installed app would not start offline until the next visit.
+    const stores = new Map([['finance-tracker-v8', new MemoryCache()]])
+    vi.stubGlobal('caches', {
+      open: async (name: string) => {
+        if (!stores.has(name)) stores.set(name, new MemoryCache())
+        return stores.get(name)
+      },
+      keys: async () => [...stores.keys()],
+      delete: async (name: string) => stores.delete(name),
+    })
+    const current = await caches.open('finance-tracker-v8')
+    await current.put(new Request(CASE), new Response('caso privado', HTML))
+    await current.put(new Request(`${ORIGIN}/`), new Response('inicio', HTML))
+
+    const work: Promise<unknown>[] = []
+    listeners.get('activate')?.({
+      waitUntil: (promise: Promise<unknown>) => {
+        work.push(promise)
+      },
+    } as unknown as FetchEventLike)
+    await Promise.all(work)
+
+    const kept = await Promise.all([...stores.values()].map((store) => store.keys()))
+    expect(kept.flat().map(({ url }) => url)).toEqual([`${ORIGIN}/`])
   })
 })

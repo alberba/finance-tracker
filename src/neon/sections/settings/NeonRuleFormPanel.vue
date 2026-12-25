@@ -89,13 +89,12 @@ watch(
   { immediate: true },
 )
 
-const amount = computed(() => parseAmount(form.amount))
+const amount = computed(() => financialStateStore.roundAmount(parseAmount(form.amount) ?? 0))
 const interval = computed(() => Math.max(1, Math.floor(Number(form.interval)) || 1))
 const valid = computed(
   () =>
     Boolean(form.description.trim() && form.accountId && form.startDate) &&
     Boolean(form.categoryId || !categories.value.length) &&
-    amount.value !== null &&
     amount.value > 0 &&
     (!needsDestination.value || Boolean(form.destinationAccountId)),
 )
@@ -113,7 +112,7 @@ async function save(): Promise<void> {
     categoryId: form.categoryId || null,
     newCategoryName: form.categoryId ? undefined : form.description,
     description: form.description.trim(),
-    amount: amount.value ?? 0,
+    amount: amount.value,
     frequency: form.frequency,
     interval: interval.value,
     startDate: form.startDate,

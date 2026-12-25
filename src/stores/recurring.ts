@@ -15,9 +15,7 @@ import {
   type PendingMovementEdit,
 } from '../domain/recurring/pending'
 import { carriesDestination, isTrade } from '../domain/transactions/movement-types'
-import { categoriesOfKind } from '../lib/categories'
-import { publishCategoryCreate } from '../lib/client/category-write'
-import { newId } from '../lib/client/ids'
+import { publishCategoryCreate, reuseOrCreateCategory } from '../lib/client/category-write'
 import {
   openPendingMovements as openPendingMovementsOf,
   pendingMovementsOfRule,
@@ -42,13 +40,12 @@ import {
   type RecurringRuleWriteStatus,
 } from '../lib/client/recurring-rule-write'
 import type {
-  Category,
   PendingMovement,
   RecurringFrequency,
   RecurringRule,
   TransactionType,
 } from '../scripts/types'
-import { round2, todayISO, uid } from '../scripts/utils'
+import { todayISO, uid } from '../scripts/utils'
 import { useFinancialStateStore } from './financial-state'
 import { useSyncStore } from './sync'
 import { useStockEventsStore } from './stockevents'
@@ -160,17 +157,17 @@ export const useRecurringStore = defineStore('recurring', () => {
   }
 
   /**
-   * Creates the category a new rule goes to and returns its id. It is queued
-   * before it is shown: a rule cannot hang off a category that the server will
+   * The id of the category a new rule goes to, created if there is none with that name.
+   * It is queued before it is shown: a rule cannot hang off a category that the server will
    * never receive.
    */
   async function createCategory(kind: TransactionType, name: string): Promise<string | null> {
-    const category: Category = {
-      id: newId(),
+    const { category, isNew } = reuseOrCreateCategory(
+      financialStateStore.state.categories,
       kind,
-      name: name.trim(),
-      sortOrder: categoriesOfKind(financialStateStore.state.categories, kind).length,
-    }
+      name,
+    )
+    if (!isNew) return category.id
     const queued = await syncStore.runIntention(
       publishCategoryCreate(category).pipe(Effect.as(true)),
       false,
@@ -184,11 +181,12 @@ export const useRecurringStore = defineStore('recurring', () => {
   }
 
   async function addRule(input: NewRecurringRuleInput): Promise<boolean> {
+    const amount = financialStateStore.roundAmount(input.amount)
     if (
       !input.accountId ||
       !(input.categoryId || input.newCategoryName?.trim()) ||
       !input.description.trim() ||
-      input.amount <= 0 ||
+      amount <= 0 ||
       !input.startDate ||
       !isValidSaving(input)
     )
@@ -212,12 +210,12 @@ export const useRecurringStore = defineStore('recurring', () => {
         : {}),
       categoryId,
       description: input.description.trim(),
-      amount: round2(input.amount),
+      amount,
       ...(investment && input.instrumentId ? { instrumentId: input.instrumentId.trim() } : {}),
       ...(input.side ? { side: input.side } : {}),
       ...(input.units !== undefined ? { units: input.units } : {}),
       ...(input.unitPrice !== undefined ? { unitPrice: input.unitPrice } : {}),
-      ...(input.fee !== undefined ? { fee: round2(input.fee) } : {}),
+      ...(input.fee !== undefined ? { fee: financialStateStore.roundAmount(input.fee) } : {}),
       ...(input.time ? { time: input.time } : {}),
       frequency: input.frequency,
       interval: Math.max(1, Math.floor(input.interval || 1)),
@@ -292,7 +290,9 @@ export const useRecurringStore = defineStore('recurring', () => {
         reason: 'storage',
       })
     }
-    const fields = edit ? resolvePendingEdit(pending, edit) : confirmFieldsFromPending(pending)
+    const fields = edit
+      ? resolvePendingEdit(pending, edit, financialStateStore.currency)
+      : confirmFieldsFromPending(pending)
     if (!fields) return { accepted: false, reason: 'invalid' }
     // #622/#654: una inversión confirmada lleva su cuenta destino y su
     // instrumento del catálogo, obligatorios.
@@ -331,7 +331,7 @@ export const useRecurringStore = defineStore('recurring', () => {
   async function editPending(id: string, edit: PendingMovementEdit): Promise<boolean> {
     const pending = openPendingMovements.value.find((item) => item.id === id)
     if (!pending) return false
-    const fields = resolvePendingEdit(pending, edit)
+    const fields = resolvePendingEdit(pending, edit, financialStateStore.currency)
     if (!fields) return false
     const draft = { ...pending, occurrenceDate: fields.occurrenceDate }
     applyPendingEdit(draft, fields, new Date().toISOString())

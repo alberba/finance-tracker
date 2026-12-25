@@ -81,3 +81,18 @@ updates:
         update-types:
           - patch
           - minor
+  # Third-party actions are pinned by commit; this moves the commit and its version comment.
+  # `directories` includes the composite action, which `/` alone does not reach.
+  - package-ecosystem: github-actions
+    directories:
+      - /
+      - /.github/actions/*
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns:
+          - '*'
+        update-types:
+          - patch
+          - minor

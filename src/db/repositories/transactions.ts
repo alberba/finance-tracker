@@ -11,7 +11,7 @@
  * `units`/`unitPrice`.
  */
 
-import { and, eq, sql } from 'drizzle-orm'
+import { and, eq, min, sql } from 'drizzle-orm'
 import { lift } from '../database'
 import { carriesDestination, isTrade, isTransfer } from '../../domain/transactions/movement-types'
 import {
@@ -136,6 +136,19 @@ function toTransactionRow(row: typeof transactions.$inferSelect): TransactionRow
 async function listByUserSql(db: Db, userId: string): Promise<TransactionRow[]> {
   const rows = await db.select().from(transactions).where(eq(transactions.userId, userId))
   return rows.map(toTransactionRow)
+}
+
+/** The date of the first movement of a category; null without any. */
+async function firstDateOfCategorySql(
+  db: Db,
+  userId: string,
+  categoryId: string,
+): Promise<string | null> {
+  const [row] = await db
+    .select({ date: min(transactions.date) })
+    .from(transactions)
+    .where(and(eq(transactions.userId, userId), eq(transactions.categoryId, categoryId)))
+  return row.date
 }
 
 async function getSql(db: Db, userId: string, id: string): Promise<TransactionRow | undefined> {
@@ -800,6 +813,7 @@ async function linkMovementInstrumentSql(
 }
 
 export const listByUser = lift(listByUserSql)
+export const firstDateOfCategory = lift(firstDateOfCategorySql)
 export const get = lift(getSql)
 export const findBySubscriptionCharge = lift(findBySubscriptionChargeSql)
 export const create = lift(createSql)

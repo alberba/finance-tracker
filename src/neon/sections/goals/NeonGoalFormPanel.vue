@@ -2,8 +2,10 @@
 import { computed, reactive, ref, watch } from 'vue'
 
 import { useMoneyFormatter } from '../../../composables/useMoneyFormatter'
+import { categoryNamed } from '../../../lib/categories'
 import { formatNumber, formatWholeMoney } from '../../../lib/format'
 import { keepUntouched } from '../../../lib/changed-fields'
+import { roundMoney } from '../../../lib/money'
 import { parseMoneyInput, round2 } from '../../../lib/number'
 
 import type { Category, Goal } from '../../../scripts/types'
@@ -13,6 +15,7 @@ import {
   MAX_MONTHLY,
   MAX_TARGET,
   monthLabel,
+  monthsToSave,
   newGoalFit,
   WHEN_OPTIONS,
   yearMonth,
@@ -95,7 +98,7 @@ const name = computed(() => form.name.trim())
 // A new category takes the goal's name; one by that name already is the same category.
 const existingByName = computed(() =>
   form.categoryId === NEW_CATEGORY
-    ? props.categories.find((category) => category.name === name.value)
+    ? categoryNamed(props.categories, 'saving', name.value)
     : undefined,
 )
 const categoryId = computed(() =>
@@ -123,13 +126,18 @@ const remaining = computed(() =>
   Math.max((Number.isFinite(target.value) ? target.value : 0) - (props.goal?.saved ?? 0), 0),
 )
 const fit = computed(() =>
-  newGoalFit(remaining.value, form.due - props.now, props.free, currency.value),
+  newGoalFit(
+    remaining.value,
+    props.goal ? monthsToSave(props.goal, form.due, props.now) : form.due - props.now,
+    props.free,
+    currency.value,
+  ),
 )
 const valid = computed(
   () =>
     Boolean(name.value) &&
     Number.isFinite(target.value) &&
-    target.value > 0 &&
+    roundMoney(target.value, currency.value) > 0 &&
     target.value <= MAX_TARGET &&
     (!props.goal || (monthly.value >= 0 && monthly.value <= MAX_MONTHLY)),
 )

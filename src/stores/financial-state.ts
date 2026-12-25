@@ -1,8 +1,10 @@
 import { defineStore } from 'pinia'
 import { computed, shallowRef } from 'vue'
 
+import { oldestFirst } from '../domain/transactions/order'
 import { accountsOfKind } from '../lib/accounts'
 import { DEFAULT_INVESTMENT_GROUPING } from '../lib/investment-grouping'
+import { roundMoney } from '../lib/money'
 import { activeEntities } from '../lib/finance-core'
 import { newId } from '../lib/client/ids'
 import type { State } from '../scripts/types'
@@ -63,6 +65,7 @@ export function createEmptyState(year = new Date().getFullYear()): State {
     quotes: {},
     recurringRules: [],
     pendingMovements: [],
+    connectionAttention: [],
     stockEvents: {
       enabled: false,
       apiKey: '',
@@ -74,7 +77,7 @@ export function createEmptyState(year = new Date().getFullYear()): State {
   }
 }
 
-export function byDateThenId(
+function byDateThenId(
   left: { date: string; id: string },
   right: { date: string; id: string },
 ): number {
@@ -107,6 +110,14 @@ export const useFinancialStateStore = defineStore('financial-state', () => {
   const quotes = computed(() => state.value.quotes)
   const recurringRules = computed(() => state.value.recurringRules)
   const pendingMovements = computed(() => state.value.pendingMovements)
+
+  /**
+   * An amount in the base currency as the server will keep it: in yen, without decimals. One left
+   * as it was `saved` stays so: it may come from another base currency.
+   */
+  function roundAmount(amount: number, saved?: number | null): number {
+    return amount === saved ? amount : roundMoney(amount || 0, currency.value || 'EUR')
+  }
 
   function install(nextState: State): void {
     // Integration credentials live encrypted server-side and must never be
@@ -141,7 +152,7 @@ export const useFinancialStateStore = defineStore('financial-state', () => {
   function commitState(mutator: (draft: State) => void): State {
     const draft = structuredClone(state.value)
     mutator(draft)
-    draft.transactions.sort(byDateThenId)
+    draft.transactions.sort(oldestFirst)
     draft.contributions.sort((a, b) =>
       byDateThenId(
         { date: a.portfolioDate || a.date, id: a.id },
@@ -172,6 +183,7 @@ export const useFinancialStateStore = defineStore('financial-state', () => {
     quotes,
     recurringRules,
     pendingMovements,
+    roundAmount,
     replaceState,
     failLoad,
     commitState,

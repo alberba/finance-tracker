@@ -40,6 +40,8 @@ export interface CopyOutcome {
 function emptyPrepareDraft() {
   return {
     chosenStart: null as StartMode | null,
+    /** The stored plan of each row when that start was chosen or, if edited, at its last edit. */
+    storedAtStart: {} as Record<string, number>,
     edited: {} as Record<string, number>,
     drafts: {} as Record<string, string>,
     repeat: false,
@@ -71,17 +73,20 @@ export const useNeonBudgetScreens = defineStore('neon-budget-screens', () => {
   const prepareDraft = reactive(emptyPrepareDraft())
   let preparePeriod = ''
 
+  function clearPrepareDraft(): void {
+    Object.assign(prepareDraft, emptyPrepareDraft())
+  }
+
   function setPreparePeriod(target: PrepareTarget | null): void {
     const period = target ? `${target.year}-${target.month}` : ''
     if (preparePeriod === period) return
     preparePeriod = period
-    Object.assign(prepareDraft, emptyPrepareDraft())
+    clearPrepareDraft()
   }
 
   function go(next: BudgetScreen): void {
-    if (screen.value === 'prepare' && next !== 'prepare') {
-      Object.assign(prepareDraft, emptyPrepareDraft())
-    }
+    // What is not saved yet waits for the person to come back.
+    if (prepareDraft.confirmation && next !== 'prepare') clearPrepareDraft()
     openedOn.value = today.value
     screen.value = next
   }
@@ -95,6 +100,7 @@ export const useNeonBudgetScreens = defineStore('neon-budget-screens', () => {
     prepared,
     copied,
     prepareDraft,
+    clearPrepareDraft,
     setPreparePeriod,
     go,
   }

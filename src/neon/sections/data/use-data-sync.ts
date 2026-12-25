@@ -4,7 +4,8 @@ import { computed, onBeforeUnmount, onMounted, ref, watch, type ComputedRef, typ
 import { useMoneyFormatter } from '../../../composables/useMoneyFormatter'
 import { useDataStore } from '../../../stores/data'
 import { useSyncStore } from '../../../stores/sync'
-import { queueRows, syncView, type QueueRow, type SyncDot, type SyncView } from './view-model'
+import { syncView, type SyncDot, type SyncView } from '../../../lib/sync-status'
+import { queueRows, type QueueRow } from './view-model'
 
 /** The colour of the dot beside the sync state. */
 export const SYNC_DOT_CLASS: Record<SyncDot, string> = {
@@ -28,7 +29,8 @@ export interface DataSync {
 /** The state of «Sincronización». «hace 12 s» ticks every 5 s. */
 export function useDataSync(): DataSync {
   const syncStore = useSyncStore()
-  const { connection, syncStatus, pendingCount, lastCheckedAt } = storeToRefs(syncStore)
+  const { connection, syncStatus, pendingCount, failedIntentCount, lastCheckedAt } =
+    storeToRefs(syncStore)
   const demo = !useDataStore().backsUpServerData
   const { currency } = useMoneyFormatter()
 
@@ -42,6 +44,7 @@ export function useDataSync(): DataSync {
       demo,
       online: connection.value === 'online',
       status: syncStatus.value,
+      failed: failedIntentCount.value > 0,
       pendingCount: pendingCount.value,
       lastCheckedAt: lastCheckedAt.value,
       now: now.value,

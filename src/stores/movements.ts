@@ -7,6 +7,7 @@ import { computed, watch } from 'vue'
 import { useToast } from '../composables/useToast'
 import { useToday } from '../composables/useToday'
 import { getOrderedCategoriesForType } from '../domain/transactions/categories'
+import { roundMoney } from '../lib/money'
 import { accountIndex } from '../lib/accounts'
 import { categoryById, categoryNameOf } from '../lib/categories'
 import { newId } from '../lib/client/ids'
@@ -31,6 +32,7 @@ import {
   readExchangeInput,
   type ExchangeInput,
 } from '../domain/investment/operation-exchange'
+import type { OperationExchange } from '../lib/operation'
 import { unitShortfall, type UnitShortfall } from '../domain/investment/unit-shortfall'
 import {
   accountingYear,
@@ -45,6 +47,7 @@ import {
   isTransactionType,
   type BudgetType,
   type Category,
+  type InvestmentSide,
   type Transaction,
   type TransactionType,
   type Subscription,
@@ -60,6 +63,7 @@ import {
   buildInvestmentDescription,
   computeInvestmentMovement,
   normalizeInvestmentSide,
+  type InvestmentComputedFields,
 } from '../scripts/investment-movements'
 import {
   isValidISODate,
@@ -183,6 +187,27 @@ function keepsOperation(
     parseDecimal(edited.units) === Number(existing.units) &&
     parseUnitPrice(edited.unitPrice) === Number(existing.unitPrice) &&
     parseMoneyInput(edited.fee) === round2(existing.fee)
+  )
+}
+
+/** Whether an edit leaves the figures as they were: then the saved amount is not worked out again. */
+function sameOperation(
+  existing: Transaction,
+  edited: Pick<
+    InvestmentComputedFields,
+    'normalizedUnits' | 'normalizedUnitPrice' | 'normalizedFee'
+  > & { side: InvestmentSide; exchange?: OperationExchange },
+  baseCurrency: string,
+): boolean {
+  return (
+    isTrade(existing.type) &&
+    (existing.movementCurrency ?? baseCurrency) === baseCurrency &&
+    existing.side === edited.side &&
+    existing.units === edited.normalizedUnits &&
+    existing.unitPrice === edited.normalizedUnitPrice &&
+    (existing.fee ?? 0) === edited.normalizedFee &&
+    existing.exchange?.currency === edited.exchange?.currency &&
+    existing.exchange?.rate === edited.exchange?.rate
   )
 }
 
@@ -391,7 +416,8 @@ export const useMovementsStore = defineStore('movements', () => {
 
   /** False when it was not saved. */
   async function addTransaction(input: NewTransactionInput): Promise<boolean> {
-    if (input.amount <= 0) {
+    const amount = financialStateStore.roundAmount(input.amount)
+    if (amount <= 0) {
       showToast('El importe debe ser mayor que 0.')
       return false
     }
@@ -414,7 +440,7 @@ export const useMovementsStore = defineStore('movements', () => {
       ...(isTransfer(input.type) ? { destinationAccountId: input.destinationAccountId } : {}),
       categoryId: input.categoryId || null,
       description: input.description.trim(),
-      amount: round2(input.amount),
+      amount,
     }
     financialStateStore.commitState((draft) => {
       draft.transactions.push(transaction)
@@ -511,6 +537,7 @@ export const useMovementsStore = defineStore('movements', () => {
             fee: parseMoneyInput(editedOperation.fee),
             currency: exchange?.currency ?? baseCurrency,
             exchangeRate: exchange?.rate,
+            amountCurrency: baseCurrency,
           })
           const invalidOperation =
             computed.normalizedUnits <= 0 ||
@@ -524,7 +551,9 @@ export const useMovementsStore = defineStore('movements', () => {
                 units: computed.normalizedUnits,
                 unitPrice: computed.normalizedUnitPrice,
                 fee: side === 'opening' ? 0 : computed.normalizedFee,
-                amount: computed.signedAmount,
+                amount: sameOperation(existing, { side, ...computed, exchange }, baseCurrency)
+                  ? existing.amount
+                  : computed.signedAmount,
                 description: computed.description,
               }
         })()
@@ -533,7 +562,9 @@ export const useMovementsStore = defineStore('movements', () => {
       showToast('Precio, títulos y gasto deben ser válidos.')
       return false
     }
-    const amount = operation ? operation.amount : parseFloatSafe(fields.amount, 0)
+    const amount = operation
+      ? operation.amount
+      : roundMoney(parseFloatSafe(fields.amount, 0), existing.movementCurrency ?? baseCurrency)
 
     const requiresPositiveAmount = !trade
     const opening = operation ? operation.side === 'opening' : existing.side === 'opening'
@@ -612,7 +643,7 @@ export const useMovementsStore = defineStore('movements', () => {
             : description
       } else {
         tx.description = description
-        tx.amount = round2(amount)
+        tx.amount = amount
       }
     })
     const after = financialStateStore.transactions.find((item) => item.id === id)
@@ -682,7 +713,7 @@ export const useMovementsStore = defineStore('movements', () => {
    */
   async function restoreTransaction(movement: Transaction): Promise<string | null> {
     const id = uid('tx')
-    const restored = { ...movement, id }
+    const restored = { ...movement, id, version: undefined, createdAt: undefined }
     financialStateStore.commitState((draft) => {
       draft.transactions.push(restored)
     })
@@ -901,13 +932,8 @@ export const useMovementsStore = defineStore('movements', () => {
   /** False when it was not saved. */
   async function addSubscription(input: NewSubscriptionInput): Promise<boolean> {
     const name = input.name.trim()
-    if (
-      !name ||
-      input.amount <= 0 ||
-      !input.accountId ||
-      !input.categoryId ||
-      !input.firstChargeDate
-    ) {
+    const amount = financialStateStore.roundAmount(input.amount)
+    if (!name || amount <= 0 || !input.accountId || !input.categoryId || !input.firstChargeDate) {
       showToast('Completa nombre, cuenta, categoría, fecha e importe válido.')
       return false
     }
@@ -915,7 +941,7 @@ export const useMovementsStore = defineStore('movements', () => {
     const subscription: Subscription = {
       id: newId(),
       name,
-      amount: round2(input.amount),
+      amount,
       accountId: input.accountId,
       categoryId: input.categoryId,
       frequency: input.frequency,
@@ -969,9 +995,10 @@ export const useMovementsStore = defineStore('movements', () => {
     const seen = financialStateStore.subscriptions.find((item) => item.id === id)
     if (!seen) return refuseDeleted()
     const name = input.name.trim()
+    const amount = financialStateStore.roundAmount(input.amount, seen.amount)
     if (
       !name ||
-      input.amount <= 0 ||
+      amount <= 0 ||
       !input.accountId ||
       !input.categoryId ||
       !isValidISODate(input.nextChargeDate)
@@ -996,7 +1023,7 @@ export const useMovementsStore = defineStore('movements', () => {
         return
       }
       subscription.name = name
-      subscription.amount = round2(input.amount)
+      subscription.amount = amount
       subscription.accountId = input.accountId
       subscription.categoryId = input.categoryId
       subscription.frequency = input.frequency

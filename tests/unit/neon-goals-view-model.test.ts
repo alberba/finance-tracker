@@ -98,6 +98,50 @@ describe('goal columns', () => {
   })
 })
 
+describe('the month in progress', () => {
+  /** 1.200 € by March 2027 at 200 € a month, created in September, saving in `months`. */
+  function trip(months: string[], createdAt = '2026-09-20T10:00:00.000Z') {
+    return goalPlans(
+      state(
+        [
+          goal('Viaje', 1200, {
+            targetYear: 2027,
+            targetMonth: 3,
+            monthlyAmount: 200,
+            createdAt,
+          }),
+        ],
+        months.map((month) => saving(`${month}-05`, 'Viaje', 200)),
+      ),
+    )
+  }
+  const upToNovember = ['2026-10', '2026-11']
+  const upToFebruary = [...upToNovember, '2026-12', '2027-01', '2027-02']
+
+  it.each([
+    ['its saving is still to come', upToNovember, new Date(2026, 11, 1), 'Justo a tiempo'],
+    ['its saving is made', [...upToNovember, '2026-12'], new Date(2026, 11, 5), 'Justo a tiempo'],
+    ['a whole month went by without', upToNovember, new Date(2027, 0, 1), '1 mes tarde'],
+    ['it is the deadline', upToFebruary, new Date(2027, 2, 1), 'Justo a tiempo'],
+    ['the deadline went by', upToFebruary, new Date(2027, 3, 1), '1 mes tarde'],
+  ])('counts until it has its saving: %s', (_, months, date, verdict) => {
+    const plans = trip(months)
+    const [column] = goalColumns(plans, date)
+
+    expect(column.verdict).toBe(verdict)
+    // The split and the planned part of the drawing say the same.
+    const [row] = splitView(plans, { Viaje: 200 }, 200, date, 'EUR').rows
+    expect(row.line).toContain(verdict.toLowerCase())
+    expect(column.tube.short > 0).toBe(column.late)
+  })
+
+  it('does not count for a goal created in it, even over a category with savings', () => {
+    const plans = trip(upToNovember, '2026-12-01T10:00:00.000Z')
+
+    expect(goalColumns(plans, new Date(2026, 11, 28))[0].verdict).toBe('1 mes tarde')
+  })
+})
+
 describe('selected goal', () => {
   const plans = goalPlans(ARTBOARD)
   const japan = plans.find((plan) => plan.name === 'Viaje a Japón')!

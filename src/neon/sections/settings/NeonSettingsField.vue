@@ -55,6 +55,7 @@ async function commit(): Promise<void> {
   fieldError.mark('value', NOT_SAVED)
 }
 
+/** Enter is prevented: its keypress would press the button of a dialog that `save` opens. */
 function retry(): void {
   if (fieldError.error.value?.message === NOT_SAVED) fieldError.clear()
   void commit()
@@ -89,7 +90,7 @@ defineExpose({ validate })
       ]"
       @input="emit('update:modelValue', ($event.target as HTMLInputElement).value)"
       @change="commit"
-      @keydown.enter="retry"
+      @keydown.enter.prevent="retry"
     />
     <NeonFieldError v-bind="fieldError.shown('value')" />
   </div>

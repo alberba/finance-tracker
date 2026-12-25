@@ -579,6 +579,7 @@ export function buildDemoSeed(now: Date = new Date()): State {
       },
     ],
     pendingMovements: [],
+    connectionAttention: [],
     stockEvents: {
       enabled: false,
       apiKey: '',

@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 
-import { publishCategoryCreate } from '../lib/client/category-write'
+import { publishCategoryCreate, reuseOrCreateCategory } from '../lib/client/category-write'
 import { goalById } from '../lib/goals'
 import { newId } from '../lib/client/ids'
 import {
@@ -8,14 +8,13 @@ import {
   publishSavingGoalRemove,
   publishSavingGoalUpdate,
 } from '../lib/client/saving-goal-write'
-import type { Category, Goal } from '../scripts/types'
+import type { Goal } from '../scripts/types'
 import { MOVEMENT_TYPES } from '../domain/transactions/movement-types'
-import { round2 } from '../scripts/utils'
 import { confirmSaved, refuseDeleted } from './confirm-saved'
 import { useFinancialStateStore } from './financial-state'
 import { useSyncStore } from './sync'
 
-export type SavingGoalInput = Omit<Goal, 'id' | 'key'>
+export type SavingGoalInput = Omit<Goal, 'id' | 'key' | 'createdAt'>
 
 const NOT_SAVED = 'No se pudo guardar el objetivo. Inténtalo de nuevo.'
 
@@ -32,12 +31,16 @@ export const useGoalsStore = defineStore('goals', () => {
   /** Deadline and monthly amount as given, rounded; what the input leaves out stays out. */
   function savingGoalPlan(
     input: SavingGoalInput,
+    saved?: Goal,
   ): Pick<Goal, 'targetYear' | 'targetMonth' | 'monthlyAmount'> {
     return {
       ...(input.targetYear !== undefined && { targetYear: Math.trunc(input.targetYear) }),
       ...(input.targetMonth !== undefined && { targetMonth: Math.trunc(input.targetMonth) }),
       ...(input.monthlyAmount !== undefined && {
-        monthlyAmount: round2(Math.max(input.monthlyAmount, 0)),
+        monthlyAmount: financialStateStore.roundAmount(
+          Math.max(input.monthlyAmount, 0),
+          saved?.monthlyAmount,
+        ),
       }),
     }
   }
@@ -53,25 +56,18 @@ export const useGoalsStore = defineStore('goals', () => {
       Boolean(input.name.trim()) &&
       (Boolean(newCategoryName?.trim()) || savingCategoryExists(input.categoryId)) &&
       Number.isFinite(input.targetAmount) &&
-      input.targetAmount > 0
+      financialStateStore.roundAmount(input.targetAmount) > 0
     )
   }
 
   /** Mints the saving category a new goal sums, or reuses the one with that name. */
   function createSavingCategory(name: string): { id: string; queued: Promise<boolean> } {
-    const trimmedName = name.trim()
-    const existing = financialStateStore.state.categories.find(
-      (category) => MOVEMENT_TYPES[category.kind].savingsGoal && category.name === trimmedName,
+    const { category, isNew } = reuseOrCreateCategory(
+      financialStateStore.state.categories,
+      'saving',
+      name,
     )
-    if (existing) return { id: existing.id, queued: Promise.resolve(true) }
-    const category: Category = {
-      id: newId(),
-      kind: 'saving',
-      name: trimmedName,
-      sortOrder: financialStateStore.state.categories.filter(
-        (item) => MOVEMENT_TYPES[item.kind].savingsGoal,
-      ).length,
-    }
+    if (!isNew) return { id: category.id, queued: Promise.resolve(true) }
     financialStateStore.commitState((draft) => {
       draft.categories.push(category)
     })
@@ -105,7 +101,8 @@ export const useGoalsStore = defineStore('goals', () => {
         key: `saving:${id}`,
         name: input.name.trim(),
         categoryId,
-        targetAmount: round2(input.targetAmount),
+        targetAmount: financialStateStore.roundAmount(input.targetAmount),
+        createdAt: new Date().toISOString(),
         ...savingGoalPlan(input),
       })
     })
@@ -127,8 +124,8 @@ export const useGoalsStore = defineStore('goals', () => {
       if (!goal) return
       goal.name = input.name.trim()
       goal.categoryId = input.categoryId
-      goal.targetAmount = round2(input.targetAmount)
-      Object.assign(goal, savingGoalPlan(input))
+      goal.targetAmount = financialStateStore.roundAmount(input.targetAmount, goal.targetAmount)
+      Object.assign(goal, savingGoalPlan(input, goal))
     })
     return confirmSaved(publishShownGoal(id, publishSavingGoalUpdate(known)), {
       saved: 'Objetivo de ahorro guardado.',
@@ -147,7 +144,10 @@ export const useGoalsStore = defineStore('goals', () => {
       for (const goal of draft.goals) {
         const amount = amounts[goal.id]
         if (amount !== undefined && Number.isFinite(amount)) {
-          goal.monthlyAmount = round2(Math.max(amount, 0))
+          goal.monthlyAmount = financialStateStore.roundAmount(
+            Math.max(amount, 0),
+            goal.monthlyAmount,
+          )
           affectedIds.add(goal.id)
         }
       }

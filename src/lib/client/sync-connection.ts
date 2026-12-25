@@ -47,14 +47,6 @@ export function reloadPage(): void {
   if (typeof window !== 'undefined') window.location.reload()
 }
 
-/** How long ago the server last confirmed this device is up to date. */
-export function describeCheckAge(ms: number): string {
-  const seconds = Math.max(0, Math.floor(ms / 1000))
-  if (seconds < 60) return `hace ${seconds} s`
-  const minutes = Math.floor(seconds / 60)
-  return minutes < 60 ? `hace ${minutes} min` : `hace ${Math.floor(minutes / 60)} h`
-}
-
 const localLocks = new Map<string, Promise<unknown>>()
 
 /**

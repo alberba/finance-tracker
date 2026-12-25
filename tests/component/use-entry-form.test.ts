@@ -203,6 +203,28 @@ describe('useEntryForm save dispatch', () => {
     return entry
   }
 
+  it('la calculadora sube el medio céntimo de una multiplicación', () => {
+    const { form, operate, settleCalc } = typeDinner()
+    form.amount = '0,15'
+    operate('×')
+    form.amount = '1,5'
+    settleCalc()
+
+    expect(form.amount).toBe('0,23')
+  })
+
+  it('un importe que se guardaría como 0 se rechaza como uno vacío', async () => {
+    const { form, save } = typeDinner()
+    form.amount = '0,001'
+    await save()
+
+    expect(hooks.refuse).toHaveBeenCalledExactlyOnceWith(
+      'amount',
+      'El importe debe ser mayor que 0.',
+    )
+    expect(useFinancialStateStore().transactions).toHaveLength(0)
+  })
+
   it('«Guardar y añadir otro» vacía al pulsar y, si no se guarda, devuelve lo escrito', async () => {
     const { form, save } = typeDinner()
     form.type = 'saving'

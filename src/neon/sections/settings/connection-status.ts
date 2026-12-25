@@ -27,7 +27,7 @@ export function connectionStamp(instant: string | null): string {
   return instant == null ? '—' : formatStamp(instant)
 }
 
-/** The four counters of the last correct sync, in a fixed order. */
+/** The four counters of the last sync that stored them, in a fixed order; an automatic one without news does not. */
 export function connectionCounters(
   connection: IntegrationConnectionState,
 ): Array<{ label: string; value: number }> {

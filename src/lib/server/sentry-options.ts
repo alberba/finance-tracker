@@ -18,7 +18,7 @@ export function sentryServerOptions(dsn: string | undefined) {
         response: { deny: DENIED_HEADERS },
       },
       httpBodies: [],
-      urlQueryParams: { deny: DENIED_HEADERS },
+      urlQueryParams: { deny: [...DENIED_HEADERS, 'invitation', 'token'] },
       genAI: { inputs: false, outputs: false },
       databaseQueryData: false,
       graphQL: { document: false, variables: false },

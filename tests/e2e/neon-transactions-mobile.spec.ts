@@ -88,6 +88,15 @@ test('busca, filtra por tipo y por importe desde «Filtros»', async ({ page, tr
   await expect(row(page, 'e2e-movil-gasto-grande')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Filtros, 2 activos' })).toBeVisible()
   await expect(section(page).locator('[data-registry-total]')).toHaveText('300,00 €')
+
+  // The chip leaves with its filter: the focus goes to the page's title.
+  await page.getByRole('button', { name: 'Quitar filtro: Gastos' }).press('Enter')
+  await expect(page.getByRole('button', { name: 'Quitar filtro: Gastos' })).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: 'Movimientos', level: 1 })).toBeFocused()
+
+  await filtersButton(page).click()
+  await filters.getByRole('button', { name: 'Limpiar' }).press('Enter')
+  await expect(filters.getByRole('button', { name: /^Ver \d+ movimientos?$/ })).toBeFocused()
 })
 
 test('filtrando por inversión, el total del mes resta lo vendido', async ({ page, tracker }) => {

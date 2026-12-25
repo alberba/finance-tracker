@@ -22,7 +22,10 @@ defineEmits<{ sendCode: []; submit: [] }>()
         <p class="text-soft">Verifica tu correo con el enlace de activación enviado a</p>
         <p class="text-row text-text font-bold [overflow-wrap:anywhere]">{{ email }}</p>
       </div>
-      <p class="text-note text-muted">Si no lo ves, mira en spam.</p>
+      <p class="text-note text-muted">
+        Abre el enlace en el navegador donde te registraste; en otro tendrás que elegir la
+        contraseña de nuevo. Si no lo ves, mira en spam.
+      </p>
     </div>
     <details class="group">
       <summary

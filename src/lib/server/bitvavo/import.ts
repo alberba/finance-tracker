@@ -28,6 +28,7 @@ import type {
   IntegrationSyncStatus,
 } from '../../integration-types'
 import { DataEncryptionError, type DataEncryptionEnv } from '../crypto/data-encryption'
+import { listAutomaticSyncConnections } from '../integrations/automatic-sync'
 import {
   confirmIntegrationPreview,
   configureIntegration,
@@ -289,13 +290,15 @@ export function disconnectBitvavo(
 
 /**
  * Generic state for the Bitvavo panel: the active generic connection (if any)
- * and its incompatible provider operations as skipped records. Never reads
+ * with whether the server syncs it on its own, and its incompatible provider
+ * operations as skipped records. Never reads
  * credentials or exposes lock columns.
  */
-export function getBitvavoConnectionState(
-  userId: string,
-): Effect.Effect<
-  { connection: IntegrationConnectionRow | null; skipped: ProviderOperationRow[] },
+export function getBitvavoConnectionState(userId: string): Effect.Effect<
+  {
+    connection: (IntegrationConnectionRow & { syncsAutomatically: boolean }) | null
+    skipped: ProviderOperationRow[]
+  },
   DatabaseError,
   Database
 > {
@@ -307,6 +310,8 @@ export function getBitvavoConnectionState(
     const skipped = operations.toSorted((left, right) =>
       (right.executedAt ?? '').localeCompare(left.executedAt ?? ''),
     )
-    return { connection, skipped }
+    const automatic = yield* listAutomaticSyncConnections()
+    const syncsAutomatically = automatic.some((candidate) => candidate.id === connection.id)
+    return { connection: { ...connection, syncsAutomatically }, skipped }
   })
 }

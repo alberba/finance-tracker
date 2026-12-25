@@ -6,7 +6,7 @@ export const stockEventsProvider: ProviderRegistryEntry = {
     order: 1,
     name: 'Stock Events',
     initials: 'SE',
-    description: 'Sincroniza movimientos de inversión y efectivo con tus listas de seguimiento.',
+    description: 'Envía tu inversión y tu efectivo.',
     action: 'Ajustes y sincronización',
   },
   loadPanel: () => import('../sections/settings/NeonStockEventsPanel.vue'),

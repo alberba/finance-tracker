@@ -6,6 +6,7 @@ import { runWithDb } from '../../../../src/db/database'
 import * as accounts from '../../../../src/db/repositories/accounts'
 import * as pendingMovements from '../../../../src/db/repositories/pending-movements'
 import * as recurringRules from '../../../../src/db/repositories/recurring-rules'
+import * as subscriptions from '../../../../src/db/repositories/subscriptions'
 import * as transactions from '../../../../src/db/repositories/transactions'
 import * as userSettings from '../../../../src/db/repositories/user-settings'
 import * as wealth from '../../../../src/db/repositories/wealth'
@@ -207,6 +208,29 @@ describe('round trip: restaurar una copia con otro dispositivo en uso', () => {
 
     expect(listed(state)).toEqual(['Cine 50', 'Farmacia 12', 'Gasolina 60', 'Súper 55'])
     expect(toast.textContent).toContain(COMBINED)
+  })
+
+  it('una suscripción de una copia sin sus fechas conserva el día de cobro y no se cobra al restaurar', async () => {
+    await runWithDb(
+      currentDb,
+      subscriptions.create(trip.userId, {
+        name: 'Gimnasio',
+        accountId: 'banco',
+        categoryId: 'casa',
+        amount: 30,
+        currency,
+        frequency: 'monthly',
+      }),
+    )
+    trip.testDb.sqlite.exec("UPDATE subscriptions SET created_at = '2026-02-10T10:00:00.000Z'")
+
+    await restore(await exportCopy())
+
+    const state = await trip.reload()
+    expect(state.subscriptions).toMatchObject([
+      { startDate: '2026-02-10', nextChargeDate: '2026-08-10' },
+    ])
+    expect(listed(state)).toEqual(['Cine 50', 'Súper 50'])
   })
 
   it('un movimiento borrado sin conexión queda borrado, y avisa', async () => {

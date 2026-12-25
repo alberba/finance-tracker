@@ -110,33 +110,6 @@ test.describe('Objetivos', () => {
     await expect(recent.getByRole('button', { name: 'Colchón', exact: true })).toBeVisible()
   })
 
-  test('en su mes límite ofrece la aportación que falta y, ya puesta, no la vuelve a ofrecer', async ({
-    page,
-    tracker,
-  }) => {
-    await tracker.openGoals()
-    await createGoal(page, 'Colchón', '1.200', '1 año')
-
-    await page.clock.setFixedTime(new Date('2027-03-10T12:00:00Z'))
-    await tracker.reload()
-    await tracker.openGoals()
-    const selected = section(page).getByRole('region', { name: 'Objetivo seleccionado' })
-    const saved = expectSyncCommand(
-      page,
-      (command) =>
-        command.action === 'update' &&
-        command.entityType === 'goal' &&
-        command.patch.monthlyAmount === 1200,
-    )
-    await selected.getByRole('button', { name: /^Subir a 1\.200\s€$/ }).click()
-    await saved
-
-    // All of it this month still arrives the next one: late, with nothing left to change.
-    await expect(column(page, 'Colchón').locator('[data-goal-verdict]')).toHaveText('1 mes tarde')
-    await expect(selected.getByRole('button', { name: 'Editar' })).toBeVisible()
-    await expect(selected.getByRole('button', { name: /^(Subir|Bajar) a/ })).toHaveCount(0)
-  })
-
   test('ajusta la aportación con el teclado sin perder el foco al reordenarse', async ({
     page,
     tracker,
@@ -152,5 +125,58 @@ test.describe('Objetivos', () => {
     // Late now, it goes first and takes its panel along.
     await expect(goals.first()).toContainText('Coche')
     await expect(slider).toBeFocused()
+  })
+})
+
+// The server dates the goal by its own clock: the page's is far ahead, so the goal is always older.
+test.describe('Objetivos al pasar los meses', () => {
+  test.use({ fixedTime: '2060-03-20T12:00:00Z' })
+
+  test('el día 1 el mes aún cuenta, y pasado entero sin aportar sale tarde', async ({
+    page,
+    tracker,
+  }) => {
+    await tracker.openGoals()
+    await createGoal(page, 'Colchón', '1.200', '1 año')
+    const verdict = column(page, 'Colchón').locator('[data-goal-verdict]')
+
+    await page.clock.setFixedTime(new Date('2060-04-01T12:00:00Z'))
+    await tracker.reload()
+    await tracker.openGoals()
+    await expect(verdict).toHaveText('Justo a tiempo')
+
+    await page.clock.setFixedTime(new Date('2060-05-01T12:00:00Z'))
+    await tracker.reload()
+    await tracker.openGoals()
+    await expect(verdict).toHaveText('1 mes tarde')
+  })
+
+  test('en su mes límite ofrece la aportación que falta y, ya puesta, no la vuelve a ofrecer', async ({
+    page,
+    tracker,
+  }) => {
+    await tracker.openGoals()
+    await createGoal(page, 'Colchón', '1.200', '1 año')
+
+    await page.clock.setFixedTime(new Date('2061-03-10T12:00:00Z'))
+    await tracker.reload()
+    await tracker.openGoals()
+    const selected = section(page).getByRole('region', { name: 'Objetivo seleccionado' })
+    const saved = expectSyncCommand(
+      page,
+      (command) =>
+        command.action === 'update' &&
+        command.entityType === 'goal' &&
+        command.patch.monthlyAmount === 1200,
+    )
+    await selected.getByRole('button', { name: /^Subir a 1\.200\s€$/ }).click()
+    await saved
+
+    // All of it this month arrives on time, with nothing left to change.
+    await expect(column(page, 'Colchón').locator('[data-goal-verdict]')).toHaveText(
+      'Justo a tiempo',
+    )
+    await expect(selected.getByRole('button', { name: 'Editar' })).toBeVisible()
+    await expect(selected.getByRole('button', { name: /^(Subir|Bajar) a/ })).toHaveCount(0)
   })
 })

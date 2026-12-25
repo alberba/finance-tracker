@@ -86,7 +86,7 @@ export function incompatibilityReason(operation: MatchProviderOperation): string
 }
 
 function instrumentsMatch(
-  operation: MatchProviderOperation,
+  operation: Pick<MatchProviderOperation, 'instrumentId' | 'symbol'>,
   candidate: { instrumentId: string | null; symbol: string | null },
 ): boolean {
   const operationInstrument = operation.instrumentId?.trim() || null
@@ -174,7 +174,7 @@ function manualProposal(
 }
 
 function withinManualAmountTolerance(
-  operation: MatchProviderOperation,
+  operation: Pick<MatchProviderOperation, 'amount' | 'fee' | 'side'>,
   candidateAmount: number,
   policy: ReconciliationPolicy,
 ): boolean {
@@ -237,6 +237,34 @@ function matchingOccurrences(
   )
 }
 
+/** What a provider's trade is compared by, on the local day it was executed. */
+export type ExecutedTrade = Pick<
+  MatchProviderOperation,
+  'accountId' | 'side' | 'instrumentId' | 'symbol' | 'fee' | 'amount' | 'currency'
+> & { date: string }
+
+/** Whether a trade written by hand is the one the provider executed. */
+export function matchesManualMovement(
+  operation: ExecutedTrade,
+  candidate: Omit<ManualMovementCandidate, 'id' | 'externallyLinked' | 'occurrenceLinked'>,
+  policy: ReconciliationPolicy = DEFAULT_RECONCILIATION_POLICY,
+): boolean {
+  const currencyOf = (value: string | null) =>
+    String(value ?? '')
+      .trim()
+      .toUpperCase()
+  return (
+    isTrade(candidate.type) &&
+    isReconciliationSide(candidate.side) &&
+    candidate.side === operation.side &&
+    candidate.accountId === operation.accountId &&
+    instrumentsMatch(operation, candidate) &&
+    candidate.date === operation.date &&
+    currencyOf(candidate.currency) === currencyOf(operation.currency) &&
+    withinManualAmountTolerance(operation, candidate.amount, policy)
+  )
+}
+
 function matchingManualMovements(
   input: ReconciliationMatchInput,
   executedDate: string,
@@ -245,25 +273,10 @@ function matchingManualMovements(
   const operation = input.operation
   if (!isReconciliationSide(operation.side)) return []
   const operationSide = operation.side
-  const operationCurrency = String(operation.currency ?? '')
-    .trim()
-    .toUpperCase()
   const proposals: ManualMovementProposal[] = []
   for (const candidate of input.manualMovements) {
     if (candidate.externallyLinked || candidate.occurrenceLinked) continue
-    if (!isTrade(candidate.type)) continue
-    if (!isReconciliationSide(candidate.side) || candidate.side !== operationSide) continue
-    if (candidate.accountId !== operation.accountId) continue
-    if (!instrumentsMatch(operation, candidate)) continue
-    if (candidate.date !== executedDate) continue
-    if (
-      String(candidate.currency ?? '')
-        .trim()
-        .toUpperCase() !== operationCurrency
-    ) {
-      continue
-    }
-    if (!withinManualAmountTolerance(operation, candidate.amount, policy)) continue
+    if (!matchesManualMovement({ ...operation, date: executedDate }, candidate, policy)) continue
     proposals.push(manualProposal(candidate, operationSide))
   }
   return proposals.sort(

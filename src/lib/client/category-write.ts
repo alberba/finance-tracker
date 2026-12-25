@@ -1,8 +1,10 @@
 import { Effect } from 'effect'
 
-import type { Category } from '../../scripts/types'
+import type { BudgetType, Category } from '../../scripts/types'
 import { useFinancialStateStore } from '../../stores/financial-state'
+import { categoriesOfKind, categoryNamed } from '../categories'
 import { syncCreate, syncRemove, syncUpdate, type IntentionError } from './command-mapping'
+import { newId } from './ids'
 import type { ClientRuntimeServices } from './runtime'
 
 /**
@@ -17,6 +19,21 @@ import type { ClientRuntimeServices } from './runtime'
  * change runs them and shows a typed failure. They succeed with false when the
  * change could not be queued.
  */
+
+/**
+ * The category of `kind` with that name, or a new one at the end of its list. The caller shows and
+ * publishes the new one, each in its own order.
+ */
+export function reuseOrCreateCategory(
+  categories: readonly Category[],
+  kind: BudgetType,
+  name: string,
+): { category: Category; isNew: boolean } {
+  const existing = categoryNamed(categories, kind, name)
+  if (existing) return { category: existing, isNew: false }
+  const sortOrder = categoriesOfKind(categories, kind).length
+  return { category: { id: newId(), kind, name: name.trim(), sortOrder }, isNew: true }
+}
 
 /** Publishes the creation of a category already in the live state, under its minted id. */
 export function publishCategoryCreate(

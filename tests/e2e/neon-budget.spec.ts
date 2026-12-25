@@ -157,6 +157,19 @@ test.describe('Presupuesto', () => {
     await expect(limit('diciembre')).toContainText('400')
   })
 
+  test('mirar «Este mes» a mitad de preparar no pierde lo escrito', async ({ page, tracker }) => {
+    await resetCategory(page, tracker, 'Regalo', { plan: 100 })
+    const prepare = section(page).getByRole('button', { name: /Preparar abril$/ })
+    await prepare.click()
+    const amount = section(page).getByRole('textbox', { name: 'Regalo en abril, en euros' })
+    await amount.fill('175')
+
+    await section(page).getByRole('button', { name: 'Este mes' }).click()
+    await prepare.click()
+
+    await expect(amount).toHaveValue('175')
+  })
+
   test('un presupuesto que no se pudo guardar no se da por guardado y se puede reintentar', async ({
     page,
     tracker,
@@ -215,6 +228,44 @@ test.describe('Presupuesto', () => {
     await panel.getByRole('button', { name: 'Guardar plan' }).click()
     await expectNotSaved()
     await expect(december).toHaveValue('250')
+  })
+
+  test('enseña al pasar o enfocar lo que en reposo repite o sobra', async ({ page, tracker }) => {
+    await resetCategory(page, tracker, 'Regalo', { plan: 100 })
+    await seedHistory(page)
+    await tracker.openBudget()
+    await section(page)
+      .getByRole('button', { name: /Preparar abril$/ })
+      .click()
+    const useAverage = section(page).getByRole('button', { name: /^Usar la media .* en Regalo$/ })
+    await expect(useAverage).toHaveCSS('opacity', '0')
+    await section(page).getByRole('textbox', { name: 'Regalo en abril, en euros' }).focus()
+    await expect(useAverage).toHaveCSS('opacity', '1')
+    // It leaves once used: the focus stays in the row, with its controls in sight.
+    await useAverage.press('Enter')
+    await expect(useAverage).toHaveCount(0)
+    await expect(section(page).getByRole('button', { name: /^Restar .* a Regalo$/ })).toBeFocused()
+
+    await section(page).getByRole('button', { name: 'Este mes' }).click()
+    await section(page).getByRole('button', { name: 'Ver el año' }).click()
+    await setLimit(page, 'Regalo', 'junio', '1250,55')
+    const limit = (month: string) =>
+      section(page).getByRole('button', { name: `Presupuesto de Regalo en ${month}`, exact: true })
+    for (const month of ['enero', 'junio', 'julio'])
+      await expect(limit(month)).toHaveCSS('opacity', '1')
+    await expect(limit('mayo')).toHaveCSS('opacity', '0')
+    await expect(
+      section(page).getByRole('cell', { name: /de 100,00 € presupuestados.*en mayo/ }),
+    ).toHaveCount(1)
+    await limit('mayo').hover()
+    await expect(limit('mayo')).toHaveCSS('opacity', '1')
+
+    await limit('junio').click()
+    const field = section(page).getByRole('textbox', { name: 'Presupuesto de Regalo en junio' })
+    await expect(field).toHaveValue('1250,55')
+    expect(await field.evaluate((input) => input.scrollWidth - input.clientWidth)).toBe(0)
+    await field.press('Escape')
+    await expect(limit('junio')).toBeFocused()
   })
 
   test('planifica los doce meses de una categoría desde su panel', async ({ page, tracker }) => {

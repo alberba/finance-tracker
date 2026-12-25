@@ -135,6 +135,7 @@ test('invitation registration grants private access without administrator contro
   const invited = await context.newPage()
   const access = new AuthenticationPage(invited)
   await access.goto(url)
+  await expect(invited).toHaveURL(/\/login$/)
   await access.signIn(`invited-${crypto.randomUUID()}@example.test`)
   await new AuthenticationPage(invited).openSecurity()
   await expect(invited.getByRole('heading', { name: 'Dispositivos y sesiones' })).toBeVisible()
@@ -325,6 +326,53 @@ test('public registration verifies a password account before granting financial 
   await expect(page.getByRole('button', { name: 'Abrir registro público' })).toBeVisible()
   expect((await context.request.get('/api/session')).status()).toBe(200)
   await context.close()
+})
+
+for (const via of ['link', 'code', 'sign-in code'] as const) {
+  test(`verifying by ${via} in another browser asks for a new password and opens the account`, async ({
+    page,
+    browser,
+  }, info) => {
+    executeSql('UPDATE auth_policy SET public_registration = 1;')
+    const email = `other-browser-${crypto.randomUUID()}@example.test`
+    const creator = await browser.newContext({ extraHTTPHeaders: authenticationHeaders(info) })
+    await new AuthenticationPage(await creator.newPage()).signUp(email, 'first-password-for-e2e')
+    const access = new AuthenticationPage(page)
+    if (via === 'link') await access.verifyByLink(email)
+    else if (via === 'sign-in code') {
+      await access.goto()
+      await access.submitSignInCode(email)
+    } else {
+      await access.signUp(email, 'second-password-for-e2e')
+      await access.verifyByCode(email)
+    }
+    await expect(page.getByRole('heading', { name: 'Recupera tu acceso' })).toBeVisible()
+    await expect(page.getByRole('status')).toContainText('No hemos podido confirmar')
+    await expect(page.getByLabel('Correo electrónico')).toHaveValue(email)
+    await access.ready()
+    await access.chooseNewPassword(email)
+    expect((await page.request.get('/api/session')).status()).toBe(200)
+    await creator.close()
+  })
+}
+
+test('a verification link opened before by someone else explains how to get in', async ({
+  page,
+  browser,
+}, info) => {
+  executeSql('UPDATE auth_policy SET public_registration = 1;')
+  const email = `opened-before-${crypto.randomUUID()}@example.test`
+  const access = new AuthenticationPage(page)
+  await access.signUp(email, 'first-password-for-e2e')
+  const other = await browser.newContext({ extraHTTPHeaders: authenticationHeaders(info) })
+  await new AuthenticationPage(await other.newPage()).verifyByLink(email)
+  await access.verifyByLink(email)
+  await access.ready()
+  await page.getByLabel('Correo electrónico').fill(email)
+  await expect(page.getByText('Tu correo ya está verificado')).toBeVisible()
+  await page.getByRole('button', { name: 'Recuperar acceso', exact: true }).click()
+  await access.chooseNewPassword(email)
+  await other.close()
 })
 
 test('two verified registrations cannot consume the same last invitation place', async ({

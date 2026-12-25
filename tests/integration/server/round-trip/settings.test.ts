@@ -87,4 +87,79 @@ describe('round trip: cuentas, activos y pasivos', () => {
     expect(twrLiquidityAt(reloaded)(11)).toBe(before)
     expect(twrLiquidityAt(again)(11)).toBe(before)
   })
+
+  it('con otra moneda base, un cambio no redondea lo guardado que nadie ha tocado', async () => {
+    const { useSettingsStore } = await import('../../../../src/stores/settings')
+    const { useFinancialStateStore } = await import('../../../../src/stores/financial-state')
+    const { useBudgetStore } = await import('../../../../src/stores/budget')
+    const { useGoalsStore } = await import('../../../../src/stores/goals')
+    const { useMovementsStore } = await import('../../../../src/stores/movements')
+    const { useWealthStore } = await import('../../../../src/stores/wealth')
+    const settings = useSettingsStore()
+    await settings.addEntity('cash', 'Banco', '1234.56')
+    await settings.addEntity('cash', 'Hucha', '0')
+    await settings.addCategory('expense', 'Ocio')
+    await settings.addCategory('saving', 'Viaje')
+    const { accounts, categories } = useFinancialStateStore().state
+    const [bank, piggy] = accounts.map(({ id }) => id)
+    const leisure = categories.find(({ name }) => name === 'Ocio')!.id
+    const travel = categories.find(({ name }) => name === 'Viaje')!.id
+    const month = { year: 2026, month: 3 as const }
+    const goal = { name: 'Japón', categoryId: travel, targetAmount: 1000.55, monthlyAmount: 50.25 }
+    const charge = {
+      amount: 9.99,
+      accountId: bank,
+      categoryId: leisure,
+      frequency: 'monthly',
+    } as const
+    const plan = Array<number>(11).fill(12.34)
+    await useBudgetStore().saveBudgetPlan(leisure, 2026, [12.34, ...plan])
+    await useGoalsStore().addSavingGoal(goal)
+    await useMovementsStore().addSubscription({
+      ...charge,
+      name: 'Música',
+      firstChargeDate: '2099-01-05',
+    })
+    await useWealthStore().saveSnapshot(
+      [
+        { id: bank, value: 1000.55 },
+        { id: piggy, value: 20 },
+      ],
+      month,
+    )
+    await settings.saveCurrency('JPY')
+    const before = await trip.reload()
+
+    await useSettingsStore().saveEntity(bank, 'Banco 2', 1234.56)
+    await useBudgetStore().saveBudgetPlan(leisure, 2026, [50, ...plan])
+    await useGoalsStore().updateSavingGoal(before.goals.find(({ name }) => name === 'Japón')!.id, {
+      ...goal,
+      name: 'Kioto',
+    })
+    await useMovementsStore().updateSubscription(before.subscriptions[0].id, {
+      ...charge,
+      name: 'Radio',
+      nextChargeDate: '2099-01-05',
+    })
+    await useWealthStore().saveSnapshot(
+      [
+        { id: bank, value: 1000.55 },
+        { id: piggy, value: 30 },
+      ],
+      month,
+    )
+
+    const after = await trip.reload()
+    expect(after.accounts.find(({ id }) => id === bank)).toMatchObject({
+      name: 'Banco 2',
+      openingBalance: 1234.56,
+    })
+    expect(after.budgetCells.map(({ amount }) => amount).toSorted()).toEqual([...plan, 50])
+    expect(after.goals.find(({ name }) => name === 'Kioto')).toMatchObject({
+      targetAmount: 1000.55,
+      monthlyAmount: 50.25,
+    })
+    expect(after.subscriptions[0]).toMatchObject({ name: 'Radio', amount: 9.99 })
+    expect(after.wealthSnapshots[0].balances).toEqual({ [bank]: 1000.55, [piggy]: 30 })
+  })
 })

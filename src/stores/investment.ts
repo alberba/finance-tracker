@@ -18,6 +18,7 @@ import {
 } from '../domain/investment/symbol-matching'
 import { baseCurrencyOf } from '../domain/investment/exchange-rates'
 import { hasUnexplainedBalance } from '../domain/investment/positions'
+import { importedTwin } from '../domain/reconciliation'
 import { unitShortfall, type UnitShortfall } from '../domain/investment/unit-shortfall'
 import { readExchangeInput, type ExchangeInput } from '../domain/investment/operation-exchange'
 import { useMarketStore } from './market'
@@ -141,12 +142,19 @@ export const useInvestmentStore = defineStore('investment', () => {
   }
 
   /**
-   * Saves an operation; with `askIfShort`, one that sells units not held is asked about instead.
+   * Saves an operation; with `askIfImported`, one a provider already brought is asked about
+   * instead, and with `askIfShort`, one that sells units not held.
    * False when it was not saved.
    */
   async function addMovement(
     input: NewInvestmentMovementInput,
-    { askIfShort }: { askIfShort?: (shortfall: UnitShortfall) => void } = {},
+    {
+      askIfImported,
+      askIfShort,
+    }: {
+      askIfImported?: (imported: Transaction) => void
+      askIfShort?: (shortfall: UnitShortfall) => void
+    } = {},
   ): Promise<boolean> {
     const side = normalizeInvestmentSide(input.side)
     const symbol = normalizeInvestmentSymbol(input.symbol)
@@ -173,6 +181,7 @@ export const useInvestmentStore = defineStore('investment', () => {
       fee: Number(input.fee) || 0,
       currency: exchange?.currency ?? movementCurrency,
       exchangeRate: exchange?.rate,
+      amountCurrency: movementCurrency,
     })
     // Apertura: títulos y precio de coste; el resto exige precio e importe.
     const invalidOperation =
@@ -205,6 +214,23 @@ export const useInvestmentStore = defineStore('investment', () => {
     const knownInstrumentId =
       financialStateStore.instruments.find(({ id }) => id === input.instrumentId)?.id ??
       findInstrumentId(computed.normalizedSymbol)
+    const imported =
+      askIfImported &&
+      importedTwin(financialStateStore.transactions, {
+        type: 'investment',
+        accountId,
+        date,
+        side,
+        instrumentId: knownInstrumentId,
+        symbol: computed.normalizedSymbol,
+        amount: computed.signedAmount,
+        fee: computed.normalizedFee,
+        movementCurrency,
+      })
+    if (imported) {
+      askIfImported(imported)
+      return false
+    }
     const id = uid('tx')
     const shortfall =
       askIfShort &&
