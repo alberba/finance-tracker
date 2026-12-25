@@ -41,6 +41,10 @@ describe('parseDecimal', () => {
     expect(parseDecimal('123.45')).toBe(123.45)
   })
 
+  it('reads the commas before a decimal point as thousands', () => {
+    expect(parseDecimal('1,250.50')).toBe(1250.5)
+  })
+
   it('takes the euro sign in a unit price, not in a quantity or a rate', () => {
     expect(parseUnitPrice('1.250,50\u00a0€')).toBe(1250.5)
     expect(parseDecimal('10 €')).toBeNaN()
