@@ -95,7 +95,6 @@ describe('tabla de activos', () => {
     const [row] = assetsTable([
       {
         ...base,
-        pending: 0,
         sync: { label: 'En la lista', tone: 'gain' },
         instruments: [
           {
@@ -122,24 +121,27 @@ describe('tabla de activos', () => {
       {
         ...base,
         id: 'a',
-        pending: 2,
         sync: { label: 'En la lista', tone: 'gain' },
-        instruments: [],
+        instruments: [
+          { id: 'nuevo', symbol: 'VWCE', type: 'etf', provider: '', linked: 2, pending: 5 },
+          { id: 'suyo', symbol: 'VWCE.DE', type: 'etf', provider: '', linked: 5, pending: 2 },
+        ],
       },
       {
         ...base,
         id: 'b',
-        pending: 0,
         sync: { label: 'Falta la lista', tone: 'warn' },
         instruments: [],
       },
-      { ...base, id: 'c', pending: 0, sync: { label: 'Sin símbolo', tone: null }, instruments: [] },
+      { ...base, id: 'c', sync: { label: 'Sin símbolo', tone: null }, instruments: [] },
     ])
     expect(table.rows.map((row) => row.warning)).toEqual([
       'Revisar 2 movimientos',
       'Falta la lista',
       '',
     ])
+    // El instrumento con más movimientos propios se queda los del otro.
+    expect(table.rows[0].link).toEqual({ instrumentId: 'suyo', count: 2 })
     expect(table.alerts).toBe(2)
     expect(table.total).toBe(3000)
   })
@@ -297,6 +299,7 @@ describe('filas móviles', () => {
       ticker: 'VWCE.DE',
       provider: 'Yahoo Finance',
       warning: '',
+      link: null,
     }
     expect(assetMeta(row)).toBe('VWCE · Yahoo Finance')
     expect(assetMeta({ ...row, warning: 'Revisar 2 movimientos' })).toBe(
