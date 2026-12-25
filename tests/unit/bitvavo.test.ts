@@ -82,6 +82,16 @@ describe('Bitvavo account history', () => {
     expect(result.incompatible.map((op) => op.externalId)).toEqual(['off-by-a-cent'])
   })
 
+  it('accepts a purchase without fee', async () => {
+    const free = { ...fixture.transactions[0], feesAmount: '0' }
+    const http = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(Response.json({ items: [free], currentPage: 1, totalPages: 1 }))
+    expect((await history(credentials, range, http)).operations).toEqual([
+      expect.objectContaining({ fee: '0', cashAmount: free.sentAmount }),
+    ])
+  })
+
   it('names a deposit instead of a vague reason', async () => {
     const deposit = {
       transactionId: 'deposit-1',
@@ -145,6 +155,12 @@ describe('Bitvavo account history', () => {
       name: 'inconsistent gross flows',
       index: 1,
       patch: { receivedAmount: '100' },
+      reason: 'La operación no cumple el contrato contable validado.',
+    },
+    {
+      name: 'a fee larger than the sale',
+      index: 1,
+      patch: { feesAmount: '58.48' },
       reason: 'La operación no cumple el contrato contable validado.',
     },
   ])('lists $name as incompatible', async ({ index, patch, reason }) => {

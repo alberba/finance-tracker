@@ -13,7 +13,7 @@ Mantiene secretos y tokens exclusivamente en servidor. Valida entradas en el lim
 
 Separa rutas HTTP, adaptadores de infraestructura y logica comprobable. Usa SQLite real en integration y dobles de prueba para fetch y APIs externas; no hagas depender los tests de red real. Anade o actualiza pruebas unitarias para cambios de contrato, persistencia o integracion y ejecuta las pruebas relevantes junto con `bun run check`.
 
-No apliques migraciones en producción, no cambies secretos y no realices acciones externas destructivas sin autorizacion explicita. Trata las migraciones como append-only salvo instruccion contraria. Respeta el limite de 1000 lineas por archivo `.ts`.
+No apliques migraciones en producción, no cambies secretos y no realices acciones externas destructivas sin autorizacion explicita. Trata las migraciones como append-only salvo instruccion contraria.
 
 No reviertas cambios ajenos ni edites UI salvo el contrato minimo solicitado.
 """

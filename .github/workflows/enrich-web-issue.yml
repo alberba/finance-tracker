@@ -44,9 +44,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          test -n "$GITHUB_WORKSPACE" || { echo 'Falta GITHUB_WORKSPACE'; exit 1; }
-          test -n "$RUNNER_TEMP" || { echo 'Falta RUNNER_TEMP'; exit 1; }
-          test -n "$ISSUE_NUMBER" || { echo 'Falta ISSUE_NUMBER'; exit 1; }
           mkdir -p .scratch/enricher
           rm -f .scratch/enricher/issue.json .scratch/enricher/body.md .scratch/enricher/comment.md .scratch/enricher/labels.txt
           # El cuerpo original se guarda fuera del workspace: el agente no puede
@@ -74,7 +71,6 @@ jobs:
         run: |
           test -n "$OPENCODE_GO_API_KEY" || { echo 'Falta el secret OPENCODE_GO_API_KEY'; exit 1; }
           test -n "$GITHUB_WORKSPACE" || { echo 'Falta GITHUB_WORKSPACE'; exit 1; }
-          test -n "$ISSUE_NUMBER" || { echo 'Falta ISSUE_NUMBER'; exit 1; }
           unset GH_TOKEN GITHUB_TOKEN
           {
             jq -r --arg n "$ISSUE_NUMBER" --arg r "$GITHUB_REPOSITORY" '"@create-issue Issue #" + $n + " de " + $r + ", que ya existe.\n\nTítulo: " + .title + "\n\nDescripción:\n\n" + .body + "\n"' .scratch/enricher/issue.json

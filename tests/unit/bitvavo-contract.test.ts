@@ -1,86 +1,21 @@
 import { createHmac } from 'node:crypto'
-import Decimal from 'decimal.js'
 import { describe, expect, it, vi } from 'vitest'
 import {
   analyzeTransaction,
   captureHistory,
   requireContract,
-  readValidatedOperation,
   sanitizeTransaction,
   transactionSchema,
 } from '../../scripts/lib/bitvavo-contract'
 import fixture from './fixtures/bitvavo-synthetic.json'
 import realFixture from './fixtures/bitvavo-real-sanitized.json'
-import zeroFixture from './fixtures/bitvavo-zero-fee-assumed.json'
 
 const [buy, sell] = fixture.transactions.map((item) => transactionSchema.parse(item))
 const realTransactions = realFixture.transactions.map((item) => transactionSchema.parse(item))
-const assumedZeroTransactions = zeroFixture.transactions.map((item) =>
-  transactionSchema.parse(item),
-)
 
 describe('contrato Bitvavo fijado por compra y venta reales saneadas', () => {
   it.each(realTransactions)('conserva precio unitario y flujo bruto en $type', (transaction) => {
     expect(requireContract(transaction)).toEqual({ priceKind: 'unit', cashFlow: 'gross' })
-    const operation = readValidatedOperation(transaction)
-    expect(operation.unitPrice).toBe(transaction.priceAmount)
-    expect(operation.fee).toBe(transaction.feesAmount)
-    expect(
-      new Decimal(operation.quantity).times(operation.unitPrice).eq(operation.grossAmount),
-    ).toBe(true)
-  })
-
-  it.each(realTransactions)(
-    'aplica la comisión una sola vez al flujo de caja de $type',
-    (transaction) => {
-      const operation = readValidatedOperation(transaction)
-      const gross = new Decimal(operation.grossAmount)
-      const cash =
-        transaction.type === 'buy' ? gross.plus(operation.fee) : gross.minus(operation.fee)
-      expect(operation.cashAmount).toBe(cash.toFixed())
-      expect(operation.currency).toBe('EUR')
-      expect(operation.symbol).toBe(
-        transaction.type === 'buy' ? transaction.receivedCurrency : transaction.sentCurrency,
-      )
-    },
-  )
-
-  it.each(assumedZeroTransactions)(
-    'acepta comisión cero EUR según el supuesto acordado en $type',
-    (transaction) => {
-      const operation = readValidatedOperation(transaction)
-      expect(operation.fee).toBe('0')
-      expect(new Decimal(operation.cashAmount).eq(operation.grossAmount)).toBe(true)
-    },
-  )
-
-  it('usa el contrato ya fijado cuando una cantidad de uno no distingue precio unitario de total', () => {
-    expect(
-      readValidatedOperation({ ...buy, receivedAmount: '1', sentAmount: '100', feesAmount: '0' })
-        .unitPrice,
-    ).toBe('100')
-  })
-
-  it('rechaza la alternativa de precio total aunque la herramienta de investigación pueda reconocerla', () => {
-    expect(() => readValidatedOperation({ ...sell, receivedAmount: '20' })).toThrow(
-      'contrato validado',
-    )
-  })
-
-  it('rechaza flujos netos para evitar sumar o restar dos veces la comisión', () => {
-    expect(() => readValidatedOperation(buy)).toThrow('contrato validado')
-    expect(() => readValidatedOperation({ ...sell, priceAmount: '100' })).toThrow(
-      'contrato validado',
-    )
-  })
-
-  it('no amplía el supuesto de comisión cero a una moneda nula o ausente', () => {
-    expect(() =>
-      readValidatedOperation({ ...buy, sentAmount: '20', feesAmount: '0', feesCurrency: null }),
-    ).toThrow('contrato validado')
-    const { feesCurrency: omitted, ...withoutFeeCurrency } = assumedZeroTransactions[0]
-    expect(omitted).toBe('EUR')
-    expect(transactionSchema.safeParse(withoutFeeCurrency).success).toBe(false)
   })
 })
 

@@ -13,6 +13,6 @@
 # - finance_tracker_reviewer: revision final transversal y de solo lectura.
 #
 # Mantener una sola capa de delegacion evita fan-out recursivo y conflictos de
-# edicion. Seis hilos permiten al agente raiz coordinar hasta cinco especialistas.
-max_threads = 6
+# edicion. Cuatro hilos: el agente raiz y los tres que admite AGENTS.md.
+max_threads = 4
 max_depth = 1

@@ -69,7 +69,6 @@ updates:
       data-auth-validation:
         patterns:
           - drizzle-orm
-          - drizzle-kit
           - zod
           - jose
           - decimal.js

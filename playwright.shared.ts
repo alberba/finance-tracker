@@ -6,12 +6,35 @@ import { tmpdir } from 'node:os'
 import { parseEnv } from 'node:util'
 import { browserConnectionOptions } from './playwright.browser'
 
+/** Specs that run only on the mobile project. */
+export const mobileSpecs = [
+  'mobile-smoke.spec.ts',
+  'neon-mobile-frame.spec.ts',
+  'neon-dashboard-mobile.spec.ts',
+  'neon-investment-mobile.spec.ts',
+  'neon-wealth-mobile.spec.ts',
+  'neon-transactions-mobile.spec.ts',
+  'neon-budget-mobile.spec.ts',
+  'neon-goals-mobile.spec.ts',
+  'neon-settings-mobile.spec.ts',
+  'neon-reports-mobile.spec.ts',
+]
+
+/** Specs that run only with `playwright.sync.config.ts`. */
+export const syncSpecs = [
+  'bitvavo.spec.ts',
+  'movement-commands.spec.ts',
+  'multi-user-isolation.spec.ts',
+  'onboarding.spec.ts',
+  'offline-sync.spec.ts',
+  'subscription-charges.spec.ts',
+  'tour.spec.ts',
+]
+
 type PlaywrightRuntimeOptions = {
   port: number
   htmlOutputFolder: string
   blobOutputDir: string
-  tag: string
-  env?: Record<string, string>
 }
 
 const isCI = Boolean(process.env.CI)
@@ -58,8 +81,6 @@ export function createPlaywrightRuntime({
   port,
   htmlOutputFolder,
   blobOutputDir,
-  tag,
-  env,
 }: PlaywrightRuntimeOptions): PlaywrightTestConfig {
   const serverPort = isCI ? port : port + worktreeOffset()
   const localBaseURL = `http://127.0.0.1:${serverPort}`
@@ -74,10 +95,8 @@ export function createPlaywrightRuntime({
   const serverCommand = `node scripts/e2e-server.mjs ${serverPort}`
 
   return {
-    tag,
     testDir: './tests/e2e',
     outputDir: `test-results-${port}`,
-    fullyParallel: false,
     globalSetup: './scripts/check-installed-dependencies.mjs',
     forbidOnly: isCI,
     failOnFlakyTests: isCI,
@@ -126,7 +145,6 @@ export function createPlaywrightRuntime({
           gracefulShutdown: { signal: 'SIGTERM', timeout: 5_000 },
           env: {
             ...serverEnv(localBaseURL),
-            ...env,
             E2E_STORAGE_PATH: storagePath,
           },
         },
