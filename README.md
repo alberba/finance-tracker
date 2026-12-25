@@ -16,6 +16,8 @@ Tracker financiero web para presupuestos, patrimonio, inversiones y objetivos.
 - Persistencia autenticada en sync; la demo conserva su estado local aislado
 - Cotizaciones server-side para instrumentos configurados y movimientos recurrentes con revisión explícita
 
+En iPhone y iPad hace falta iOS 17 o posterior: los selectores usan `popover`, que Safari no tiene antes.
+
 ## Estructura principal
 
 - `src/pages/index.astro`: página principal de Astro
