@@ -380,12 +380,16 @@ function publishRuleWritesFor(
     // change still waiting for an earlier one to settle is durable in its
     // intent and must be visible after a reload even though no command carries
     // it yet.
-    for (const view of views) {
-      if (!isUnresolvedIntent(view.intent)) continue
-      if (view.intent.failure || view.intent.discardRequested) continue
-      yield* projectFromIntent(view.intent.id)
-    }
-    for (const view of views) {
+    const projectAll = (accepted: typeof views) =>
+      Effect.forEach(
+        accepted.filter(
+          ({ intent }) => isUnresolvedIntent(intent) && !intent.failure && !intent.discardRequested,
+        ),
+        (view) => projectFromIntent(view.intent.id),
+        { discard: true },
+      )
+    yield* projectAll(views)
+    for (const [index, view] of views.entries()) {
       if (!isUnresolvedIntent(view.intent)) continue
       // A definitive failure or an explicit discard is terminal for ordering:
       // the newer accepted change may proceed, and the failure keeps its retry.
@@ -400,6 +404,8 @@ function publishRuleWritesFor(
         !after.intent.failure &&
         !after.intent.discardRequested
       ) {
+        // Publishing it has just projected it over the ones accepted after it.
+        yield* projectAll(views.slice(index + 1))
         return
       }
     }
