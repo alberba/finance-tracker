@@ -124,6 +124,7 @@ import { forgetMarket, recallQuotes, type RememberedQuote } from '../lib/client/
 import { wipeAllClientData } from '../lib/client/wipe'
 import { budgetCellKey } from '../lib/budget-cells'
 import { snapshotMonthKey } from '../lib/wealth-snapshots'
+import { UnsavedRows } from '../lib/client/unsaved-rows'
 import { quoteSourceKey } from '../domain/investment/symbol-matching'
 import { byDateThenId, useFinancialStateStore } from './financial-state'
 import {
@@ -268,6 +269,8 @@ type ShownRows = {
   ids: ReadonlySet<string>
   /** Settles once the write is in the outbox, or could not be. */
   landed: Promise<unknown>
+  /** Its rows that were not saved, by this write or by an earlier one it found on its way. */
+  unsaved: Promise<ReadonlySet<string>>
 }
 
 function shownRowId(row: State[ShownCollection][number]): string {
@@ -508,20 +511,29 @@ export const useSyncStore = defineStore('sync', () => {
    * first waits for what it references (an account, a category, an instrument) and is built from
    * the State, so a render that lands in between (the answer to an earlier command, another
    * device's change) must leave those rows as they are. Writes of the same row reach the outbox
-   * in the order they were made: each waits for the earlier ones still on their way.
+   * in the order they were made: each waits for the earlier ones still on their way, and learns
+   * which of its rows those left unsaved (`write` answers `false` when it was not saved).
    */
   async function queueShown<A>(
     collection: ShownCollection,
     ids: readonly string[],
-    write: () => Promise<A>,
+    write: (unsaved: ReadonlySet<string>) => Promise<A>,
   ): Promise<A> {
     const earlier = [...unqueuedRows].filter(
       (rows) => rows.collection === collection && ids.some((id) => rows.ids.has(id)),
     )
-    const landed = earlier.length
-      ? Promise.allSettled(earlier.map((rows) => rows.landed)).then(write)
-      : write()
-    const shown = { collection, ids: new Set(ids), landed }
+    const before = Promise.all(earlier.map((rows) => rows.unsaved)).then(
+      (rows) => new Set(rows.flatMap((unsaved) => [...unsaved])),
+    )
+    const landed = earlier.length ? before.then(write) : write(new Set())
+    const unsaved = Promise.all([
+      before,
+      landed.then(
+        (result) => result === false,
+        () => true,
+      ),
+    ]).then(([rows, failed]) => (failed ? new Set([...rows, ...ids]) : rows))
+    const shown = { collection, ids: new Set(ids), landed, unsaved }
     unqueuedRows.add(shown)
     try {
       return await landed
@@ -537,7 +549,9 @@ export const useSyncStore = defineStore('sync', () => {
     effect: Effect.Effect<A, E, ClientRuntimeServices>,
     fallback: A,
   ): Promise<A> {
-    return queueShown(collection, ids, () => runIntention(effect, fallback))
+    return queueShown(collection, ids, (unsaved) =>
+      runIntention(effect.pipe(Effect.provideService(UnsavedRows, unsaved)), fallback),
+    )
   }
 
   function identityHeaders(): Record<string, string> {

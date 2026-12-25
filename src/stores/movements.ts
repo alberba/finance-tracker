@@ -749,6 +749,7 @@ export const useMovementsStore = defineStore('movements', () => {
           showToast(SUBSCRIPTION_NOT_SAVED)
         }
       }
+      return saved
     })
     return saved
   }

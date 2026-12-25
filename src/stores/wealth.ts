@@ -73,16 +73,12 @@ export const useWealthStore = defineStore('wealth', () => {
         }
       })
     })
-    // Saving what it already holds sends nothing.
-    const published =
-      known && !changes.length
-        ? Promise.resolve(true)
-        : useSyncStore().publishShown(
-            'wealthSnapshots',
-            [snapshotMonthKey(targetYear, targetMonth)],
-            publishWealthSnapshotSave(snapshotId, changes, known),
-            false,
-          )
+    const published = useSyncStore().publishShown(
+      'wealthSnapshots',
+      [snapshotMonthKey(targetYear, targetMonth)],
+      publishWealthSnapshotSave(snapshotId, changes, known),
+      false,
+    )
     return confirmSaved(published, {
       saved: saved ?? `Snapshot de ${formatMonthName(targetMonth).toLowerCase()} guardado.`,
       failed: 'No se pudo guardar el mes. Inténtalo de nuevo.',

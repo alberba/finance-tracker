@@ -10,7 +10,9 @@ import {
   syncUpsertByKey,
   type IntentionError,
 } from './command-mapping'
+import { snapshotMonthKey } from '../wealth-snapshots'
 import type { ClientRuntimeServices } from './runtime'
+import { nothingToSend } from './unsaved-rows'
 
 /**
  * Publishes the balances of `edits` for the live snapshot with this id, as a domain intention
@@ -30,6 +32,7 @@ export function publishWealthSnapshotSave(
     const snapshot = liveSnapshot(id)
     if (!snapshot) return true
     const { version, year, month } = snapshot
+    if (known && !edits.length) return yield* nothingToSend(snapshotMonthKey(year, month))
     const { currency } = useFinancialStateStore().state
     const balanceChanges: BalanceChange[] = edits.map((edit) => ({
       accountId: edit.id,

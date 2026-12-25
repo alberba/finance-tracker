@@ -94,6 +94,7 @@ import {
   type PendingCreateMatch,
 } from './outbox'
 import type { ClientRuntimeServices } from './runtime'
+import { nothingToSend } from './unsaved-rows'
 import type { ClientStorageError } from './storage'
 
 type JsonRecord = Record<string, unknown>
@@ -323,7 +324,7 @@ export function syncChanges(
   { patch, ...context }: FieldChanges & EditContext,
   version?: number,
 ): Effect.Effect<boolean, IntentionError, ClientRuntimeServices> {
-  if (Object.keys(patch).length === 0) return Effect.succeed(true)
+  if (Object.keys(patch).length === 0) return nothingToSend(localId)
   return syncUpdate(entityType, localId, patch, version, context)
 }
 

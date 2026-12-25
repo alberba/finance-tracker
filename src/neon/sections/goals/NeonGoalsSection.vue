@@ -164,7 +164,12 @@ async function create(
 }
 
 async function update(id: string, input: Omit<Goal, 'id' | 'key'>): Promise<void> {
-  if (await goalsStore.updateSavingGoal(id, input)) formOpen.value = false
+  if (submitting.value) return
+  submitting.value = true
+  const saved = await goalsStore
+    .updateSavingGoal(id, input)
+    .finally(() => (submitting.value = false))
+  if (saved) formOpen.value = false
 }
 
 const removeOpen = ref(false)

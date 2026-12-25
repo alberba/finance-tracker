@@ -193,8 +193,11 @@ function refreshSelected(id: string): void {
 
 async function toggleActive(): Promise<void> {
   const subscription = selected.value
-  if (!subscription) return
-  await movementsStore.setSubscriptionActive(subscription.id, !subscription.active)
+  if (!subscription || saving.value) return
+  saving.value = true
+  await movementsStore
+    .setSubscriptionActive(subscription.id, !subscription.active)
+    .finally(() => (saving.value = false))
   refreshSelected(subscription.id)
 }
 
