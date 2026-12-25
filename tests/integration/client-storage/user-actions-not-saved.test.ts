@@ -435,3 +435,25 @@ it('lo que falló sigue sin darse por guardado aunque otra edición posterior s�
 
   expect(await Promise.all([later, repeated])).toEqual([true, false])
 })
+
+it('la edición que llega mientras se lee lo guardado no deja en pantalla la que falló', async () => {
+  vi.spyOn(useSyncStore(), 'enqueueCommandEffect').mockReturnValueOnce(Effect.succeed(null))
+  const paused = useMovementsStore().setSubscriptionActive('cine', false)
+  let renamed: Promise<boolean> | undefined
+  const { transaction } = IDBDatabase.prototype
+  vi.spyOn(IDBDatabase.prototype, 'transaction').mockImplementation(function (
+    this: IDBDatabase,
+    stores,
+    mode,
+  ) {
+    if (this.name.includes('outbox')) renamed ??= editedSubscription({ name: 'Circo' })
+    return transaction.call(this, stores, mode)
+  })
+
+  expect(await paused).toBe(false)
+
+  expect(await renamed).toBe(true)
+  await vi.waitFor(() =>
+    expect(shown().subscriptions).toMatchObject([{ name: 'Circo', active: true }]),
+  )
+})

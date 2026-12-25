@@ -616,8 +616,7 @@ export const useSyncStore = defineStore('sync', () => {
    * fields: once queued, a second pass takes the lost one off the screen.
    */
   async function repaintSaved(): Promise<void> {
-    if (unqueuedRows.size)
-      void Promise.allSettled([...unqueuedRows].map(({ landed }) => landed)).then(repaintSaved)
+    const onTheirWay = new Set(unqueuedRows)
     try {
       if (readModel) return await runEffect(renderReadModel())
       const unloaded = shownUnloaded
@@ -633,6 +632,11 @@ export const useSyncStore = defineStore('sync', () => {
       )
     } catch (error) {
       lastError.value = errorMessage(error, 'No se pudo leer lo guardado.')
+    } finally {
+      // Also those that arrived while the queue was being read.
+      for (const rows of unqueuedRows) onTheirWay.add(rows)
+      if (onTheirWay.size)
+        void Promise.allSettled([...onTheirWay].map(({ landed }) => landed)).then(repaintSaved)
     }
   }
 
