@@ -357,4 +357,55 @@ describe('TWR sin aportaciones guardadas: el flujo sale de los movimientos', () 
     })
     expectTwr(state, 2, [0, 0, 0])
   })
+
+  it.each([
+    {
+      name: 'se queda en ella y no es una caída',
+      marked: [],
+      trades: [trade('2026-01-10', 1000)],
+      allocations: [{ accountId: 'broker', amount: 500 }],
+      closes: [{ fund: 1000 }, { fund: 1000 }],
+    },
+    {
+      // The purchase explains the broker's 200 €, never the 100 € that went into the marked cash.
+      name: 'su compra no tapa lo aportado a una cuenta marcada',
+      marked: ['cash'],
+      trades: [trade('2026-01-10', 1000), trade('2026-02-10', 200, { accountId: 'broker' })],
+      allocations: [
+        { accountId: 'broker', amount: 200 },
+        { accountId: 'cash', amount: 100 },
+      ],
+      closes: [
+        { fund: 1000, cash: 500 },
+        { fund: 1200, cash: 600 },
+      ],
+    },
+  ])('lo aportado a una cuenta sin marcar: $name', ({ marked, trades, allocations, closes }) => {
+    const flow = allocations.reduce((sum, { amount }) => sum + amount, 0)
+    const state = stateOf({
+      accounts: [
+        { kind: 'cash', id: 'bank', name: 'Banco', openingBalance: 9000 },
+        { kind: 'cash', id: 'broker', name: 'MyInvestor', openingBalance: 0 },
+        { kind: 'cash', id: 'cash', name: 'Efectivo', openingBalance: 500 },
+        { kind: 'investment', id: 'fund', name: 'Fondo', openingBalance: 0 },
+      ],
+      twrLiquidityAccountIds: marked,
+      transactions: trades,
+      contributions: [
+        {
+          id: 'c-02',
+          date: '2026-02-10',
+          amount: flow,
+          portfolioDate: '2026-02-10',
+          portfolioValue: 1000,
+          flow,
+          flowAllocations: allocations,
+          flowSource: 'allocations',
+          warnings: [],
+        },
+      ],
+      wealthSnapshots: [close('2026-01', closes[0]), close('2026-02', closes[1])],
+    })
+    expectTwr(state, 2, [0, 0, 0])
+  })
 })

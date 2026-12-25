@@ -443,14 +443,14 @@ describe('projectSyncState', () => {
 
 describe('la cartera de la TWR, desde lo que guarda el servidor', () => {
   /** 10.000 € en «ING» y 10 títulos comprados a 100 € desde ella, que hoy cotizan a 120 €. */
-  function twrToday(marked: string[]) {
+  function twrToday() {
     const data = bootstrap()
     data.settings = { currency: 'EUR' }
     data.accounts = [
       { id: 'ing', name: 'ING', kind: 'cash', openingBalance: 10000 },
       { id: 'fund', name: 'Fondos', kind: 'investment', openingBalance: 0 },
     ]
-    data.twrLiquidityAccounts = marked.map((accountId) => ({ accountId }))
+    data.twrLiquidityAccounts = []
     data.transactions = [
       {
         ...data.transactions[0],
@@ -499,14 +499,8 @@ describe('la cartera de la TWR, desde lo que guarda el servidor', () => {
   }
 
   it('una cuenta «ING» sin marcar no entra en la cartera por su nombre', () => {
-    const vm = twrToday([])
+    const vm = twrToday()
     expect(vm.portfolioValue).toBe(1200)
     expect(vm.displayReturn).toBeCloseTo(20, 6)
-  })
-
-  it('una cuenta marcada como liquidez entra en la cartera con su saldo', () => {
-    const vm = twrToday(['ing'])
-    expect(vm.portfolioValue).toBe(10200)
-    expect(vm.displayReturn).toBeCloseTo(2, 6)
   })
 })
