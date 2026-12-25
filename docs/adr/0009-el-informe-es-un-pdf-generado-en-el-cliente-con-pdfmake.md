@@ -24,4 +24,8 @@ Consecuencias que no se ven en el código:
   informe y se precarga en el service worker tras el arranque para que funcione offline.
 - `tagged: true` de pdfmake no genera un PDF accesible: el árbol de estructura queda vacío.
   Aceptamos esa limitación; ninguna candidata la resuelve.
-- Los emojis y los caracteres fuera del juego latino no se representan con estas fuentes.
+- El recorte dejó vacíos los glifos de algunas ligaduras («tt», «ft», «--») y los paréntesis que
+  Manrope ajusta junto a una cifra. El documento apaga `liga` y `calt` para no usarlos.
+- Los emojis y los caracteres fuera del juego latino básico no se representan con estas fuentes:
+  tampoco letras como Ł, ő, ş o ř ni el signo ₿. El repositorio solo guarda los WOFF2 de ese mismo
+  juego (`public/fonts`), así que ampliarlo exige volver a los TTF completos.

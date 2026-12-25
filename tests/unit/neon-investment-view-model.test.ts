@@ -472,6 +472,19 @@ describe('accountRows y sortByKey', () => {
     ])
     expect(sortLabel('change', 'asc')).toBe('% cambio · menor a mayor')
   })
+
+  it.each([
+    ['asc', ['baja', 'sube', 'sin dato']],
+    ['desc', ['sube', 'baja', 'sin dato']],
+  ] as const)('por cambio (%s), la cuenta sin porcentaje va al final', (direction, order) => {
+    const [row] = accountRows(withdrawn()).filter(({ change }) => change === '—')
+    const rows = [
+      { ...row, id: 'sin dato' },
+      { ...row, id: 'baja', changeValue: -5 },
+      { ...row, id: 'sube', changeValue: 5 },
+    ]
+    expect(sortByKey(rows, 'change', direction, (item) => item).map(({ id }) => id)).toEqual(order)
+  })
 })
 
 describe('feeRows', () => {

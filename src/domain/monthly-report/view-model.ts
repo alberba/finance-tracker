@@ -47,8 +47,8 @@ export interface MonthlyReportCategoryRow {
   category: string
   count: number
   amount: number
-  /** Share of the type's total, 0–100. */
-  share: number
+  /** Share of what the categories above zero add up to, 0–100; null for a net refund. */
+  share: number | null
 }
 
 export interface MonthlyReportMovementRow {
@@ -126,17 +126,14 @@ function categoryRows(
     row.amount += Number(tx.amount || 0)
     byCategory.set(category, row)
   })
-  const rows = Array.from(byCategory, ([category, row]) => ({ category, ...row })).filter(
-    (row) => row.amount > 0,
-  )
-  const total = rows.reduce((sum, row) => sum + row.amount, 0)
+  const rows = Array.from(byCategory, ([category, row]) => ({
+    category,
+    count: row.count,
+    amount: round2(row.amount),
+  })).filter((row) => row.amount !== 0)
+  const total = rows.reduce((sum, row) => sum + Math.max(0, row.amount), 0)
   return rows
-    .map((row) => ({
-      category: row.category,
-      count: row.count,
-      amount: round2(row.amount),
-      share: total > 0 ? (row.amount / total) * 100 : 0,
-    }))
+    .map((row) => ({ ...row, share: row.amount > 0 ? (row.amount / total) * 100 : null }))
     .sort((a, b) => b.amount - a.amount || a.category.localeCompare(b.category, 'es'))
 }
 

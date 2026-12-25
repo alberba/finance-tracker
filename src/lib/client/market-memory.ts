@@ -1,6 +1,7 @@
 import type { ExchangeRate, ExchangeRates } from '../../domain/investment/exchange-rates'
 import type { InstrumentCloses } from '../../domain/investment/month-end-prices'
 import type { Quote } from '../../scripts/types'
+import { hasSignedOut } from './signed-out'
 
 /**
  * The last market data this device saw, per user: what the screens draw at once
@@ -25,6 +26,7 @@ function read(userId: string, key: string): unknown {
 }
 
 function write(userId: string, key: string, value: unknown): void {
+  if (hasSignedOut(userId)) return
   try {
     localStorage.setItem(`${PREFIX}${userId}:${key}`, JSON.stringify(value))
   } catch {
@@ -103,7 +105,7 @@ export function rememberQuotes(
   if (userId) write(userId, 'quotes', quotes)
 }
 
-/** Deletes everything remembered for a user who signs out. */
+/** Deletes everything remembered for a user. */
 export function forgetMarket(userId: string): void {
   try {
     const own = `${PREFIX}${userId}:`
