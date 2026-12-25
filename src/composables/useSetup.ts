@@ -1,11 +1,13 @@
 import { computed, watch } from 'vue'
 
+import { isProviderGoverned } from '../domain/transactions/provenance'
 import { isDemoMode } from '../scripts/demo-mode'
 import { useFinancialStateStore } from '../stores/financial-state'
 import { useSettingsStore, type SettingsPatch } from '../stores/settings'
 import { useSyncStore } from '../stores/sync'
 import { useUiStore } from '../stores/ui'
 import { useFinanceReady } from './useFinanceReady'
+import type { State } from '../scripts/types'
 
 /** «Listo», the wizard's last step; 0 is «Cómo empiezas». */
 export const SETUP_LAST_STEP = 6
@@ -67,8 +69,21 @@ export function useSetup() {
 }
 
 /**
- * Opens the wizard on the user's first visit, and after a restored backup
- * reloads the page on «Listo». Mounted once, by the workspace.
+ * Whether the user has already got past the wizard without finishing it: the tour only starts once
+ * it is closed, and by hand a movement is only added outside it. An older version did not open it
+ * again after a reload, so there are users like this, and it must not come back to them.
+ */
+function movedOn(state: State): boolean {
+  return (
+    state.tourDesktopSeen ||
+    state.tourMobileSeen ||
+    state.transactions.some((movement) => !isProviderGoverned(movement))
+  )
+}
+
+/**
+ * Opens the wizard on the user's first visit, and again on its step after a
+ * reload half way or a restored backup. Mounted once, by the workspace.
  */
 export function useSetupAutoOpen(): void {
   const financial = useFinancialStateStore()
@@ -87,7 +102,10 @@ export function useSetupAutoOpen(): void {
       uiStore.setupSettled = true
       if (completed.value) return
       const { onboardingPresented, onboardingDismissed } = financial.state
-      if (onboardingPresented && (step.value !== SETUP_LAST_STEP || onboardingDismissed)) return
+      if (onboardingPresented) {
+        if (onboardingDismissed) return
+        if (step.value !== SETUP_LAST_STEP && movedOn(financial.state)) return
+      }
       uiStore.setupOpen = true
       if (onboardingPresented) return
       void useSettingsStore().applySettingsPatch({ onboardingPresented: true })
