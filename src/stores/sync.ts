@@ -175,18 +175,6 @@ interface SyncCommandResult {
 /** A decoded Movement row plus whether its provider owns its financial fields. */
 export type ServerTransactionRow = DecodedTransaction & { providerGoverned: boolean }
 
-/** Explicit canonical ids returned by one command outcome (#658). */
-function resultResolution(result: SyncCommandResult): CommandResolution | undefined {
-  if (result.resolution) return result.resolution
-  if (typeof result.occurrenceId === 'string' && result.occurrenceId) {
-    return {
-      occurrenceId: result.occurrenceId,
-      transactionId: result.transactionId ?? null,
-    }
-  }
-  return undefined
-}
-
 /**
  * The resolution a command outcome can adopt: only explicit canonical fields
  * of a pending occurrence command, and never a derived id. A fulfilled
@@ -198,7 +186,7 @@ function adoptableResolution(
   result: SyncCommandResult,
 ): CommandResolution | undefined {
   if (!('entityType' in command) || command.entityType !== 'pendingMovement') return undefined
-  const resolution = resultResolution(result)
+  const resolution = result.resolution
   if (!resolution) return undefined
   if (result.status === 'applied' || result.status === 'noop') return resolution
   if (result.status === 'conflict' && resolution.transactionId) return resolution
@@ -1470,12 +1458,7 @@ export const useSyncStore = defineStore('sync', () => {
           const data = command.data as { id?: unknown; instrumentId?: unknown }
           return data.id === instrumentId || data.instrumentId === instrumentId
         }
-        if (command.action === 'remove')
-          return command.entityId === instrumentId || command.entityId === trackingId
-        return (
-          command.action === 'update' &&
-          (command.entityId === instrumentId || command.entityId === trackingId)
-        )
+        return command.entityId === instrumentId || command.entityId === trackingId
       })
       return match
         ? {

@@ -7,7 +7,7 @@ import { activeEntities } from '../lib/finance-core'
 import { newId } from '../lib/client/ids'
 import type { State } from '../scripts/types'
 
-type FinanceStoreStatus = 'idle' | 'loading' | 'saving' | 'error'
+type FinanceStoreStatus = 'idle' | 'error'
 
 /**
  * The empty state the store holds before the session or the demo replaces it
@@ -93,7 +93,6 @@ export const useFinancialStateStore = defineStore('financial-state', () => {
   const accounts = computed(() => state.value.accounts)
   const cashAccounts = computed(() => accountsOfKind(state.value.accounts, 'cash'))
   const investmentAccountsList = computed(() => accountsOfKind(state.value.accounts, 'investment'))
-  const liabilityAccounts = computed(() => accountsOfKind(state.value.accounts, 'liability'))
   const transactions = computed(() => state.value.transactions)
   const subscriptions = computed(() => state.value.subscriptions)
   /** Every budget cell, of every year (#609); a year's plan is derived from it. */
@@ -162,7 +161,6 @@ export const useFinancialStateStore = defineStore('financial-state', () => {
     accounts,
     cashAccounts,
     investmentAccounts: investmentAccountsList,
-    liabilityAccounts,
     transactions,
     subscriptions,
     budgetCells,
