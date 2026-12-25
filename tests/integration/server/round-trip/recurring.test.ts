@@ -3,6 +3,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useFinancialStateStore } from '../../../../src/stores/financial-state'
 import { useMovementsStore } from '../../../../src/stores/movements'
 import { useRecurringStore } from '../../../../src/stores/recurring'
+import { assertBackupRestorable } from '../../../../src/lib/server/data-backup'
+import type { TestDatabase } from '../setup'
 import { startRoundTrip, type RoundTrip } from './harness'
 import { pendingMovements as pendingRows } from '../../../../src/db/schema'
 import { runWithDb } from '../../../../src/db/database'
@@ -14,6 +16,54 @@ import { materializeDueOccurrences } from '../../../../src/lib/server/recurring/
 
 const showToast = vi.hoisted(() => vi.fn())
 vi.mock('../../../../src/scripts/toast', () => ({ showToast }))
+
+/** A monthly purchase and its due occurrence, which lacks `missing` as the oldest ones may. */
+async function seedIncompletePurchase(
+  db: TestDatabase['db'],
+  userId: string,
+  missing: 'destinationAccountId' | 'instrumentId',
+): Promise<void> {
+  const accounts = await import('../../../../src/db/repositories/accounts')
+  const market = await import('../../../../src/db/repositories/market')
+  const broker = await runWithDb(
+    db,
+    accounts.create(userId, {
+      name: 'Bróker',
+      kind: 'investment',
+      currency: 'EUR',
+      openingBalance: 0,
+    }),
+  )
+  const link = await runWithDb(
+    db,
+    market.createUserInstrument(userId, { symbol: 'VWCE', type: 'etf', currency: 'EUR' }),
+  )
+  const purchase = {
+    type: 'investment',
+    accountId: broker.id,
+    destinationAccountId: broker.id,
+    instrumentId: link.instrumentId,
+    amount: 100,
+    currency: 'EUR',
+    side: 'buy',
+    units: 1,
+    unitPrice: 100,
+  }
+  const rule = await runWithDb(
+    db,
+    rules.create(userId, { ...purchase, name: 'Compra VWCE', frequency: 'monthly' }),
+  )
+  await runWithDb(
+    db,
+    pendingMovements.create(userId, {
+      ...purchase,
+      recurringRuleId: rule.id,
+      dueDate: '2026-02-01',
+      description: 'Compra VWCE',
+    }),
+  )
+  await db.update(pendingRows).set({ [missing]: null })
+}
 
 describe('round trip: recurring rules and pending movements', () => {
   let trip: RoundTrip | undefined
@@ -27,6 +77,22 @@ describe('round trip: recurring rules and pending movements', () => {
     vi.unstubAllEnvs()
     delete (window as Window & { __FINANCE_TODAY__?: string }).__FINANCE_TODAY__
   })
+
+  it.each(['destinationAccountId', 'instrumentId'] as const)(
+    'saltar una compra pendiente sin %s la cierra y deja empezar de cero',
+    async (missing) => {
+      trip = await startRoundTrip((db, userId) => seedIncompletePurchase(db, userId, missing))
+      const restorable = () => assertBackupRestorable(trip!.testDb.db, trip!.userId)
+      await expect(restorable()).rejects.toThrow('Faltaría: movimientos por confirmar (1).')
+      const [pending] = useFinancialStateStore().state.pendingMovements
+
+      await useRecurringStore().skipPending(pending.id)
+
+      expect((await trip.reload()).pendingMovements).toMatchObject([{ status: 'skipped' }])
+      expect(await trip.pending()).toEqual([])
+      await expect(restorable()).resolves.toBeUndefined()
+    },
+  )
 
   it('refreshes hydrated migrated rows without recreating them', async () => {
     Object.assign(window, { __FINANCE_TODAY__: '2026-10-01' })
