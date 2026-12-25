@@ -105,8 +105,10 @@ import {
   applyPendingCommands,
   applyRemoteChanges,
   emptyReadModel,
+  heldSettings,
   holdsSameRows,
   parseSyncBootstrap,
+  settingsStillHold,
   stillHolds,
   SYNC_COLLECTIONS,
   type RemoteChange,
@@ -411,6 +413,8 @@ export const useSyncStore = defineStore('sync', () => {
   let advancesDue = false
   /** The day whose due charges are already made: with the app open, the next one brings its own. */
   let chargedOn = ''
+  /** The same for the rules. Opening the app generates its own once it has loaded (`app.ts`). */
+  let rulesRefreshedOn = ''
   let stopConnection: (() => void) | null = null
   let recheckingSession = false
 
@@ -964,6 +968,7 @@ export const useSyncStore = defineStore('sync', () => {
         advancesDue = false
         yield* refreshLoadedSubscriptions(readModel)
       }
+      if (readModel && rulesRefreshedOn !== todayISO()) yield* refreshLoadedRules()
     })
   }
 
@@ -1081,6 +1086,7 @@ export const useSyncStore = defineStore('sync', () => {
       // server-confirmed resolution before publishing their movement (#658).
       await run(resumeIntents({ publishPendingConfirmations: false }))
       installConnectionWatcher()
+      rulesRefreshedOn = todayISO()
       await syncNow({ full: true })
       initialized = true
     })()
@@ -1199,6 +1205,16 @@ export const useSyncStore = defineStore('sync', () => {
         useMovementsStore(ownPinia).refreshSubscriptions(recoveredSubscriptionIds, droppedAdvances),
       )
       chargedOn = day
+    })
+  }
+
+  /** Generates the occurrences that fell due since the last time. */
+  function refreshLoadedRules(): SyncEffect<void> {
+    return Effect.gen(function* () {
+      const day = todayISO()
+      const { useRecurringStore } = yield* Effect.promise(() => import('./recurring'))
+      yield* Effect.promise(() => useRecurringStore(ownPinia).refreshPending())
+      rulesRefreshedOn = day
     })
   }
 
@@ -1811,7 +1827,7 @@ export const useSyncStore = defineStore('sync', () => {
    * Cuts the batch before a change to a charge, budget cell or snapshot created in it: the server
    * may answer that create with the row another device stored, and the change must go to that one.
    * Also before a second change to the same version of a row, which goes on top of the first
-   * (`appliedEdits`).
+   * (`appliedEdits`), and before a second one to the settings, compared with what the first left.
    */
   function beforeDependentChange(entries: OutboxEntry[]): OutboxEntry[] {
     const created = new Set<unknown>()
@@ -1823,6 +1839,10 @@ export const useSyncStore = defineStore('sync', () => {
         (isSubscriptionCharge(entry) || NATURAL_KEYS[command.entityType])
       ) {
         created.add(command.data.id)
+      }
+      if (command.action === 'settingsUpdate') {
+        if (edited.has('settings')) return true
+        edited.add('settings')
       }
       if (!('entityId' in command)) return false
       const edit = JSON.stringify([command.entityType, command.entityId, command.baseVersion])
@@ -1872,6 +1892,7 @@ export const useSyncStore = defineStore('sync', () => {
       if (peeked.length === 0) {
         // Another tab sent what this one was waiting for.
         sayVersionNotice()
+        if (pendingCount.value > 0) yield* refreshIntentState()
         return
       }
       if (userId.value !== sendingUserId || runtime !== sendingRuntime) return
@@ -1987,6 +2008,18 @@ export const useSyncStore = defineStore('sync', () => {
               appliedEdits.push({
                 entityType: command.entityType,
                 entityId: command.entityId,
+                baseVersion: command.baseVersion,
+                version: (result.entity as { version: number }).version,
+              })
+            }
+            if (
+              command.action === 'settingsUpdate' &&
+              command.baseVersion !== undefined &&
+              result.entity
+            ) {
+              appliedEdits.push({
+                entityType: 'userSettings',
+                entityId: '',
                 baseVersion: command.baseVersion,
                 version: (result.entity as { version: number }).version,
               })
@@ -2130,18 +2163,18 @@ export const useSyncStore = defineStore('sync', () => {
             // ADR 0003 for the settings singleton: rebase over the server's
             // version instead of leaving the entry queued, where a stale
             // `baseVersion` would conflict forever.
-            // Two settings changes queued back to back (the setup wizard
-            // saves one per step) both read the same cached version, so the
-            // later one conflicts with this device's own earlier one. When
-            // the server is at the version this device already holds,
-            // nobody else touched the settings: reapply without the notice.
-            const cached = yield* getCachedSettings<{ version?: unknown } | null>()
-            const others =
-              result.currentVersion === undefined || cached?.version !== result.currentVersion
+            // This device's own earlier change is no conflict (`appliedEdits`). The answer does
+            // not bring the settings: they are the read model's, pulled before sending.
+            const combined =
+              entry.reapplied !== 'replaced' &&
+              entry.seen !== undefined &&
+              readModel !== null &&
+              readModel.settings?.version === result.currentVersion &&
+              settingsStillHold(readModel, entry.seen)
             retries.push({
               seq: entry.seq,
               baseVersion: result.currentVersion ?? command.baseVersion,
-              reapplied: others ? 'replaced' : entry.reapplied,
+              reapplied: combined ? 'combined' : 'replaced',
             })
           }
         } else {
@@ -2389,6 +2422,18 @@ export const useSyncStore = defineStore('sync', () => {
       const settings = yield* getCachedSettings<{ version?: unknown } | null>()
       const version = settings?.version
       return typeof version === 'number' ? version : null
+    })
+  }
+
+  /** What the settings in `patch` held here, with what is still queued (`OutboxEntry.seen`). */
+  function seenSettingsEffect(
+    patch: Record<string, unknown>,
+  ): SyncEffect<Record<string, unknown> | undefined, ClientStorageError> {
+    return Effect.gen(function* () {
+      if (!isReady() || !readModel) return undefined
+      const queued = (yield* listOutbox()).map(({ command }) => command)
+      const settings = queued.filter(({ action }) => action === 'settingsUpdate')
+      return heldSettings(applyPendingCommands(readModel, settings), patch)
     })
   }
 
@@ -2645,6 +2690,7 @@ export const useSyncStore = defineStore('sync', () => {
     discardIntentEffect,
     deleteIntentEffect,
     getSettingsVersionEffect,
+    seenSettingsEffect,
     peekPendingCreateEffect,
     confirmedRuleVersion,
     peekPendingCreateIdEffect,

@@ -189,6 +189,32 @@ test.describe('Datos', () => {
     await expect(tracker.transactionsSection.getByText(MOVEMENT).first()).toBeVisible()
   })
 
+  test('una copia guardada con otra codificación se rechaza y no cambia los datos', async ({
+    page,
+    tracker,
+  }) => {
+    await seedMovement(page)
+    const backup = await (await page.request.get('/api/data/export')).json()
+    backup.accounts[0].name = 'Cuenta nómina'
+    await tracker.openData()
+    await section(page)
+      .getByRole('button', { name: /Importar/ })
+      .click()
+    await section(page)
+      .locator('#import-json')
+      .setInputFiles({
+        name: 'copia.json',
+        mimeType: 'application/json',
+        buffer: Buffer.from(JSON.stringify(backup), 'latin1'),
+      })
+    await section(page).getByRole('button', { name: 'Sustituir mis datos' }).click()
+
+    await expect(tracker.toast).toContainText('guardado con otra codificación')
+    const { accounts, transactions } = await readScenarioState(page)
+    expect(accounts.map(({ name }) => name).join()).not.toMatch(/\ufffd|nómina/)
+    expect(transactions.map(({ description }) => description)).toContain(MOVEMENT)
+  })
+
   test('muestra lo que espera en la cola sin conexión y lo envía al sincronizar', async ({
     page,
     context,

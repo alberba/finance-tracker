@@ -5,7 +5,7 @@ import { defineStore } from 'pinia'
 
 import { buildTransactionsCsv } from '../domain/data/view-model'
 import { useToast } from '../composables/useToast'
-import { fetchBackup, restoreBackup } from '../lib/client/data-backup'
+import { decodeBackup, fetchBackup, restoreBackup } from '../lib/client/data-backup'
 import { downloadBlob } from '../lib/client/download'
 import { readJson, sendRequest, type ClientHttp } from '../lib/client/http'
 import { runClientHttp } from '../lib/client/runtime'
@@ -92,50 +92,54 @@ export const useDataStore = defineStore('data', () => {
 
   /** Resolves to whether the copy was restored; the toast already says why not. */
   async function importJson(file: File): Promise<boolean> {
-    if (backsUpServerData) {
-      return restoreJson(file)
+    let content: string | null
+    try {
+      content = decodeBackup(await file.arrayBuffer())
+    } catch {
+      showToast('No se pudo importar el archivo.')
+      return false
     }
-    return new Promise((resolve) => {
-      const reader = new FileReader()
-      reader.onload = () => {
-        try {
-          const data = JSON.parse(String(reader.result || '{}'))
-          const {
-            onboardingPresented,
-            onboardingDismissed,
-            onboardingCompleted,
-            onboardingStep,
-            tourDesktopSeen,
-            tourMobileSeen,
-          } = financialStateStore.state
-          financialStateStore.replaceState({
-            // A demo export is a whole State; the empty state only fills
-            // fields a file from before the server model may not carry.
-            ...createEmptyState(),
-            ...data,
-            onboardingPresented,
-            onboardingDismissed,
-            onboardingCompleted,
-            onboardingStep,
-            tourDesktopSeen,
-            tourMobileSeen,
-          })
-          showToast('JSON importado correctamente.')
-          resolve(true)
-        } catch {
-          showToast('No se pudo importar el archivo.')
-          resolve(false)
-        }
-      }
-      reader.onerror = () => {
-        showToast('No se pudo importar el archivo.')
-        resolve(false)
-      }
-      reader.readAsText(file, 'utf-8')
-    })
+    if (content === null) {
+      showToast(
+        'No se pudo importar: el archivo está dañado o guardado con otra codificación. Usa la copia original.',
+      )
+      return false
+    }
+    return backsUpServerData ? restoreJson(content) : restoreInDemo(content)
   }
 
-  async function restoreJson(file: File): Promise<boolean> {
+  function restoreInDemo(content: string): boolean {
+    try {
+      const data = JSON.parse(content || '{}')
+      const {
+        onboardingPresented,
+        onboardingDismissed,
+        onboardingCompleted,
+        onboardingStep,
+        tourDesktopSeen,
+        tourMobileSeen,
+      } = financialStateStore.state
+      financialStateStore.replaceState({
+        // A demo export is a whole State; the empty state only fills
+        // fields a file from before the server model may not carry.
+        ...createEmptyState(),
+        ...data,
+        onboardingPresented,
+        onboardingDismissed,
+        onboardingCompleted,
+        onboardingStep,
+        tourDesktopSeen,
+        tourMobileSeen,
+      })
+      showToast('JSON importado correctamente.')
+      return true
+    } catch {
+      showToast('No se pudo importar el archivo.')
+      return false
+    }
+  }
+
+  async function restoreJson(content: string): Promise<boolean> {
     // Commands still queued point at rows the restore is about to delete:
     // send them first, and refuse while any remain (offline).
     const syncStore = useSyncStore()
@@ -144,7 +148,7 @@ export const useDataStore = defineStore('data', () => {
       showToast('Envía tus cambios pendientes antes de importar.')
       return false
     }
-    const result = await runClientHttp(restoreBackup(await file.text()))
+    const result = await runClientHttp(restoreBackup(content))
     if (!result.ok) {
       showToast(`No se pudo importar: ${result.error}`)
       return false

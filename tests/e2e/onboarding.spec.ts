@@ -199,6 +199,31 @@ test.describe('Puesta en marcha (sync)', () => {
     }
   })
 
+  test('recargar a medias lo reabre en su paso, y el recorrido espera a que se cierre', async ({
+    page,
+    context,
+  }) => {
+    await initialize(context.request)
+    const tracker = new FinanceTrackerPage(page, { preserveSetup: true, preserveTour: true })
+    await tracker.goto()
+    await setup(page).getByRole('button', { name: 'Empezar de cero' }).click()
+    await next(page)
+    await expect(title(page)).toHaveText('Tus cuentas')
+    await expectSettings(context.request, { onboardingPresented: 1, onboardingStep: 2 })
+
+    await tracker.reload()
+    await expect(title(page)).toHaveText('Tus cuentas')
+    const tour = page.locator('[data-tour-state]')
+    await expect(tour).toHaveAttribute('data-tour-state', 'waiting')
+    await setup(page).getByRole('button', { name: 'Ahora no' }).first().click()
+    await expect(tour).toHaveAttribute('data-tour-state', 'open')
+    await page.getByRole('button', { name: 'Saltar el recorrido' }).click()
+    await expectSettings(context.request, { onboardingDismissed: 1, tourDesktopSeen: 1 })
+
+    await tracker.reload()
+    await expect(tour).toHaveAttribute('data-tour-state', 'idle')
+    await expect(setup(page)).toBeHidden()
+  })
   test('restaurar una copia lleva a «Listo» con los datos importados', async ({
     page,
     context,

@@ -126,6 +126,11 @@ se ha combinado solo si la fila del servidor conserva lo que se veía en los cam
 (`OutboxEntry.seen`, `stillHolds`); si no, que se ha aplicado sobre una versión más reciente. Los comandos
 de una intención o de un vínculo no se mueven así; los reconstruye su dueño.
 
+**Los ajustes siguen la misma regla.** Son una sola fila, y cada cambio lleva solo los que toca: si
+otro dispositivo cambió uno distinto quedan los dos. Como el servidor no devuelve la fila en ese
+conflicto, `seen` se compara con el modelo de lectura, recién descargado (`settingsStillHold`), y por
+eso los cambios de ajustes viajan de uno en uno.
+
 **El calendario de una suscripción viaja entero.** Si la persona cambia la frecuencia, el inicio o el
 próximo cobro, van los tres. El avance que hace la app sola manda solo las fechas y va marcado
 (`OutboxEntry.automatic`): si choca con otro cambio se descarta y se recalcula en cuanto llega
