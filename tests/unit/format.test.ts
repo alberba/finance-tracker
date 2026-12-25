@@ -31,20 +31,20 @@ const NBSP = ' '
 
 describe('formatMoney', () => {
   it('formatea en es-ES con dos decimales y el símbolo al final', () => {
-    expect(formatMoney(15850)).toBe(`15.850,00${NBSP}€`)
-    expect(formatMoney(3.5)).toBe(`3,50${NBSP}€`)
+    expect(formatMoney(15850, 'EUR')).toBe(`15.850,00${NBSP}€`)
+    expect(formatMoney(3.5, 'EUR')).toBe(`3,50${NBSP}€`)
   })
 
   it('agrupa siempre los miles, también con cuatro cifras', () => {
-    expect(formatMoney(1234.5)).toBe(`1.234,50${NBSP}€`)
+    expect(formatMoney(1234.5, 'EUR')).toBe(`1.234,50${NBSP}€`)
   })
 
   it('marca las pérdidas con el menos tipográfico', () => {
-    expect(formatMoney(-1234.5)).toBe(`${MINUS}1.234,50${NBSP}€`)
+    expect(formatMoney(-1234.5, 'EUR')).toBe(`${MINUS}1.234,50${NBSP}€`)
   })
 
   it('no muestra −0 cuando el redondeo deja cero', () => {
-    expect(formatMoney(-0.001)).toBe(`0,00${NBSP}€`)
+    expect(formatMoney(-0.001, 'EUR')).toBe(`0,00${NBSP}€`)
   })
 
   it('usa la moneda que se le pasa', () => {
@@ -52,8 +52,8 @@ describe('formatMoney', () => {
   })
 
   it('trata lo que no es número como cero', () => {
-    expect(formatMoney(undefined)).toBe(`0,00${NBSP}€`)
-    expect(formatMoney('abc')).toBe(`0,00${NBSP}€`)
+    expect(formatMoney(undefined, 'EUR')).toBe(`0,00${NBSP}€`)
+    expect(formatMoney('abc', 'EUR')).toBe(`0,00${NBSP}€`)
   })
 
   it('cae a un formato plano si la moneda no es válida', () => {
@@ -63,20 +63,20 @@ describe('formatMoney', () => {
 
 describe('formatCompactMoney', () => {
   it('abrevia miles y millones para los ejes', () => {
-    expect(formatCompactMoney(1234)).toBe(`1,2${NBSP}mil${NBSP}€`)
-    expect(formatCompactMoney(2_500_000)).toBe(`2,5${NBSP}M${NBSP}€`)
-    expect(formatCompactMoney(950)).toBe(`950${NBSP}€`)
+    expect(formatCompactMoney(1234, 'EUR')).toBe(`1,2${NBSP}mil${NBSP}€`)
+    expect(formatCompactMoney(2_500_000, 'EUR')).toBe(`2,5${NBSP}M${NBSP}€`)
+    expect(formatCompactMoney(950, 'EUR')).toBe(`950${NBSP}€`)
   })
 })
 
 describe('formatAxisMoney', () => {
   it('añade decimales solo si dos marcas distintas saldrían iguales', () => {
-    expect(formatAxisMoney([6500, 7000, 7500])).toEqual([
+    expect(formatAxisMoney([6500, 7000, 7500], 'EUR')).toEqual([
       `6,5${NBSP}mil${NBSP}€`,
       `7${NBSP}mil${NBSP}€`,
       `7,5${NBSP}mil${NBSP}€`,
     ])
-    expect(formatAxisMoney([6500, 6520, 6540])).toEqual([
+    expect(formatAxisMoney([6500, 6520, 6540], 'EUR')).toEqual([
       `6,5${NBSP}mil${NBSP}€`,
       `6,52${NBSP}mil${NBSP}€`,
       `6,54${NBSP}mil${NBSP}€`,
@@ -129,7 +129,7 @@ describe('formatAveragePrice', () => {
     [0.0123456, '0,01235'],
     [0.00001234, '0,00001234'],
   ])('redondea %s con menos decimales cuanto mayor es el precio', (value, text) => {
-    expect(formatAveragePrice(value)).toBe(`${text}${NBSP}€`)
+    expect(formatAveragePrice(value, 'EUR')).toBe(`${text}${NBSP}€`)
   })
 })
 
@@ -146,9 +146,9 @@ describe('formatHeldUnits', () => {
 
 describe('formatUnitPrice', () => {
   it('conserva hasta doce decimales en el precio por título', () => {
-    expect(formatUnitPrice(0.00001234)).toBe(`0,00001234${NBSP}€`)
-    expect(formatUnitPrice(0.000000000001)).toBe(`0,000000000001${NBSP}€`)
-    expect(formatUnitPrice(130)).toBe(`130,00${NBSP}€`)
+    expect(formatUnitPrice(0.00001234, 'EUR')).toBe(`0,00001234${NBSP}€`)
+    expect(formatUnitPrice(0.000000000001, 'EUR')).toBe(`0,000000000001${NBSP}€`)
+    expect(formatUnitPrice(130, 'EUR')).toBe(`130,00${NBSP}€`)
   })
 
   it('cae a un formato plano si la moneda no es válida', () => {
@@ -158,12 +158,12 @@ describe('formatUnitPrice', () => {
 
 describe('formatSignedMoney', () => {
   it('antepone + a las ganancias y el menos tipográfico a las pérdidas', () => {
-    expect(formatSignedMoney(374.59)).toBe(`+374,59${NBSP}€`)
-    expect(formatSignedMoney(-12)).toBe(`${MINUS}12,00${NBSP}€`)
+    expect(formatSignedMoney(374.59, 'EUR')).toBe(`+374,59${NBSP}€`)
+    expect(formatSignedMoney(-12, 'EUR')).toBe(`${MINUS}12,00${NBSP}€`)
   })
 
   it('deja el cero sin signo', () => {
-    expect(formatSignedMoney(0)).toBe(`0,00${NBSP}€`)
+    expect(formatSignedMoney(0, 'EUR')).toBe(`0,00${NBSP}€`)
   })
 })
 

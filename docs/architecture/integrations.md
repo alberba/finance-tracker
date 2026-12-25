@@ -292,7 +292,7 @@ bunx vitest run tests/integration/server/api/reconciliation.test.ts
 # Bitvavo y sus fronteras
 bunx vitest run tests/integration/server/bitvavo.test.ts tests/integration/server/bitvavo-sync.test.ts tests/integration/server/bitvavo-migration.test.ts
 bunx vitest run tests/unit/bitvavo-contract.test.ts
-bun run test:e2e:bitvavo
+bun run test:e2e:sync tests/e2e/bitvavo.spec.ts
 
 # Documentación y cambios
 bun run check:docs

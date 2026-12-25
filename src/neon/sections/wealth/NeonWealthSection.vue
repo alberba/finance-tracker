@@ -46,7 +46,7 @@ useScreenDiagnostic('wealth', () => {
       ? view
       : buildWealthViewModel(financial.state, month, financial.year, undefined, today.value)
   const groups =
-    home && !desktopFrame.value && screens.tab === 'accounts'
+    home && !desktopFrame.value
       ? period.groups.filter((group) => screens.filter === 'all' || group.kind === screens.filter)
       : period.groups
   const rows = groups.flatMap((group) => group.rows)
@@ -59,7 +59,7 @@ useScreenDiagnostic('wealth', () => {
     subview: home
       ? desktopFrame.value
         ? 'home'
-        : screens.tab
+        : 'accounts'
       : desktopFrame.value
         ? 'months'
         : screens.monthsView,

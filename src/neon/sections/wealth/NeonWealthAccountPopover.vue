@@ -47,7 +47,6 @@ const anchor = computed(() =>
     :kicker="detail.group"
     :anchor="anchor"
     rows="[data-wealth-account]"
-    data-wealth-detail
     @opened="body?.focusPicked()"
   >
     <NeonWealthAccountBody ref="body" v-model:picked="picked" :detail="detail" />

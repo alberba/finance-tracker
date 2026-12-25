@@ -170,7 +170,7 @@ describe('selected goal', () => {
 
   it('reads the arrival at the amount on the slider and offers the amount that arrives on time', () => {
     // 2.350 left over the 5 months to March: 470 € a month.
-    expect(selectedGoal(japan, 250, NOW)).toMatchObject({
+    expect(selectedGoal(japan, 250, NOW, 'EUR')).toMatchObject({
       arrival: 'ago 2027',
       verdict: '5 meses tarde',
       late: true,
@@ -178,7 +178,7 @@ describe('selected goal', () => {
       max: 950,
       action: { label: 'Subir a 470\u00a0€', amount: 470 },
     })
-    expect(selectedGoal(japan, 470, NOW)).toMatchObject({
+    expect(selectedGoal(japan, 470, NOW, 'EUR')).toMatchObject({
       arrival: 'mar 2027',
       verdict: 'Justo a tiempo',
       action: null,
@@ -186,7 +186,7 @@ describe('selected goal', () => {
   })
 
   it('offers to lower an amount above what the deadline needs', () => {
-    expect(selectedGoal(japan, 600, NOW)).toMatchObject({
+    expect(selectedGoal(japan, 600, NOW, 'EUR')).toMatchObject({
       verdict: 'A tiempo',
       action: { label: 'Bajar a 470\u00a0€', amount: 470 },
     })
@@ -199,16 +199,16 @@ describe('selected goal', () => {
         [saving('2026-01-05', 'Viaje', 500)],
       ),
     )
-    expect(selectedGoal(trip, 100, NOW).action).toMatchObject({ amount: 500 })
-    expect(selectedGoal(trip, 500, NOW)).toMatchObject({ late: true, action: null })
+    expect(selectedGoal(trip, 100, NOW, 'EUR').action).toMatchObject({ amount: 500 })
+    expect(selectedGoal(trip, 500, NOW, 'EUR')).toMatchObject({ late: true, action: null })
     // It reads «500 €» too.
-    expect(selectedGoal(trip, 499.6, NOW).action).toBeNull()
-    expect(selectedGoal(trip, 500.4, NOW).action).toBeNull()
+    expect(selectedGoal(trip, 499.6, NOW, 'EUR').action).toBeNull()
+    expect(selectedGoal(trip, 500.4, NOW, 'EUR').action).toBeNull()
   })
 
   it('keeps the top of the slider within the monthly maximum', () => {
     const [bike] = goalPlans(state([goal('Bici', 1e30, { targetYear: 2027, targetMonth: 3 })], []))
-    expect(selectedGoal(bike, 1e30, NOW).max).toBe(MAX_MONTHLY)
+    expect(selectedGoal(bike, 1e30, NOW, 'EUR').max).toBe(MAX_MONTHLY)
   })
 
   it('clamps an amount between zero and its limit', () => {
@@ -220,7 +220,7 @@ describe('selected goal', () => {
 
   it('has no amount to offer without a deadline', () => {
     const [bike] = goalPlans(state([goal('Bici', 1000)], []))
-    expect(selectedGoal(bike, 0, NOW)).toMatchObject({
+    expect(selectedGoal(bike, 0, NOW, 'EUR')).toMatchObject({
       verdict: 'No avanza',
       action: null,
       max: 100,
@@ -238,6 +238,7 @@ describe('split of the monthly saving', () => {
       { [ids['Fondo de emergencia']]: 400, [ids['Viaje a Japón']]: 470, [ids.Coche]: 150 },
       1200,
       NOW,
+      'EUR',
     )
 
     expect(view.rows.map(({ name, line, late }) => ({ name, line, late }))).toEqual([
@@ -256,7 +257,7 @@ describe('split of the monthly saving', () => {
   })
 
   it('warns when the shares add up to more than is saved', () => {
-    const view = splitView(plans, { [ids.Coche]: 1300 }, 1200, NOW)
+    const view = splitView(plans, { [ids.Coche]: 1300 }, 1200, NOW, 'EUR')
     expect(view.rest).toEqual({
       label: 'Repartes más de lo que ahorras',
       amount: '100\u00a0€',
@@ -295,25 +296,25 @@ describe('monthly saving and a new goal', () => {
   })
 
   it('says what a new goal needs a month and whether it fits', () => {
-    expect(newGoalFit(3800, 18, 300)).toEqual({
+    expect(newGoalFit(3800, 18, 300, 'EUR')).toEqual({
       needed: 212,
       text: 'Te cabe: tu presupuesto deja 300\u00a0€ libres al mes.',
       fits: true,
     })
-    expect(newGoalFit(3800, 18, 150)).toEqual({
+    expect(newGoalFit(3800, 18, 150, 'EUR')).toEqual({
       needed: 212,
       text: 'No te cabe: tu presupuesto deja 150\u00a0€ libres al mes y faltan 62\u00a0€.',
       fits: false,
     })
-    expect(newGoalFit(0, 18, 150)).toBeNull()
+    expect(newGoalFit(0, 18, 150, 'EUR')).toBeNull()
   })
 
   it('refuses a target above the maximum', () => {
-    expect(newGoalFit(MAX_TARGET + 1, 18, 300)).toMatchObject({ needed: 0, fits: false })
+    expect(newGoalFit(MAX_TARGET + 1, 18, 300, 'EUR')).toMatchObject({ needed: 0, fits: false })
   })
 
   it('does not judge the fit when the budget sets nothing aside for saving', () => {
-    expect(newGoalFit(3800, 18, null)).toEqual({
+    expect(newGoalFit(3800, 18, null, 'EUR')).toEqual({
       needed: 212,
       text: 'Tu presupuesto no reserva ahorro este mes.',
       fits: true,

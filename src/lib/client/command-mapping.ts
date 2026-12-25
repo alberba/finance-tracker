@@ -104,15 +104,6 @@ type JsonRecord = Record<string, unknown>
 export type IntentionError = InvalidCommandError | ClientStorageError
 
 /**
- * Predicate over a row: it selects a cached entity out of the local cache,
- * and separately matches a still-queued `create`'s payload. One type because
- * it is one concept — the identity the client can address an entity by,
- * before and after the server acknowledges it — and before/after forms of the
- * same entity always agree.
- */
-export type EntityMatch = PendingCreateMatch
-
-/**
  * Creates still landing in this tab's outbox, by user/entity/id. The value
  * is a latch several effects can wait on (#624, #625): it completes with
  * the created id (or `null` when the create could not be queued) as soon as
@@ -131,16 +122,14 @@ function entityCreateKey(
 }
 
 /** Matches a still-queued `create` by the identity the client gave it. */
-function identityMatch(id: string): EntityMatch {
+function identityMatch(id: string): PendingCreateMatch {
   return (entity) => entity.id === id
 }
 
 function warn(entityType: SyncEntityType, localId: string, verb: string): void {
-  if (typeof console !== 'undefined') {
-    console.warn(
-      `[sync] No se pudo ${verb} "${entityType}" (id local "${localId}"): todavía no se ha sincronizado con el servidor.`,
-    )
-  }
+  console.warn(
+    `[sync] No se pudo ${verb} "${entityType}" (id local "${localId}"): todavía no se ha sincronizado con el servidor.`,
+  )
 }
 
 /** Enqueues an `update` addressed by id with the version the intention carries. */
@@ -183,8 +172,6 @@ function enqueueRemove(
  * it is a no-op instead of a duplicate. In the demo the same create lands in
  * its local queue and is never sent (#606).
  *
- * `data.id` wins over the `id` argument when the caller already minted one
- * (e.g. a category that another command in the same batch has to reference).
  * A typed queueing failure (`InvalidCommandError`/`ClientStorageError`)
  * fails this effect; the store action running it decides how to show it.
  */
@@ -194,8 +181,7 @@ export function syncCreate(
   data: JsonRecord,
 ): Effect.Effect<boolean, IntentionError, ClientRuntimeServices> {
   const syncStore = useSyncStore()
-  const entityId = typeof data.id === 'string' && data.id ? data.id : id
-  const key = entityCreateKey(syncStore.userId, entityType, entityId)
+  const key = entityCreateKey(syncStore.userId, entityType, id)
   return Effect.gen(function* () {
     const alreadyCreating = pendingEntityCreates.get(key)
     if (alreadyCreating) {
@@ -208,17 +194,14 @@ export function syncCreate(
     // An already-acknowledged id is the server's idempotent `noop` on replay.
     const exit = yield* Effect.exit(
       Effect.gen(function* () {
-        const queuedId = yield* syncStore.peekPendingCreateIdEffect(
-          entityType,
-          identityMatch(entityId),
-        )
+        const queuedId = yield* syncStore.peekPendingCreateIdEffect(entityType, identityMatch(id))
         if (queuedId) return queuedId
         const entry = yield* syncStore.enqueueCommandEffect({
           action: 'create',
           entityType,
-          data: { ...data, id: entityId },
+          data: { ...data, id },
         })
-        return entry ? entityId : null
+        return entry ? id : null
       }),
     )
     yield* Deferred.succeed(deferred, exit._tag === 'Success' ? exit.value : null)
@@ -362,7 +345,7 @@ const upsertTurn = Semaphore.makeUnsafe(1)
 export function syncUpsertByKey(
   entityType: SyncEntityType,
   existing: { id: string; version: number } | null,
-  matches: EntityMatch,
+  matches: PendingCreateMatch,
   data: JsonRecord,
   updateData: JsonRecord = data,
   context?: EditContext,

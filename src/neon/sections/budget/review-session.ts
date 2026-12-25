@@ -63,7 +63,7 @@ export function useReviewSession() {
   const categories = computed(() => {
     if (!position.value) return []
     if ((applied.value || saving.value) && appliedCategories.value) return appliedCategories.value
-    return reviewCategories(rows.value, position.value, plans.value)
+    return reviewCategories(rows.value, position.value, view.value.currency, plans.value)
   })
   const monthName = computed(() => (position.value ? formatMonthName(position.value.closed) : ''))
   const monthLower = computed(() => monthName.value.toLowerCase())
@@ -79,8 +79,8 @@ export function useReviewSession() {
     { flush: 'sync' },
   )
   const totals = computed(() => reviewTotals(categories.value, decisions))
-  const changes = computed(() => reviewChanges(categories.value, decisions))
-  const summary = computed(() => reviewSummary(categories.value))
+  const changes = computed(() => reviewChanges(categories.value, decisions, view.value.currency))
+  const summary = computed(() => reviewSummary(categories.value, view.value.currency))
   const canApply = computed(
     () => from.value !== null && changes.value.length > 0 && !applied.value && !saving.value,
   )

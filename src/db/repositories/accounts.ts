@@ -218,35 +218,6 @@ async function removeSql(
   return deleted.length > 0
 }
 
-async function bulkInsertSql(
-  db: Db,
-  userId: string,
-  inputs: CreateAccountInput[],
-): Promise<AccountRow[]> {
-  if (inputs.length === 0) {
-    return []
-  }
-  const now = nowIso()
-  const rows = await db
-    .insert(accounts)
-    .values(
-      inputs.map((input) => ({
-        ...clientIdentity(input.id),
-        userId,
-        name: input.name,
-        kind: input.kind,
-        currency: input.currency,
-        openingBalanceMinor: toMinorUnits(input.openingBalance, input.currency),
-        isArchived: toFlag(input.isArchived),
-        isManualClose: toFlag(input.isManualClose),
-        createdAt: now,
-        updatedAt: now,
-      })),
-    )
-    .returning()
-  return rows.map(toAccountRow)
-}
-
 // -- categories ---------------------------------------------------------------
 
 export interface CreateCategoryInput {
@@ -503,7 +474,6 @@ export const get = lift(getSql)
 export const create = lift(createSql)
 export const update = lift(updateSql)
 export const remove = lift(removeSql)
-export const bulkInsert = lift(bulkInsertSql)
 export const listCategoriesByUser = lift(listCategoriesByUserSql)
 export const getCategory = lift(getCategorySql)
 export const createCategory = lift(createCategorySql)
@@ -512,5 +482,4 @@ export const removeCategory = lift(removeCategorySql)
 export const bulkInsertCategories = lift(bulkInsertCategoriesSql)
 export const listTwrLiquidityAccountsByUser = lift(listTwrLiquidityAccountsByUserSql)
 export const createTwrLiquidityAccount = lift(createTwrLiquidityAccountSql)
-export const bulkInsertTwrLiquidityAccounts = lift(bulkInsertTwrLiquidityAccountsSql)
 export const replaceTwrLiquidityAccounts = lift(replaceTwrLiquidityAccountsSql)

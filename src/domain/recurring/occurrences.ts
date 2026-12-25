@@ -65,11 +65,6 @@ export function getDueOccurrences(rule: RecurringRule, today: string): string[] 
 }
 
 export function getNextRuleDate(rule: RecurringRule, today: string): string | null {
-  const due = getDueOccurrences(rule, today)
-  if (due.length > 0) {
-    return nextOccurrenceDate(rule, due[due.length - 1])
-  }
-
   const candidate = normalizeFirstOccurrenceDate(
     rule,
     rule.nextOccurrenceDate && rule.nextOccurrenceDate >= rule.startDate

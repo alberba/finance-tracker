@@ -329,4 +329,37 @@ describe('regla recurrente — fases durables y reanudación (#493)', () => {
     })
     expect(await readCommands()).toHaveLength(3)
   })
+
+  it('un cambio descartado a medias no bloquea las ocurrencias siguientes de su regla', async () => {
+    setupState()
+    const syncStore = await startSync()
+    await seedRefs()
+    const recurring = useRecurringStore()
+    expect(await recurring.addRule(ruleInput())).toBe(true)
+    const [created] = await readIntents()
+    await syncStore.completeIntentStep(created.intent.id, 'rule')
+    await syncStore.discardIntent(created.intent.id)
+    expect((await readIntents())[0].intent.state).toBe('partial')
+    expect(await readCommands()).toEqual([])
+
+    clock.__FINANCE_TODAY__ = '2026-04-15'
+    await recurring.refreshPending('2026-04-15')
+
+    expect(pendingCreates(await readCommands()).length).toBeGreaterThan(0)
+  })
+
+  it('un cambio ya confirmado deja de guardarse en el dispositivo', async () => {
+    setupState()
+    const syncStore = await startSync()
+    await seedRefs()
+    expect(await useRecurringStore().addRule(ruleInput())).toBe(true)
+    const [created] = await readIntents()
+    for (const { step } of created.steps) {
+      await syncStore.completeIntentStep(created.intent.id, step)
+    }
+
+    await syncStore.runEffect(resumeRecurringRuleWrites())
+
+    expect(await readIntents()).toEqual([])
+  })
 })

@@ -504,7 +504,6 @@ export const useMarketStore = defineStore('market', () => {
     fxRates,
     missingRates,
     errorMessage,
-    lastRefreshAt,
     addInstrument,
     addInstrumentLocal,
     ensureInstrument,
@@ -520,7 +519,6 @@ export const useMarketStore = defineStore('market', () => {
     linkExistingMovements,
     refreshQuotes,
     refreshMissingRates,
-    tickClock,
     startClock,
   }
 })

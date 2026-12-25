@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 
+import { useMoneyFormatter } from '../../../composables/useMoneyFormatter'
 import type { Month } from '../../../lib/month'
 import type { BudgetType } from '../../../scripts/types'
 import NeonBudgetPlanEditor from './NeonBudgetPlanEditor.vue'
@@ -29,6 +30,7 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ plan: [categoryId: string] }>()
 
+const { currency } = useMoneyFormatter()
 const editing = ref<string | null>(null)
 
 function keyOf(categoryId: string, month: Month): string {
@@ -172,7 +174,7 @@ function figureClass(tone: 'gain' | 'loss' | null, actual: number | null): strin
                   :title="
                     row.total.actual === null
                       ? undefined
-                      : signed(row.total.actual - row.total.planDone)
+                      : signed(row.total.actual - row.total.planDone, currency)
                   "
                   >{{ row.total.actual === null ? '—' : whole(row.total.actual) }}</span
                 >

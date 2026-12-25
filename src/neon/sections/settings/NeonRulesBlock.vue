@@ -4,6 +4,7 @@ import { computed, ref } from 'vue'
 import { useAccountRequirement } from '../../../composables/useAccountRequirement'
 import { useMovementDetailRequest } from '../../../composables/useMovementDetailRequest'
 import { useSectionNavigation } from '../../../composables/useSectionNavigation'
+import { baseCurrencyOf } from '../../../domain/investment/exchange-rates'
 import { useFinancialStateStore } from '../../../stores/financial-state'
 import { useRecurringStore } from '../../../stores/recurring'
 import NeonButton from '../../ui/NeonButton.vue'
@@ -34,6 +35,7 @@ const investmentRules = computed(() =>
     recurringStore.rules,
     financialStateStore.state.accounts,
     financialStateStore.state.categories,
+    baseCurrencyOf(financialStateStore.state),
   ),
 )
 const NAME_BUTTON =

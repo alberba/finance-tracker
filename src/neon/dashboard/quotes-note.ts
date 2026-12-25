@@ -6,9 +6,7 @@ import { formatTime } from '../../lib/format'
 import { useMarketStore } from '../../stores/market'
 
 export interface QuotesNote {
-  /** The full note of the Inversiones card. */
-  text: string
-  /** The short one of a row («cotización de las 17:35»). */
+  /** «cotización de las 17:35». */
   short: string
   late: boolean
 }
@@ -26,14 +24,12 @@ export function useQuotesNote(): ComputedRef<QuotesNote | null> {
     if (!summary) return null
     if (summary.status !== 'fresh') {
       return {
-        text: 'Cotizaciones retrasadas: se muestra el último precio válido',
         short: 'cotizaciones retrasadas',
         late: true,
       }
     }
     const time = formatTime(summary.latest)
     return {
-      text: `Cotizaciones de las ${time} · pueden ir con retraso`,
       short: `cotización de las ${time}`,
       late: false,
     }

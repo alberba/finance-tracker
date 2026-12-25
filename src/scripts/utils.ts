@@ -17,11 +17,6 @@ export function slug(value: unknown): string {
   )
 }
 
-export function parseIntSafe(value: unknown, fallback: number): number {
-  const n = parseInt(String(value ?? ''), 10)
-  return Number.isFinite(n) ? n : fallback
-}
-
 export function parseFloatSafe(value: unknown, fallback: number): number {
   const n = parseFloat(String(value ?? '').replace(',', '.'))
   return Number.isFinite(n) ? n : fallback
@@ -58,30 +53,9 @@ export function isValidISODate(value: unknown): boolean {
   return parseISODate(value) !== null
 }
 
-export function clamp(value: number, min: number, max: number): number {
-  return Math.min(Math.max(value, min), max)
-}
-
 export function todayISO(now = new Date()): string {
   const year = now.getFullYear()
   const month = String(now.getMonth() + 1).padStart(2, '0')
   const day = String(now.getDate()).padStart(2, '0')
   return `${year}-${month}-${day}`
-}
-
-export function clone<T>(value: T): T {
-  return structuredClone(value)
-}
-
-export function escapeHtml(input: unknown): string {
-  return String(input ?? '')
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;')
-    .replaceAll("'", '&#39;')
-}
-
-export function escapeAttr(input: unknown): string {
-  return escapeHtml(input)
 }

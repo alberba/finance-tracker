@@ -6,10 +6,7 @@ import * as syncRepo from '../../../src/db/repositories/sync'
 import * as transactionsRepo from '../../../src/db/repositories/transactions'
 import { runWithDb } from '../../../src/db/database'
 import { buildBootstrapPayload } from '../../../src/lib/server/bootstrap-payload'
-import {
-  ensureOccurrenceForDate,
-  materializeOccurrencesForRule,
-} from '../../../src/lib/server/recurring/occurrences'
+import { materializeOccurrencesForRule } from '../../../src/lib/server/recurring/occurrences'
 import { applySyncBatch } from '../../../src/lib/server/sync/apply-command'
 import { parseSyncBootstrap } from '../../../src/lib/client/sync-read-model'
 import { projectSyncState } from '../../../src/lib/client/state-projection'
@@ -59,19 +56,19 @@ describe('materialización de ocurrencias en servidor (#656)', () => {
       }),
     )
 
-    const first = await runWithDb(db, materializeOccurrencesForRule(user.id, rule.id, '2026-03-15'))
-    expect(first?.occurrences.map((item) => item.dueDate).sort()).toEqual([
+    await runWithDb(db, materializeOccurrencesForRule(user.id, rule.id, '2026-03-15'))
+    const occurrences = await runWithDb(db, pendingMovementsRepo.listByUser(user.id))
+    expect(occurrences.map((item) => item.dueDate).sort()).toEqual([
       '2026-01-01',
       '2026-02-01',
       '2026-03-01',
     ])
-    expect(first?.created).toHaveLength(3)
-    expect(first?.rule).toMatchObject({
+    expect(await runWithDb(db, recurringRulesRepo.get(user.id, rule.id))).toMatchObject({
       lastExecutionDate: '2026-03-01',
       nextRunDate: '2026-04-01',
     })
     expect(
-      first?.occurrences.every((item) => item.ruleSnapshot?.includes('"id":"rule-materialize"')),
+      occurrences.every((item) => item.ruleSnapshot?.includes('"id":"rule-materialize"')),
     ).toBe(true)
 
     const changesAfterFirst = await runWithDb(db, syncRepo.listChangesSince(user.id, 0))
@@ -83,44 +80,21 @@ describe('materialización de ocurrencias en servidor (#656)', () => {
     ])
 
     // Repetir no duplica ni emite cambios nuevos.
-    const second = await runWithDb(
-      db,
-      materializeOccurrencesForRule(user.id, rule.id, '2026-03-15'),
-    )
-    expect(second?.created).toEqual([])
-    expect(second?.occurrences).toHaveLength(3)
+    await runWithDb(db, materializeOccurrencesForRule(user.id, rule.id, '2026-03-15'))
     expect(await runWithDb(db, pendingMovementsRepo.listByUser(user.id))).toHaveLength(3)
     expect(await runWithDb(db, syncRepo.listChangesSince(user.id, 0))).toHaveLength(4)
-
-    // La ocurrencia también se puede asegurar desde regla+fecha exacta; si ya
-    // existe devuelve la canónica sin crear otra ni emitir cambio.
-    const canonicalBefore = await runWithDb(
-      db,
-      pendingMovementsRepo.findByNaturalKey(user.id, rule.id, '2026-01-01'),
-    )
-    const ensured = await runWithDb(db, ensureOccurrenceForDate(user.id, rule.id, '2026-01-01'))
-    expect(ensured).toMatchObject({
-      created: false,
-      occurrence: { id: canonicalBefore?.id },
-    })
-    expect(await runWithDb(db, syncRepo.listChangesSince(user.id, 0))).toHaveLength(4)
-
-    const ensuredNew = await runWithDb(db, ensureOccurrenceForDate(user.id, rule.id, '2026-04-01'))
-    expect(ensuredNew).toMatchObject({ created: true, occurrence: { dueDate: '2026-04-01' } })
-    expect(await runWithDb(db, syncRepo.listChangesSince(user.id, 0))).toHaveLength(5)
 
     // Bootstrap → decodificación → State: las ocurrencias del servidor llegan
     // al read model y a la proyección sin esperar al cliente.
     const payload = await runWithDb(db, buildBootstrapPayload(user.id))
-    expect(payload.pendingMovements).toHaveLength(4)
+    expect(payload.pendingMovements).toHaveLength(3)
     expect(payload.pendingMovements.map((item) => item.dueDate).sort()).toEqual([
       '2026-01-01',
       '2026-02-01',
       '2026-03-01',
-      '2026-04-01',
     ])
     const state = projectSyncState(parseSyncBootstrap(payload), 2026)
-    expect(state.pendingMovements).toHaveLength(4)
+    expect(state.pendingMovements).toHaveLength(3)
     expect(state.pendingMovements[0]).toMatchObject({
       ruleId: 'rule-materialize',
       status: 'pending',

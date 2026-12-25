@@ -47,11 +47,6 @@ export class MarketQuoteError extends Data.TaggedError('MarketQuoteError')<{
 
 type MarketFailure = MarketProviderError | MarketQuoteError
 
-interface EdgeCache {
-  match(request: Request): Promise<Response | undefined>
-  put(request: Request, response: Response): Promise<void>
-}
-
 export function loadMarketQuote(
   request: MarketQuoteRequest,
   env: MarketDataEnv,
@@ -122,16 +117,9 @@ function loadAndCacheQuote(
   env: MarketDataEnv,
 ): Effect.Effect<Quote, MarketFailure, Http> {
   return Effect.gen(function* () {
-    const edgeCached = yield* readEdgeCache(cacheKey)
-    if (edgeCached) {
-      memoryCache.set(cacheKey, { expiresAt: cacheExpiry(env), quote: edgeCached })
-      return edgeCached
-    }
-
     const { provider, raw } = yield* fetchProviderQuote(instrument, env)
     const quote = normalizeProviderQuote(instrument, raw, env, provider)
     memoryCache.set(cacheKey, { expiresAt: cacheExpiry(env), quote })
-    yield* writeEdgeCache(cacheKey, quote, readNumber(env.MARKET_QUOTE_CACHE_SECONDS, 120))
     return quote
   })
 }
@@ -274,7 +262,7 @@ function normalizeProviderQuote(
   instrument: Instrument,
   raw: unknown,
   env: MarketDataEnv,
-  provider = resolveProvider(instrument, env),
+  provider: string,
 ): Quote {
   const response = asRecord(raw)
   const fetchedAt = new Date().toISOString()
@@ -284,34 +272,23 @@ function normalizeProviderQuote(
   if (provider === 'morningstar') {
     return normalizeMorningstarQuote(instrument, response, env, fetchedAt)
   }
-  const providerRow =
-    provider === 'coingecko'
-      ? Object.values(response).find((value) => typeof value === 'object' && value !== null)
-      : response[instrument.symbol.toLowerCase()]
-  const row = asRecord(providerRow || response)
-  const currencyKey = (instrument.currency || 'usd').toLowerCase()
-  const price = readNumber(
-    row.price ?? row.close ?? row[currencyKey] ?? row[`${currencyKey}_price`],
-    NaN,
+  const row = asRecord(
+    Object.values(response).find((value) => typeof value === 'object' && value !== null) ??
+      response,
   )
+  const currencyKey = (instrument.currency || 'usd').toLowerCase()
+  // `?? undefined`: a `null` from the provider is a missing value, not a zero.
+  const price = readNumber(row[currencyKey] ?? undefined, NaN)
   if (!Number.isFinite(price) || price < 0)
     throw new Error('El proveedor no devolvió un precio válido')
-  const previousClose = readOptionalNumber(row.previous_close ?? row.previousClose)
-  const changePercent = readOptionalNumber(
-    row.percent_change ??
-      row.changePercent ??
-      row[`${currencyKey}_24h_change`] ??
-      row.usd_24h_change,
-  )
-  const timestamp = normalizeTimestamp(
-    row.datetime ?? row.timestamp ?? toMs(row.last_updated_at) ?? fetchedAt,
-  )
+  const changePercent = readOptionalNumber(row[`${currencyKey}_24h_change`] ?? undefined)
+  const timestamp = normalizeTimestamp(toMs(row.last_updated_at) ?? fetchedAt)
   const stale =
     Date.now() - Date.parse(timestamp) > readNumber(env.MARKET_QUOTE_STALE_MINUTES, 15) * 60_000
   return {
     instrumentId: instrument.id,
     price,
-    currency: String(row.currency || instrument.currency || 'EUR')
+    currency: String(instrument.currency || 'EUR')
       .toUpperCase()
       .slice(0, 3),
     timestamp,
@@ -320,8 +297,8 @@ function normalizeProviderQuote(
     source: provider,
     status: stale ? 'stale' : 'fresh',
     isStale: stale,
-    previousClose,
-    changePercent: changePercent ?? calculateChangePercent(price, previousClose),
+    previousClose: null,
+    changePercent,
   }
 }
 
@@ -511,53 +488,6 @@ function buildCacheKey(instrument: Instrument): string {
     instrument.market,
     instrument.currency,
   ].join(':')
-}
-
-function readEdgeCache(cacheKey: string): Effect.Effect<Quote | null> {
-  const cache = getEdgeCache()
-  if (!cache) return Effect.succeed(null)
-  return Effect.tryPromise({
-    try: async () => {
-      const response = await cache.match(cacheRequest(cacheKey))
-      if (!response) return null
-      const value = (await response.json()) as Quote
-      return value?.instrumentId ? value : null
-    },
-    catch: () => null,
-  }).pipe(Effect.catchCause(() => Effect.succeed(null)))
-}
-
-function writeEdgeCache(
-  cacheKey: string,
-  quote: Quote,
-  maxAgeSeconds: number,
-): Effect.Effect<void> {
-  const cache = getEdgeCache()
-  if (!cache) return Effect.void
-  return Effect.tryPromise({
-    try: async () => {
-      await cache.put(
-        cacheRequest(cacheKey),
-        new Response(JSON.stringify(quote), {
-          headers: {
-            'Content-Type': 'application/json',
-            'Cache-Control': `max-age=${maxAgeSeconds}`,
-          },
-        }),
-      )
-    },
-    catch: () => undefined,
-  }).pipe(Effect.ignore)
-}
-
-function getEdgeCache(): EdgeCache | null {
-  const cachesValue = (globalThis as typeof globalThis & { caches?: { default?: EdgeCache } })
-    .caches
-  return cachesValue?.default || null
-}
-
-function cacheRequest(cacheKey: string): Request {
-  return new Request(`https://finance-tracker.invalid/market/${encodeURIComponent(cacheKey)}`)
 }
 
 function normalizeTimestamp(value: unknown): string {

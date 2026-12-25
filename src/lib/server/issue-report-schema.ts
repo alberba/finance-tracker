@@ -92,8 +92,6 @@ export const issueReportSchema = z
     type: parsed.type === 'enhancement' ? ('feature' as const) : parsed.type,
   }))
 
-export type IssueReportInput = z.input<typeof issueReportSchema>
-
 export interface ResolvedAttachment {
   name: string
   contentType: (typeof ISSUE_ATTACHMENT_TYPES)[number]

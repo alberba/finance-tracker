@@ -6,7 +6,6 @@ import { stockeventsSymbolMappings } from '../schema'
 import {
   assertOwnedReferences,
   clientIdentity,
-  fromFlag,
   nowIso,
   toFlag,
   versionGuard,
@@ -49,35 +48,6 @@ async function getSql(
     .from(stockeventsSymbolMappings)
     .where(and(eq(stockeventsSymbolMappings.id, id), eq(stockeventsSymbolMappings.userId, userId)))
   return row
-}
-
-async function findBySymbolSql(
-  db: Db,
-  userId: string,
-  symbol: string,
-): Promise<StockeventsSymbolMappingRow | undefined> {
-  const [row] = await db
-    .select()
-    .from(stockeventsSymbolMappings)
-    .where(
-      and(
-        eq(stockeventsSymbolMappings.userId, userId),
-        eq(stockeventsSymbolMappings.stockeventsSymbol, symbol),
-      ),
-    )
-  return row
-}
-
-export function toDomainShape(row: StockeventsSymbolMappingRow): {
-  sync: boolean
-  watchlistId: string
-  hidden: boolean
-} {
-  return {
-    sync: fromFlag(row.sync),
-    watchlistId: row.watchlistId ?? '',
-    hidden: fromFlag(row.hidden),
-  }
 }
 
 async function createSql(
@@ -161,37 +131,8 @@ async function removeSql(
   return deleted.length > 0
 }
 
-async function bulkInsertSql(
-  db: Db,
-  userId: string,
-  inputs: CreateStockeventsSymbolMappingInput[],
-): Promise<StockeventsSymbolMappingRow[]> {
-  if (inputs.length === 0) {
-    return []
-  }
-  const now = nowIso()
-  return db
-    .insert(stockeventsSymbolMappings)
-    .values(
-      inputs.map((input) => ({
-        ...clientIdentity(input.id),
-        userId,
-        categoryId: input.categoryId ?? null,
-        stockeventsSymbol: input.stockeventsSymbol,
-        sync: toFlag(input.sync),
-        watchlistId: input.watchlistId ?? null,
-        hidden: toFlag(input.hidden),
-        createdAt: now,
-        updatedAt: now,
-      })),
-    )
-    .returning()
-}
-
 export const listByUser = lift(listByUserSql)
 export const get = lift(getSql)
-export const findBySymbol = lift(findBySymbolSql)
 export const create = lift(createSql)
 export const update = lift(updateSql)
 export const remove = lift(removeSql)
-export const bulkInsert = lift(bulkInsertSql)

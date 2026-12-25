@@ -44,7 +44,6 @@ import {
   txDone,
   type OutboxCommandInput,
   type OutboxEntry,
-  type OutboxPublication,
 } from './outbox'
 import type { MovementPublicationRecord } from './movement-publication'
 import type { CommandResolution, SyncEntityType } from '../server/sync/command-schemas'
@@ -144,7 +143,6 @@ export interface AdoptIntentCommandInput {
 export interface IntentCommandInput {
   step: string
   command: OutboxCommandInput
-  publication?: OutboxPublication
   /**
    * Occurrence this command creates (#493), checked **inside** the same
    * readwrite transaction that writes the command: two tabs may generate the
@@ -346,8 +344,6 @@ export const acceptDurableIntent = (
 
 export interface AcceptOrReadDurableIntentResult {
   view: DurableIntentView
-  /** False when a concurrent acceptance (another tab) already owned the id. */
-  created: boolean
 }
 
 /**
@@ -373,11 +369,11 @@ export const acceptOrReadDurableIntent = (
       if (existing) {
         const steps = await readIntentSteps(progressStore, existing.id)
         await done
-        return { view: { intent: existing, steps }, created: false }
+        return { view: { intent: existing, steps } }
       }
       const view = await writeNewIntent(tx, input)
       await done
-      return { view, created: true }
+      return { view }
     } catch (error) {
       abortQuietly(tx)
       throw error
@@ -715,7 +711,6 @@ async function writeIntentCommands(
       command,
       enqueuedAt: now,
       attempts: 0,
-      ...(input.publication ? { publication: input.publication } : {}),
       intent: { intentId, step: input.step },
     }
     const seq = await requestToPromise(commandStore.add(entry) as IDBRequest<number>)
@@ -931,10 +926,6 @@ interface ResolutionRecord {
   command: OutboxCommand
   resolution: CommandResolution
   intentId?: string | null
-}
-
-interface ResolutionBatchResult {
-  affectedIntents: Set<string>
 }
 
 function commandOccurrenceId(command: OutboxCommand): string | null {
@@ -1192,7 +1183,7 @@ async function applyResolutionBatch(
   tx: IDBTransaction,
   records: readonly ResolutionRecord[],
   retireTransactions: readonly RetireTransactionInput[],
-): Promise<ResolutionBatchResult> {
+): Promise<Set<string>> {
   const intentsStore = tx.objectStore(INTENTS_STORE)
   const progressStore = tx.objectStore(INTENT_PROGRESS_STORE)
   const publications = tx.objectStore(MOVEMENT_PUBLICATIONS_STORE)
@@ -1314,7 +1305,7 @@ async function applyResolutionBatch(
     intentsStore.put(refreshed(intent, steps))
     affected.add(settledId)
   }
-  return { affectedIntents: affected }
+  return affected
 }
 
 async function writeAdoption(
@@ -1679,7 +1670,7 @@ async function writeCommit(
     input.retireTransactions ?? [],
   )
 
-  const intentIds = new Set<string>([...affected.keys(), ...resolutionResult.affectedIntents])
+  const intentIds = new Set<string>([...affected.keys(), ...resolutionResult])
   for (const intentId of intentIds) {
     const intent = (await requestToPromise(
       intentsStore.get(intentId) as IDBRequest<DurableIntentRecord | undefined>,

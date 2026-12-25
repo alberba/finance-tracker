@@ -41,7 +41,6 @@ import {
   type DurableIntentView,
   type IntentCommandInput,
   type IntentPayload,
-  type IntentWaitReason,
 } from './durable-intents'
 import { forgetLinkTargets, rememberLinkTargets } from './link-targets'
 import { buildMovementData, movementFingerprint } from './movement-commands'
@@ -95,7 +94,7 @@ export function linkInstrumentMovements(
     }
 
     const dependency = yield* captureConfigurationDependency(instrument)
-    const trackingId = dependency?.trackingId
+    const trackingId = dependency.trackingId
     // Durable acceptance comes first: nothing is reported or projected as
     // accepted until the intent, its original ids and its configuration
     // dependency are in IndexedDB.
@@ -103,7 +102,7 @@ export function linkInstrumentMovements(
       kind: 'instrumentLink',
       ownerUserId: ownerId,
       targetIds,
-      steps: [...(dependency?.acceptance ? [LINK_CONFIGURATION_STEP] : []), ...targetIds],
+      steps: [...(dependency.acceptance ? [LINK_CONFIGURATION_STEP] : []), ...targetIds],
       // The accepted private configuration travels with the intent (scalar
       // fields: the payload is not a place for a structured snapshot). It lets
       // a definitive configuration failure be retried after a reload even when
@@ -123,7 +122,7 @@ export function linkInstrumentMovements(
         ),
         ...(trackingId ? { trackingId } : {}),
       },
-      ...(dependency?.acceptance ?? {}),
+      ...(dependency.acceptance ?? {}),
     })
     if (!accepted) return { targets: targetIds.length, accepted: false }
 
@@ -146,15 +145,9 @@ interface ConfigurationDependency {
   /**
    * The commands step to accept with the intent. `adopt` takes over the
    * command `addInstrument` already queued; `commands` publishes a fresh one
-   * in the same transaction. Both are absent when the configuration references
-   * (the investment account) cannot be resolved yet: the intent is accepted
-   * `waiting` and the same records are retried, never a sent command rebuilt.
+   * in the same transaction. `null` when the server already has the link.
    */
-  acceptance:
-    | { adopt: AdoptIntentCommandInput[] }
-    | { commands: IntentCommandInput[] }
-    | { waitingFor: IntentWaitReason }
-    | null
+  acceptance: { adopt: AdoptIntentCommandInput[] } | { commands: IntentCommandInput[] } | null
   /**
    * The tracking row the configuration command creates/updates: once its
    * acknowledgement is absorbed, the row's `instrumentId` is the resolved
@@ -171,7 +164,7 @@ interface ConfigurationDependency {
  */
 function captureConfigurationDependency(
   instrument: Instrument,
-): Effect.Effect<ConfigurationDependency | null, IntentionError, ClientRuntimeServices> {
+): Effect.Effect<ConfigurationDependency, IntentionError, ClientRuntimeServices> {
   return Effect.gen(function* () {
     const syncStore = useSyncStore()
     // A just-added instrument's own create may still be queueing: let it land
@@ -196,7 +189,6 @@ function captureConfigurationDependency(
         trackingId: queued.entityId || undefined,
       }
     const command = buildConfigurationCommand(liveConfiguration(instrument))
-    if (!command) return { acceptance: { waitingFor: 'private-configuration' } }
     return {
       acceptance: { commands: [{ step: LINK_CONFIGURATION_STEP, command }] },
       trackingId:
@@ -279,8 +271,7 @@ function liveConfiguration(instrument: Instrument): ConfigurationSource {
 
 /** The definition accepted with the intent, for rebuilding after a reload. */
 function persistedConfiguration(payload: IntentPayload): ConfigurationSource | null {
-  const { instrumentId, instrument } = payload
-  const raw = instrument
+  const { instrumentId, instrument: raw } = payload
   if (typeof instrumentId !== 'string' || typeof raw !== 'string') return null
   try {
     const parsed = JSON.parse(raw) as unknown
@@ -302,7 +293,7 @@ function persistedConfiguration(payload: IntentPayload): ConfigurationSource | n
  * by the intent. It is a `create` while the link has never reached the
  * server and an `update` (of the catalog row) once it exists.
  */
-function buildConfigurationCommand(source: ConfigurationSource): OutboxCommandInput | null {
+function buildConfigurationCommand(source: ConfigurationSource): OutboxCommandInput {
   // The acknowledged tracking link is the State instrument's (`trackingId`
   // + seen `version`, #624); without one the link has never reached the
   // server and this is its create.
@@ -476,10 +467,6 @@ function resumeLinkIntent(
           return
         }
         const command = buildConfigurationCommand(source)
-        if (!command) {
-          yield* syncStore.markIntentWaitingEffect(intentId, 'private-configuration')
-          return
-        }
         const published = yield* syncStore.publishIntentCommandsEffect(intentId, [
           { step: LINK_CONFIGURATION_STEP, command },
         ])
@@ -534,8 +521,8 @@ function publishLinkedTarget(
   instrumentId: string,
   movementId: string,
   currency: string,
-  acceptedInstrumentId: string = instrumentId,
-  expectedInstrumentId: string | null = null,
+  acceptedInstrumentId: string,
+  expectedInstrumentId: string | null,
 ): Effect.Effect<void, IntentionError, ClientRuntimeServices> {
   return Effect.gen(function* () {
     const financialStore = useFinancialStateStore()
@@ -689,7 +676,6 @@ function isCompatible(
 export interface LinkedMovementConflict {
   movementId: string
   instrumentId: string
-  generation: number
 }
 
 /**

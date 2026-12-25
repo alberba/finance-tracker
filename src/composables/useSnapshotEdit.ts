@@ -225,5 +225,3 @@ export function useSnapshotEdit({ groups, context, proposals, draft, commit }: O
 
   return { field, set, totals, changes, valid, save, discard }
 }
-
-export type SnapshotEdit = ReturnType<typeof useSnapshotEdit>

@@ -201,13 +201,18 @@ export function stepValue(type: BudgetType, value: number, direction: 1 | -1): n
  * «Media 1.060,00 € · octubre: 1.100,00 €»: the average once the value is already
  * there (until then «Usar media» says it), and the current month when it differs.
  */
-export function rowNote(row: PrepareRow, value: number, currentName: string): string {
+export function rowNote(
+  row: PrepareRow,
+  value: number,
+  currentName: string,
+  currency: string,
+): string {
   const parts: string[] = []
   if (row.average !== null && !showUseAverage(row, value)) {
-    parts.push(`Media ${formatMoney(row.average)}`)
+    parts.push(`Media ${formatMoney(row.average, currency)}`)
   }
   if (Math.abs(row.current - value) >= 0.005) {
-    parts.push(`${currentName.toLowerCase()}: ${formatMoney(row.current)}`)
+    parts.push(`${currentName.toLowerCase()}: ${formatMoney(row.current, currency)}`)
   }
   const note = parts.join(' · ')
   return `${note.charAt(0).toUpperCase()}${note.slice(1)}`

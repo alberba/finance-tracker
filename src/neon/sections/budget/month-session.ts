@@ -46,7 +46,7 @@ export function useMonthCover() {
   const screens = useNeonBudgetScreens()
   const { reviewed, prepared } = storeToRefs(screens)
   const { viewModel } = storeToRefs(budgetStore)
-  const { formatMoney } = useMoneyFormatter()
+  const { formatMoney, currency, currencySymbol } = useMoneyFormatter()
   const today = useToday()
 
   const position = computed(() => monthPosition(viewModel.value, today.value))
@@ -137,7 +137,7 @@ export function useMonthCover() {
 
   const detail = computed(() => {
     const row = expenseRows.value.find((candidate) => candidate.categoryId === shownCategory.value)
-    return row ? categoryDetail(row, position.value) : null
+    return row ? categoryDetail(row, position.value, viewModel.value.currency) : null
   })
 
   return {
@@ -157,6 +157,8 @@ export function useMonthCover() {
     showCategory,
     detail,
     formatMoney,
+    currency,
+    currencySymbol,
     screens,
   }
 }

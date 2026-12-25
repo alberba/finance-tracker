@@ -160,41 +160,8 @@ async function removeSql(
   return deleted.length > 0
 }
 
-async function bulkInsertSql(
-  db: Db,
-  userId: string,
-  inputs: CreateSubscriptionInput[],
-): Promise<SubscriptionRow[]> {
-  if (inputs.length === 0) {
-    return []
-  }
-  const now = nowIso()
-  const rows = await db
-    .insert(subscriptions)
-    .values(
-      inputs.map((input) => ({
-        ...clientIdentity(input.id),
-        userId,
-        name: input.name,
-        categoryId: input.categoryId ?? null,
-        accountId: input.accountId ?? null,
-        amountMinor: toMinorUnits(input.amount, input.currency),
-        currency: input.currency,
-        startDate: input.startDate ?? null,
-        nextChargeDate: input.nextChargeDate ?? null,
-        frequency: input.frequency,
-        isActive: toFlag(input.isActive, 1),
-        createdAt: now,
-        updatedAt: now,
-      })),
-    )
-    .returning()
-  return rows.map(toRow)
-}
-
 export const listByUser = lift(listByUserSql)
 export const get = lift(getSql)
 export const create = lift(createSql)
 export const update = lift(updateSql)
 export const remove = lift(removeSql)
-export const bulkInsert = lift(bulkInsertSql)

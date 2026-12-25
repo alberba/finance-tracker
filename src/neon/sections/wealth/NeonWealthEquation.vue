@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { formatMoney } from '../../../lib/format'
+import { useMoneyFormatter } from '../../../composables/useMoneyFormatter'
 import type { MonthTotals } from './view-model'
 
 // The balance equation (artboard: «una línea de texto, no un héroe»): cash
@@ -9,6 +9,7 @@ defineProps<{
   totals: MonthTotals
   status: { closed: boolean; text: string }
 }>()
+const { formatMoney } = useMoneyFormatter()
 </script>
 
 <template>

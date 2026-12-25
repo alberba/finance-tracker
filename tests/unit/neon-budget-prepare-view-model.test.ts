@@ -183,13 +183,13 @@ describe('start modes', () => {
 
 describe('row text and steps', () => {
   it('notes the average once it is the value, and the current month while it differs', () => {
-    expect(rowNote(comida, 50, 'Octubre')).toMatch(/^Media .*50,00.* · octubre: .*310,00/)
-    expect(rowNote(comida, 310, 'Octubre')).toBe('')
-    expect(rowNote(comida, 200, 'Octubre')).toMatch(/^Octubre: .*310,00/)
+    expect(rowNote(comida, 50, 'Octubre', 'EUR')).toMatch(/^Media .*50,00.* · octubre: .*310,00/)
+    expect(rowNote(comida, 310, 'Octubre', 'EUR')).toBe('')
+    expect(rowNote(comida, 200, 'Octubre', 'EUR')).toMatch(/^Octubre: .*310,00/)
   })
 
   it('notes only the current month without an average', () => {
-    expect(rowNote({ ...comida, average: null }, 0, 'Octubre')).toMatch(/^Octubre: .*310,00/)
+    expect(rowNote({ ...comida, average: null }, 0, 'Octubre', 'EUR')).toMatch(/^Octubre: .*310,00/)
   })
 
   it('offers «Usar media» while the value differs from the average', () => {
