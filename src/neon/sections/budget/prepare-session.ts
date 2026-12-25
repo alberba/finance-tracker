@@ -18,6 +18,7 @@ import {
   seedValue,
   split,
   startOptions,
+  type PrepareRow,
   type StartMode,
 } from './prepare-view-model'
 import { parseDraft } from './year-view-model'
@@ -52,15 +53,22 @@ export function usePrepareSession() {
   const saved = computed(() => hasSavedPlan(groups.value))
 
   // The budget section unmounts when opening the subscriptions list.
-  const { chosenStart, edited, drafts, repeat, confirmation } = toRefs(screens.prepareDraft)
+  const { chosenStart, storedAtStart, edited, drafts, repeat, confirmation } = toRefs(
+    screens.prepareDraft,
+  )
   watch(target, (period) => screens.setPreparePeriod(period), { immediate: true })
   const start = computed<StartMode>(() => {
     const chosen = chosenStart.value
     return chosen && (chosen !== 'saved' || saved.value) ? chosen : defaultStart(groups.value)
   })
+  /** What was stored after choosing the start (another device, «El año») wins over that start. */
+  function untouchedValue(row: PrepareRow): number {
+    const before = storedAtStart.value[row.key] ?? row.stored
+    return row.stored === before ? seedValue(row, start.value) : row.stored
+  }
   const values = computed(() =>
     Object.fromEntries(
-      rows.value.map((row) => [row.key, edited.value[row.key] ?? seedValue(row, start.value)]),
+      rows.value.map((row) => [row.key, edited.value[row.key] ?? untouchedValue(row)]),
     ),
   )
   const figure = computed(() => split(groups.value, values.value))
@@ -93,6 +101,7 @@ export function usePrepareSession() {
 
   function pickStart(mode: StartMode): void {
     chosenStart.value = mode
+    storedAtStart.value = Object.fromEntries(rows.value.map((row) => [row.key, row.stored]))
     edited.value = {}
     drafts.value = {}
     confirmation.value = ''
@@ -131,6 +140,8 @@ export function usePrepareSession() {
       { onlyIfMissing: year !== view.value.year },
     )
     if (!saved) return
+    screens.clearPrepareDraft()
+    repeat.value = withRepeat
     const summary = savedSummary(month, withRepeat)
     confirmation.value = `${summary}.`
     screens.prepared = { month, summary }

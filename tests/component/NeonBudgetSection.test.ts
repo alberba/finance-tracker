@@ -197,6 +197,52 @@ describe('Presupuesto con la app abierta al cambiar de mes', () => {
   })
 })
 
+describe('Preparar un mes que cambia en otro dispositivo', () => {
+  const ids = ['cat-ocio', 'cat-cenas']
+  const cells = (amounts: number[]) =>
+    ids.map((categoryId, index) => ({
+      categoryId,
+      year: 2026,
+      month: 4 as Month,
+      amount: amounts[index],
+    }))
+  const arrive = async (amounts: number[]) => {
+    useFinancialStateStore().commitState((draft) => (draft.budgetCells = cells(amounts)))
+    await nextTick()
+  }
+  const inputs = () => wrapper.findAll<HTMLInputElement>('input[inputmode="decimal"]')
+  const april = () => ids.map((id) => limits(id)[3])
+  const open = () =>
+    mountSection('prepare', {
+      categories: ids.map((id, sortOrder) => ({ id, kind: 'expense', name: id, sortOrder })),
+      budgetCells: cells([100, 100]),
+    })
+
+  it('lo escrito se conserva sin pisar lo que no se tocó', async () => {
+    open()
+    await press('En blanco')
+    await inputs()[0].setValue('135')
+    await press('Este mes')
+    await arrive([100, 250])
+
+    await pressEntry('Preparar abril')
+    await press('Guardar presupuesto')
+
+    expect(april()).toEqual([135, 250])
+  })
+
+  it('una vez guardado, lo escrito ya no vuelve a escribirse', async () => {
+    open()
+    await inputs()[0].setValue('135')
+    await press('Guardar presupuesto')
+    await arrive([200, 100])
+
+    await press('Guardar presupuesto')
+
+    expect(april()).toEqual([200, 100])
+  })
+})
+
 describe('Presupuesto entre dos años', () => {
   const plan = (categoryId: string, year: number, amount: number, months = ALL_MONTHS) =>
     months.map((month) => ({ categoryId, year, month, amount }))

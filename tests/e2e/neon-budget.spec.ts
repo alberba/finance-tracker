@@ -157,6 +157,19 @@ test.describe('Presupuesto', () => {
     await expect(limit('diciembre')).toContainText('400')
   })
 
+  test('mirar «Este mes» a mitad de preparar no pierde lo escrito', async ({ page, tracker }) => {
+    await resetCategory(page, tracker, 'Regalo', { plan: 100 })
+    const prepare = section(page).getByRole('button', { name: /Preparar abril$/ })
+    await prepare.click()
+    const amount = section(page).getByRole('textbox', { name: 'Regalo en abril, en euros' })
+    await amount.fill('175')
+
+    await section(page).getByRole('button', { name: 'Este mes' }).click()
+    await prepare.click()
+
+    await expect(amount).toHaveValue('175')
+  })
+
   test('un presupuesto que no se pudo guardar no se da por guardado y se puede reintentar', async ({
     page,
     tracker,
