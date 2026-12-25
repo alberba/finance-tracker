@@ -155,6 +155,24 @@ describe('cierre de sesión con los datos del dispositivo', () => {
     expect(window.location.href).toBe('')
   })
 
+  it('con un envío lento en marcha pide esperar, sin preguntar si se descartan los cambios', async () => {
+    vi.useFakeTimers()
+    const confirm = vi.fn(() => true)
+    vi.stubGlobal('window', { location: { href: '' }, confirm })
+    vi.stubGlobal('fetch', async () => new Response('{}'))
+    const syncStore = useSyncStore(pinia)
+    syncStore.userId = 'logout-slow'
+    vi.spyOn(syncStore, 'recountPending').mockResolvedValue(3)
+    vi.spyOn(syncStore, 'prepareLogout').mockReturnValue(new Promise(() => {}))
+
+    const failure = logOut(null).then(() => '', logoutErrorMessage)
+    await vi.advanceTimersByTimeAsync(10_000)
+
+    expect(await failure).toBe('Tus cambios aún se están enviando. Inténtalo en un momento.')
+    expect(confirm).not.toHaveBeenCalled()
+    vi.restoreAllMocks()
+  })
+
   it('si la sesión remota no se cierra, no sale ni borra nada', async () => {
     const userId = 'logout-not-revoked'
     ;(await openStorage(userId)).close()

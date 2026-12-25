@@ -18,6 +18,8 @@ class LogoutError extends Error {}
 
 const OFFLINE = 'No se puede cerrar sesión sin conexión.'
 const NO_ANSWER = 'No se ha podido cerrar sesión: el servidor no responde.'
+const NOT_CONFIRMED = 'El servidor no ha confirmado el cierre de sesión. Inténtalo de nuevo.'
+const STILL_SENDING = 'Tus cambios aún se están enviando. Inténtalo en un momento.'
 
 export function logoutErrorMessage(error: unknown): string {
   return error instanceof LogoutError
@@ -25,11 +27,11 @@ export function logoutErrorMessage(error: unknown): string {
     : 'No se ha podido cerrar sesión. Inténtalo de nuevo.'
 }
 
-/** Rejects if `work` takes longer than the limit. */
-export function withinLimit<A>(work: Promise<A>): Promise<A> {
+/** Rejects with `message` if `work` takes longer than the limit. */
+export function withinLimit<A>(work: Promise<A>, message = NO_ANSWER): Promise<A> {
   let timer: ReturnType<typeof setTimeout>
   const limit = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new LogoutError(NO_ANSWER)), ANSWER_LIMIT_MS)
+    timer = setTimeout(() => reject(new LogoutError(message)), ANSWER_LIMIT_MS)
   })
   return Promise.race([work, limit]).finally(() => clearTimeout(timer))
 }
@@ -41,16 +43,24 @@ async function requireServer(): Promise<void> {
   if (!response || response.status >= 500) throw new LogoutError(NO_ANSWER)
 }
 
-/** Sends what waits in the queue while it keeps going down; false if something is left. */
+/**
+ * Sends what waits in the queue while it keeps going down; false if something is left.
+ * Rejects while a slow send is still running: its changes are not to be dropped.
+ */
 async function sendPending(): Promise<boolean> {
   const syncStore = useSyncStore(pinia)
   let left = await syncStore.recountPending()
   for (;;) {
     const before = left
-    await withinLimit(syncStore.prepareLogout()).catch(() => undefined)
+    const slow = await withinLimit(syncStore.prepareLogout(), STILL_SENDING).then(
+      () => null,
+      (error: unknown) => (error instanceof LogoutError ? error : null),
+    )
     left = await syncStore.recountPending()
     if (left === 0) return true
-    if (left >= before) return false
+    if (left < before) continue
+    if (slow) throw slow
+    return false
   }
 }
 
@@ -76,7 +86,7 @@ export async function logOut(session: LogoutSession | null): Promise<boolean> {
   // loading it with the startup shell made every page pay for it.
   const { authentication, requireAuthenticationResult } =
     await import('../../lib/client/authentication')
-  await requireAuthenticationResult(await withinLimit(authentication.signOut()))
+  await requireAuthenticationResult(await withinLimit(authentication.signOut(), NOT_CONFIRMED))
   // The session is already closed: a local database that cannot be deleted
   // must not leave the user on a page that no longer works.
   try {

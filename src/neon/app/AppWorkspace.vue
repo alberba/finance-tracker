@@ -6,6 +6,7 @@ import { useFinanceReady } from '../../composables/useFinanceReady'
 import { useUserTheme } from '../../composables/useNeonTheme'
 import { pageTitle } from '../../config/app-sections'
 import { recoverFocus } from '../../lib/client/focus'
+import { reloadPage } from '../../lib/client/sync-connection'
 import { retryLoad } from '../../scripts/app/load-retry'
 import type { SectionId } from '../../scripts/types'
 import NeonLoadError from './NeonLoadError.vue'
@@ -23,7 +24,10 @@ const attempt = ref(0)
 const PageError = () =>
   h(NeonLoadError, {
     message: 'No se ha podido abrir esta sección.',
+    retried: attempt.value > 0,
     onRetry: () => {
+      // Some browsers keep the failed download until the page loads again.
+      if (attempt.value > 0 && navigator.onLine) return reloadPage()
       moved = true
       attempt.value += 1
     },

@@ -288,7 +288,9 @@ function initSyncMenu(): void {
         ...input,
         status: pendingCount === 0 || settled === 'error' ? settled : status,
       })
-      lineEl?.replaceChildren(line.text)
+      // While it goes well, one line without the count: its two lines moved the menu on every save.
+      const sending = pendingCount > 0 && input.online && !input.failed && settled !== 'error'
+      lineEl?.replaceChildren(sending ? syncView({ ...input, status: 'syncing' }).label : line.text)
       if (moreEl) {
         moreEl.hidden = pendingCount === 0 && line.dot !== 'pending'
         moreEl.querySelector('[data-more-sync-text]')?.replaceChildren(line.text)
@@ -351,8 +353,8 @@ function initSyncMenu(): void {
   logoutAction?.addEventListener('click', () => {
     if (logoutAction.getAttribute('aria-disabled') === 'true') return
     logoutAction.setAttribute('aria-disabled', 'true')
-    void withinLimit(loadSession())
-      .catch(() => null)
+    // With the data open, its account is already known; `logOut` asks the server itself.
+    void (syncStore.userId ? Promise.resolve(null) : withinLimit(loadSession()).catch(() => null))
       .then(async (session) => {
         if (!(await logOut(session))) logoutAction.removeAttribute('aria-disabled')
       })

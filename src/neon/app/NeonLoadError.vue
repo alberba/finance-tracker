@@ -1,14 +1,24 @@
 <script setup lang="ts">
+import { onMounted, useTemplateRef } from 'vue'
+
+import { recoverFocus } from '../../lib/client/focus'
 import NeonButton from '../ui/NeonButton.vue'
 
 // What takes the place of a section when its data or its code could not be
 // downloaded: one sentence and «Reintentar».
-defineProps<{ message: string; busy?: boolean }>()
+// `retried`: it is back after a «Reintentar» that failed, whose button took the focus with it.
+const props = defineProps<{ message: string; busy?: boolean; retried?: boolean }>()
 defineEmits<{ retry: [] }>()
+
+const root = useTemplateRef<HTMLElement>('root')
+onMounted(() => {
+  if (props.retried) recoverFocus(root.value?.querySelector('button'))
+})
 </script>
 
 <template>
   <div
+    ref="root"
     class="bg-panel border-line rounded-card gap-group p-card flex w-full max-w-180 flex-col items-start border"
     role="alert"
     data-load-error
@@ -26,8 +36,16 @@ defineEmits<{ retry: [] }>()
       >
         <path d="M12 3l9.5 17h-19zM12 10v4M12 17h.01" />
       </svg>
-      {{ message }}
+      {{ busy ? 'Reintentando…' : message }}
     </p>
-    <NeonButton variant="primary" :disabled="busy" @click="$emit('retry')">Reintentar</NeonButton>
+    <!-- Not `disabled`: that would drop the focus. -->
+    <NeonButton
+      class="aria-disabled:opacity-50"
+      variant="primary"
+      :aria-disabled="busy"
+      @click="busy || $emit('retry')"
+    >
+      Reintentar
+    </NeonButton>
   </div>
 </template>
