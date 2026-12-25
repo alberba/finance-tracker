@@ -44,8 +44,19 @@ const TYPE_NAME: Record<TransactionType, string> = {
   investment: 'Inversión',
 }
 
+/**
+ * The embedded fonts leave some joined glyphs empty («tt», or a bracket next to a digit), so letters
+ * are never joined. pdfkit also takes an object, the only way to switch a feature off, but its type
+ * only knows the list.
+ */
+const UNJOINED = { liga: false, calt: false }
+
+function fontFeatures(features: Record<string, boolean>): ContentText['fontFeatures'] {
+  return features as unknown as ContentText['fontFeatures']
+}
+
 /** Digits in the display face with fixed width, so amounts line up in a column. */
-const FIGURE = { font: 'Unbounded', fontFeatures: ['tnum' as const] }
+const FIGURE = { font: 'Unbounded', fontFeatures: fontFeatures({ ...UNJOINED, tnum: true }) }
 
 function kicker(text: string): ContentText {
   return {
@@ -278,7 +289,13 @@ export function buildMonthlyReportDocument(report: MonthlyReportViewModel): TDoc
       title: `Informe mensual ${report.periodLabel}`,
       subject: 'Informe mensual de movimientos',
     },
-    defaultStyle: { font: 'Manrope', fontSize: 9, color: INK, lineHeight: 1.15 },
+    defaultStyle: {
+      font: 'Manrope',
+      fontSize: 9,
+      color: INK,
+      lineHeight: 1.15,
+      fontFeatures: fontFeatures(UNJOINED),
+    },
     footer: (currentPage: number, pageCount: number): Content => ({
       columnGap: 16,
       columns: [

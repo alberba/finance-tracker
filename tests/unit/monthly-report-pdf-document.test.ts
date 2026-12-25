@@ -1,3 +1,4 @@
+import pdfMake from 'pdfmake'
 import { describe, expect, it } from 'vitest'
 
 import {
@@ -63,6 +64,45 @@ function allText(node: unknown): string {
     .join('\n')
 }
 
+interface EmbeddedFont {
+  font: { getGlyph(id: number): { path: { commands: unknown[] } } }
+  subset: { glyphs: number[] }
+  /** The characters each embedded glyph stands for. */
+  unicode: number[][]
+}
+
+/** Draws the document with the report's own fonts, as the download does. */
+async function draw(report: MonthlyReportViewModel) {
+  pdfMake.setFonts(
+    Object.fromEntries(
+      Object.entries(REPORT_FONT_FILES).map(([family, files]) => [
+        family,
+        {
+          normal: `src/assets/fonts/report/${files.normal}`,
+          bold: `src/assets/fonts/report/${files.bold}`,
+        },
+      ]),
+    ),
+  )
+  const pdf = pdfMake.createPdf(buildMonthlyReportDocument(report))
+  const stream = (await pdf.getStream()) as unknown as {
+    fontCache: Record<string, Record<string, EmbeddedFont>>
+  }
+  return { fonts: Object.values(stream.fontCache).flatMap((s) => Object.values(s)) }
+}
+
+/** The text the PDF contains but draws as nothing, because its glyph has no outline. */
+function invisibleText(fonts: EmbeddedFont[]): string[] {
+  return fonts.flatMap(({ font, subset, unicode }) =>
+    subset.glyphs
+      .map((id, index) => ({ id, text: String.fromCodePoint(...(unicode[index] ?? [])) }))
+      .filter(
+        ({ id, text }) => text.trim() && text !== '\0' && !font.getGlyph(id).path.commands.length,
+      )
+      .map(({ text }) => text),
+  )
+}
+
 describe('buildMonthlyReportDocument', () => {
   const full = buildMonthlyReportDocument(
     report([
@@ -116,6 +156,14 @@ describe('buildMonthlyReportDocument', () => {
     expect(text).toContain('Niño')
     expect(text).toContain('€')
     expect(text).toContain('−150,50')
+  })
+
+  it('draws every letter of a description, also those the fonts would join', async () => {
+    const { fonts } = await draw(
+      report([movement('Netto oft office fin flor -- -> (2) (c)', 'expense', 1)]),
+    )
+
+    expect(invisibleText(fonts)).toEqual([])
   })
 })
 
