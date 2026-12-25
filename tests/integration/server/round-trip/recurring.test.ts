@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useFinancialStateStore } from '../../../../src/stores/financial-state'
 import { useMovementsStore } from '../../../../src/stores/movements'
 import { useRecurringStore } from '../../../../src/stores/recurring'
+import { confirmFieldsFromPending } from '../../../../src/domain/recurring/pending'
 import { assertBackupRestorable } from '../../../../src/lib/server/data-backup'
 import type { TestDatabase } from '../setup'
 import { startRoundTrip, type RoundTrip } from './harness'
@@ -276,6 +277,40 @@ describe('round trip: recurring rules and pending movements', () => {
       expect(april(await trip!.reload())).toEqual([])
     })
   })
+
+  it.each([
+    ['editar', /^No se ha guardado un cambio: Alquiler/],
+    ['saltar', /^$/],
+  ])(
+    'al %s un pendiente cuya regla borró otro dispositivo, avisa solo si se pierde algo',
+    async (action, notice) => {
+      trip = await startRoundTrip(async (db, userId) => {
+        await seedRentPending(db, userId, 'cash-rent')
+      })
+      await trip.asOtherDevice([
+        {
+          commandId: 'otro-borra-regla',
+          action: 'remove',
+          entityType: 'recurringRule',
+          entityId: 'rule-rent',
+          baseVersion: 1,
+        },
+      ])
+
+      if (action === 'editar') {
+        const [pending] = useFinancialStateStore().state.pendingMovements
+        const edit = { ...confirmFieldsFromPending(pending)!, date: '2026-02-01', amount: 950 }
+        expect(await useRecurringStore().editPending('pending-rent', edit)).toBe(true)
+      } else await useRecurringStore().skipPending('pending-rent')
+      await vi.waitFor(async () => {
+        await trip!.syncStore.syncNow()
+        expect(await trip!.pending()).toEqual([])
+      })
+
+      expect(trip.syncStore.unsavedNotice).toMatch(notice)
+      expect(useFinancialStateStore().state.pendingMovements).toEqual([])
+    },
+  )
 
   it('keeps a pending accounting month through sync and into the confirmed movement (#573)', async () => {
     trip = await startRoundTrip(async (db, userId) => {

@@ -2213,15 +2213,16 @@ export const useSyncStore = defineStore('sync', () => {
           //
           // A pending movement's rule can be removed elsewhere (another tab or
           // device): the server deletes its open unfulfilled occurrences (#656),
-          // so the queued update has nothing left to address. Treat that
-          // specific `not_found` as a settled dependency instead of a
-          // user-facing error (#493): an intent still records its failure so
-          // its status surface explains the partial result, but the global
-          // toast is not shown for a change the user cannot act on.
+          // so the queued update has nothing left to address. Skipping or
+          // dismissing it loses nothing then, and an intent records its own
+          // failure (#493); any other edit is lost, and it is said.
           const removedDependency =
             result.status === 'not_found' &&
             'entityType' in entry.command &&
-            entry.command.entityType === 'pendingMovement'
+            entry.command.entityType === 'pendingMovement' &&
+            (entry.intent !== undefined ||
+              (entry.command.action === 'update' &&
+                ['skipped', 'cancelled'].includes(String(entry.command.patch.status))))
           // Removing what another device already removed loses nothing either.
           const alreadyRemoved = result.status === 'not_found' && entry.command.action === 'remove'
           if (entry.intent) {
