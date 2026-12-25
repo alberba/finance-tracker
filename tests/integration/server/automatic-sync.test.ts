@@ -123,6 +123,21 @@ async function imported(fake: FakeProviderController, email = 'owner@example.com
   return { ...owner, connectionId }
 }
 
+const replaceKey = (fake: FakeProviderController, owner: Awaited<ReturnType<typeof imported>>) =>
+  run(
+    configureIntegration(
+      owner.userId,
+      {
+        provider: fake.adapter.id,
+        connectionId: owner.connectionId,
+        accountId: owner.accountId,
+        settings: { startAt: Date.parse('2024-01-01T00:00:00.000Z') },
+        credentialSecret: secret,
+      },
+      env,
+    ),
+  )
+
 const movements = async (userId: string) => (await db(transactions.listByUser(userId))).length
 const stored = async ({ userId, connectionId }: { userId: string; connectionId: string }) =>
   (await db(integrations.getConnection(userId, connectionId)))!
@@ -330,24 +345,73 @@ describe('sincronización automática de integraciones', () => {
     expect(fake.state.fetchInputs).toHaveLength(1)
     expect(await stored(owner)).toMatchObject({ needsAttention: true })
 
-    await run(
-      configureIntegration(
-        owner.userId,
-        {
-          provider: fake.adapter.id,
-          connectionId: owner.connectionId,
-          accountId: owner.accountId,
-          settings: { startAt: Date.parse('2024-01-01T00:00:00.000Z') },
-          credentialSecret: secret,
-        },
-        env,
-      ),
-    )
+    await replaceKey(fake, owner)
     await nextPass()
     expect(fake.state.fetchInputs).toHaveLength(2)
     expect(
       (await audit(owner.userId)).filter((event) => event.outcome === 'attention'),
     ).toHaveLength(2)
+  })
+
+  describe('si la clave cambia mientras se sincroniza con la anterior', () => {
+    /** The provider answers after the person has saved another key. */
+    const answerAfterNewKey = (
+      fake: FakeProviderController,
+      owner: Awaited<ReturnType<typeof imported>>,
+    ) => {
+      let pending = true
+      registerProviderAdapter({
+        ...fake.adapter,
+        fetchRange: (input) =>
+          Effect.promise(async () => {
+            if (pending) await replaceKey(fake, owner)
+            pending = false
+          }).pipe(Effect.flatMap(() => fake.adapter.fetchRange(input))),
+      })
+    }
+    const modes: Array<[string, (owner: { userId: string; connectionId: string }) => unknown]> = [
+      ['automática', () => run(runAutomaticSyncPass(env))],
+      [
+        'manual',
+        ({ userId, connectionId }) =>
+          run(syncIntegration(userId, connectionId, env)).catch(() => {}),
+      ],
+    ]
+
+    it.each(modes)('el rechazo tardío no detiene la conexión (%s)', async (_mode, sync) => {
+      const fake = broker('auto-broker')
+      const owner = await imported(fake)
+      answerAfterNewKey(fake, owner)
+      fake.state.fetchFailure = { kind: 'invalid_credentials' }
+
+      await sync(owner)
+
+      expect(await stored(owner)).toMatchObject({
+        needsAttention: false,
+        lastAttemptStatus: 'success',
+        lastError: null,
+      })
+      fake.state.fetchFailure = null
+      fake.state.records = [trade('ext-2', '2024-01-03T10:00:00.000Z')]
+      await nextPass()
+      expect(await movements(owner.userId)).toBe(2)
+    })
+
+    it.each(modes)('el éxito tardío no da por probada la clave nueva (%s)', async (_mode, sync) => {
+      const fake = broker('auto-broker')
+      const owner = await imported(fake)
+      fake.state.fetchFailure = { kind: 'invalid_credentials' }
+      await nextPass()
+      await replaceKey(fake, owner)
+      fake.state.fetchFailure = null
+      answerAfterNewKey(fake, owner)
+
+      await sync(owner)
+      expect(await stored(owner)).toMatchObject({ lastAttemptStatus: 'attention' })
+
+      await nextPass()
+      expect(await stored(owner)).toMatchObject({ lastAttemptStatus: 'success', lastError: null })
+    })
   })
 
   it('la sincronización manual sin novedades sigue publicando y auditando', async () => {

@@ -156,6 +156,7 @@ interface AutomaticRun {
   changed: boolean
 }
 
+/** `connection` is the row the attempt worked with, read before the credential. */
 function recordAttemptFailure(
   userId: string,
   connection: IntegrationConnectionRow,
@@ -171,7 +172,11 @@ function recordAttemptFailure(
     connection.lastError === failure.error
   const silent = automaticRun !== undefined && repeated && !automaticRun.changed
   return Effect.all([
-    repository.recordConnectionFailure(userId, connection.id, { ...failure, at }),
+    repository.recordConnectionFailure(userId, connection.id, {
+      ...failure,
+      at,
+      connectionVersion: connection.version,
+    }),
     ...(silent
       ? []
       : [
@@ -1110,6 +1115,7 @@ export function syncIntegration(
     const automaticRun: AutomaticRun | undefined = options.automatic
       ? { credentialRead: false, changed: false }
       : undefined
+    let attempted = connection
     const token = yield* acquireLease(userId, connection.id)
     return yield* Effect.gen(function* () {
       const active = yield* repository.getConnection(userId, connection.id)
@@ -1118,6 +1124,7 @@ export function syncIntegration(
           new IntegrationStateError({ message: 'La conexión ya no está disponible.' }),
         )
       }
+      attempted = active
       const settings = yield* adapter.parseSettings(active.settings)
       const secret = yield* readCredential(userId, active.provider, env, automaticRun)
       const parsedCredentials = yield* adapter.parseCredentials(secret)
@@ -1187,7 +1194,11 @@ export function syncIntegration(
           new IntegrationLeaseError({ message: 'La reserva de la conexión ha caducado.' }),
         )
       }
-      if (automaticRun && !automaticRun.changed && status === active.lastAttemptStatus) {
+      if (
+        automaticRun &&
+        !automaticRun.changed &&
+        finished.lastAttemptStatus === active.lastAttemptStatus
+      ) {
         return { status, counts }
       }
       yield* resumable(publishConnection(userId, finished, false), SYNC_RETRY)
@@ -1206,7 +1217,7 @@ export function syncIntegration(
       })
       return { status, counts }
     }).pipe(
-      Effect.tapError((error) => recordAttemptFailure(userId, connection, error, automaticRun)),
+      Effect.tapError((error) => recordAttemptFailure(userId, attempted, error, automaticRun)),
       Effect.ensuring(releaseLease(userId, connection.id, token).pipe(Effect.ignore)),
     )
   })

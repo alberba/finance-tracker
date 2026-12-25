@@ -283,7 +283,10 @@ async function releaseConnectionLeaseSql(
 export interface ConnectionRangeCompletion {
   /** New checkpoint; omitted or null keeps the stored cursor untouched. */
   nextCursor?: string | null
-  /** Connection version the range was read with; the cursor stays put if it changed since. */
+  /**
+   * Connection version the range was read with. If it changed since, the cursor stays put, and so do
+   * an attention still pending and the rejection of a key whose replacement this run did not use.
+   */
   connectionVersion: number
   counts: IntegrationSyncCounts
   status: IntegrationSyncStatus
@@ -299,21 +302,23 @@ async function finishConnectionRangeSql(
   token: string,
   completion: ConnectionRangeCompletion,
 ): Promise<IntegrationConnectionRow | undefined> {
+  const sameVersion = sql`${integrationConnections.version} = ${completion.connectionVersion}`
+  const keepsRejection = sql`not (${sameVersion}) and ${integrationConnections.lastAttemptStatus} = 'attention'`
   return runInTransaction(db, async (tx) => {
     const [updated] = await tx
       .update(integrationConnections)
       .set({
         ...(completion.nextCursor
           ? {
-              cursor: sql`case when ${integrationConnections.version} = ${completion.connectionVersion} then ${completion.nextCursor} else ${integrationConnections.cursor} end`,
+              cursor: sql`case when ${sameVersion} then ${completion.nextCursor} else ${integrationConnections.cursor} end`,
             }
           : {}),
         lastAttemptAt: completion.attemptAt,
-        lastAttemptStatus: completion.status,
-        lastError: null,
+        lastAttemptStatus: sql`case when ${keepsRejection} then ${integrationConnections.lastAttemptStatus} else ${completion.status} end`,
+        lastError: sql`case when ${keepsRejection} then ${integrationConnections.lastError} else null end`,
         lastSuccessAt: completion.successAt,
         lastCounts: { ...completion.counts },
-        needsAttention: false,
+        needsAttention: sql`case when ${sameVersion} then 0 else ${integrationConnections.needsAttention} end`,
         updatedAt: completion.attemptAt,
       })
       .where(
@@ -345,11 +350,18 @@ async function finishConnectionRangeSql(
   })
 }
 
+/** Writes nothing if the connection was configured again since the attempt read it. */
 async function recordConnectionFailureSql(
   db: Db,
   userId: string,
   connectionId: string,
-  failure: { status: 'failed' | 'attention'; error: string; at: string },
+  failure: {
+    status: 'failed' | 'attention'
+    error: string
+    at: string
+    /** Connection version read before its credential. */
+    connectionVersion: number
+  },
 ): Promise<void> {
   await db
     .update(integrationConnections)
@@ -361,7 +373,11 @@ async function recordConnectionFailureSql(
       updatedAt: failure.at,
     })
     .where(
-      and(eq(integrationConnections.id, connectionId), eq(integrationConnections.userId, userId)),
+      and(
+        eq(integrationConnections.id, connectionId),
+        eq(integrationConnections.userId, userId),
+        eq(integrationConnections.version, failure.connectionVersion),
+      ),
     )
 }
 
