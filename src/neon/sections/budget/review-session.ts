@@ -194,7 +194,6 @@ export function useReviewSession() {
 
   return {
     position,
-    rows,
     categories,
     exceptions,
     overspent,
@@ -215,7 +214,6 @@ export function useReviewSession() {
     pick,
     draftOf,
     setDraft,
-    modeOf,
     reopen,
     isPressed,
     showAmount,

@@ -33,7 +33,6 @@ export interface StockEventsSymbolRow {
   watchlistId: string
   targetSymbol: string
   hidden: boolean
-  hasInstrument: boolean
   isCrypto: boolean
   checkResult: SymbolCheckResult | null
 }
@@ -91,9 +90,6 @@ export const useStockEventsStore = defineStore('stockEvents', () => {
     const mappingsBySymbol = new Map(
       settings.value.symbolMappings.map((mapping) => [mapping.symbol, mapping]),
     )
-    const instrumentSymbols = new Set(
-      financialStateStore.state.instruments.map((instrument) => instrument.symbol.toUpperCase()),
-    )
     const cryptoSymbols = new Set([
       ...financialStateStore.state.instruments
         .filter((instrument) => instrument.type === 'crypto')
@@ -116,7 +112,6 @@ export const useStockEventsStore = defineStore('stockEvents', () => {
         watchlistId: mapping?.watchlistId || '',
         targetSymbol: mapping?.targetSymbol || '',
         hidden: mapping?.hidden === true,
-        hasInstrument: instrumentSymbols.has(symbol),
         isCrypto: cryptoSymbols.has(symbol),
         checkResult: checkResults.value[symbol] || null,
       }

@@ -314,7 +314,6 @@ export function investmentRulesTable(
 
 export interface OccurrenceHistoryRow {
   id: string
-  date: string
   dateLabel: string
   description: string
   plannedAmount: string
@@ -327,7 +326,6 @@ export interface OccurrenceHistoryRow {
 }
 
 export interface RuleHistoryView {
-  ruleId: string
   name: string
   frequency: string
   detail: string
@@ -369,7 +367,6 @@ export function ruleHistoryView(
           : (OCCURRENCE_STATUS[occurrence.status] ?? occurrence.status)
       return {
         id: occurrence.id,
-        date: occurrence.occurrenceDate,
         dateLabel: formatShortDate(occurrence.occurrenceDate),
         description: occurrence.description,
         plannedAmount: formatMoney(occurrence.amount, currency),
@@ -386,7 +383,6 @@ export function ruleHistoryView(
       }
     })
   return {
-    ruleId: rule.id,
     name: rule.description,
     frequency: frequencyText(rule),
     detail: `${categoryNameOf(categories, rule.categoryId)} · ${accounts.find((account) => account.id === rule.accountId)?.name ?? ''}`,
