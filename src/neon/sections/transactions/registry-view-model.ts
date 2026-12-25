@@ -469,6 +469,8 @@ export interface MovementDetail {
   amount: string
   tone: AmountTone
   fields: DetailField[]
+  /** What a trade has besides its main data, folded under «Más datos». */
+  more: DetailField[]
   budget: BudgetUse | null
   sameTitle: string
   same: DetailField[]
@@ -513,10 +515,13 @@ export function movementDetail(
   if (isTransfer(tx.type) && tx.destinationAccountId) {
     fields.push({ label: 'Cuenta destino', value: context.accountName(tx.destinationAccountId) })
   }
-  fields.push({ label: 'Categoría', value: categoryName(tx, context.categories) })
-  if (isTrade(tx.type)) {
+  const more: DetailField[] = []
+  const category = { label: 'Categoría', value: categoryName(tx, context.categories) }
+  if (!isTrade(tx.type)) fields.push(category)
+  else {
+    more.push(category)
     if (tx.destinationAccountId) {
-      fields.push({
+      more.push({
         label: 'Cuenta de inversión',
         value: context.accountName(tx.destinationAccountId),
       })
@@ -533,29 +538,26 @@ export function movementDetail(
       })
     }
     if (Number(tx.fee) > 0) {
-      fields.push({
+      more.push({
         label: 'Comisión',
         value: formatMoney(Number(tx.fee) || 0, tx.exchange?.currency ?? context.currency),
       })
     }
     const { other } = movementAmounts(tx, context.currency)
     if (tx.exchange && other) {
-      fields.push(
-        {
-          label: 'Cambio',
-          value: `1 ${tx.exchange.currency} = ${formatExchangeRate(tx.exchange.rate)} ${context.currency}`,
-        },
-        { label: `Importe en ${other.currency}`, value: amountText(tx.type, other) },
-      )
+      fields.push({ label: `Importe en ${other.currency}`, value: amountText(tx.type, other) })
+      more.push({
+        label: 'Cambio',
+        value: `1 ${tx.exchange.currency} = ${formatExchangeRate(tx.exchange.rate)} ${context.currency}`,
+      })
     }
   }
   const dateMonth = Number(tx.date.slice(5, 7))
   if (dateMonth && dateMonth !== Number(tx.month)) {
     fields.push({ label: 'Cuenta en el mes', value: formatMonthName(tx.month) })
   }
-  if (isTrade(tx.type) || tx.declared) {
-    fields.push({ label: 'Declarado', value: tx.declared ? 'Sí' : 'No' })
-  }
+  if (isTrade(tx.type)) more.push({ label: 'Declarado', value: tx.declared ? 'Sí' : 'No' })
+  else if (tx.declared) fields.push({ label: 'Declarado', value: 'Sí' })
 
   let budget: BudgetUse | null = null
   const year = accountingYear(tx)
@@ -598,6 +600,7 @@ export function movementDetail(
     amount: movementAmount(tx, context.currency),
     tone: amountTone(tx.type),
     fields,
+    more,
     budget,
     sameTitle: `Más de ${description}`,
     same,

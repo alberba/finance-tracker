@@ -289,10 +289,10 @@ describe('movement detail', () => {
       expect(detail.fields).toEqual(
         expect.arrayContaining([
           { label: 'Precio', value: '200,00 US$' },
-          { label: 'Cambio', value: '1 USD = 0,9368 EUR' },
           other,
         ]),
       )
+      expect(detail.more).toContainEqual({ label: 'Cambio', value: '1 USD = 0,9368 EUR' })
       const [month] = buildLedgerMonths([group(10, [purchase], -1873.6)], LEDGER)
       expect(month.net).toBe('−1.873,60 €')
       expect(month.days[0]).toMatchObject({
