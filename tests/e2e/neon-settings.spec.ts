@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test'
 import { test, expect } from './fixtures'
+import { FinanceTrackerPage } from './pages/FinanceTrackerPage'
 import { breakLocalWrites, expectSyncCommand } from './pages/sync'
 import { splitFundInstrument } from './seed-sync'
 
@@ -159,6 +160,34 @@ test.describe('Configuración', () => {
         .first()
         .getByLabel(/^Saldo inicial de /),
     ).toHaveValue(/^1\.234,50/)
+  })
+
+  test('lo rechazado no tapa el nombre que cambió otro dispositivo', async ({
+    page,
+    tracker,
+    context,
+  }) => {
+    const name = (of: Page) =>
+      section(of).locator('[data-account-id]').first().getByLabel('Nombre de la cuenta')
+    await tracker.openSettings()
+    await name(page).fill('')
+    await name(page).press('Tab')
+    await expect(name(page)).toHaveAccessibleDescription('Indica un nombre.')
+    await tracker.openTransactions()
+
+    const other = await context.newPage()
+    const otherTracker = new FinanceTrackerPage(other)
+    await otherTracker.goto()
+    await otherTracker.openSettings()
+    await name(other).fill('Cuenta compartida')
+    await name(other).press('Enter')
+
+    await expect(
+      page.getByText('Cuenta compartida').filter({ visible: true }).first(),
+    ).toBeVisible()
+    await tracker.openSettings()
+    await expect(name(page)).toHaveValue('Cuenta compartida')
+    await expect(name(page)).toHaveAccessibleDescription('')
   })
 
   test('vincula al activo la compra que está en otro instrumento con su símbolo', async ({

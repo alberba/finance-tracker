@@ -12,7 +12,8 @@ import { useFormDraft } from './form-draft'
 // value it was given. With `save` it waits to know whether the change was saved:
 // if not, what was typed comes back, and Enter tries again. With v-model it also
 // follows each keystroke, which is how a new item keeps what is typed before «Añadir».
-// With `draftKey`, what was refused comes back with its reason after leaving Configuración.
+// With `draftKey`, what was refused comes back with its reason after leaving Configuración,
+// unless the saved value has changed meanwhile.
 defineOptions({ inheritAttrs: false })
 const props = withDefaults(
   defineProps<{
@@ -51,14 +52,17 @@ const fieldError = useFieldError({ value: text })
 const NOT_SAVED = 'No se ha guardado.'
 
 if (props.draftKey) {
+  // `over` is the saved value it was typed over.
   const draft = useFormDraft(() =>
     text.value !== props.modelValue && (fieldError.error.value || props.check?.(text.value))
-      ? { value: text.value }
+      ? { value: text.value, over: props.modelValue }
       : null,
   )
-  text.value = draft.open(props.draftKey, { value: props.modelValue }).value
-  if (text.value !== props.modelValue)
+  const left = draft.open(props.draftKey, { value: props.modelValue, over: '' })
+  if (left.over === props.modelValue && left.value !== props.modelValue) {
+    text.value = left.value
     fieldError.mark('value', props.check?.(text.value) ?? NOT_SAVED)
+  }
 }
 
 async function commit(): Promise<void> {
