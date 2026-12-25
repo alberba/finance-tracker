@@ -1,15 +1,16 @@
 <script setup lang="ts">
 import { storeToRefs } from 'pinia'
-import { computed, onMounted, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 
 import type { ReconciliationReviewDecision } from '../../../lib/integration-types'
 import { useFinancialStateStore } from '../../../stores/financial-state'
+import { useMovementsStore } from '../../../stores/movements'
 import { useReconciliationStore } from '../../../stores/reconciliation'
 import { useSyncStore } from '../../../stores/sync'
 import NeonButton from '../../ui/NeonButton.vue'
 import NeonCard from '../../ui/NeonCard.vue'
 import NeonDisclosure from '../../ui/NeonDisclosure.vue'
-import { reconciliationReviewViews } from './reconciliation-view-model'
+import { possibleTwinViews, reconciliationReviewViews } from './reconciliation-view-model'
 
 // Conciliación (#664): external records waiting for an explicit decision.
 // Each one shows the provider, its canonical operation and the candidates
@@ -28,8 +29,10 @@ const views = computed(() =>
     pendingMovements: financialStateStore.state.pendingMovements,
   }),
 )
+const twins = computed(() => possibleTwinViews(financialStateStore.state))
 const message = computed(() => error.value || loadError.value)
-const busy = computed(() => busyOperationId.value !== null)
+const keeping = ref(false)
+const busy = computed(() => busyOperationId.value !== null || keeping.value)
 
 onMounted(() => {
   error.value = ''
@@ -45,22 +48,29 @@ watch(lastCheckedAt, () => {
 function resolve(operationId: string, decision: ReconciliationReviewDecision): void {
   void store.resolve(operationId, decision)
 }
+
+async function keepBoth(movementId: string): Promise<void> {
+  keeping.value = true
+  await useMovementsStore()
+    .keepBoth(movementId)
+    .finally(() => (keeping.value = false))
+}
 </script>
 
 <template>
   <NeonCard
-    v-if="views.length || message || notice"
+    v-if="views.length || twins.length || message || notice"
     title="Conciliación"
     title-id="data-reconciliation-title"
     data-reconciliation
   >
     <template #badge>
       <span
-        v-if="views.length"
+        v-if="views.length + twins.length"
         class="bg-panel2 text-text rounded-pill px-item grid h-5.5 min-w-5.5 place-items-center text-xs font-extrabold"
         data-reconciliation-count
       >
-        {{ views.length }}
+        {{ views.length + twins.length }}
       </span>
     </template>
     <p v-if="views.length" class="text-muted text-note -mt-item">
@@ -72,6 +82,47 @@ function resolve(operationId: string, decision: ReconciliationReviewDecision): v
     <p v-if="notice" role="status" class="text-gain text-note" data-reconciliation-notice>
       {{ notice }}
     </p>
+    <ul v-if="twins.length" class="gap-group grid list-none" aria-label="Posibles repetidas">
+      <li
+        v-for="twin in twins"
+        :key="twin.movementId"
+        class="border-line gap-sibling pbs-group grid border-t"
+        :data-possible-twin="twin.movementId"
+      >
+        <header class="gap-x-group gap-y-bond flex flex-wrap items-start justify-between">
+          <div class="gap-bond grid min-w-0">
+            <span class="text-muted text-label tracking-label font-extrabold uppercase">
+              {{ twin.providerName }}
+            </span>
+            <h3 class="text-[17px] font-extrabold">{{ twin.title }}</h3>
+          </div>
+          <span class="text-muted text-meta font-bold">{{ twin.dateLabel }}</span>
+        </header>
+        <p class="text-loss text-note font-bold">Está a mano e importada: ¿es la misma?</p>
+        <NeonDisclosure label="Detalle">
+          <p class="text-muted text-note">{{ twin.detail }}</p>
+        </NeonDisclosure>
+        <div class="gap-item flex flex-wrap">
+          <NeonButton
+            :disabled="busy"
+            :aria-busy="busyOperationId === twin.operationId"
+            :aria-label="`Es la misma: ${twin.title} del ${twin.dateLabel}`"
+            @click="
+              resolve(twin.operationId, { kind: 'mergeTwin', transactionId: twin.movementId })
+            "
+          >
+            Es la misma
+          </NeonButton>
+          <NeonButton
+            :disabled="busy"
+            :aria-label="`Son dos: ${twin.title} del ${twin.dateLabel}`"
+            @click="keepBoth(twin.movementId)"
+          >
+            Son dos
+          </NeonButton>
+        </div>
+      </li>
+    </ul>
     <ul
       v-if="views.length"
       class="gap-group grid list-none"

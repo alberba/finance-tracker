@@ -55,6 +55,50 @@ export interface ReconciliationLinkedView {
   decision: ReconciliationReviewDecision
 }
 
+/** A movement written by hand that may be the one a provider brought. */
+export interface PossibleTwinView {
+  movementId: string
+  operationId: string
+  providerName: string
+  title: string
+  dateLabel: string
+  /** What tells one from the other: the name it was given and, if they differ, both amounts. */
+  detail: string
+}
+
+export function possibleTwinViews(
+  state: Pick<State, 'connectionAttention' | 'transactions' | 'currency'>,
+): PossibleTwinView[] {
+  const byId = new Map(state.transactions.map((movement) => [movement.id, movement]))
+  return state.connectionAttention.flatMap(({ provider, twins }) =>
+    twins.flatMap(({ movementId, importedId }) => {
+      const movement = byId.get(movementId)
+      const imported = byId.get(importedId)
+      const operationId = imported?.provenance?.providerOperationId
+      if (!movement || movement.notImported || !imported || !operationId) return []
+      const name = providerDisplayName(provider)
+      const amount = (of: typeof movement) =>
+        formatMoney(Math.abs(of.amount), of.movementCurrency || state.currency)
+      const [written, brought] = [amount(movement), amount(imported)]
+      return [
+        {
+          movementId,
+          operationId,
+          providerName: name,
+          title: `${movement.side === 'sell' ? 'Venta' : 'Compra'} ${movement.symbol ?? ''}`.trim(),
+          dateLabel: formatShortDate(movement.date),
+          detail: [
+            movement.description,
+            written === brought ? written : `${written} a mano, ${brought} en ${name}`,
+          ]
+            .filter(Boolean)
+            .join(' · '),
+        },
+      ]
+    }),
+  )
+}
+
 function ruleNameFor(
   proposal: Extract<ReconciliationProposal, { kind: 'recurringOccurrence' }>,
   state: Pick<State, 'recurringRules' | 'pendingMovements'>,

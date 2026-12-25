@@ -65,6 +65,10 @@ export class BitvavoPage {
   get investmentAttention() {
     return this.page.locator('[data-investment-attention]')
   }
+  /** Movements written by hand that may be one it brought, in Conciliación. */
+  get possibleTwins() {
+    return this.page.locator('[data-possible-twin]')
+  }
   async syncNow() {
     await this.panel.getByRole('button', { name: 'Sincronizar ahora' }).click()
   }
