@@ -1,4 +1,5 @@
 import { test, expect } from './fixtures'
+import { editScenarioState } from './seed-sync'
 import type { FinanceTrackerPage } from './pages/FinanceTrackerPage'
 
 /**
@@ -121,6 +122,52 @@ test.describe('cómo medir la rentabilidad en una pantalla estrecha', () => {
     await expect(menu).toBeHidden()
     await expect(method(tracker, 'por tiempo (TWR)')).toBeFocused()
   })
+})
+
+test('si se ha retirado más de lo aportado, el menú de rentabilidad no da un porcentaje', async ({
+  page,
+  tracker,
+}) => {
+  await editScenarioState(page, (state) => {
+    const invested = state.accounts.filter(({ kind }) => kind === 'investment')
+    for (const account of invested) account.openingBalance = 0
+    state.instruments.push({
+      id: 'i-retirada',
+      type: 'etf',
+      symbol: 'RETIRADA',
+      market: 'XETRA',
+      currency: 'EUR',
+      provider: 'yahoo',
+      active: true,
+    })
+    state.transactions = [
+      {
+        id: 'retirada',
+        instrumentId: 'i-retirada',
+        date: '2026-03-10',
+        month: 3,
+        type: 'investment',
+        side: 'sell',
+        accountId: state.accounts.find(({ kind }) => kind === 'cash')!.id,
+        destinationAccountId: invested[0].id,
+        categoryId: state.categories.find(({ kind }) => kind === 'investment')!.id,
+        description: 'Retirada',
+        amount: -5000,
+        units: 10,
+        unitPrice: 500,
+        fee: 0,
+        declared: false,
+      },
+    ]
+    state.wealthSnapshots = [
+      { id: 'cierre-marzo', year: 2026, month: 3, balances: { [invested[0].id]: 2000 } },
+    ]
+  })
+  await method(tracker, 'sobre lo aportado').click()
+
+  const simple = page.getByRole('menuitemradio', { name: /^Sobre lo aportado/ })
+  await expect(simple).toContainText('—')
+  await expect(simple).not.toContainText('%')
 })
 
 test('sin cambio para una compra en dólares, lo pide y guarda con el que se escribe (#694)', async ({

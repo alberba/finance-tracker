@@ -235,8 +235,11 @@ function editAmount(input: HTMLInputElement, event: InputEvent): boolean {
   if (!input.value.slice(0, caret).endsWith(added)) return false
   const before = input.value.slice(0, caret - added.length).replaceAll('.', '')
   const after = input.value.slice(caret).replaceAll('.', '')
-  const amount = `${before}${fromShown(added.replace(/\s/g, ''))}${after}`
-  if (/^\d*(?:,\d*)?$/.test(amount)) form.amount = amount.replace(/^0+(?=\d)/, '')
+  const typed = fromShown(added.replace(/[\s€]/g, ''))
+  const amount = `${before}${typed}${after}`
+  // Only a deletion takes digits away: a lone «€» over the figure leaves it as it was.
+  if ((typed || !added) && /^\d*(?:,\d*)?$/.test(amount))
+    form.amount = amount.replace(/^0+(?=\d)/, '')
 
   const shown = amountShown.value
   input.value = shown
@@ -252,12 +255,20 @@ function updateAmount(event: Event): void {
   const input = event.target
   if (!(input instanceof HTMLInputElement)) return
   if (full.value && event instanceof InputEvent && editAmount(input, event)) return
-  const compact = input.value.replace(/\s/g, '')
-  if (/^\d*(?:[.,]\d*)?$|^\d{1,3}(?:\.\d{3})+(?:\.\d{0,3}|,\d*)?$/.test(compact)) {
-    form.amount = full.value ? fromShown(compact) : input.value
-  } else {
-    input.value = full.value ? amountShown.value : form.amount
+  const compact = input.value.replace(/[\s€]/g, '')
+  const after = input.value.slice(input.selectionStart ?? undefined).replace(/[\s€]/g, '')
+  if (
+    (compact || !input.value) &&
+    /^\d*(?:[.,]\d*)?$|^\d{1,3}(?:\.\d{3})+(?:\.\d{0,3}|,\d*)?$|^\d{1,3}(?:,\d{3})+\.\d+$/.test(
+      compact,
+    )
+  ) {
+    form.amount = full.value ? fromShown(compact) : compact
   }
+  input.value = full.value ? amountShown.value : form.amount
+  // The caret keeps the same characters after it.
+  const position = Math.max(0, input.value.length - after.length)
+  input.setSelectionRange(position, position)
 }
 
 // --- Opening and closing -------------------------------------------------
