@@ -190,7 +190,11 @@ describe('Patrimonio', () => {
       wealthSnapshots: months([100000, 0, 0, 0, 0, 0, 0, 0, 146180.37, 148320.57]),
     })
     expect(vm.wealth.value).toBe('148.320,57 €')
-    expect(vm.wealth.monthChange).toEqual({ text: '+2.140,20 € (+1,5 %)', tone: 'gain' })
+    expect(vm.wealth.monthChange).toEqual({
+      text: '+2.140,20 € (+1,5 %)',
+      tone: 'gain',
+      label: 'este mes',
+    })
     expect(vm.wealth.periodChange).toEqual({
       text: '+48,3 %',
       tone: 'gain',
@@ -336,11 +340,25 @@ describe('los atajos cruzan el año', () => {
 
   it('el 2 de enero compara el mes con diciembre y dibuja los doce meses anteriores', () => {
     const vm = build(january, JANUARY)
-    expect(vm.wealth.monthChange).toEqual({ text: '+100,00 € (+3,0 %)', tone: 'gain' })
+    expect(vm.wealth.monthChange).toEqual({
+      text: '+100,00 € (+3,0 %)',
+      tone: 'gain',
+      label: 'este mes',
+    })
     expect(vm.wealth.chart.readings).toHaveLength(13)
     expect(vm.wealth.chart.readings[0]).toMatchObject({ name: 'Enero 2026', value: '2.200,00 €' })
     expect(vm.wealth.chart.readings.at(-1)?.name).toBe('Enero 2027')
     expect(vm.wealth.periodChange).toEqual({ text: '+54,5 %', tone: 'gain', label: 'en 12 meses' })
+  })
+
+  it('con un año pasado, el cambio del mes dice qué mes es', () => {
+    const vm = build(
+      { year: 2025, wealthSnapshots: twoYears({ year: 2026, month: 12 }) },
+      { today: '2026-12-24' },
+    )
+    expect(vm.asOf).toBe('a 31 dic 2025')
+    expect(vm.wealth.monthChange?.label).toBe('en diciembre')
+    expect(vm.wealth.steps.at(-1)?.month?.label).toBe('en diciembre')
   })
 
   it('en diciembre las cifras del mes no cambian y «último año» suma el diciembre anterior', () => {
@@ -348,7 +366,11 @@ describe('los atajos cruzan el año', () => {
       { wealthSnapshots: twoYears({ year: 2026, month: 12 }) },
       { today: '2026-12-24' },
     )
-    expect(vm.wealth.monthChange).toEqual({ text: '+100,00 € (+3,1 %)', tone: 'gain' })
+    expect(vm.wealth.monthChange).toEqual({
+      text: '+100,00 € (+3,1 %)',
+      tone: 'gain',
+      label: 'este mes',
+    })
     expect(vm.wealth.chart.readings).toHaveLength(13)
     expect(vm.rangeSpan).toBe('dic 2025 – dic 2026')
   })

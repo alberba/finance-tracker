@@ -112,6 +112,16 @@ describe('assetDetail', () => {
     expect(JSON.stringify(detail)).not.toContain('€')
   })
 
+  it('solo dice «hoy» del valor si el mes analizado es el que está en curso', () => {
+    const state = portfolio()
+    const vm = buildInvestmentDashboardViewModel(state, 3, 'simple')
+    const label = (latest: boolean) =>
+      assetDetail(state, vm, 'fondos', { latest })?.figures[0].label
+
+    expect(label(true)).toBe('Vale hoy')
+    expect(label(false)).toBe('Valor a 31 mar 2026')
+  })
+
   it('lista las posiciones de la cuenta con sus cifras y avisa de las que no tienen cotización', () => {
     const detail = detailOf('fondos')
 

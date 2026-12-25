@@ -28,7 +28,7 @@ const moreIsActive = activeSection !== null && !BAR_SECTION_IDS.includes(activeS
 
 const ITEM =
   'group relative z-10 text-muted aria-[current=page]:text-text data-[active=true]:text-text outline-accent flex min-h-12 min-w-0 flex-1 items-center justify-center rounded-full focus-visible:outline-2 focus-visible:-outline-offset-2 motion-safe:transition-[color,scale] motion-safe:duration-[140ms,140ms] motion-safe:ease-out motion-safe:active:scale-[0.97]'
-const PILL = 'grid h-10 w-13 place-items-center rounded-pill'
+const PILL = 'grid h-10 w-13 max-w-full grid-cols-1 place-items-center rounded-pill'
 // The slot of the marked item, 0 to 3, for the indicator (written out: Tailwind
 // only finds whole class names).
 const SLOTS =
@@ -52,7 +52,7 @@ const SLOTS =
       aria-current={section.id === activeSection ? 'page' : undefined}
     >
       <span class={PILL}>
-        <span class="size-5.5 [&>svg]:size-full">
+        <span class="size-5.5 max-w-full [&>svg]:size-full">
           <NavIcon sectionId={section.id} />
         </span>
       </span>
@@ -73,7 +73,7 @@ const SLOTS =
   >
     <span class={`${PILL} relative`}>
       <svg
-        class="size-5.5"
+        class="size-5.5 max-w-full"
         viewBox="0 0 24 24"
         fill="none"
         stroke="currentColor"

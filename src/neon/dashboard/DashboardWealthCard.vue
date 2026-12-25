@@ -32,11 +32,11 @@ const TONE_PILL = {
 } as const
 // The two changes follow the figure: today's at rest, the read month's while
 // exploring (against the month before it and against the start of the range).
-const monthChange = computed(() => {
-  if (hovered.value !== null) return props.wealth.steps[hovered.value]?.month ?? null
-  const change = props.wealth.monthChange
-  return change && { ...change, label: 'este mes' }
-})
+const monthChange = computed(() =>
+  hovered.value === null
+    ? props.wealth.monthChange
+    : (props.wealth.steps[hovered.value]?.month ?? null),
+)
 const periodChange = computed(() =>
   hovered.value === null
     ? props.wealth.periodChange
