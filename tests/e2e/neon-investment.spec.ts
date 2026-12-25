@@ -58,6 +58,7 @@ test.describe('Inversión', () => {
       await expect(figure(tracker, 'return')).toContainText(/€ sobre /)
       const chart = tracker.investmentSection.locator('[data-investment-chart]').getByRole('img')
       await expect(chart).toHaveAccessibleName(/^Lo que vale tu cartera frente a lo que has puesto/)
+      const worth = (await chart.getAttribute('aria-label'))?.match(/ vale (\S+\s€)\.$/)?.[1]
 
       const methods = tracker.investmentSection.getByRole('group', {
         name: 'Cómo medir la rentabilidad',
@@ -67,7 +68,8 @@ test.describe('Inversión', () => {
         'aria-pressed',
         'true',
       )
-      await expect(figure(tracker, 'return')).toContainText('TWR · vale')
+      // The seed's «Trade Republic» and «MyInvestor» are cash nobody marked as liquidity.
+      await expect(figure(tracker, 'return')).toContainText(`TWR · vale ${worth}`)
       await expect(chart).toHaveAccessibleName(/^Rentabilidad TWR acumulada/)
 
       await methods.getByRole('button', { name: 'Simple', exact: true }).click()

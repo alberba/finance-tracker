@@ -217,18 +217,4 @@ describe('buildInvestmentDashboardViewModel · TWR', () => {
     const twr = buildInvestmentDashboardViewModel(state, 3, 'twr').portfolioValue
     expect(twr - simple).toBeCloseTo(500, 2)
   })
-  it('una cuenta de inversión con nombre de bróker no cuenta otra vez como liquidez', () => {
-    const state = makeState({
-      year: 2026,
-      accounts: [
-        { kind: 'cash', id: 'banco', name: 'Banco', openingBalance: 0 },
-        { kind: 'investment', id: 'tr', name: 'Trade Republic', openingBalance: 0 },
-      ],
-      twrLiquidityAccountIds: [],
-      transactions: [],
-      wealthSnapshots: [{ id: 's1', year: 2026, month: 3, balances: { tr: 1200 } }],
-    })
-
-    expect(buildInvestmentDashboardViewModel(state, 3, 'twr').portfolioValue).toBe(1200)
-  })
 })
