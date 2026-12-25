@@ -7,7 +7,7 @@ import NeonProgressBar from '../ui/NeonProgressBar.vue'
 import { barDelay, rowDelay } from '../ui/row-motion'
 import type { NeonDashboardViewModel } from './view-model'
 
-// Objetivos: how far each net worth goal is, with a neutral progress bar.
+// Objetivos: how far each goal is, with a neutral progress bar.
 defineProps<{ goals: NeonDashboardViewModel['goals'] }>()
 const emit = defineEmits<{ navigate: [section: SectionId] }>()
 </script>
