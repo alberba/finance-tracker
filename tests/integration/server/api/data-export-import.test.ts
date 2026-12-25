@@ -655,6 +655,7 @@ describe('GET /api/data/export + POST /api/data/import', () => {
         UPDATE wealth_snapshots SET year = 2025, snapshot_date = '2025-03-31';
         UPDATE transactions SET subscription_charge_date = date,
           subscription_id = (SELECT id FROM subscriptions) WHERE date = '2025-12-31';
+        UPDATE transactions SET not_imported = 1 WHERE type = 'investment';
         UPDATE investment_trade_details SET currency = 'GBP', exchange_rate = '1.25', shown_in = 'operation';
         UPDATE snapshot_balances SET parts = json_object('holdings',
           json_object((SELECT id FROM market_instruments), 1200), 'other', 34.56);
@@ -1391,6 +1392,32 @@ describe('GET /api/data/export + POST /api/data/import', () => {
     ).toEqual([
       ['Antiguo', null, null],
       ['Huérfano', null, null],
+    ])
+  })
+
+  it('no pregunta por las compras de una copia anterior a la marca, y sí por las que la traen sin poner', async () => {
+    const { POST: importPOST } = await import('../../../../src/pages/api/data/import')
+    const url = new URL('https://example.test/api/data/import?mode=replace')
+    const operation = { symbol: 'BTC', side: 'buy', units: 1, unitPrice: 15, fee: 0 }
+    const purchase = { accountId: 'broker', destinationAccountId: 'broker', type: 'investment' }
+    const row = { ...purchase, date: '2026-04-01', amount: 15, operation }
+    const response = await importPOST({
+      request: postJson(url.href, {
+        accounts: [{ id: 'broker', name: 'Broker', kind: 'investment', currency: 'EUR' }],
+        transactions: [
+          { ...row, id: 'antigua', description: 'Antigua' },
+          { ...row, id: 'nueva', description: 'Nueva', notImported: false },
+        ],
+      }),
+      locals: { principal },
+      url,
+    } as never)
+    expect(await response.json()).toMatchObject({ imported: { transactions: 2 }, skipped: {} })
+
+    const rows = await runWithDb(testDb.db, transactionsRepository.listByUser(principal.userId))
+    expect(rows.map((item) => [item.description, item.notImported])).toEqual([
+      ['Antigua', true],
+      ['Nueva', false],
     ])
   })
 

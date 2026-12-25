@@ -266,6 +266,12 @@ export function projectSyncState(bootstrap: SyncBootstrap, year = new Date().get
     }
   })
 
+  projected.connectionAttention = connectionsToAttend(
+    bootstrap.integrationConnections,
+    bootstrap.providerOperations,
+    projected.transactions,
+  )
+
   projected.subscriptions = bootstrap.subscriptions
     .map((subscription) => {
       const frequency = isSubscriptionFrequency(subscription.frequency)

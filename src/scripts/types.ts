@@ -160,6 +160,8 @@ export type Transaction = Writable<
   /** What identifies a subscription charge: its subscription and the date it fell due. */
   subscriptionId?: string
   subscriptionChargeDate?: string
+  /** The person said it is none of the movements a provider brought, alike as they are. */
+  notImported?: boolean
   /** Generic provenance (provider link and/or confirmed recurring occurrence), derived by the projection (#659). */
   provenance?: MovementProvenance
   /** The fulfilment occurrence linked to this movement, derived by the projection (#656). */

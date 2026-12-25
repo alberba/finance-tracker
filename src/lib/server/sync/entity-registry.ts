@@ -496,6 +496,7 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
       accountingMonth: 'accountingMonth',
       subscriptionId: 'subscriptionId',
       subscriptionChargeDate: 'subscriptionChargeDate',
+      notImported: 'notImported',
       operation: 'operation',
     },
     example: {
@@ -514,6 +515,7 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
         accountingMonth: 5,
         subscriptionId: 'contract-seed-subscription',
         subscriptionChargeDate: '2026-03-14',
+        notImported: true,
         operation: {
           instrumentId: 'contract-catalog-instrument',
           side: 'buy',
@@ -538,6 +540,7 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
         accountingMonth: 5,
         subscriptionId: 'contract-seed-subscription',
         subscriptionChargeDate: '2026-03-14',
+        notImported: true,
         tradeDetail: {
           instrumentId: 'contract-catalog-instrument',
           side: 'buy',
@@ -563,6 +566,7 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
         month: 5,
         subscriptionId: 'contract-seed-subscription',
         subscriptionChargeDate: '2026-03-14',
+        notImported: true,
         symbol: 'VWCE',
         instrumentId: 'contract-catalog-instrument',
         side: 'buy',
@@ -608,6 +612,7 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
           accountingMonth: 7,
           subscriptionId: 'contract-seed-subscription',
           subscriptionChargeDate: '2026-03-14',
+          notImported: true,
           tradeDetail: {
             instrumentId: 'contract-catalog-instrument',
             side: 'sell',
@@ -633,6 +638,7 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
           month: 7,
           subscriptionId: 'contract-seed-subscription',
           subscriptionChargeDate: '2026-03-14',
+          notImported: true,
           symbol: 'VWCE',
           instrumentId: 'contract-catalog-instrument',
           side: 'sell',
@@ -735,6 +741,8 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
             subscriptionChargeDate: subscriptionId
               ? optionalString(row.subscriptionChargeDate)
               : null,
+            // A backup from before the field: as the migration did, what was there is not asked about.
+            notImported: row.notImported === undefined ? isTrade(type) : isFlagSet(row.notImported),
             operation,
           }
         }),
