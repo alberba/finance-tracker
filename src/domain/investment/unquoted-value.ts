@@ -205,11 +205,14 @@ export function unquotedValues({
   const startCost = sum(started.values())
   const otherValue = otherAtClose()
   const openedLater =
-    parts && !parts.opened && typeof other === 'number' && startCost > 0
+    parts && !parts.opened && typeof other === 'number' && started.size
       ? Math.max(0, otherValue - uninstrumentedCost)
       : 0
-  const openedValue = (id: string) =>
-    startCost > 0 ? (openedLater * (started.get(id) ?? 0)) / startCost : 0
+  const openedValue = (id: string) => {
+    const cost = started.get(id)
+    if (cost === undefined) return 0
+    return openedLater * (startCost > 0 ? cost / startCost : 1 / started.size)
+  }
   const valueOf = (instrumentId: string | null, value: number) =>
     Math.max(0, value + flows(instrumentId, (at) => at > close.at))
 

@@ -993,6 +993,31 @@ describe('un cierre que guarda qué tenía la cuenta', () => {
     },
   )
 
+  it('con más de un cambio de instrumento no elige quién hereda por el orden', () => {
+    const forgotten = [
+      trade('p1', '2026-01-10', 'plan', 10, 100),
+      trade('o1', '2026-01-10', 'other', 10, 100),
+    ]
+    const oneGone = { holdings: { etf: 2000 }, other: 5000 }
+    const merged = [forgotten[1], { ...forgotten[1], id: 'o2' }]
+    const worthUnpriced = (value: number, parts: CloseParts, transactions: Transaction[]) =>
+      brokerToday(
+        mixed(
+          {},
+          { transactions, wealthSnapshots: [{ ...close(2, value), parts: { broker: parts } }] },
+        ),
+      )
+        .positions.map((item) => [item.instrumentId, item.value])
+        .toSorted()
+
+    expect(worthUnpriced(7000, oneGone, forgotten)).toEqual(
+      worthUnpriced(7000, oneGone, forgotten.toReversed()),
+    )
+    expect(worthUnpriced(3000, { holdings: { etf: 2000, old: null } }, merged)).toEqual(
+      worthUnpriced(3000, { holdings: { old: null, etf: 2000 } }, merged),
+    )
+  })
+
   describe('una apertura escrita después de cerrar', () => {
     const bought = trade('e1', '2026-02-10', 'etf', 10, 100)
     const opened = (id: string, units = 25) => trade('a1', '2026-01-01', id, units, 200, 'opening')
@@ -1001,7 +1026,7 @@ describe('un cierre que guarda qué tenía la cuenta', () => {
       transactions: Transaction[],
       balance: number,
       earlier: State['wealthSnapshots'],
-      late: Transaction,
+      ...late: Transaction[]
     ) => {
       const at = (moves: Transaction[], wealthSnapshots: State['wealthSnapshots']) => {
         const state = mixed({ etf: 200 }, { transactions: moves, wealthSnapshots })
@@ -1012,7 +1037,7 @@ describe('un cierre que guarda qué tenía la cuenta', () => {
         unitPrices: { etf: { amount: 200, doubtful: false } },
       })
       const closes = [...earlier, { ...close(2, value!), parts: { broker: parts } }]
-      return brokerToday(at([...transactions, late], closes))
+      return brokerToday(at([...transactions, ...late], closes))
     }
     const january = { ...close(1, 5000), parts: { broker: { holdings: {}, other: 5000 } } }
 
@@ -1028,6 +1053,18 @@ describe('un cierre que guarda qué tenía la cuenta', () => {
         expect(openedLate(transactions, balance, earlier, late).value).toBe(value)
       },
     )
+
+    it('con una apertura a precio 0 también pasa a lo que trae', () => {
+      const free = { ...opened('plan'), unitPrice: 0 }
+
+      expect(openedLate([planInFebruary, bought], 0, [close(1, 5000)], free).value).toBe(8000)
+    })
+
+    it('no se pierde si lo que trajo la apertura se vendió antes del cierre', () => {
+      const sold = trade('s1', '2026-01-20', 'plan', 25, 200, 'sell')
+
+      expect(openedLate([bought], 5000, [], opened('plan'), sold).value).toBe(7000)
+    })
 
     const deposit: Transaction = {
       ...trade('d1', '2026-02-03', '', 0, 0),
