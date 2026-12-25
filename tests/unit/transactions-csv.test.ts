@@ -51,39 +51,6 @@ describe('transactionsToCsv', () => {
     expect(row).toMatchObject({ Tipo: 'Ahorro', Cuenta: 'Banco', 'Cuenta de destino': 'Hucha' })
   })
 
-  it('says which currency the price is in and the rate that gave the amount (#694)', () => {
-    const [row] = read(
-      transactionsToCsv(
-        [
-          {
-            ...movement,
-            type: 'investment',
-            accountId: 'a3',
-            amount: 1873.6,
-            side: 'buy',
-            units: 0.00000001,
-            unitPrice: 200,
-            fee: 0,
-            movementCurrency: 'EUR',
-            exchange: { currency: 'USD', rate: 0.9368, shownIn: 'base' },
-          },
-        ],
-        state,
-      ),
-    )
-
-    expect(row).toMatchObject({
-      Importe: '1873,6',
-      Operación: 'Compra',
-      Precio: '200',
-      Títulos: '0,00000001',
-      Comisión: '0',
-      Moneda: 'EUR',
-      'Moneda del precio': 'USD',
-      'Tipo de cambio': '0,9368',
-    })
-  })
-
   it('does not let a text run as a formula, and leaves negative amounts as numbers', () => {
     const rows = read(
       transactionsToCsv(

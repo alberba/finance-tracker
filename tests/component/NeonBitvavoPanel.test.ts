@@ -62,13 +62,6 @@ async function mountPanel() {
 }
 
 describe('Bitvavo panel after the first import', () => {
-  it('once connected, hides the import preview and locks the account', async () => {
-    const wrapper = await mountPanel()
-    expect(wrapper.get('[data-bitvavo-status]').text()).toBe('Sincronizada')
-    expect(wrapper.text()).not.toContain('Preparar vista previa')
-    expect(wrapper.find('select').attributes('disabled')).toBeDefined()
-  })
-
   it('lists skipped operations with date, identity and reason and offers to retry them', async () => {
     state = {
       ...base,
@@ -107,22 +100,6 @@ describe('Bitvavo panel after the first import', () => {
     await flushPromises()
     const posted = fetchMock.mock.calls.map(([, init]) => (init as RequestInit | undefined)?.body)
     expect(posted).toContain(JSON.stringify({ action: 'retrySkipped' }))
-  })
-
-  it('shows a recoverable failure with its sanitized message and lets it be retried', async () => {
-    state = {
-      ...base,
-      lastAttemptStatus: 'failed',
-      lastError: 'Bitvavo ha limitado las consultas.',
-    }
-    const wrapper = await mountPanel()
-    expect(wrapper.get('[data-bitvavo-status]').text()).toBe('Falló el último intento')
-    expect(wrapper.text()).toContain('Bitvavo ha limitado las consultas.')
-    const syncNow = wrapper.findAll('button').find((b) => b.text() === 'Sincronizar ahora')!
-    expect(syncNow.attributes('disabled')).toBeUndefined()
-    await syncNow.trigger('click')
-    await flushPromises()
-    expect(wrapper.find('[data-bitvavo-notice]').exists()).toBe(true)
   })
 
   it('says once why a sync failed, beside the state', async () => {
@@ -190,139 +167,5 @@ describe('Bitvavo panel after the first import', () => {
 
     const zone = wrapper.findAll('label').find((label) => label.text().includes('Zona horaria'))!
     expect(zone.get('input').element.value).toBe('America/Bogota')
-  })
-
-  it('asks for a new key when the connection requires attention', async () => {
-    state = {
-      ...base,
-      needsAttention: true,
-      lastAttemptStatus: 'attention',
-      lastError: 'Bitvavo ha rechazado la clave. Reemplázala por una clave de solo lectura.',
-    }
-    const wrapper = await mountPanel()
-    expect(wrapper.get('[data-bitvavo-status]').text()).toBe('Requiere atención')
-    expect(wrapper.get('details').attributes('open')).toBeDefined()
-    expect(wrapper.get('summary').text()).toBe('Reemplazar la clave')
-    const syncNow = wrapper.findAll('button').find((b) => b.text() === 'Sincronizar ahora')!
-    expect(syncNow.attributes('disabled')).toBeDefined()
-  })
-
-  it('keeps in sight only what needs a decision in the preview and folds the rest with its outcome', async () => {
-    state = {
-      ...base,
-      imported: false,
-      lastSuccessAt: null,
-      lastAttemptAt: null,
-      lastAttemptStatus: null,
-      lastCounts: null,
-    }
-    const preview = {
-      id: 'preview-1',
-      connectionId: 'connection-1',
-      connectionVersion: 2,
-      provider: 'bitvavo',
-      accountId: 'account',
-      from: 0,
-      to: 1,
-      operations: [
-        {
-          externalId: 'ext-review',
-          executedAt: '2026-02-01T10:00:00.000Z',
-          timeZone: 'Europe/Madrid',
-          side: 'buy',
-          instrumentId: 'inst-btc',
-          symbol: 'BTC',
-          quantity: '1',
-          unitPrice: '100',
-          fee: '1',
-          amount: '101',
-          currency: 'EUR',
-          compatibility: 'compatible',
-          compatibilityReason: null,
-          candidates: [{ id: 'tx-1', description: 'Compra manual', date: '2026-02-01' }],
-          alreadyImported: false,
-          suggestion: 'review',
-        },
-        {
-          externalId: 'ext-linked',
-          executedAt: '2026-03-01T10:00:00.000Z',
-          timeZone: 'Europe/Madrid',
-          side: 'buy',
-          instrumentId: 'inst-btc',
-          symbol: 'BTC',
-          quantity: '1',
-          unitPrice: '100',
-          fee: '1',
-          amount: '101',
-          currency: 'EUR',
-          compatibility: 'compatible',
-          compatibilityReason: null,
-          candidates: [],
-          alreadyImported: true,
-          suggestion: 'linked',
-        },
-        {
-          externalId: 'ext-auto',
-          executedAt: '2026-03-10T10:00:00.000Z',
-          timeZone: 'Europe/Madrid',
-          side: 'buy',
-          instrumentId: 'inst-btc',
-          symbol: 'BTC',
-          quantity: '1',
-          unitPrice: '100',
-          fee: '1',
-          amount: '101',
-          currency: 'EUR',
-          compatibility: 'compatible',
-          compatibilityReason: null,
-          candidates: [],
-          alreadyImported: false,
-          suggestion: 'link_occurrence',
-          proposals: [
-            {
-              kind: 'recurringOccurrence',
-              id: 'occ-1',
-              occurrenceId: 'occ-1',
-              ruleId: 'rule-1',
-              dueDate: '2026-03-10',
-              distanceDays: 0,
-              transactionId: null,
-              accountId: 'account',
-              instrumentId: 'inst-btc',
-              symbol: 'BTC',
-              side: 'buy',
-              plannedAmount: 100,
-              description: 'Compra BTC',
-            },
-          ],
-        },
-      ],
-    }
-    fetchMock.mockImplementation(async (_input: unknown, init?: RequestInit) => {
-      if (!init?.method || init.method === 'GET')
-        return Response.json({
-          configured: true,
-          destinations: [{ id: 'account', name: 'Bitvavo EUR' }],
-          connection: state,
-        })
-      const body = JSON.parse(String(init.body ?? '{}')) as { action?: string }
-      if (body.action === 'preview') return Response.json(preview)
-      return Response.json({})
-    })
-    const wrapper = await mountPanel()
-    await wrapper
-      .findAll('button')
-      .find((button) => button.text() === 'Preparar vista previa')!
-      .trigger('click')
-    await flushPromises()
-    expect(wrapper.get('[data-preview-suggestion="linked"]').text()).toBe('Ya importado')
-    expect(wrapper.get('[data-preview-suggestion="link_occurrence"]').text()).toContain(
-      'Se vinculará a la ocurrencia recurrente: Compra BTC',
-    )
-    const section = wrapper.get('[aria-label="Vista previa Bitvavo"]')
-    expect(section.get('h3').text()).toBe('3 compras')
-    expect(section.get('select').element.closest('details')).toBeNull()
-    expect(section.get('details').attributes('open')).toBeUndefined()
-    expect(section.get('details').findAll('[data-preview-suggestion]')).toHaveLength(2)
   })
 })

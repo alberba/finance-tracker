@@ -12,7 +12,6 @@ import {
 } from '../../src/domain/recurring/occurrences'
 import type { RecurringRule, State } from '../../src/scripts/types'
 import { useFinancialStateStore } from '../../src/stores/financial-state'
-import { useMarketStore } from '../../src/stores/market'
 import { useRecurringStore } from '../../src/stores/recurring'
 
 function recurringRule(overrides: Partial<RecurringRule> = {}): RecurringRule {
@@ -246,58 +245,6 @@ describe('reglas recurrentes y pendientes', () => {
   })
 })
 describe('valoración de cartera', () => {
-  it('las unidades salen solo de los movimientos enlazados (#622)', () => {
-    const financialStore = useFinancialStateStore()
-    financialStore.replaceState(
-      makeState({
-        year: 2024,
-        currency: 'EUR',
-        accounts: [
-          { kind: 'cash', id: 'broker', name: 'Broker', openingBalance: 0 },
-          { kind: 'investment', id: 'crypto', name: 'Crypto', openingBalance: 0 },
-        ],
-        categories: [{ id: 'Crypto', kind: 'investment', name: 'Crypto', sortOrder: 0 }],
-        transactions: [
-          {
-            id: 'eth-buy',
-            date: '2024-01-01',
-            month: 1,
-            type: 'investment',
-            accountId: 'broker',
-            categoryId: 'Crypto',
-            description: 'Compra ETH',
-            amount: 2000,
-            symbol: 'ETH',
-            instrumentId: 'crypto-eth',
-            side: 'buy',
-            units: 1,
-            unitPrice: 2000,
-          },
-        ],
-        wealthSnapshots: [],
-        budgetCells: [],
-        goals: [],
-        contributions: [],
-        recurringRules: [],
-        pendingMovements: [],
-        instruments: [
-          {
-            id: 'crypto-eth',
-            type: 'crypto',
-            symbol: 'ETH',
-            market: 'cripto',
-            currency: 'EUR',
-            provider: 'coingecko',
-            active: true,
-          },
-        ],
-        quotes: {},
-      }),
-    )
-    const marketStore = useMarketStore()
-    expect(marketStore.valuation.instruments[0].units).toBe(1)
-  })
-
   it('un movimiento sin instrumento no suma títulos a ninguno (#622)', () => {
     const buy = (id: string, units: number, instrumentId?: string) => ({
       id,

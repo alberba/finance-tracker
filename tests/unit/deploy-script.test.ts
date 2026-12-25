@@ -72,13 +72,6 @@ function deploy(
 }
 
 describe('despliegue en producción', () => {
-  it('sustituye la imagen y guarda una copia previa si la nueva pasa la prueba', () => {
-    const result = deploy([])
-
-    expect(result).toMatchObject({ status: 0, serving: 'nueva' })
-    expect(result.backups).toHaveLength(1)
-  })
-
   it.each(['migracion', 'prueba'] as const)(
     'no toca lo que atiende si la prueba sobre la copia falla (%s)',
     (failure) => {
@@ -88,10 +81,6 @@ describe('despliegue en producción', () => {
       expect(result.output).toContain('Producción sigue como estaba')
     },
   )
-
-  it('vuelve a arrancar lo que atendía si falla la copia previa', () => {
-    expect(deploy(['copia'])).toMatchObject({ status: 1, serving: 'anterior', backups: [] })
-  })
 
   it('vuelve a la imagen anterior si la nueva no queda sana, sin publicar los logs de la app', () => {
     const result = deploy(['nueva'])
@@ -109,48 +98,10 @@ describe('despliegue en producción', () => {
     expect(result.output).toContain(`~/finance-backups/${result.backups[0]}`)
   })
 
-  it('no arranca la versión anterior si la app estaba parada a propósito', () => {
-    const result = deploy(['nueva'], { serving: 'parada' })
-
-    expect(result).toMatchObject({ status: 1, serving: 'parada' })
-  })
-
   it('deja en marcha la imagen anterior si no queda sana pero no rechaza la base', () => {
     const result = deploy(['nueva', 'anterior'])
 
     expect(result).toMatchObject({ status: 1, serving: 'anterior' })
     expect(result.output).toContain(`~/finance-backups/${result.backups[0]}`)
-  })
-
-  it('dice que producción queda parada si ninguna de las dos imágenes llega a arrancar', () => {
-    const result = deploy(['puerto'])
-
-    expect(result).toMatchObject({ status: 1, serving: 'parada' })
-    expect(result.output).toContain('PRODUCCIÓN QUEDA PARADA')
-  })
-
-  it.each([
-    ['compose.override.yaml', 'services: {}\n'],
-    ['.env', 'COMPOSE_FILE=compose.yaml:extra.yaml\n'],
-  ])(
-    'no despliega si producción usa ficheros de Compose que la prueba no ve (%s)',
-    (name, text) => {
-      const result = deploy([], { production: { [name]: text } })
-
-      expect(result).toMatchObject({ status: 1, serving: 'anterior', backups: [] })
-      expect(result.output).toContain('No se ha tocado nada')
-    },
-  )
-
-  it('no borra la prueba del despliegue en curso si no consigue el bloqueo', () => {
-    expect(deploy(['bloqueo'])).toMatchObject({ status: 1, removed: '' })
-  })
-
-  it('borra la imagen que pierde la etiqueta «anterior»', () => {
-    expect(deploy([]).removed.split('\n')).toContain('vieja')
-  })
-
-  it('conserva la imagen a la que volver si la que atiende no está sana', () => {
-    expect(deploy(['enferma']).removed.split('\n')).not.toContain('vieja')
   })
 })

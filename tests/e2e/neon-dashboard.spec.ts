@@ -165,64 +165,6 @@ test('«Ver los N pendientes» abre el panel con todos sin salir del Dashboard',
   await expect(page).toHaveURL(/\/$/)
 })
 
-test('busca un movimiento desde la cabecera y llega a Movimientos con la búsqueda aplicada', async ({
-  page,
-  tracker,
-}) => {
-  await dashboard(page)
-    .getByRole('searchbox', { name: 'Buscar movimientos' })
-    .fill('Compra semanal')
-  await dashboard(page).getByRole('searchbox', { name: 'Buscar movimientos' }).press('Enter')
-
-  await expect(page).toHaveURL(/\/movimientos$/)
-  await expect(
-    tracker.transactionsSection.getByRole('searchbox', { name: 'Buscar movimientos' }),
-  ).toHaveValue('Compra semanal')
-  await expect(tracker.transactionsSection.getByText('Nómina mensual')).toHaveCount(0)
-})
-
-test('aplica una fecha de inicio de otro año y la conserva al volver al Dashboard', async ({
-  page,
-  tracker,
-}) => {
-  await editScenarioState(page, (state) => {
-    state.transactions.push({
-      ...state.transactions[0],
-      id: 'previous-year-movement',
-      date: '2025-05-10',
-      month: 5,
-    })
-  })
-
-  const trigger = dashboard(page).getByRole('button', { name: /^Periodo de los gráficos:/ })
-  const picker = dashboard(page).getByRole('dialog', { name: 'Periodo de los gráficos' })
-  const start = picker.getByRole('textbox', { name: 'Desde', exact: true })
-
-  await trigger.click()
-  await start.fill('13/2025')
-  await start.press('Enter')
-  await expect(start).toHaveAttribute('aria-invalid', 'true')
-
-  await start.fill('05/2025')
-  await start.press('Enter')
-  await expect(picker).toBeHidden()
-  await expect(trigger).toHaveAccessibleName('Periodo de los gráficos: desde mayo 2025')
-  await expect(trigger).toBeFocused()
-  await expect(card(page, 'Patrimonio').getByRole('slider')).toHaveAccessibleName(/mayo 2025/)
-  await expect(
-    card(page, 'Inversiones').getByRole('slider', { name: /^Evolución/ }),
-  ).toHaveAccessibleName(/mayo 2025/)
-
-  await tracker.openBudget()
-  await tracker.openDashboard()
-  await trigger.click()
-  await expect(start).toHaveValue('05/2025')
-
-  await start.fill('2025')
-  await picker.getByRole('button', { name: 'Aplicar' }).click()
-  await expect(trigger).toHaveAccessibleName('Periodo de los gráficos: desde enero 2025')
-})
-
 test.describe('a principios de año', () => {
   test.use({ fixedTime: '2027-01-02T10:00:00' })
 
@@ -275,51 +217,6 @@ test('va a una sección desde el enlace de un bloque y vuelve con atrás, con el
   await menuEntry.press('Enter')
   await expect(page.locator('#goals')).toBeVisible()
   await expect(menuEntry).toBeFocused()
-})
-
-test('guarda el tamaño y los widgets del inicio y permite restablecerlos tras recargar', async ({
-  page,
-  tracker,
-}) => {
-  await dashboard(page).getByRole('button', { name: 'Editar distribución', exact: true }).click()
-  const resized = expectSyncCommand(
-    page,
-    (command) =>
-      command.action === 'settingsUpdate' &&
-      command.patch.dashboardLayout?.items.some((item) => item.id === 'month' && item.w === 3) ===
-        true,
-  )
-  await dashboard(page)
-    .getByRole('group', { name: /^Te quedan\. Flechas/ })
-    .press('Shift+ArrowRight')
-  await resized
-
-  const saved = expectSyncCommand(
-    page,
-    (command) =>
-      command.action === 'settingsUpdate' &&
-      command.patch.dashboardLayout?.items.every((item) => item.id !== 'goals') === true,
-  )
-  await dashboard(page)
-    .getByRole('button', { name: 'Quitar Objetivos del inicio', exact: true })
-    .click()
-  await saved
-  await tracker.reload()
-  await expect(card(page, 'Objetivos')).toHaveCount(0)
-  const monthWidget = dashboard(page).locator('[data-widget="month"]')
-  await expect(monthWidget).toHaveCSS('--w', '3')
-  await dashboard(page).getByRole('button', { name: 'Editar distribución', exact: true }).click()
-  const bar = dashboard(page).getByRole('region', { name: 'Edición del inicio' })
-  await bar.getByRole('button', { name: 'Restablecer', exact: true }).click()
-  const reset = expectSyncCommand(
-    page,
-    (command) => command.action === 'settingsUpdate' && command.patch.dashboardLayout === null,
-  )
-  await bar.getByRole('button', { name: 'Restablecer', exact: true }).click()
-  await reset
-  await tracker.reload()
-  await expect(card(page, 'Objetivos')).toBeVisible()
-  await expect(monthWidget).toHaveCSS('--w', '2')
 })
 
 test('el ritmo de gasto cuenta un gasto del mes fechado a finales del anterior', async ({

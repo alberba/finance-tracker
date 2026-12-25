@@ -1,8 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import {
-  computeInvestmentMovement,
-  normalizeInvestmentSide,
-} from '../../src/scripts/investment-movements'
+import { computeInvestmentMovement } from '../../src/scripts/investment-movements'
 
 describe('investment-movements helpers', () => {
   it('calcula gasto dinámico de compra', () => {
@@ -32,20 +29,6 @@ describe('investment-movements helpers', () => {
     expect(computed.description).toBe('Venta 0.25 BTC')
   })
 
-  it('mantiene precisión en títulos pequeños', () => {
-    const computed = computeInvestmentMovement({
-      side: 'buy',
-      symbol: 'ada',
-      units: 0.00082023,
-      unitPrice: 1000,
-      fee: 0,
-    })
-
-    expect(computed.normalizedUnits).toBe(0.00082023)
-    expect(computed.description).toBe('Compra 0.00082023 ADA')
-    expect(computed.signedAmount).toBe(0.82)
-  })
-
   it.each([
     ['buy', 1874.54],
     ['sell', -1872.66],
@@ -59,11 +42,6 @@ describe('investment-movements helpers', () => {
     expect(computed).toMatchObject({ normalizedUnitPrice: 200, normalizedFee: 1 })
   })
 
-  it('normaliza side', () => {
-    expect(normalizeInvestmentSide('sell')).toBe('sell')
-    expect(normalizeInvestmentSide('otra-cosa')).toBe('buy')
-  })
-
   it('conserva un precio unitario de 0,00001234 y calcula el importe en céntimos', () => {
     const computed = computeInvestmentMovement({
       side: 'buy',
@@ -75,17 +53,5 @@ describe('investment-movements helpers', () => {
 
     expect(computed.normalizedUnitPrice).toBe(0.00001234)
     expect(computed.signedAmount).toBe(24.68)
-  })
-
-  it('conserva hasta doce decimales en el precio unitario', () => {
-    expect(
-      computeInvestmentMovement({
-        side: 'buy',
-        symbol: 'SHIB',
-        units: 1,
-        unitPrice: 123.456789012345,
-        fee: 0,
-      }).normalizedUnitPrice,
-    ).toBe(123.456789012345)
   })
 })

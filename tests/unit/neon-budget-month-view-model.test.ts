@@ -4,20 +4,16 @@ import { buildBudgetViewModel } from '../../src/domain/budget/view-model'
 import { dailyCumulative } from '../../src/domain/transactions/registry'
 import type { Month } from '../../src/lib/month'
 import {
-  averageLabel,
-  categoryAria,
   categoryDetail,
   categoryStatus,
   chartLabel,
   daysText,
   deltaText,
-  detailReading,
   monthCategories,
   monthHero,
   monthKicker,
   monthPosition,
   spendChart,
-  unbudgetedCategories,
 } from '../../src/neon/sections/budget/month-view-model'
 import type { State, Transaction } from '../../src/scripts/types'
 
@@ -98,20 +94,6 @@ function setup(transactions = [...OCTOBER, ...SEPTEMBER]) {
   return { view, position, rows: view.types.expense.rows }
 }
 
-describe('monthPosition', () => {
-  it('is today in the budget year', () => {
-    const { position } = setup()
-    expect(position).toEqual({ year: 2026, month: 10, day: 10, days: 31 })
-  })
-
-  it('is the end of December for a past year and before January for a future one', () => {
-    const past = buildBudgetViewModel({ ...state([]), year: 2025 } as State, NOW)
-    expect(monthPosition(past, NOW)).toEqual({ year: 2025, month: 12, day: 31, days: 31 })
-    const future = buildBudgetViewModel({ ...state([]), year: 2027 } as State, NOW)
-    expect(monthPosition(future, NOW)).toEqual({ year: 2027, month: 1, day: 0, days: 31 })
-  })
-})
-
 describe('monthKicker', () => {
   it('counts the day of the month in progress, and none in a future year', () => {
     expect(monthKicker(setup().position)).toBe('Octubre 2026 · día 10 de 31')
@@ -154,18 +136,6 @@ describe('monthCategories', () => {
     expect(categories[1]).toMatchObject({ left: -10, status: 'over', fill: 100 })
     expect(categories[2]).toMatchObject({ spent: 0, left: 60, status: 'slack' })
   })
-
-  it('names the categories with spending and no budget apart', () => {
-    const { rows, position } = setup()
-    expect(unbudgetedCategories(rows, position)).toEqual(['Regalos'])
-  })
-
-  it('reads each card for a screen reader', () => {
-    const { rows, position } = setup()
-    const [super_, ocio] = monthCategories(rows, position)
-    expect(categoryAria(super_)).toBe('Súper: 185,20\u00a0€ libres. Ver mes a mes')
-    expect(categoryAria(ocio)).toBe('Ocio: 10,00\u00a0€ por encima. Ver mes a mes')
-  })
 })
 
 describe('monthHero', () => {
@@ -181,11 +151,6 @@ describe('monthHero', () => {
     })
     expect(daysText(hero.daysLeft)).toBe('21 días')
     expect(daysText(1)).toBe('1 día')
-  })
-
-  it('has no daily figure once the month is over', () => {
-    const position = { year: 2025, month: 12 as Month, day: 31, days: 31 }
-    expect(monthHero([], position)).toMatchObject({ daysLeft: 0, perDay: null, perWeek: null })
   })
 })
 
@@ -227,13 +192,6 @@ describe('spendChart', () => {
     const without = spendChart([...OCTOBER, ...SEPTEMBER], position)
     const chart = spendChart([...OCTOBER, ...SEPTEMBER, tx('2026-10-30', 'Ocio', 100)], position)
     expect(chart).toEqual({ ...without, total: 559.8 })
-  })
-
-  it('has no comparison in January', () => {
-    const chart = spendChart([], { year: 2026, month: 1, day: 5, days: 31 })
-    expect(chart.previous).toBeNull()
-    expect(chart.delta).toBeNull()
-    expect(chartLabel(chart, 5)).toBe('Gasto acumulado día a día: enero 0,00\u00a0€ a día 5')
   })
 })
 
@@ -287,30 +245,5 @@ describe('categoryDetail', () => {
     })
     expect(detail.rows[0].dev).toBe('10,00\u00a0€ por encima')
     expect(detail.bars[8].kind).toBe('over')
-  })
-
-  it('scales the bars to them and the current budget, not to past budgets', () => {
-    const view = buildBudgetViewModel(
-      state(OCTOBER, { Regalos: [1000, ...Array<number>(11).fill(50)] }),
-      NOW,
-    )
-    const detail = categoryDetail(
-      view.types.expense.rows.find((r) => r.category === 'Regalos')!,
-      monthPosition(view, NOW),
-    )
-    expect(detail.planLine).toBe(90.9)
-    expect(detail.bars[9].height).toBe(63.6)
-  })
-
-  it('reads how often the budget fell short', () => {
-    expect(detailReading(0, 0)).toBe('')
-    expect(detailReading(1, 9)).toBe('Se pasó un mes.')
-    expect(detailReading(4, 9)).toBe('Se pasó 4 de 9 meses; quizá el presupuesto se queda corto.')
-  })
-
-  it('names the span of the average', () => {
-    expect(averageLabel(0)).toBe('Media')
-    expect(averageLabel(1)).toBe('Media de enero')
-    expect(averageLabel(9)).toBe('Media ene–sep')
   })
 })

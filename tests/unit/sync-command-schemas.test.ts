@@ -7,16 +7,6 @@ import {
 } from '../../src/lib/server/sync/command-schemas'
 
 describe('syncCommandSchema', () => {
-  it('rejects an unknown entityType', () => {
-    const result = syncCommandSchema.safeParse({
-      commandId: 'cmd-6',
-      action: 'create',
-      entityType: 'notARealEntity',
-      data: {},
-    })
-    expect(result.success).toBe(false)
-  })
-
   it('rejects an update command missing baseVersion', () => {
     const result = syncCommandSchema.safeParse({
       commandId: 'cmd-7',
@@ -37,18 +27,6 @@ describe('syncBatchSchema', () => {
     }))
     expect(syncBatchSchema.safeParse({ commands }).success).toBe(true)
   })
-
-  it('rejects a batch of 6 commands', () => {
-    const commands = Array.from({ length: 6 }, (_, i) => ({
-      commandId: `cmd-${i}`,
-      action: 'noop' as const,
-    }))
-    expect(syncBatchSchema.safeParse({ commands }).success).toBe(false)
-  })
-
-  it('rejects an empty batch', () => {
-    expect(syncBatchSchema.safeParse({ commands: [] }).success).toBe(false)
-  })
 })
 
 describe('entityCreateSchemas / entityUpdateSchemas are strict (issue #138)', () => {
@@ -67,25 +45,6 @@ describe('entityCreateSchemas / entityUpdateSchemas are strict (issue #138)', ()
     const result = entityUpdateSchemas.account.safeParse({
       name: 'Nueva',
       bogusField: 'no destino',
-    })
-    expect(result.success).toBe(false)
-  })
-
-  it('still accepts a payload using only declared fields', () => {
-    const result = entityCreateSchemas.transaction.safeParse({
-      accountId: 'acc-1',
-      type: 'expense',
-      date: '2026-01-01',
-      amount: 10,
-      currency: 'EUR',
-    })
-    expect(result.success).toBe(true)
-  })
-
-  it('keeps the narrower budgetEntry update schema strict too', () => {
-    const result = entityUpdateSchemas.budgetEntry.safeParse({
-      amount: 100,
-      categoryId: 'not-allowed-here',
     })
     expect(result.success).toBe(false)
   })

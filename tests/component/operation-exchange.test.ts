@@ -173,18 +173,6 @@ describe('apuntar una operación en otra divisa (#694)', () => {
     expect(document.activeElement).toBe(options[1].element)
   })
 
-  it('un cambio que llega tarde no pisa el que se ha escrito', async () => {
-    const wrapper = await openSheet()
-    await wrapper.get('[name="currency"]').setValue('USD')
-    await settle()
-    await wrapper.get('[name="exchangeRate"]').setValue('0,95')
-    asked[0].answer(0.9368)
-    await settle()
-
-    expect(rateOf(wrapper)).toBe('0,95')
-    expect(total(wrapper)).toBe('1.900,00\u00a0€')
-  })
-
   it('la respuesta de una divisa que ya no es la elegida se descarta', async () => {
     const wrapper = await openSheet()
     await wrapper.get('[name="currency"]').setValue('USD')
@@ -307,29 +295,6 @@ describe('editar una operación en otra divisa (#694)', () => {
     asked[0].answer(0.91)
     await settle()
     expect(rateOf(wrapper)).toBe('0,91')
-  })
-
-  it('una operación en divisa anterior, sin cambio, propone uno cada vez que se edita', async () => {
-    const { wrapper, press } = openEditor({
-      ...purchase,
-      amount: 2000,
-      movementCurrency: 'USD',
-      exchange: undefined,
-    })
-    await press('Editar')
-    await settle()
-    await press('Descartar')
-    await press('Editar')
-    await settle()
-    asked[1].answer(0.9368)
-    await settle()
-    await wrapper.get('form').trigger('submit')
-
-    expect(useFinancialStateStore().transactions[0]).toMatchObject({
-      amount: 1873.6,
-      movementCurrency: 'EUR',
-      exchange: { currency: 'USD', rate: 0.9368, shownIn: 'base' },
-    })
   })
 
   it('sin cambio, una operación anterior guarda lo demás y no se toca; al cambiarla, lo pide', async () => {

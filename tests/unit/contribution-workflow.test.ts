@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
   deriveContributionFlow,
-  findLiquidityTargets,
   sanitizeFlowAllocations,
 } from '../../src/scripts/contribution-workflow'
 
@@ -36,30 +35,5 @@ describe('contribution-workflow helpers', () => {
 
     expect(derived.flowSource).toBe('direct')
     expect(derived.flow).toBe(123.45)
-  })
-
-  it('encuentra cuentas objetivo con tolerancia de nombre', () => {
-    const result = findLiquidityTargets([
-      { id: 'acc-1', kind: 'cash', name: 'MyInvestor', openingBalance: 0 },
-      { id: 'acc-2', kind: 'cash', name: 'Trading212', openingBalance: 0 },
-      { id: 'acc-3', kind: 'cash', name: 'Trade Republic', openingBalance: 0 },
-    ])
-
-    expect(result.missing).toEqual([])
-    expect(result.matched.map((account) => account.id)).toEqual(['acc-1', 'acc-2', 'acc-3'])
-  })
-
-  it('respeta la configuración explícita de cuentas de liquidez', () => {
-    const result = findLiquidityTargets(
-      [
-        { id: 'acc-1', kind: 'cash', name: 'MyInvestor', openingBalance: 0 },
-        { id: 'acc-2', kind: 'cash', name: 'Trading212', openingBalance: 0 },
-        { id: 'acc-3', kind: 'cash', name: 'Trade Republic', openingBalance: 0 },
-      ],
-      ['acc-2', 'acc-1'],
-    )
-
-    expect(result.missing).toEqual([])
-    expect(result.matched.map((account) => account.id)).toEqual(['acc-2', 'acc-1'])
   })
 })

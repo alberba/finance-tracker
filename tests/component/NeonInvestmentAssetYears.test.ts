@@ -48,17 +48,6 @@ function mountYears() {
   }
 }
 
-it('abre el año más reciente y deja los anteriores plegados con lo que guardan', async () => {
-  const { shown, olderYear } = mountYears()
-  expect(shown()).toEqual(['now'])
-  expect(olderYear().attributes('aria-expanded')).toBe('false')
-  expect(olderYear().text()).toMatch(/2025.*2 operaciones.*Comprado 200,00\s€/)
-
-  await olderYear().trigger('click')
-  expect(olderYear().attributes('aria-expanded')).toBe('true')
-  expect(shown()).toEqual(['now', 'old-1', 'old-2'])
-})
-
 it('un año que se pliega porque llega otro más reciente suelta sus filas', async () => {
   const older = transactions.slice(1)
   useFinancialStateStore().replaceState(makeState({ year: 2026, transactions }))

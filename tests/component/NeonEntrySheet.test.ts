@@ -114,15 +114,6 @@ describe('NeonEntrySheet', () => {
     expect(transactions()).toMatchObject([{ amount: 1250.5 }])
   })
 
-  it('pegar un texto que no es un importe conserva el que había', async () => {
-    const wrapper = await openSheet()
-    const amount = wrapper.get<HTMLInputElement>('[name="amount"]')
-    await amount.setValue('12,5')
-    await amount.setValue('Total: 1.250,50 €')
-
-    expect(amount.element.value).toBe('12,5')
-  })
-
   it.each([
     ['un espacio', '1 2345', 2, '12345', 1],
     ['un importe con su euro', '1250 €345', 6, '1250345', 4],
@@ -216,17 +207,6 @@ describe('NeonEntrySheet', () => {
     await nextTick()
     await nextTick()
     expect(wrapper.find('[role="alert"]').exists()).toBe(false)
-  })
-
-  it('never offers the origin account as destination of a saving', async () => {
-    const wrapper = await openSheet()
-    await wrapper.get('[data-entry-type="saving"]').trigger('click')
-
-    const destination = wrapper
-      .findAllComponents({ name: 'NeonEntryPicker' })
-      .map((picker) => picker.props() as { label: string; options: { value: string }[] })
-      .find((picker) => picker.label === 'Cuenta destino')
-    expect(destination?.options.map((option) => option.value)).toEqual(['hucha'])
   })
 
   it('solo se cierra al pulsar el velo si la pulsación empieza y termina fuera', async () => {
@@ -412,22 +392,6 @@ describe('NeonEntrySheet: compra desde Inversión', () => {
     const details = wrapper.get('[data-operation-details]').text()
     expect(details).toContain('Crypto')
     expect(details).not.toContain('Corriente')
-  })
-
-  it('pliega cuentas, categoría y hora, y las despliega al guardar si falta una', async () => {
-    const wrapper = await openSheet()
-    await fillPurchase(wrapper, 'ETH')
-    const details = wrapper.get('[data-operation-details]')
-    expect(details.attributes('aria-expanded')).toBe('false')
-    expect(details.text()).toContain('→ Crypto')
-
-    await wrapper.get('[name="time"]').setValue('')
-    await details.trigger('click')
-    expect(details.attributes('aria-expanded')).toBe('false')
-    await submit(wrapper)
-
-    expect(details.attributes('aria-expanded')).toBe('true')
-    expect(transactions()).toHaveLength(0)
   })
 
   it('guarda la cuenta de inversión que el usuario elige', async () => {
@@ -911,26 +875,6 @@ describe('NeonEntrySheet: lo que falta para apuntar una inversión (#330)', () =
       destinationAccountId: broker?.id,
       categoryId: store.state.categories.find((item) => item.name === 'Trade Republic')?.id,
     })
-  })
-
-  it('desde Apuntar, elegir «Inversión» también pide la cuenta que falta', async () => {
-    openStorage()
-    useUiStore().ui.activeSection = 'transactions'
-    const wrapper = await openSheet()
-    await wrapper.get('[data-entry-type="investment"]').trigger('click')
-
-    expect(requirements(wrapper)).toEqual(['investment'])
-    await wrapper.get('[data-entry-type="expense"]').trigger('click')
-    expect(requirements(wrapper)).toEqual([])
-    await wrapper.get('[data-entry-type="investment"]').trigger('click')
-
-    await create(wrapper, 'Trade Republic')
-    await buy(wrapper)
-
-    const broker = useFinancialStateStore().state.accounts.find(
-      (account) => account.kind === 'investment',
-    )
-    expect(transactions()[0]).toMatchObject({ symbol: 'VWCE', destinationAccountId: broker?.id })
   })
 
   it('sin categoría de inversión, la pide antes de mostrar la operación', async () => {

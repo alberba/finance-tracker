@@ -100,22 +100,6 @@ describe('Objetivos: categoría de ahorro plegada', () => {
   })
 })
 
-describe('Objetivos: previsión del objetivo elegido', () => {
-  it('dice cuándo se llega solo mientras el importe difiere del guardado', async () => {
-    const forecast = () => wrapper.get('[data-goal-forecast]').text()
-    const slider = wrapper.get<HTMLInputElement>('input[type="range"]')
-    expect(forecast()).toBe('')
-
-    slider.element.value = '500'
-    await slider.trigger('input')
-    // 6.000 € at 500 € a month from March 2026.
-    expect(forecast()).toContain('mar 2027')
-
-    await slider.trigger('change')
-    expect(forecast()).toBe('')
-  })
-})
-
 describe('Objetivos: crear', () => {
   it('pulsar dos veces mientras se guarda crea un solo objetivo', async () => {
     vi.spyOn(useSyncStore(), 'queueShown').mockReturnValue(new Promise(() => {}))

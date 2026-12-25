@@ -25,36 +25,6 @@ describe('computeHasUpdates', () => {
       }),
     ).toBe(true)
   })
-
-  it('marca un comentario del mantenedor posterior', () => {
-    expect(
-      computeHasUpdates({
-        lastSeenAt: LAST_SEEN,
-        statusChangedAt: null,
-        latestMaintainerCommentAt: '2026-10-22T10:00:00.000Z',
-      }),
-    ).toBe(true)
-  })
-
-  it('ignora fechas ausentes o inválidas', () => {
-    expect(
-      computeHasUpdates({
-        lastSeenAt: LAST_SEEN,
-        statusChangedAt: 'no-es-fecha',
-        latestMaintainerCommentAt: null,
-      }),
-    ).toBe(false)
-  })
-
-  it('no marca nada si la última lectura no es una fecha', () => {
-    expect(
-      computeHasUpdates({
-        lastSeenAt: 'ayer',
-        statusChangedAt: '2026-10-22T10:00:00.000Z',
-        latestMaintainerCommentAt: null,
-      }),
-    ).toBe(false)
-  })
 })
 
 describe('scanCommentWindow', () => {

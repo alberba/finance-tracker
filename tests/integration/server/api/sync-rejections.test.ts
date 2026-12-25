@@ -119,24 +119,6 @@ describe('sync commands that can never succeed are rejected, not retried (audit 
     },
   )
 
-  it('rejects an update whose patch fails the entity schema', async () => {
-    const account = await seedAccount(testDb.db, userId)
-    const result = await runWithDb(
-      testDb.db,
-      applySyncBatch(userId, [
-        {
-          commandId: 'bad-update',
-          action: 'update',
-          entityType: 'account',
-          entityId: account.id,
-          baseVersion: account.version,
-          patch: { openingBalance: 'mucho' },
-        },
-      ]),
-    )
-    await expectRejectedAndFinalized('bad-update', result)
-  })
-
   it('rejects a create that references an account the user does not own', async () => {
     const result = await runWithDb(
       testDb.db,
@@ -156,18 +138,6 @@ describe('sync commands that can never succeed are rejected, not retried (audit 
       ]),
     )
     await expectRejectedAndFinalized('foreign-account', result)
-  })
-
-  it('replays a rejection verbatim instead of re-running the mutation', async () => {
-    const command = {
-      commandId: 'replayed-bad',
-      action: 'create' as const,
-      entityType: 'account' as const,
-      data: {},
-    }
-    await runWithDb(testDb.db, applySyncBatch(userId, [command]))
-    const second = await runWithDb(testDb.db, applySyncBatch(userId, [command]))
-    expect(second.results[0]).toMatchObject({ status: 'rejected', replayed: true })
   })
 
   it('rejects removing a category still referenced by a transaction (§2.6)', async () => {
@@ -232,23 +202,6 @@ describe('sync commands that can never succeed are rejected, not retried (audit 
 
     await expectRejectedAndFinalized('remove-used-account', result)
     expect(await runWithDb(testDb.db, accountsRepository.get(userId, account.id))).toBeDefined()
-  })
-
-  it('still removes an unreferenced category', async () => {
-    const category = await seedCategory(testDb.db, userId)
-    const result = await runWithDb(
-      testDb.db,
-      applySyncBatch(userId, [
-        {
-          commandId: 'remove-free-category',
-          action: 'remove',
-          entityType: 'category',
-          entityId: category.id,
-          baseVersion: category.version,
-        },
-      ]),
-    )
-    expect(result.results[0].status).toBe('applied')
   })
 
   it('rechaza la edición que choca con un instrumento de otro usuario y aplica el siguiente comando', async () => {

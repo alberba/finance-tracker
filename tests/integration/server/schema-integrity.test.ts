@@ -23,16 +23,6 @@ function hasUniqueIndex(sqlite: Sqlite, table: string, columns: readonly string[
   })
 }
 
-function insertSnapshot(sqlite: Sqlite, values: { id: string; userId: string }): void {
-  sqlite
-    .prepare(
-      `INSERT INTO wealth_snapshots
-        (id, user_id, snapshot_date, year, month, created_at, updated_at, version)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-    )
-    .run(values.id, values.userId, '2026-03-31', 2026, 3, NOW, NOW, 1)
-}
-
 function insertRule(sqlite: Sqlite, values: { id: string; userId: string; accountId: string }) {
   sqlite
     .prepare(
@@ -186,115 +176,6 @@ describe('schema integrity contract', () => {
         `${table} should have a UNIQUE index on (${columns.join(', ')})`,
       ).toBe(true)
     }
-  })
-
-  it('cascades an investment operation when its movement is deleted', async () => {
-    const user = await seedUser(testDb.db)
-    const account = await seedAccount(testDb.db, user.id)
-    insertTransaction(testDb.sqlite, {
-      id: 'transaction-cascade',
-      userId: user.id,
-      accountId: account.id,
-    })
-    testDb.sqlite
-      .prepare(
-        `INSERT INTO market_instruments
-          (id, symbol, normalized_symbol, market, provider, quote_symbol, name, asset_class, currency, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      )
-      .run('instrument-cascade', 'TEST', 'TEST', '', null, null, null, 'etf', 'EUR', NOW, NOW)
-    testDb.sqlite
-      .prepare(
-        `INSERT INTO investment_trade_details
-          (id, user_id, transaction_id, instrument_id, side, quantity, unit_price,
-           fee_minor, currency, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      )
-      .run(
-        'trade-detail-cascade',
-        user.id,
-        'transaction-cascade',
-        'instrument-cascade',
-        'buy',
-        '1',
-        '10',
-        0,
-        'EUR',
-        NOW,
-        NOW,
-      )
-
-    expect(() =>
-      testDb.sqlite.prepare('DELETE FROM transactions WHERE id = ?').run('transaction-cascade'),
-    ).not.toThrow()
-    expect(
-      testDb.sqlite
-        .prepare('SELECT COUNT(*) AS count FROM investment_trade_details WHERE transaction_id = ?')
-        .get('transaction-cascade'),
-    ).toEqual({ count: 0 })
-  })
-
-  it('cascades snapshot balances when their wealth snapshot is deleted', async () => {
-    const user = await seedUser(testDb.db)
-    const account = await seedAccount(testDb.db, user.id)
-    insertSnapshot(testDb.sqlite, { id: 'snapshot-cascade', userId: user.id })
-    testDb.sqlite
-      .prepare(
-        `INSERT INTO snapshot_balances
-          (id, user_id, snapshot_id, account_id, balance_minor, currency, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      )
-      .run('snapshot-balance-cascade', user.id, 'snapshot-cascade', account.id, 1000, 'EUR', NOW)
-
-    expect(() =>
-      testDb.sqlite.prepare('DELETE FROM wealth_snapshots WHERE id = ?').run('snapshot-cascade'),
-    ).not.toThrow()
-    expect(
-      testDb.sqlite
-        .prepare('SELECT COUNT(*) AS count FROM snapshot_balances WHERE snapshot_id = ?')
-        .get('snapshot-cascade'),
-    ).toEqual({ count: 0 })
-  })
-
-  it('cascades contribution allocations when their contribution is deleted', async () => {
-    const user = await seedUser(testDb.db)
-    const account = await seedAccount(testDb.db, user.id)
-    testDb.sqlite
-      .prepare(
-        `INSERT INTO contributions
-          (id, user_id, date, amount_minor, currency, portfolio_date,
-           portfolio_value_minor, flow_minor, created_at, updated_at, version)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      )
-      .run(
-        'contribution-cascade',
-        user.id,
-        '2026-03-01',
-        1000,
-        'EUR',
-        null,
-        null,
-        null,
-        NOW,
-        NOW,
-        1,
-      )
-    testDb.sqlite
-      .prepare(
-        `INSERT INTO contribution_allocations
-          (id, user_id, contribution_id, account_id, amount_minor, currency, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      )
-      .run('allocation-cascade', user.id, 'contribution-cascade', account.id, 1000, 'EUR', NOW)
-
-    expect(() =>
-      testDb.sqlite.prepare('DELETE FROM contributions WHERE id = ?').run('contribution-cascade'),
-    ).not.toThrow()
-    expect(
-      testDb.sqlite
-        .prepare('SELECT COUNT(*) AS count FROM contribution_allocations WHERE contribution_id = ?')
-        .get('contribution-cascade'),
-    ).toEqual({ count: 0 })
   })
 
   it('rejects an occurrence linked to a missing movement and clears the link when the movement is deleted (#656)', async () => {

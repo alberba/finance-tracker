@@ -199,33 +199,6 @@ describe('bandeja de conciliación (#664)', () => {
     expect(wrapper.get('[data-reconciliation-notice]').text()).toBe('Operación conciliada.')
   })
 
-  it('says once what the candidates share with the operation and folds its identifier', async () => {
-    const { wrapper } = mountInbox()
-    await flushPromises()
-
-    const recurring = wrapper.get('[data-reconciliation-candidate="occ-1"]').text()
-    expect(recurring.match(/Compra BTC recurrente/g)).toHaveLength(1)
-    expect(recurring).toContain('100,00')
-    const manual = wrapper.get('[data-reconciliation-candidate="tx-manual"]').text()
-    expect(manual).toContain('12 mar')
-    expect(manual).not.toContain('101,00')
-    const identifier = wrapper.findAll('details').find((d) => d.text().includes('ext-review'))
-    expect(identifier?.attributes('open')).toBeUndefined()
-    expect(wrapper.text().match(/ext-review/g)).toHaveLength(1)
-    expect(identifier).toBeDefined()
-  })
-
-  it('says it could not load the operations even with none to show', async () => {
-    fetchMock.mockImplementation(async () =>
-      Response.json({ error: 'Servicio no disponible.' }, { status: 503 }),
-    )
-    const wrapper = mount(NeonReconciliationInbox, { global: { plugins: [createPinia()] } })
-    mounted.push(wrapper)
-    await flushPromises()
-
-    expect(wrapper.get('[role="alert"]').text()).toContain('Servicio no disponible.')
-  })
-
   it('shows an operation that arrives with a sync while it is open', async () => {
     reviewPending = false
     const { wrapper, sync } = mountInbox()

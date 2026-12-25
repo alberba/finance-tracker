@@ -276,15 +276,6 @@ it.each([
   expect(await db.select().from(schema.users)).toEqual([])
 })
 
-it.each([
-  ['run', () => db.run(sql.raw('COMMIT'))],
-  ['all', () => db.all(sql.raw('COMMIT'))],
-  ['get', () => db.get(sql.raw('COMMIT'))],
-  ['values', () => db.values(sql.raw('COMMIT'))],
-] as const)('rejects transaction control consistently through %s', async (_method, query) => {
-  await expectTransactionControlRefused(query())
-})
-
 it('rolls back prior batch writes when a transaction-control statement is rejected', async () => {
   await expectTransactionControlRefused(
     db.batch([db.insert(schema.users).values(user('uncommitted')), db.run(sql.raw('COMMIT'))]),

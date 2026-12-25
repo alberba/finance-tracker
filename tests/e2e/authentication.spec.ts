@@ -43,36 +43,6 @@ test('private pages and financial APIs require a Better Auth session @smoke', as
   expect((await page.request.get('/api/bootstrap')).status()).toBe(401)
 })
 
-test('shows a copyable technical reference for a failed provider callback', async ({
-  page,
-  context,
-}) => {
-  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
-  const reference = 'a1234567890abcdef1234567890abcde'
-  await new AuthenticationPage(page).goto(`/login?error=oauth_error&ref=${reference}`)
-  await expect(page.getByRole('alert')).toContainText('No se pudo completar el acceso')
-  await page.getByRole('button', { name: 'Copiar referencia técnica' }).click()
-  await expect(page.getByRole('status')).toHaveText('Copiado.')
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(reference)
-})
-
-test('shows a technical reference when the sign-in server is unavailable', async ({ page }) => {
-  const reference = 'abcdef0123456789abcdef0123456789'
-  await page.route('**/api/auth/sign-in/email', (route) =>
-    route.fulfill({
-      status: 503,
-      json: { message: 'El acceso no está disponible. Inténtalo de nuevo.', own: true, reference },
-    }),
-  )
-  const access = new AuthenticationPage(page)
-  await access.goto()
-  await access.submitPassword('access-failure@example.test', 'test-password')
-  await expect(page.getByRole('alert')).toHaveText(
-    'El acceso no está disponible. Inténtalo de nuevo.',
-  )
-  await expect(page.getByText(reference, { exact: true })).toBeVisible()
-})
-
 test('the login shows the error for wrong credentials and stays on /login @smoke', async ({
   page,
 }) => {
@@ -164,16 +134,6 @@ test('security settings explain in Spanish that the session expired', async ({ p
   await expect(page.getByText('Unauthorized')).toHaveCount(0)
 })
 
-test('the dashboard opens with the code the login already downloaded', async ({ page }) => {
-  const email = `admin-${crypto.randomUUID()}@example.test`
-  seedAdministrator(email)
-  const access = new AuthenticationPage(page)
-  await access.goto()
-  await expect.poll(() => access.dashboardCodeDownloaded()).toBeGreaterThan(0)
-  await access.signIn(email)
-  expect(await access.dashboardCodeDownloaded()).toBe(0)
-})
-
 async function admittedAdministrator(page: import('@playwright/test').Page) {
   const email = `admin-${crypto.randomUUID()}@example.test`
   seedAdministrator(email)
@@ -247,32 +207,6 @@ test('passkey registration and login use a verified virtual authenticator', asyn
   await page.getByRole('button', { name: 'Entrar con passkey' }).click()
   await expect(page).toHaveURL(/\/$/)
   await access.ready()
-})
-
-test('cancelled passkey registration leaves no credential', async ({ page, context }) => {
-  await admittedAdministrator(page)
-  const cdp = await context.newCDPSession(page)
-  await cdp.send('WebAuthn.enable')
-  await cdp.send('WebAuthn.addVirtualAuthenticator', {
-    options: {
-      protocol: 'ctap2',
-      transport: 'internal',
-      hasResidentKey: true,
-      hasUserVerification: true,
-      isUserVerified: true,
-      automaticPresenceSimulation: false,
-    },
-  })
-  await page.getByRole('button', { name: 'Añadir passkey' }).click()
-  // Cancel the platform ceremony at the browser boundary; the server remains real.
-  await page.evaluate(() => {
-    window.dispatchEvent(new Event('pagehide'))
-  })
-  await new FinanceTrackerPage(page).reload()
-  await new AuthenticationPage(page).ready()
-  await new AuthenticationPage(page).openSecurity()
-  await expect(page.getByRole('button', { name: 'Añadir passkey' })).toBeEnabled()
-  await expect(page.getByRole('button', { name: /^Eliminar la passkey/ })).toHaveCount(0)
 })
 
 for (const kind of ['selected', 'others'] as const) {

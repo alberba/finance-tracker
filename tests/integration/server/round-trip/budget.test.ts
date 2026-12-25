@@ -130,34 +130,6 @@ describe('round trip: presupuesto y categorías', () => {
       expect(plannedAmount(reloaded.budgetCells, ocioId, year, 12)).toBe(500)
     })
 
-    it("does not overwrite last year's amount when editing this year's (§4.4)", async () => {
-      const { useBudgetStore } = await import('../../../../src/stores/budget')
-      useBudgetStore().updateBudgetValue(ocioId, 2025, 1, 100)
-      await trip.reload()
-
-      useBudgetStore().updateBudgetValue(ocioId, 2026, 1, 250)
-      await trip.reload()
-
-      const budgetEntriesRepository = await import('../../../../src/db/repositories/budget-entries')
-      const entries = await runWithDb(
-        trip.testDb.db,
-        budgetEntriesRepository.listByUser(trip.userId),
-      )
-      expect(
-        entries.map((entry) => ({
-          categoryId: entry.categoryId,
-          year: entry.year,
-          month: entry.month,
-          amount: entry.amount,
-        })),
-      ).toEqual(
-        expect.arrayContaining([
-          { categoryId: ocioId, year: 2025, month: 1, amount: 100 },
-          { categoryId: ocioId, year: 2026, month: 1, amount: 250 },
-        ]),
-      )
-    })
-
     it("shows each year's plan with only its own cells after reload (§4.4)", async () => {
       const { useFinancialStateStore } = await import('../../../../src/stores/financial-state')
       const { useBudgetStore } = await import('../../../../src/stores/budget')

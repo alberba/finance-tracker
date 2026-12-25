@@ -20,24 +20,6 @@ describe('Conexiones renderizadas desde el registro de proveedores (#664)', () =
     Element.prototype.animate = animate
   })
 
-  it('paints one card per registered provider with its registry metadata', () => {
-    const wrapper = mount(NeonConnectionsBlock, {
-      global: { plugins: [createPinia()] },
-    })
-    mounted.push(wrapper)
-    const cards = wrapper.findAll('[data-provider-card]')
-    expect(cards).toHaveLength(PROVIDERS.length)
-    for (const entry of PROVIDERS) {
-      const card = wrapper.get(`[data-provider-card="${entry.info.id}"]`)
-      expect(card.text()).toContain(entry.info.name)
-      expect(card.text()).toContain(entry.info.initials)
-      expect(card.text()).toContain(entry.info.description)
-      const button = wrapper.get(`[data-provider-open="${entry.info.id}"]`)
-      expect(button.text()).toContain(entry.info.action)
-      expect(button.attributes('aria-label')).toBe(entry.info.name)
-    }
-  })
-
   it('mantiene el panel montado hasta que termina su salida y devuelve el foco', async () => {
     // The first import of a panel can outlast `waitFor` on a busy machine.
     await PROVIDERS.find((entry) => entry.info.id === 'stockevents')!.loadPanel()

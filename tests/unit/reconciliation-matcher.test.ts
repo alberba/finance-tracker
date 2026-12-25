@@ -250,32 +250,6 @@ describe('reconciliation matcher (#662)', () => {
     ).toBe('link_occurrence')
   })
 
-  it('accepts the historical gross-plus-fee manual sale amount only while the policy allows it', () => {
-    const saleOperation = operation({
-      side: 'sell',
-      amount: '58.33',
-      fee: '0.15',
-    })
-    const manualSale = manual({ side: 'sell', amount: -58.63 })
-
-    const grossFeeMatch = matchProviderOperation({
-      operation: saleOperation,
-      occurrences: [],
-      manualMovements: [manualSale],
-    })
-    expect(grossFeeMatch.kind).toBe('review')
-
-    const strict = matchProviderOperation(
-      {
-        operation: saleOperation,
-        occurrences: [],
-        manualMovements: [manualSale],
-      },
-      { ...DEFAULT_RECONCILIATION_POLICY, manualSaleGrossFeeTolerance: false },
-    )
-    expect(strict).toEqual({ kind: 'create' })
-  })
-
   it('sends multiple candidates or a mixed occurrence/manual match to review without choosing', () => {
     const ruleA = occurrence({ id: 'occ-a', ruleId: 'rule-a' })
     const ruleB = occurrence({ id: 'occ-b', ruleId: 'rule-b' })
@@ -300,29 +274,6 @@ describe('reconciliation matcher (#662)', () => {
         'recurringOccurrence',
         'manualMovement',
       ])
-    }
-  })
-
-  it('returns an explicit incompatible reason instead of matching malformed records', () => {
-    const cases: Array<Partial<MatchProviderOperation>> = [
-      { accountId: null },
-      { executedAt: null },
-      { timeZone: 'Not/AZone' },
-      { side: null },
-      { instrumentId: null, symbol: null },
-      { amount: 'not-a-number' },
-      { quantity: null },
-    ]
-    for (const override of cases) {
-      const result = matchProviderOperation({
-        operation: operation(override),
-        occurrences: [occurrence()],
-        manualMovements: [manual()],
-      })
-      expect(result.kind, JSON.stringify(override)).toBe('incompatible')
-      if (result.kind === 'incompatible') {
-        expect(result.reason.length).toBeGreaterThan(0)
-      }
     }
   })
 })

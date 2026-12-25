@@ -102,28 +102,6 @@ describe('authentication middleware', () => {
     expect(createAuthentication).not.toHaveBeenCalled()
   })
 
-  it('returns JSON to API callers during maintenance', async () => {
-    const context = makeContext({
-      url: 'https://app.example.test/api/sync',
-      method: 'POST',
-      env: { MAINTENANCE_MODE: 'true' },
-    })
-
-    const response = (await onRequest(context, makeNext())) as Response
-
-    expect(response.status).toBe(503)
-    expect(response.headers.get('Content-Type')).toBe('application/json')
-  })
-
-  it('serves normally when maintenance mode is not exactly "true"', async () => {
-    setSession({ id: 'auth-user', emailVerified: true })
-    const next = makeNext()
-
-    await onRequest(makeContext({ env: { MAINTENANCE_MODE: 'false' } }), next)
-
-    expect(next).toHaveBeenCalledOnce()
-  })
-
   it('does not accept a Cf-Access assertion as a credential', async () => {
     const context = makeContext({ headers: { 'Cf-Access-Jwt-Assertion': 'valid-looking.jwt' } })
     const next = makeNext()

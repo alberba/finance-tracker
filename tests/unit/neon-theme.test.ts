@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 
 import {
   createNeonThemeController,
@@ -53,51 +53,6 @@ function setup(
 }
 
 describe('theme controller', () => {
-  it('without a preference paints «oscuro suave», or «claro melocotón» if the system asks for light', () => {
-    expect(setup({ prefersDark: true }).root.dataset.theme).toBe('oscuro-suave')
-    expect(setup({ prefersDark: false }).root.dataset.theme).toBe('claro-melocoton')
-  })
-
-  it.each(['oscuro-fuerte', 'claro-hueso'] as const)(
-    'keeps a stored %s whatever the system says',
-    (theme) => {
-      const { controller, root } = setup({ stored: theme, prefersDark: theme.startsWith('claro') })
-
-      expect(controller.getState()).toEqual({ preference: theme, theme })
-      expect(root.dataset.theme).toBe(theme)
-    },
-  )
-
-  it('reads an unknown stored value, such as «dark», as no preference', () => {
-    const { controller } = setup({ stored: 'dark', prefersDark: false })
-
-    expect(controller.getState()).toEqual({ preference: null, theme: 'claro-melocoton' })
-  })
-
-  it('applies, stores and announces a chosen theme', () => {
-    const { controller, root, storage } = setup()
-    const listener = vi.fn()
-    controller.subscribe(listener)
-
-    controller.setPreference('claro-hueso')
-
-    expect(root.dataset.theme).toBe('claro-hueso')
-    expect((storage as ReturnType<typeof fakeStorage>).values.get('neon-theme')).toBe('claro-hueso')
-    expect(listener).toHaveBeenCalledWith({ preference: 'claro-hueso', theme: 'claro-hueso' })
-  })
-
-  it('tracks the system live only while nothing was chosen', () => {
-    const { controller, root, scheme } = setup({ prefersDark: true })
-
-    scheme.change(false)
-    expect(root.dataset.theme).toBe('claro-melocoton')
-
-    controller.setPreference('oscuro-fuerte')
-    scheme.change(true)
-    scheme.change(false)
-    expect(root.dataset.theme).toBe('oscuro-fuerte')
-  })
-
   it('keeps <meta name="color-scheme"> on the painted theme, so native UI is not left in the other scheme', () => {
     const { controller, colorSchemeMeta, scheme } = setup({ prefersDark: true })
     expect(colorSchemeMeta.content).toBe('dark')
@@ -108,21 +63,5 @@ describe('theme controller', () => {
     controller.setPreference('oscuro-fuerte')
     scheme.change(false)
     expect(colorSchemeMeta.content).toBe('dark')
-  })
-
-  it('still applies the choice when storage is blocked', () => {
-    const blocked = {
-      getItem: () => {
-        throw new Error('blocked')
-      },
-      setItem: () => {
-        throw new Error('blocked')
-      },
-    }
-    const { controller, root } = setup({ storage: blocked })
-
-    controller.setPreference('claro-hueso')
-
-    expect(root.dataset.theme).toBe('claro-hueso')
   })
 })

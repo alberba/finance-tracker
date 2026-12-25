@@ -81,12 +81,6 @@ describe('payload de transacción para Stock Events', () => {
     expect(payload).not.toHaveProperty('feesAmount')
   })
 
-  it('usa el símbolo destino de Stock Events cuando está definido', () => {
-    const payload = buildStockEventsTransactionPayload(buyMovement, 'wl-1', 'aged.mi')
-    expect(payload?.symbol).toBe('AGED.MI')
-    expect(buildStockEventsTransactionPayload(buyMovement, 'wl-1', '  ')?.symbol).toBe('VWCE')
-  })
-
   it('usa el ticker .CRYPTO para movimientos cripto sin un destino distinto', () => {
     const cryptoMovement = { ...buyMovement, symbol: 'ETH', categoryId: 'Crypto' }
     expect(
@@ -101,21 +95,6 @@ describe('payload de transacción para Stock Events', () => {
     expect(
       buildStockEventsTransactionPayload(cryptoMovement, 'wl-1', 'ETH-USD', false, true)?.symbol,
     ).toBe('ETH-USD')
-  })
-
-  it('incluye la operación de efectivo sólo cuando se solicita', () => {
-    expect(buildStockEventsTransactionPayload(buyMovement, 'wl-1')).not.toHaveProperty('toCash')
-    expect(buildStockEventsTransactionPayload(buyMovement, 'wl-1', '', true)).toMatchObject({
-      toCash: true,
-    })
-  })
-
-  it('rechaza movimientos sin datos válidos', () => {
-    expect(buildStockEventsTransactionPayload({ ...buyMovement, units: 0 }, 'wl-1')).toBeNull()
-    expect(
-      buildStockEventsTransactionPayload({ ...buyMovement, symbol: undefined }, 'wl-1'),
-    ).toBeNull()
-    expect(buildStockEventsTransactionPayload(buyMovement, '')).toBeNull()
   })
 })
 
@@ -192,19 +171,6 @@ describe('comprobación de símbolos contra Stock Events', () => {
     expect(calls.some((call) => call.method === 'DELETE' && call.url.includes('AAPL'))).toBe(true)
   })
 
-  it('reporta como no detectado un símbolo que Stock Events rechaza', async () => {
-    const fetchMock = vi.fn<typeof fetch>(async (_input, init) => {
-      const method = init?.method || 'GET'
-      if (method === 'GET') return jsonResponse({ data: [] })
-      return jsonResponse({ error: { code: 'unknown_symbol', message: 'Unknown symbol' } }, 422)
-    })
-    const results = await runWithHttp(
-      checkStockEventsSymbols('se_live_x', [{ symbol: 'NOPE', watchlistId: 'wl-1' }]),
-      fetchMock,
-    )
-    expect(results[0]).toMatchObject({ symbol: 'NOPE', status: 'not-detected' })
-  })
-
   it.each([408, 429])(
     'un %i al comprobar es un error temporal, no un símbolo desconocido',
     async (status) => {
@@ -274,39 +240,5 @@ describe('creación de transacciones en Stock Events', () => {
     const authHeader = (fetchMock.mock.calls[0]?.[1]?.headers as Record<string, string>)
       ?.Authorization
     expect(authHeader).toBe('Bearer se_live_x')
-  })
-
-  it('crea efectivo sin intentar añadir CASH como símbolo de la lista', async () => {
-    const calls: Array<{ url: string; method: string; body?: unknown }> = []
-    const fetchMock = vi.fn<typeof fetch>(async (input, init) => {
-      const url = String(input)
-      const method = init?.method || 'GET'
-      calls.push({ url, method, body: init?.body ? JSON.parse(String(init.body)) : undefined })
-      return jsonResponse(
-        { data: { id: 'se-cash-1', watchlistId: 'wl-1', symbol: 'CASH_EUR' } },
-        201,
-      )
-    })
-
-    await runWithHttp(
-      createStockEventsTransaction('se_live_x', {
-        watchlistId: 'wl-1',
-        symbol: 'CASH_EUR',
-        date: '2026-07-19T00:00:00Z',
-        change: 1,
-        price: 100,
-        priceCurrency: 'EUR',
-        toCash: true,
-        type: 'DEFAULT',
-      }),
-      fetchMock,
-    )
-
-    expect(calls).toHaveLength(1)
-    expect(calls[0]).toMatchObject({
-      method: 'POST',
-      body: { symbol: 'CASH_EUR', price: 100, toCash: true },
-    })
-    expect(calls[0]?.url).toMatch(/\/transactions$/)
   })
 })

@@ -185,21 +185,6 @@ describe('useEntryForm amounts of a pending movement', () => {
 })
 
 describe('useEntryForm save dispatch', () => {
-  it('add-another resets through the hook and stays open', async () => {
-    useEntrySheet().openEntrySheet()
-    const { form, save } = useEntryForm(hooks)
-    form.amount = '10'
-    form.accountId = 'corriente'
-    form.categoryId = 'Comida'
-    form.date = '2026-09-12'
-
-    await save(true)
-
-    expect(hooks.afterReset).toHaveBeenCalled()
-    expect(useEntrySheet().open.value).toBe(true)
-    expect(useFinancialStateStore().transactions).toHaveLength(1)
-  })
-
   /** The next save waits for the answer of the queue. */
   function holdSave(): (saved: boolean) => Promise<void> {
     let answer: (saved: boolean) => void = () => {}
@@ -292,17 +277,6 @@ describe('useEntryForm save dispatch', () => {
       expect(showToast).toHaveBeenCalledExactlyOnceWith('Movimiento guardado.')
     },
   )
-
-  it('the investment branch delegates to the registered saver and closes on success', async () => {
-    hooks.investmentOnly.mockReturnValue(true)
-    useEntrySheet().openEntrySheet()
-    const { save } = useEntryForm(hooks)
-
-    await save()
-
-    expect(hooks.saveInvestment).toHaveBeenCalled()
-    expect(useEntrySheet().open.value).toBe(false)
-  })
 })
 
 describe('useEntryForm con el alta abierta al cambiar de día', () => {

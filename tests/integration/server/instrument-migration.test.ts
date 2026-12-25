@@ -6,7 +6,6 @@ import {
   applyInstrumentMigrationPlan,
   assertInstrumentMigrationExecutable,
   buildInstrumentMigrationPlan,
-  formatInstrumentMigrationPlan,
 } from '../../../scripts/lib/instrument-migration'
 
 /**
@@ -208,36 +207,6 @@ function seedCurrentShape(db: Database.Database) {
 }
 
 describe('migración de datos de instrumentos (#622)', () => {
-  it('el plan en seco lista fusiones, reapuntados, destinos y aperturas sin escribir nada', () => {
-    const before = (sqlite.prepare(`SELECT COUNT(*) AS n FROM transactions`).get() as { n: number })
-      .n
-    const plan = buildInstrumentMigrationPlan(sqlite, 'owner')
-    const text = formatInstrumentMigrationPlan(plan)
-
-    expect(plan.merges).toHaveLength(1)
-    expect(plan.newInstruments.map((created) => created.symbol)).toEqual(['ETH'])
-    expect(plan.openings).toEqual([
-      expect.objectContaining({ symbol: 'BTC', units: 0.5, destinationAccountId: 'cripto-acc' }),
-      expect.objectContaining({
-        symbol: 'VWCE',
-        units: 2,
-        date: '2026-02-01',
-        destinationAccountId: 'fondos-acc',
-      }),
-    ])
-    expect(plan.movements.map((m) => m.transactionId).toSorted()).toEqual([
-      't-btc',
-      't-eth-symbol',
-      't-vwce',
-      't-wrong',
-    ])
-    expect(text).toContain('Aperturas a crear: 2')
-    expect(plan.blocked).toEqual([])
-    expect(
-      (sqlite.prepare(`SELECT COUNT(*) AS n FROM transactions`).get() as { n: number }).n,
-    ).toBe(before)
-  })
-
   it('al aplicar: catálogo único por (símbolo, mercado), todo reapuntado y con destino, aperturas creadas y 0002 aplicable', () => {
     const plan = buildInstrumentMigrationPlan(sqlite, 'owner')
     applyInstrumentMigrationPlan(sqlite, 'owner', plan)

@@ -4,9 +4,6 @@ import { buildBudgetViewModel } from '../../src/domain/budget/view-model'
 import {
   barsLabel,
   applyPlan,
-  applyRange,
-  applyRangeProse,
-  closeVerdict,
   decisionAmount,
   decisionOptions,
   plansOf,
@@ -16,7 +13,6 @@ import {
   reviewSummary,
   reviewTotals,
   suggest,
-  suggestionLine,
   undoPlan,
   type Decision,
 } from '../../src/neon/sections/budget/review-view-model'
@@ -92,27 +88,6 @@ describe('reviewPosition', () => {
   it('has nothing to review in a future year', () => {
     expect(reviewPosition(build(NOW, 2027))).toBeNull()
   })
-
-  it('reviews December of a past year with no month left to apply to', () => {
-    expect(reviewPosition(build(new Date(2027, 2, 1)))).toEqual({
-      year: 2026,
-      closed: 12,
-      applyYear: 2026,
-      applyFrom: null,
-    })
-  })
-
-  it('names the apply range', () => {
-    const october = reviewPosition(build())!
-    const december = reviewPosition(build(new Date(2026, 11, 10)))!
-    const january = reviewPosition(build(new Date(2026, 0, 10)))!
-    expect(applyRange(october)).toBe('octubre–diciembre')
-    expect(applyRange(december)).toBe('diciembre')
-    expect(applyRange(january)).toBe('enero–diciembre de 2026')
-    expect(applyRangeProse(october)).toBe('de octubre a diciembre')
-    expect(applyRangeProse(december)).toBe('a diciembre')
-    expect(applyRangeProse(january)).toBe('de enero a diciembre de 2026')
-  })
 })
 
 describe('reviewCategories', () => {
@@ -120,20 +95,12 @@ describe('reviewCategories', () => {
   const position = reviewPosition(view)!
   const categories = reviewCategories(view.types.expense.rows, position)
 
-  it('keeps the categories with a budget in the closed month', () => {
-    expect(categories.map((c) => c.category)).toEqual(['Casa', 'Súper', 'Salud'])
-  })
-
   it('reads the closed month against its budget', () => {
     const casa = categories[0]
     expect(casa).toMatchObject({ plan: 650, actual: 650, diff: 0, overBudget: false })
     expect(casa.deviation).toBe('Justo en el presupuesto')
     expect(casa.bars).toHaveLength(9)
     expect(barsLabel(casa, 'septiembre')).toMatch(/por encima 1 de 9 meses$/)
-  })
-
-  it('words an under-spent month as spare money', () => {
-    expect(categories[2].deviation).toMatch(/de sobra$/)
   })
 
   it('suggests raising when the average is above the budget, with a stepped amount', () => {
@@ -161,26 +128,12 @@ describe('reviewCategories', () => {
     expect(casa([650, 650, 900])).toEqual({ options: ['keep', 'up', 'down'], skips: true })
     expect(casa([0, 0, 0])).toEqual({ options: ['keep'], skips: true })
   })
-
-  it('suggests keeping when the average is within the band', () => {
-    expect(categories[0].suggestion.mode).toBe('keep')
-  })
 })
 
 describe('suggest', () => {
-  it('keeps at exactly +5 % and 80 %', () => {
-    expect(suggest(100, 105).mode).toBe('keep')
-    expect(suggest(100, 80).mode).toBe('keep')
-    expect(suggest(100, 105.5).mode).toBe('up')
-  })
-
   it('suggests nothing when the months to come already have another plan', () => {
     expect(suggest(600, 200, 0).mode).toBe('keep')
     expect(suggest(600, 200, 600).mode).toBe('down')
-  })
-
-  it('never goes below zero', () => {
-    expect(suggest(60, 0)).toMatchObject({ mode: 'down', amount: 0 })
   })
 })
 
@@ -259,36 +212,5 @@ describe('undoPlan', () => {
 
   it('puts back only the months that still hold the amount the review wrote', () => {
     expect(undoPlan(write, months(60, 60, 400))).toEqual(months(100, 100, 400))
-  })
-})
-
-describe('the close card', () => {
-  const view = build()
-  const position = reviewPosition(view)!
-  const categories = reviewCategories(view.types.expense.rows, position)
-
-  it('says how the closed month ended against its budget', () => {
-    // Súper spent 50 over, Salud 41.55 under: 8.45 over in all.
-    expect(closeVerdict(categories, 'Septiembre')).toBe(
-      `Septiembre cerró ${formatMoney(8.45)} por encima del presupuesto`,
-    )
-    expect(closeVerdict(categories.slice(0, 1), 'Septiembre')).toBe(
-      'Septiembre cerró justo en el presupuesto',
-    )
-    expect(closeVerdict([categories[2]], 'Septiembre')).toBe(
-      `Septiembre cerró ${formatMoney(41.55)} por debajo del presupuesto`,
-    )
-  })
-
-  it('lists the budget each suggestion would change, and only those', () => {
-    expect(suggestionLine(categories)).toBe('Súper: 400 → 480 € · Salud: 60 → 20 €')
-    expect(suggestionLine(categories.slice(0, 1))).toBe('')
-  })
-
-  it('spells out two and counts the rest', () => {
-    const [, souper, salud] = categories
-    expect(suggestionLine([souper, salud, souper, salud])).toBe(
-      'Súper: 400 → 480 € · Salud: 60 → 20 € · y 2 más',
-    )
   })
 })

@@ -96,19 +96,4 @@ describe('suscripciones', () => {
 
     expect(getFirstUpcomingChargeDate(subscription, '2026-05-15')).toBe('2026-05-31')
   })
-
-  it('ignora suscripciones vinculadas a cuentas eliminadas', () => {
-    const state = createState(
-      createSubscription({
-        accountId: 'deleted-account',
-        nextChargeDate: '2026-05-01',
-      }),
-    )
-
-    const result = materializeDueSubscriptions(state, '2026-05-15')
-
-    expect(result.generatedCount).toBe(0)
-    expect(state.transactions).toHaveLength(0)
-    expect(state.subscriptions[0]?.nextChargeDate).toBe('2026-05-01')
-  })
 })

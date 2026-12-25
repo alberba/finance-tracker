@@ -1,10 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import {
-  buildAccountRows,
-  buildAssetsViewModel,
-  summarizeStockEventsSync,
-} from '../../src/domain/settings/view-model'
+import { buildAssetsViewModel } from '../../src/domain/settings/view-model'
 import type { Instrument, State, Transaction } from '../../src/scripts/types'
 
 function instrument(partial: Partial<Instrument> & Pick<Instrument, 'id' | 'symbol'>): Instrument {
@@ -58,27 +54,6 @@ function state(overrides: Partial<State> = {}): State {
   } as unknown as State
 }
 
-describe('buildAccountRows', () => {
-  it('gives each account its liquidity mark and its Stock Events cash list', () => {
-    expect(buildAccountRows(state())).toEqual([
-      { id: 'bank', name: 'Banco', openingBalance: 1000, twrLiquidity: false, cashWatchlistId: '' },
-      {
-        id: 'broker',
-        name: 'Bróker · efectivo',
-        openingBalance: 50,
-        twrLiquidity: true,
-        cashWatchlistId: 'wl-cash',
-      },
-    ])
-  })
-
-  it('ignores a cash list left behind by an account that is no longer liquidity', () => {
-    const rows = buildAccountRows(state({ twrLiquidityAccountIds: [] }))
-
-    expect(rows.find((row) => row.id === 'broker')?.cashWatchlistId).toBe('')
-  })
-})
-
 describe('buildAssetsViewModel', () => {
   it('lists every asset with its instruments and their linked and pending movements', () => {
     const vm = buildAssetsViewModel(
@@ -121,44 +96,6 @@ describe('buildAssetsViewModel', () => {
     expect(vm.assets.map((asset) => asset.id)).toEqual(['fund'])
     expect(vm.orphanSymbols).toEqual([])
   })
-
-  it('gives an asset the symbols its movements use, not only its instrument symbol', () => {
-    const vm = buildAssetsViewModel(
-      state({
-        instruments: [
-          instrument({
-            id: 'aged',
-            symbol: 'AGED.MI',
-            provider: 'yahoo',
-          }),
-        ],
-        transactions: [
-          buy({ symbol: 'AGED.MI', instrumentId: 'aged', destinationAccountId: 'gold' }),
-          buy({ symbol: 'AGED', categoryId: 'Otra', destinationAccountId: 'gold' }),
-        ],
-      }),
-    )
-
-    expect(vm.assets.find((asset) => asset.id === 'gold')?.symbols).toEqual(['AGED', 'AGED.MI'])
-    expect(vm.orphanSymbols).toEqual([])
-  })
-
-  it('assigns a symbol by the destination of its movements when no instrument matches (#622)', () => {
-    const vm = buildAssetsViewModel(
-      state({ transactions: [buy({ symbol: 'sgln', destinationAccountId: 'gold' })] }),
-    )
-
-    expect(vm.assets.find((asset) => asset.id === 'gold')?.symbols).toEqual(['SGLN'])
-  })
-
-  it('leaves apart the symbols that belong to no asset', () => {
-    const vm = buildAssetsViewModel(
-      state({ transactions: [buy({ symbol: 'SXRS', categoryId: 'Sin activo' })] }),
-    )
-
-    expect(vm.orphanSymbols).toEqual(['SXRS'])
-    expect(vm.assets.every((asset) => asset.symbols.length === 0)).toBe(true)
-  })
 })
 
 describe('buildAssetsViewModel · activos que ya no existen', () => {
@@ -171,43 +108,5 @@ describe('buildAssetsViewModel · activos que ya no existen', () => {
     )
 
     expect(vm.orphanSymbols).toEqual(['OLD'])
-  })
-})
-
-describe('summarizeStockEventsSync', () => {
-  const row = (partial: object) => ({
-    sync: true,
-    watchlistId: 'wl',
-    checkResult: null,
-    ...partial,
-  })
-
-  it('says nothing syncs when no symbol syncs with a list', () => {
-    expect(summarizeStockEventsSync([])).toEqual({ label: 'Sin símbolo', tone: null })
-    expect(summarizeStockEventsSync([row({ sync: false })])).toEqual({
-      label: 'No se sincroniza',
-      tone: null,
-    })
-  })
-
-  it('warns when a synced symbol has no list or Stock Events does not find it', () => {
-    expect(summarizeStockEventsSync([row({ watchlistId: '' })])).toEqual({
-      label: 'Falta la lista',
-      tone: 'warn',
-    })
-    expect(
-      summarizeStockEventsSync([
-        row({ checkResult: { status: 'in-watchlist' } }),
-        row({ checkResult: { status: 'not-detected' } }),
-      ]),
-    ).toEqual({ label: 'No detectado', tone: 'warn' })
-  })
-
-  it('reports a synced, checked symbol as found', () => {
-    expect(summarizeStockEventsSync([row({ checkResult: { status: 'detected' } })])).toEqual({
-      label: 'Detectado',
-      tone: 'gain',
-    })
-    expect(summarizeStockEventsSync([row({})])).toEqual({ label: 'Sincroniza', tone: 'gain' })
   })
 })

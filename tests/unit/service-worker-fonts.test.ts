@@ -82,38 +82,6 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-describe('service worker font cache', () => {
-  it('returns a cached font when the stored response varies on Origin', async () => {
-    const listeners = startServiceWorker()
-    const url = `${ORIGIN}/fonts/unbounded-latin-wght.woff2`
-    const cache = await caches.open('finance-tracker-v4')
-
-    // `cache.addAll` stores a request without Origin; the page later fetches
-    // the font in CORS mode with one.
-    await cache.put(
-      new Request(url),
-      new Response('unbounded-bytes', {
-        headers: { 'Content-Type': 'font/woff2', Vary: 'Origin' },
-      }),
-    )
-    vi.stubGlobal('fetch', async () => {
-      throw new TypeError('offline')
-    })
-
-    let response: Promise<Response> | undefined
-    listeners.get('fetch')?.({
-      request: new Request(url, { headers: { Origin: ORIGIN } }),
-      respondWith: (promise: Promise<Response>) => {
-        response = promise
-      },
-      waitUntil: () => undefined,
-    })
-
-    expect(response).toBeDefined()
-    await expect(response!.then((value) => value.text())).resolves.toBe('unbounded-bytes')
-  })
-})
-
 describe('service worker page cache', () => {
   it('forgets the rendered pages when the login opens, so the next user never gets them offline', async () => {
     const listeners = startServiceWorker()

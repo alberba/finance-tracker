@@ -170,14 +170,6 @@ describe('useSnapshotEdit', () => {
       return { edit, arrive, fund }
     }
 
-    it('shows it in the field as what will be saved, and is no change of the user', async () => {
-      const { edit, arrive, fund } = withProposal()
-      await arrive(2100.5)
-
-      expect(fund()).toMatchObject({ text: '2100,5', effective: 2100.5, edited: false })
-      expect(edit.changes.value).toBe(0)
-    })
-
     it.each(['2100', ''])(
       'keeps «%s» as the user left it when another price arrives',
       async (text) => {

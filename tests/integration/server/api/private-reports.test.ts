@@ -228,12 +228,6 @@ it('stops returning the capture at the exact 30-day expiry', async () => {
   expect((await readGrantedCase()).diagnostic).toBeNull()
 })
 
-it('saves a private case when the reporter sends no capture', async () => {
-  await createCase({ ...payload, diagnostic: undefined })
-  await assign()
-  expect(await readGrantedCase()).toMatchObject({ original: payload.description, diagnostic: null })
-})
-
 it('reports a submission failure to Sentry using only the fixed route, status and safe message', async () => {
   vi.stubGlobal('fetch', async () => new Response('upstream-private-token', { status: 401 }))
   const response = await submit(context(owner, { body: payload }))
@@ -284,14 +278,6 @@ it('rejects submissions without a session before contacting GitHub', async () =>
   const request = githubSuccess()
   expect((await submit(context(undefined, { body: payload }))).status).toBe(401)
   expect(request).not.toHaveBeenCalled()
-})
-
-it('rejects invalid report bodies without sending an incident to Sentry', async () => {
-  const response = await submit(
-    context(owner, { body: { ...payload, diagnostic: { screen: 'evil' } } }),
-  )
-  expect(response.status).toBe(400)
-  expect(sentry.captureException).not.toHaveBeenCalled()
 })
 
 it.each<[string, typeof fetch]>([

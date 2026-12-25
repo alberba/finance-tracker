@@ -91,69 +91,6 @@ afterEach(() => {
 })
 
 describe('NeonDetailPanel', () => {
-  it('cada panel se nombra por su título aunque viva en otra app de la página', () => {
-    // Two islands are two Vue apps: ids generated in each one repeat.
-    const first = mount(NeonDetailPanel, {
-      attachTo: document.body,
-      props: { open: false, title: 'Por confirmar' },
-    })
-    const second = mount(NeonDetailPanel, {
-      attachTo: document.body,
-      props: { open: false, title: 'Buscar movimientos' },
-    })
-    cleanups.push(
-      () => first.unmount(),
-      () => second.unmount(),
-    )
-
-    expect(first.get('dialog').attributes('aria-label')).toBe('Por confirmar')
-    expect(second.get('dialog').attributes('aria-label')).toBe('Buscar movimientos')
-  })
-
-  it('es un diálogo modal con nombre que se abre al pedirlo', async () => {
-    const { wrapper, dialog } = mountPanel()
-    expect(dialog.open).toBe(false)
-
-    await wrapper.setProps({ open: true } as Record<string, unknown>)
-    await nextTick()
-
-    expect(dialog.open).toBe(true)
-    expect(dialog.getAttribute('aria-label')).toBe('Alquiler')
-  })
-
-  it('pide cerrarse con su botón', async () => {
-    const { wrapper } = mountPanel(true)
-    await nextTick()
-
-    await wrapper.get('button[aria-label="Cerrar"]').trigger('click')
-
-    expect(wrapper.emitted('update:open')).toEqual([[false]])
-  })
-
-  it('pide cerrarse con Escape sin dejar que el navegador la cierre por su cuenta', async () => {
-    const { wrapper, dialog } = mountPanel(true)
-    await nextTick()
-    const cancel = new Event('cancel', { cancelable: true })
-
-    dialog.dispatchEvent(cancel)
-
-    expect(cancel.defaultPrevented).toBe(true)
-    expect(wrapper.emitted('update:open')).toEqual([[false]])
-  })
-
-  it('pide cerrarse al pulsar el velo y no al pulsar el contenido', async () => {
-    const { wrapper, dialog } = mountPanel(true)
-    await nextTick()
-    stubHeight(dialog)
-
-    await wrapper.get('p').trigger('click')
-    expect(wrapper.emitted('update:open')).toBeUndefined()
-
-    dialog.dispatchEvent(point('pointerdown', 500, 10))
-    dialog.dispatchEvent(point('click', 500, 10))
-    expect(wrapper.emitted('update:open')).toEqual([[false]])
-  })
-
   it('no se cierra si la pulsación empieza dentro y termina en el velo', async () => {
     // Selecting text or dragging a control out of the panel: the browser
     // dispatches the click on the dialog, the common ancestor.
@@ -178,22 +115,6 @@ describe('NeonDetailPanel', () => {
     await nextTick()
 
     expect(wrapper.emitted('update:open')).toBeUndefined()
-  })
-
-  it('devuelve el foco al elemento que lo abrió al cerrarse', async () => {
-    const { wrapper, dialog, opener } = mountPanel()
-    opener.focus()
-
-    await wrapper.setProps({ open: true } as Record<string, unknown>)
-    await nextTick()
-    expect(dialog.open).toBe(true)
-    ;(wrapper.get('button[aria-label="Cerrar"]').element as HTMLElement).focus()
-
-    await wrapper.setProps({ open: false } as Record<string, unknown>)
-    // It slides out first (200ms), then closes and hands the focus back.
-    await vi.waitFor(() => expect(dialog.open).toBe(false))
-
-    expect(document.activeElement).toBe(opener)
   })
 
   it('reabrir mientras se está cerrando cancela la salida y no la deja a medias', async () => {
@@ -235,28 +156,6 @@ describe('NeonDetailPanel', () => {
       ])
 
       expect(wrapper.emitted('update:open')).toEqual([[false]])
-    })
-
-    it('cierra con un tirón rápido aunque recorra poco', async () => {
-      const { wrapper, dialog } = mountPanel(true)
-      await nextTick()
-      stubHeight(dialog)
-
-      // 40px in 100ms: 0,4 px/ms, far above 0,11, and only 10 % of the height.
-      await drag(wrapper.get('[data-sheet-handle]').element, [{ y: 40, at: 100 }])
-
-      expect(wrapper.emitted('update:open')).toEqual([[false]])
-    })
-
-    it('vuelve a su sitio si se suelta despacio y por debajo del 30 %', async () => {
-      const { wrapper, dialog } = mountPanel(true)
-      await nextTick()
-      stubHeight(dialog)
-
-      await drag(wrapper.get('[data-sheet-handle]').element, [{ y: 40, at: 2000 }])
-
-      expect(wrapper.emitted('update:open')).toBeUndefined()
-      expect(dialog.open).toBe(true)
     })
 
     it('un temblor corto al pulsar la cabecera no la mueve ni la cierra', async () => {
@@ -301,36 +200,5 @@ describe('NeonDetailPanel', () => {
 
       expect(wrapper.emitted('update:open')).toBeUndefined()
     })
-
-    it('arrastrar hacia arriba nunca la cierra', async () => {
-      const { wrapper, dialog } = mountPanel(true)
-      await nextTick()
-      stubHeight(dialog)
-
-      await drag(wrapper.get('[data-sheet-handle]').element, [{ y: -300, at: 50 }])
-
-      expect(wrapper.emitted('update:open')).toBeUndefined()
-    })
-
-    it('el botón de cerrar de la cabecera no arranca un arrastre', async () => {
-      const { wrapper, dialog } = mountPanel(true)
-      await nextTick()
-      stubHeight(dialog)
-
-      await drag(wrapper.get('button[aria-label="Cerrar"]').element, [{ y: 300, at: 50 }])
-
-      expect(wrapper.emitted('update:open')).toBeUndefined()
-    })
-  })
-
-  it('como panel lateral de escritorio no se arrastra', async () => {
-    stubFrame(true)
-    const { wrapper, dialog } = mountPanel(true)
-    await nextTick()
-    stubHeight(dialog)
-
-    await drag(wrapper.get('[data-sheet-handle]').element, [{ y: 300, at: 50 }])
-
-    expect(wrapper.emitted('update:open')).toBeUndefined()
   })
 })

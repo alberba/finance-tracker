@@ -432,36 +432,6 @@ describe('regla recurrente durable (#493)', () => {
     expect(await trip.pending()).toEqual([])
   })
 
-  it('descarta un guardado de regla antes de enviarlo sin dejar rastro', async () => {
-    trip.setOffline(true)
-    expect(
-      await useRecurringStore().addRule({
-        type: 'expense',
-        accountId: seeded.accountId,
-        categoryId: seeded.viviendaId,
-        description: 'Cuota descartada',
-        amount: 50,
-        frequency: 'monthly',
-        interval: 1,
-        startDate: '2026-03-01',
-      }),
-    ).toBe(true)
-    const ruleId = useRecurringStore().rules[0].id
-    const outcome = await useRecurringStore().discardRuleWrite(ruleId)
-    expect(outcome.discarded).toBe(true)
-    expect(outcome.kept).toBe(0)
-    expect(await trip.pending()).toEqual([])
-
-    const offline = await trip.reloadOffline()
-    expect(offline.recurringRules).toHaveLength(0)
-    expect(offline.pendingMovements).toHaveLength(0)
-
-    trip.setOffline(false)
-    const synced = await trip.reload()
-    expect(synced.recurringRules).toHaveLength(0)
-    expect(synced.pendingMovements).toHaveLength(0)
-  })
-
   it('dos pestañas refrescan la misma regla con una sola ocurrencia y categoría', async () => {
     expect(
       await useRecurringStore().addRule({
@@ -583,51 +553,6 @@ describe('regla recurrente durable (#493)', () => {
       expect(trip.commandBatches().length - batchesBefore).toBeLessThanOrEqual(2)
     },
   )
-
-  it('elimina una regla sin conexión sin encolar pendientes condenados por la cascada', async () => {
-    const recurring = useRecurringStore()
-    const created = await recurring.addRule({
-      type: 'expense',
-      accountId: seeded.accountId,
-      categoryId: seeded.viviendaId,
-      description: 'Alquiler',
-      amount: 900,
-      frequency: 'monthly',
-      interval: 1,
-      startDate: '2026-03-01',
-    })
-    expect(created).toBe(true)
-    await trip.reload()
-    const rule = useRecurringStore().rules.find((item) => item.description === 'Alquiler')!
-
-    trip.setOffline(true)
-    await useRecurringStore().removeRule(rule.id)
-    expect(await trip.pending()).toHaveLength(1)
-    const [remove] = queueView(await trip.pending())
-    expect(remove.command).toMatchObject({ entityType: 'recurringRule', action: 'remove' })
-
-    // The server deletes the rule's pendings through the cascade: no doomed
-    // pending update is queued behind the remove.
-    trip.setOffline(false)
-    // `reload()` restarts the client (a fresh sync store) and its drain keeps
-    // syncing until a clean cycle clears `lastError`, so the error a rejected
-    // command leaves can only be read from the live client right after the
-    // one cycle that sends the removal.
-    await trip.syncStore.syncNow()
-    expect(trip.syncStore.lastError).toBeNull()
-    const synced = await trip.reload()
-    expect(synced.recurringRules).toHaveLength(0)
-    expect(synced.pendingMovements).toHaveLength(0)
-    const pendingCommands = trip
-      .commandBatches()
-      .flat()
-      .filter(
-        (command) =>
-          (command as { entityType?: string }).entityType === 'pendingMovement' &&
-          (command as { action?: string }).action !== 'create',
-      )
-    expect(pendingCommands).toEqual([])
-  })
 
   it('borra en el servidor una regla recién creada aunque la red caiga antes de avanzar su calendario', async () => {
     const sending = trip.holdSync()

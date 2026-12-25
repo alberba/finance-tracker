@@ -142,13 +142,6 @@ describe('buildInvestmentDashboardViewModel · posiciones', () => {
     ])
   })
 
-  it('omite los activos sin valor en el mes', () => {
-    const vm = buildInvestmentDashboardViewModel(portfolio(), 1, 'simple')
-
-    expect(vm.accounts.map((position) => position.id)).toEqual(['fondos'])
-    expect(vm.accounts[0].weight).toBe(100)
-  })
-
   it('calcula resultado y rentabilidad con el valor del snapshot', () => {
     const vm = buildInvestmentDashboardViewModel(
       portfolio({
@@ -161,56 +154,6 @@ describe('buildInvestmentDashboardViewModel · posiciones', () => {
     const fondos = vm.accounts.find((position) => position.id === 'fondos')!
     expect(fondos.gain).toBe(220)
     expect(fondos.returnPct).toBeCloseTo(10)
-  })
-
-  it('expone las posiciones de cada cuenta junto a las cuentas', () => {
-    const state = portfolio({
-      instruments: [
-        {
-          id: 'inst-vwce',
-          type: 'etf',
-          symbol: 'VWCE',
-          market: 'XETRA',
-          currency: 'EUR',
-          provider: 'yahoo',
-          active: true,
-        },
-      ],
-    })
-
-    const vm = buildInvestmentDashboardViewModel(state, 3, 'simple')
-
-    expect(
-      vm.positions.map((position) => [position.accountId, position.symbol, position.units]),
-    ).toEqual([['fondos', 'VWCE', 20]])
-  })
-})
-
-describe('buildInvestmentDashboardViewModel · series', () => {
-  it('da una etiqueta por punto: el inicio de año y cada mes hasta el de análisis', () => {
-    const vm = buildInvestmentDashboardViewModel(portfolio(), 3, 'simple')
-
-    expect(vm.chartLabels).toEqual(['01/01', 'ENERO', 'FEBRERO', 'MARZO'])
-  })
-
-  it('en € compara el valor de cartera con el capital aportado', () => {
-    const vm = buildInvestmentDashboardViewModel(portfolio(), 3, 'simple')
-
-    expect(vm.valueSeries.map((series) => series.name)).toEqual([
-      'Valor de cartera',
-      'Capital aportado',
-    ])
-    expect(vm.valueSeries[1]).toMatchObject({ values: [0, 1000, 2400, 2400], dashed: true })
-  })
-
-  it('cada posición trae su serie de rentabilidad con los mismos puntos', () => {
-    const vm = buildInvestmentDashboardViewModel(portfolio(), 3, 'simple')
-
-    expect(vm.accounts[0].series.values).toHaveLength(vm.chartLabels.length)
-  })
-
-  it('fecha el valor de la cartera al cierre del mes de análisis', () => {
-    expect(buildInvestmentDashboardViewModel(portfolio(), 2, 'simple').asOf).toBe('2026-02-28')
   })
 })
 

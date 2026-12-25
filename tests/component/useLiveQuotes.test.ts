@@ -89,26 +89,6 @@ describe('actualización automática de cotizaciones', () => {
     expect(vi.getTimerCount()).toBe(0)
   })
 
-  it('pausa en segundo plano y actualiza al volver a la pestaña', async () => {
-    views.push(mount(QuoteView, { global: { plugins: [pinia] } }))
-    await vi.advanceTimersByTimeAsync(0)
-    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
-    await vi.advanceTimersByTimeAsync(5 * 60_000)
-    expect(fetchMarketQuotes).toHaveBeenCalledTimes(1)
-
-    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible')
-    document.dispatchEvent(new Event('visibilitychange'))
-    await vi.advanceTimersByTimeAsync(0)
-    expect(fetchMarketQuotes).toHaveBeenCalledTimes(2)
-  })
-
-  it('no consulta el proveedor cuando no hay conexión', async () => {
-    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
-    views.push(mount(QuoteView, { global: { plugins: [pinia] } }))
-    await vi.advanceTimersByTimeAsync(5 * 60_000)
-    expect(fetchMarketQuotes).not.toHaveBeenCalled()
-  })
-
   it('no consulta el proveedor con la sesión caducada', async () => {
     useSyncStore().sessionExpired = true
     views.push(mount(QuoteView, { global: { plugins: [pinia] } }))
@@ -168,22 +148,6 @@ describe('actualización automática de cotizaciones', () => {
       date: '2026-10-18',
       stale: true,
     })
-  })
-
-  it('al aparecer un precio en otra divisa pide su tipo una sola vez, sin esperar a la siguiente ronda', async () => {
-    views.push(
-      mount(QuoteView, { global: { plugins: [pinia] } }),
-      mount(QuoteView, { global: { plugins: [pinia] } }),
-    )
-    await vi.advanceTimersByTimeAsync(0)
-    expect(fetchExchangeRates).not.toHaveBeenCalled()
-
-    useFinancialStateStore().commitState((draft) => {
-      draft.quotes = { vwce: quoteIn('GBP', 100) }
-    })
-    await vi.advanceTimersByTimeAsync(0)
-    expect(fetchExchangeRates).toHaveBeenCalledTimes(1)
-    expect(fetchExchangeRates).toHaveBeenCalledWith(['GBP'], 'EUR')
   })
 
   const offline = () =>

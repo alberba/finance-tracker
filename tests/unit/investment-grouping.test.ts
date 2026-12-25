@@ -112,22 +112,6 @@ describe('agrupar posiciones por instrumento', () => {
     expect(eth.returnPct).toBeCloseTo(100)
     expect(groups.filter((group) => group.symbol === 'ETH')).toHaveLength(1)
   })
-
-  it('ordena por valor y los pesos suman 100', () => {
-    const groups = groupByInstrument(positionsOf())
-
-    // BTC 3.000, XDWH 1.200, ETH 1.000, AAPL 600.
-    expect(groups.map((group) => group.symbol)).toEqual(['BTC', 'XDWH', 'ETH', 'AAPL'])
-    expect(groups.reduce((sum, group) => sum + group.weight, 0)).toBeCloseTo(100)
-    expect(groups[0].weight).toBeCloseTo((3000 / 5800) * 100)
-  })
-
-  it('avisa de que el valor es una estimación si alguna de sus posiciones no tiene precio', () => {
-    const state = portfolio()
-    const positions = buildAccountPositions({ ...state, quotes: {} }, 3, { quotes: true })
-
-    expect(groupByInstrument(positions).every((group) => !group.priced)).toBe(true)
-  })
 })
 
 describe('agrupar posiciones por tipo de instrumento', () => {

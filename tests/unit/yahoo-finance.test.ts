@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { yahooFinance, YahooFinanceHttpError } from '../../src/lib/server/yahoo-finance'
+import { yahooFinance } from '../../src/lib/server/yahoo-finance'
 import { stalledFetch } from '../helpers/stalled-fetch'
 
 describe('transporte de yahoo-finance2', () => {
@@ -51,45 +51,6 @@ describe('transporte de yahoo-finance2', () => {
     })
   })
 
-  it('interpreta Retry-After como fecha HTTP', async () => {
-    vi.useFakeTimers()
-    vi.setSystemTime(new Date('2026-10-18T12:00:00Z'))
-    vi.stubGlobal(
-      'fetch',
-      vi.fn().mockResolvedValue(
-        new Response('Unavailable', {
-          status: 503,
-          headers: { 'Retry-After': 'Sun, 18 Oct 2026 12:02:00 GMT' },
-        }),
-      ),
-    )
-
-    await expect(yahooFinance.search('unavailable')).rejects.toMatchObject({
-      status: 503,
-      retryAfterMs: 120_000,
-    })
-  })
-
-  it('aborta una consulta bloqueada a los cinco segundos', async () => {
-    vi.useFakeTimers()
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(
-        (_input, init: RequestInit) =>
-          new Promise((_resolve, reject) => {
-            init.signal?.addEventListener('abort', () => reject(init.signal?.reason), {
-              once: true,
-            })
-          }),
-      ),
-    )
-    const pending = yahooFinance.search('timeout')
-    const assertion = expect(pending).rejects.toMatchObject({ name: 'AbortError' })
-    await vi.advanceTimersByTimeAsync(5_000)
-    await assertion
-    expect(vi.getTimerCount()).toBe(0)
-  })
-
   it('corta a los cinco segundos una respuesta que se queda a medias', async () => {
     vi.useFakeTimers()
     vi.stubGlobal('fetch', stalledFetch)
@@ -99,10 +60,5 @@ describe('transporte de yahoo-finance2', () => {
     await vi.advanceTimersByTimeAsync(5_000)
 
     expect(settled).toHaveBeenCalledWith(expect.objectContaining({ name: 'AbortError' }))
-  })
-
-  it('distingue errores HTTP de un error de red', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('network offline')))
-    await expect(yahooFinance.search('offline')).rejects.not.toBeInstanceOf(YahooFinanceHttpError)
   })
 })

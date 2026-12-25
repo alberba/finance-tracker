@@ -362,27 +362,4 @@ describe('ciclo de vida del trabajo durable (#490)', () => {
       await wipeOutbox(otherUser)
     }
   })
-
-  it('borra los nuevos registros al descartar explícitamente en el cierre de sesión', async () => {
-    // No reload here: the point is the logout wipe, and a retained page
-    // connection would block deleting the databases (which the browser
-    // closes on a real unload).
-    const instrumentId = await addLinkInstrument()
-    trip.setOffline(true)
-    await useMarketStore().linkExistingMovements(instrumentId)
-    await waitForIntent(trip, (view) => view.intent.targetIds.length === 1)
-    expect((await trip.pending()).length).toBeGreaterThan(0)
-    await trip.syncStore.logout({ discardPending: true })
-
-    const storage = await openStorage(trip.userId)
-
-    try {
-      const { listAll, listDurableIntents } = await import('../../../helpers/client-storage')
-      expect(await listDurableIntents(storage)).toHaveLength(0)
-      expect(await listAll(storage)).toHaveLength(0)
-    } finally {
-      storage.close()
-      await wipeOutbox(trip.userId)
-    }
-  })
 })

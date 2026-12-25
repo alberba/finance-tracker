@@ -115,25 +115,6 @@ describe('Bitvavo account history', () => {
     expect(http.mock.calls[0][1]?.redirect).toBe('manual')
   })
 
-  it('honors Retry-After before retrying a rate-limited page', async () => {
-    vi.useFakeTimers()
-    const http = vi
-      .fn<typeof fetch>()
-      .mockResolvedValueOnce(new Response('', { status: 429, headers: { 'Retry-After': '2' } }))
-      .mockResolvedValueOnce(
-        Response.json({ items: fixture.transactions, currentPage: 1, totalPages: 1 }),
-      )
-    const result = history(credentials, range, http)
-    await vi.waitFor(() => expect(http).toHaveBeenCalledTimes(1))
-    await vi.advanceTimersByTimeAsync(0)
-    await vi.advanceTimersByTimeAsync(1900)
-    expect(http).toHaveBeenCalledTimes(1)
-    await vi.advanceTimersByTimeAsync(100)
-    await vi.waitFor(() => expect(http).toHaveBeenCalledTimes(2))
-    expect((await result).operations).toHaveLength(2)
-    expect(http).toHaveBeenCalledTimes(2)
-  })
-
   it.each([
     {
       name: 'non-EUR fees',

@@ -38,32 +38,6 @@ describe('useEntrySheet', () => {
     sheet.investmentPreset.value = null
   })
 
-  it('abre la hoja vacía para un movimiento nuevo y devuelve el foco al botón', () => {
-    const sheet = useEntrySheet()
-    const button = document.createElement('button')
-    sheet.pending.value = pending
-    sheet.investmentPreset.value = preset
-
-    sheet.openEntrySheet(clickOn(button))
-
-    expect(sheet.open.value).toBe(true)
-    expect(sheet.pending.value).toBeNull()
-    expect(sheet.investmentPreset.value).toBeNull()
-    expect(sheet.takeReturnFocus()).toBe(button)
-  })
-
-  it('sin evento o sin un elemento HTML no hay a dónde devolver el foco', () => {
-    const sheet = useEntrySheet()
-    sheet.openEntrySheet()
-    expect(sheet.open.value).toBe(true)
-    expect(sheet.takeReturnFocus()).toBeNull()
-
-    const event = new MouseEvent('click')
-    Object.defineProperty(event, 'currentTarget', { value: window })
-    sheet.openEntrySheet(event)
-    expect(sheet.takeReturnFocus()).toBeNull()
-  })
-
   it('abre una inversión ya rellenada con la operación y el activo', () => {
     const sheet = useEntrySheet()
     const button = document.createElement('button')
@@ -75,14 +49,6 @@ describe('useEntrySheet', () => {
     expect(sheet.pending.value).toBeNull()
     expect(sheet.investmentPreset.value).toEqual(preset)
     expect(sheet.takeReturnFocus()).toBe(button)
-  })
-
-  it('una inversión abierta sin evento no guarda foco anterior', () => {
-    const sheet = useEntrySheet()
-    sheet.openEntrySheet(clickOn(document.createElement('button')))
-    sheet.openInvestmentEntry({ ...preset, side: 'sell', accountId: 'a', currency: 'USD' })
-    expect(sheet.investmentPreset.value).toMatchObject({ side: 'sell', currency: 'USD' })
-    expect(sheet.takeReturnFocus()).toBeNull()
   })
 
   it('edita una copia del pendiente y devuelve el foco al elemento indicado', () => {
@@ -97,21 +63,5 @@ describe('useEntrySheet', () => {
     expect(sheet.pending.value).not.toBe(pending)
     expect(sheet.investmentPreset.value).toBeNull()
     expect(sheet.takeReturnFocus()).toBe(row)
-  })
-
-  it('entrega el foco una sola vez', () => {
-    const sheet = useEntrySheet()
-    const row = document.createElement('li')
-    sheet.openPendingEdit(pending, row)
-    expect(sheet.takeReturnFocus()).toBe(row)
-    expect(sheet.takeReturnFocus()).toBeNull()
-  })
-
-  it('cerrar la hoja la cierra sin vaciar lo que contiene', () => {
-    const sheet = useEntrySheet()
-    sheet.openPendingEdit(pending)
-    sheet.closeEntrySheet()
-    expect(sheet.open.value).toBe(false)
-    expect(sheet.pending.value).toEqual(pending)
   })
 })

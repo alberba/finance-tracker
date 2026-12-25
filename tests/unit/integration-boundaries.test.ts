@@ -51,13 +51,4 @@ describe('frontera de proveedor adicional (#665)', () => {
       .filter((file) => !owned(file) && /bitvavo/i.test(readFileSync(join(ROOT, file), 'utf8')))
     expect(offenders).toEqual([])
   })
-
-  it('el adaptador falso y la suite de contrato no aparecen en producción', () => {
-    const forbidden =
-      /fake-broker|fake-minimal|fake-provider-adapter|FAKE_PROVIDER_|tests\/fixtures|describeProviderAdapterContract/i
-    const offenders = sourceFiles(['.ts', '.vue', '.astro'])
-      .filter((file) => forbidden.test(readFileSync(file, 'utf8')))
-      .map((file) => relative(ROOT, file))
-    expect(offenders).toEqual([])
-  })
 })

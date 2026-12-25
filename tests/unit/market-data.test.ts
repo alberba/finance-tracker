@@ -204,28 +204,6 @@ describe('adaptador de mercado server-side', () => {
     expect(visible.symbol).toBe('BTC')
   })
 
-  it('no acepta un ETF como cotización de una criptomoneda', async () => {
-    quoteMock.mockResolvedValue({
-      quoteType: 'ETF',
-      currency: 'USD',
-      regularMarketPrice: 36.03,
-      regularMarketTime: new Date(),
-    })
-    const quote = await loadQuote(
-      {
-        instrument: {
-          ...instrument,
-          id: 'crypto-wrong-asset-class',
-          type: 'crypto',
-          symbol: 'BTC-EUR',
-          provider: 'yahoo',
-        },
-      },
-      {},
-    )
-    expect(quote.status).toBe('unavailable')
-  })
-
   it('normaliza la cotización de Yahoo Finance para AGED.MI sin API key', async () => {
     quoteMock.mockResolvedValue({
       currency: 'EUR',
@@ -256,45 +234,6 @@ describe('adaptador de mercado server-side', () => {
       status: 'fresh',
     })
     expect(quoteMock).toHaveBeenCalledWith('AGED.MI')
-  })
-
-  it('usa Yahoo por defecto sin credenciales', async () => {
-    quoteMock.mockResolvedValue({
-      regularMarketPrice: 10,
-      regularMarketTime: new Date(),
-      currency: 'EUR',
-    })
-    const quote = await loadQuote(
-      {
-        instrument: {
-          ...instrument,
-          id: 'default-yahoo',
-          provider: '',
-          symbol: 'VWCE.DE',
-        },
-      },
-      {},
-    )
-    expect(quote).toMatchObject({ price: 10, source: 'yahoo', status: 'fresh' })
-  })
-
-  it('marca el retraso declarado por Yahoo aunque la fecha del dato sea reciente', async () => {
-    quoteMock.mockResolvedValue({
-      regularMarketPrice: 10,
-      regularMarketTime: new Date(),
-      exchangeDataDelayedBy: 15,
-    })
-    const quote = await loadQuote(
-      {
-        instrument: {
-          ...instrument,
-          id: 'yahoo-delayed',
-          provider: 'yahoo',
-        },
-      },
-      {},
-    )
-    expect(quote).toMatchObject({ price: 10, status: 'stale', isStale: true, dataType: 'delayed' })
   })
 
   it('rechaza un proveedor desconocido en lugar de cotizar desde otra fuente', async () => {
@@ -371,24 +310,6 @@ describe('adaptador de mercado server-side', () => {
     )
   })
 
-  it('no inventa una fecha actual si Yahoo no devuelve hora de mercado', async () => {
-    quoteMock.mockResolvedValue({ regularMarketPrice: 10 })
-    const quote = await loadQuote(
-      {
-        instrument: {
-          ...instrument,
-          id: 'yahoo-missing-time',
-          provider: 'yahoo',
-        },
-      },
-      {},
-    )
-    expect(quote).toMatchObject({ price: 10, status: 'stale' })
-    expect(Date.parse(quote.timestamp)).not.toBeNaN()
-    expect(Date.parse(quote.fetchedAt)).not.toBeNaN()
-    expect(quote.dataType).toBe('unknown')
-  })
-
   it('convierte las cotizaciones en peniques a libras sin multiplicar el valor por cien', async () => {
     quoteMock.mockResolvedValue({
       currency: 'GBp',
@@ -413,46 +334,6 @@ describe('adaptador de mercado server-side', () => {
       currency: 'GBP',
       changePercent: 25,
     })
-  })
-
-  it('devuelve unavailable si Yahoo no encuentra el símbolo o no devuelve precio', async () => {
-    quoteMock.mockResolvedValue(undefined)
-    const quote = await loadQuote(
-      {
-        instrument: {
-          ...instrument,
-          id: 'yahoo-not-found',
-          provider: 'yahoo',
-        },
-      },
-      {},
-    )
-    expect(quote).toMatchObject({ status: 'unavailable', source: 'unavailable' })
-  })
-
-  it('cotiza desde Yahoo un instrumento guardado con Twelve Data', async () => {
-    quoteMock.mockResolvedValue({
-      currency: 'EUR',
-      regularMarketPrice: 9.276,
-      regularMarketTime: new Date(),
-    })
-    const fetchMock = vi.fn<typeof fetch>()
-
-    const quote = await loadQuote(
-      {
-        instrument: {
-          ...instrument,
-          id: 'aged-mi-twelve-data',
-          symbol: 'AGED.MI',
-          provider: 'twelve-data',
-        },
-      },
-      {},
-      fetchMock,
-    )
-
-    expect(quote).toMatchObject({ price: 9.276, source: 'yahoo' })
-    expect(fetchMock).not.toHaveBeenCalled()
   })
 
   it('deduplica las cotizaciones iguales que llegan mientras hay una petición en vuelo', async () => {

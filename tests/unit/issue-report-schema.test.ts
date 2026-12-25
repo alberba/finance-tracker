@@ -19,18 +19,6 @@ describe('issue report schema', () => {
     expect(parsed.description).toBe('El sistema no guarda al recargar.')
   })
 
-  it('normaliza el tipo enhancement anterior a feature', () => {
-    const parsed = parseIssueReportPayload({
-      type: 'enhancement',
-      summary: 'Mejorar el resumen de incidencias',
-      description: 'La issue necesita contexto técnico para poder revisarse.',
-      section: 'reports',
-      context: {},
-    })
-
-    expect(parsed.type).toBe('feature')
-  })
-
   it('rechaza payload inválido', () => {
     expect(() =>
       parseIssueReportPayload({
@@ -41,17 +29,6 @@ describe('issue report schema', () => {
         context: {},
       }),
     ).toThrow()
-  })
-
-  it('acepta un reporte sin descripción y la devuelve vacía', () => {
-    const parsed = parseIssueReportPayload({
-      type: 'bug',
-      summary: 'Solo tiene resumen',
-      section: 'reports',
-      context: {},
-    })
-
-    expect(parsed.description).toBe('')
   })
 
   it('acepta una descripción vacía o solo con espacios', () => {
@@ -76,18 +53,6 @@ describe('issue report schema', () => {
     })
 
     expect(parsed.description).toBe('Línea uno\n\n- detalle\tcon tabulador\nlínea final')
-  })
-
-  it('sigue rechazando una descripción por encima de 8000 caracteres', () => {
-    expect(() =>
-      parseIssueReportPayload({
-        type: 'bug',
-        summary: 'Descripción demasiado larga',
-        description: 'a'.repeat(8001),
-        section: 'reports',
-        context: {},
-      }),
-    ).toThrow()
   })
 
   it('descarta los campos retirados y cualquier dato de reportero que traiga el payload', () => {

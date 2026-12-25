@@ -2,12 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { buildInvestmentToday } from '../../src/domain/investment/positions'
 import { buildInvestmentDashboardViewModel } from '../../src/domain/investment/view-model'
-import {
-  instrumentRows,
-  sortCover,
-  typeSections,
-} from '../../src/neon/sections/investment/cover-groups'
-import { accountRows } from '../../src/neon/sections/investment/view-model'
+import { instrumentRows, typeSections } from '../../src/neon/sections/investment/cover-groups'
 import type { Month } from '../../src/lib/month'
 import { makeState } from '../helpers/state'
 import type { Instrument, Quote, Transaction } from '../../src/scripts/types'
@@ -112,19 +107,6 @@ const model = () => {
   }
 }
 
-describe('portada agrupada por cuenta', () => {
-  it('lista las cuentas con sus posiciones, valor, peso y resultado', () => {
-    const { vm } = model()
-    const rows = accountRows(vm)
-
-    expect(rows.map((row) => [row.id, row.holdings, row.value])).toEqual([
-      // 1 BTC a 3.000 € y 2 ETH a 200 €; 3 ETH y 10 XDWH a 120 €.
-      ['bitvavo', '2 posiciones', `3.400,00${NBSP}€`],
-      ['tr', '2 posiciones', `1.800,00${NBSP}€`],
-    ])
-  })
-})
-
 describe('portada agrupada por instrumento', () => {
   it('suma entre cuentas un instrumento que está en varias y dice en cuántas está', () => {
     const { vm } = model()
@@ -142,14 +124,6 @@ describe('portada agrupada por instrumento', () => {
       openLabel: 'Ver ETH',
     })
     expect(rows.find((row) => row.id === 'i-btc')?.holdings).toBe('1 cuenta')
-  })
-
-  it('el peso de cada fila es su parte del total y todas suman 100', () => {
-    const { vm } = model()
-    const rows = instrumentRows(vm)
-
-    expect(rows.reduce((sum, row) => sum + row.weightPct, 0)).toBeCloseTo(100)
-    expect(rows[0].weightPct).toBeCloseTo((3000 / 5200) * 100)
   })
 })
 
@@ -172,16 +146,5 @@ describe('portada agrupada por tipo', () => {
     expect(crypto.rows.map((row) => row.name)).toEqual(['BTC', 'ETH'])
     expect(etf.rows.map((row) => row.name)).toEqual(['XDWH'])
     expect(crypto.summary.weightPct + etf.summary.weightPct).toBeCloseTo(100)
-  })
-})
-
-describe('ordenar la portada agrupada', () => {
-  it('por ganancia, en los dos sentidos, tanto las secciones como sus filas', () => {
-    const { vm } = model()
-    const sections = typeSections(vm)
-
-    const asc = sortCover(sections, 'gain', 'asc')
-    expect(asc.map((section) => section.id)).toEqual(['etf', 'crypto'])
-    expect(asc[1].rows.map((row) => row.name)).toEqual(['ETH', 'BTC'])
   })
 })

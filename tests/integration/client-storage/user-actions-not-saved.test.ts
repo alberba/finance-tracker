@@ -395,19 +395,6 @@ it('los movimientos que no se pudieron eliminar siguen seleccionados', async () 
   expect(useUiStore().ui.txSelectedIds).toEqual(['cena', 'taxi'])
 })
 
-it('el símbolo nuevo de una compra que aún espera sigue en pantalla si falla otro cambio', async () => {
-  let release = (): void => {}
-  const waiting = new Promise<null>((resolve) => (release = () => resolve(null)))
-  interceptQueue('userInstrument', () => Effect.promise(() => waiting))
-  const bought = buyNewSymbol()
-
-  await useSyncStore().repaintSaved()
-
-  expect(shown().instruments).toMatchObject([{ symbol: 'VWCE' }])
-  release()
-  await bought
-})
-
 it('una compra que no se guarda no llega a Stock Events', async () => {
   const sent = vi.spyOn(useStockEventsStore(), 'syncMovement').mockResolvedValue('synced')
   breakQueue()

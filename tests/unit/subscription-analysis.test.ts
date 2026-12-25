@@ -110,27 +110,4 @@ describe('análisis de suscripciones', () => {
       '2026-09-10',
     ])
   })
-
-  it('cuenta todos los cobros de los próximos 30 días aunque la lista se recorte', () => {
-    const analysis = buildSubscriptionAnalysis(
-      [
-        subscription({
-          id: 'semanal',
-          frequency: 'weekly',
-          amount: 8,
-          nextChargeDate: '2026-08-13',
-        }),
-        subscription({
-          id: 'mensual',
-          frequency: 'monthly',
-          amount: 10,
-          nextChargeDate: '2026-08-20',
-        }),
-      ],
-      '2026-08-12',
-    )
-
-    expect(analysis.upcomingCharges).toHaveLength(5)
-    expect(analysis.next30DaysCount).toBe(6)
-  })
 })

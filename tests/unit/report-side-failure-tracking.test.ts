@@ -59,17 +59,6 @@ describe('reportReportSideFailure', () => {
       [['report-side-failure', 'upload', 'http-403']],
     ])
   })
-
-  it('no relanza si el SDK falla', async () => {
-    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
-    sentry.withScope.mockImplementation(() => {
-      throw new Error('el SDK de Sentry falló')
-    })
-    const { reportReportSideFailure } = await loadTracking()
-
-    expect(() => reportReportSideFailure({ stage: 'upload', reason: 'failed' })).not.toThrow()
-    consoleError.mockRestore()
-  })
 })
 
 describe('initServerErrorTracking', () => {

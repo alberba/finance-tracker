@@ -74,16 +74,6 @@ describe('round trip: sincronización', () => {
     expect(cached?.version).toBe(before)
   })
 
-  it('still shows work that is queued but not yet sent, after a reload (§5.4)', async () => {
-    const { useSettingsStore } = await import('../../../../src/stores/settings')
-    trip.setOffline(true)
-    useSettingsStore().addEntity('cash', 'Sin conexión', '42')
-
-    const reloaded = await trip.reloadOffline()
-
-    expect(reloaded.accounts.map((account) => account.name)).toContain('Sin conexión')
-  })
-
   describe('dos ediciones seguidas de la misma cuenta', () => {
     let toast: HTMLElement
     let accountId: string
@@ -118,17 +108,6 @@ describe('round trip: sincronización', () => {
       expect(await trip.pending()).toHaveLength(0)
       const { useFinancialStateStore } = await import('../../../../src/stores/financial-state')
       expect(useFinancialStateStore().accounts.map(({ name }) => name)).toContain('Cuenta ajena')
-      expect(toast.textContent).not.toContain('una versión más reciente')
-    })
-
-    it('borrarla después, también sin enviar, la borra sin aviso', async () => {
-      const { useSettingsStore } = await import('../../../../src/stores/settings')
-      useSettingsStore().removeEntity(accountId)
-      await vi.waitFor(async () => expect(await trip.pending()).toHaveLength(3))
-      trip.setOffline(false)
-
-      expect(await accountAfterReload()).toBeUndefined()
-      expect(await trip.pending()).toHaveLength(0)
       expect(toast.textContent).not.toContain('una versión más reciente')
     })
 

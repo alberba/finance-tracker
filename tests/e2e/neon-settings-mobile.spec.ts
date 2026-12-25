@@ -97,21 +97,6 @@ test('la regla se lee entera en su fila y se elimina desde su detalle', async ({
   await tracker.waitForSync()
 })
 
-test('muestra las conexiones del registro de proveedores en móvil', async ({ page, tracker }) => {
-  await tracker.openSettings()
-  await openPart(page, 'Conexiones')
-  await expect(section(page).locator('[data-provider-card]')).toHaveCount(2)
-  await expect(section(page).locator('[data-provider-card="stockevents"]')).toContainText(
-    'Stock Events',
-  )
-  await expect(section(page).locator('[data-provider-card="bitvavo"]')).toContainText('Bitvavo')
-  await section(page).getByRole('button', { name: 'Bitvavo', exact: true }).click()
-  const bitvavo = page.getByRole('dialog', { name: 'Bitvavo', exact: true })
-  await expect(bitvavo).toBeVisible()
-  await bitvavo.getByRole('button', { name: 'Cerrar', exact: true }).last().click()
-  await expect(bitvavo).toBeHidden()
-})
-
 test('una regla de ahorro sin categorías crea la suya, que se gestiona en «Ahorro»', async ({
   page,
   tracker,

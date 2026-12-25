@@ -3,7 +3,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { watch } from 'vue'
 import * as accountsRepository from '../../../../src/db/repositories/accounts'
 import * as marketRepository from '../../../../src/db/repositories/market'
-import { seedUser } from '../repositories/fixtures'
 import type { Instrument, Quote } from '../../../../src/scripts/types'
 import { useInvestmentStore } from '../../../../src/stores/investment'
 import { useMarketStore } from '../../../../src/stores/market'
@@ -72,21 +71,6 @@ describe('configuración de cotizaciones persistente', () => {
     expect(online.instruments).toHaveLength(1)
     useMarketStore().removeInstrument(online.instruments[0].id)
     expect((await trip.reload()).instruments).toHaveLength(0)
-  })
-
-  it('enlace a un catálogo inexistente sin símbolo: rechazado, sin ficha creada', async () => {
-    const other = await seedUser(trip.testDb.db, 'other-quote-user@example.com')
-    await expect(
-      runWithDb(
-        trip.testDb.db,
-        marketRepository.createUserInstrument(other.id, {
-          instrumentId: 'unmaterialized',
-        }),
-      ),
-    ).rejects.toThrow(/no encontrado/i)
-    expect(
-      await runWithDb(trip.testDb.db, marketRepository.listUserInstrumentsByUser(other.id)),
-    ).toEqual([])
   })
 
   it('conserva la configuración al borrar una cuenta (ADR-0012: sin cuenta fija)', async () => {

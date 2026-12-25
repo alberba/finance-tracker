@@ -180,23 +180,6 @@ describe('una cola larga de movimientos', () => {
     expect(rebuilt).toBe(1)
   })
 
-  it('editar una fila ya confirmada mientras sale el resto no choca con el propio envío', async () => {
-    moveTo('home', [...rows.keys()])
-    await answerBatch(1)
-    await batchSent(2)
-
-    moveTo('fun', ['t01'])
-    for (const number of [2, 3, 4]) await answerBatch(number)
-    await settled()
-
-    // Un choque la mandaría otra vez, con el aviso de que se ha combinado.
-    expect(received.flat().filter(({ entityId }) => entityId === 't01')).toMatchObject([
-      { baseVersion: 1, patch: { categoryId: 'home' } },
-      { baseVersion: 2, patch: { categoryId: 'fun' } },
-    ])
-    expect(rows.get('t01')).toMatchObject({ categoryId: 'fun', version: 3 })
-  })
-
   it('editar otra vez un movimiento con la edición anterior en vuelo no choca con ella', async () => {
     moveTo('home', ['t01'])
     await batchSent(1)

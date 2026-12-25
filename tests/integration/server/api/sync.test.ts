@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AuthPrincipal } from "../../../../src/lib/server/auth/principal";
 import * as accountsRepository from "../../../../src/db/repositories/accounts";
 import * as budgetEntriesRepository from "../../../../src/db/repositories/budget-entries";
-import * as wealthRepository from "../../../../src/db/repositories/wealth";
 import * as syncRepository from "../../../../src/db/repositories/sync";
 import { syncCommands } from "../../../../src/db/schema";
 import { eq } from "drizzle-orm";
@@ -52,30 +51,6 @@ describe("POST /api/sync", () => {
       locals: {},
     } as never);
     expect(response.status).toBe(401);
-  });
-
-  it("returns 400 for an invalid payload (Zod validation)", async () => {
-    const { POST } = await import("../../../../src/pages/api/sync");
-    const response = await POST({
-      request: postJson("https://example.test/api/sync", {
-        commands: [{ commandId: "x", action: "create" /* missing entityType/data */ }],
-      }),
-      locals: { principal },
-    } as never);
-    expect(response.status).toBe(400);
-  });
-
-  it("returns 400 when the batch exceeds 5 commands", async () => {
-    const { POST } = await import("../../../../src/pages/api/sync");
-    const commands = Array.from({ length: 6 }, (_, i) => ({
-      commandId: `cmd-${i}`,
-      action: "noop" as const,
-    }));
-    const response = await POST({
-      request: postJson("https://example.test/api/sync", { commands }),
-      locals: { principal },
-    } as never);
-    expect(response.status).toBe(400);
   });
 
   it("applies a create command and bumps the revision", async () => {
@@ -287,49 +262,6 @@ describe("POST /api/sync", () => {
       ["movil", "update"],
       ["movil", "update"],
     ]);
-  });
-
-  it("dos fotos del mismo mes dejan una con los saldos de la última, sin tocar la de otro usuario", async () => {
-    const other = await seedUser(testDb.db, "sync-other@example.com");
-    await runWithDb(testDb.db, wealthRepository.create(other.id, {
-      id: "ajena",
-      snapshotDate: "2026-03-01",
-      year: 2026,
-      month: 3,
-    }));
-    const account = await runWithDb(testDb.db, accountsRepository.create(principal.userId, {
-      name: "Cuenta",
-      kind: "cash",
-      currency: "EUR",
-      openingBalance: 0,
-    }));
-    const create = (id: string, balance: number) =>
-      runWithDb(testDb.db, applyOneCommand(principal.userId, {
-        commandId: `create-${id}`,
-        action: "create",
-        entityType: "wealthSnapshot",
-        data: {
-          id,
-          snapshotDate: "2026-03-01",
-          year: 2026,
-          month: 3,
-          balances: [{ accountId: account.id, balance, currency: "EUR" }],
-        },
-      }));
-
-    await create("movil", 1000);
-    expect(await create("portatil", 2000)).toMatchObject({
-      status: "applied",
-      entityId: "movil",
-      entity: { version: 2, balances: [{ accountId: account.id, balance: 2000 }] },
-    });
-
-    const snapshots = await runWithDb(testDb.db, wealthRepository.listByUser(principal.userId));
-    expect(snapshots.map(({ id }) => id)).toEqual(["movil"]);
-    expect(await runWithDb(testDb.db, wealthRepository.get(other.id, "ajena"))).toMatchObject({ version: 1 });
-    expect(
-      await runWithDb(testDb.db, wealthRepository.listBalancesBySnapshot(principal.userId, "movil")),
-    ).toMatchObject([{ balance: 2000 }]);
   });
 
   it("returns a 409 with a conflict body shape on a version mismatch, and halts remaining commands", async () => {

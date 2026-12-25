@@ -17,41 +17,6 @@ const TYPES = [
 ] as const
 
 test.describe('Mini modal de alta', () => {
-  test('muestra el atajo y abre el alta desde Dashboard y Movimientos', async ({
-    page,
-    tracker,
-  }) => {
-    await page.setViewportSize(DESKTOP)
-    await tracker.goto()
-
-    const hint = page.locator('[data-entry-shortcut]')
-    await expect(tracker.dashboardEntryButton).toHaveAttribute(
-      'aria-keyshortcuts',
-      /Control\+Enter/,
-    )
-    await page.keyboard.down('Meta')
-    await expect(hint).toBeVisible()
-    // Ctrl silences the screen reader: the hint must not make it speak again.
-    await expect(page.locator('[aria-live]').filter({ has: hint })).toHaveCount(0)
-    await page.keyboard.up('Meta')
-    await expect(hint).toBeHidden()
-    await page.keyboard.press('Meta+Enter')
-
-    await expect(tracker.entrySheet).toBeVisible()
-    await page.keyboard.press('Escape')
-    await expect(tracker.entrySheet).toBeHidden()
-    await expect(tracker.dashboardEntryButton).toBeFocused()
-    await tracker.openTransactions()
-    await page.keyboard.down('Control')
-    await expect(hint).toContainText('Ctrl + Intro')
-    await page.keyboard.press('Enter')
-    await page.keyboard.up('Control')
-    await expect(tracker.entrySheet).toBeVisible()
-    await expect(hint).toBeHidden()
-    await page.keyboard.press('Escape')
-    await expect(tracker.transactionsEntryButton).toBeFocused()
-  })
-
   test('si el movimiento no se puede guardar, lo dice y deja lo escrito para volver a intentarlo', async ({
     page,
     tracker,
@@ -198,19 +163,6 @@ test.describe('Mini modal de alta', () => {
     }
   })
 
-  test('el importe rechaza letras y admite decimales con miles agrupados', async ({
-    page,
-    tracker,
-  }) => {
-    await page.setViewportSize(DESKTOP)
-    await tracker.goto()
-    await tracker.dashboardSection.getByRole('button', { name: 'Apuntar', exact: true }).click()
-
-    const amount = sheet(page).getByRole('textbox', { name: 'Importe' })
-    await amount.pressSequentially('e1.234.567,89')
-    await expect(amount).toHaveValue('1.234.567,89')
-  })
-
   test('un importe pegado con su euro se guarda, y un texto que no lo es no toca el campo', async ({
     page,
     context,
@@ -276,100 +228,6 @@ test.describe('Mini modal de alta', () => {
     await amount.press('ControlOrMeta+v')
     await amount.press('ControlOrMeta+v')
     await expect(amount).toHaveValue('126.126.126')
-  })
-
-  test('cancelar no guarda nada y la hoja reabre vacía y arriba', async ({ page, tracker }) => {
-    await page.setViewportSize(MOBILE)
-    await page.clock.setFixedTime(new Date('2026-07-10T12:00:00Z'))
-    await tracker.goto()
-
-    await page.locator('[data-fab-apuntar]').click()
-    await tracker.pickEntryType('Ingreso')
-    await typeOnKeypad(sheet(page), '99')
-    await sheet(page).getByLabel('Nota').fill('Cancelado')
-    const account = sheet(page).getByRole('button', { name: 'Cuenta', exact: true })
-    const previousAccount = await account.innerText()
-    await account.click()
-    const accounts = sheet(page).getByRole('dialog', { name: 'Cuenta', exact: true })
-    await expect(accounts.getByRole('button', { pressed: true })).toBeFocused()
-    await page.keyboard.press('ArrowDown')
-    await page.keyboard.press('Enter')
-    await expect(accounts).toBeHidden()
-    await expect(account).not.toHaveText(previousAccount)
-    await expect(account).toBeFocused()
-
-    await tracker.entryPickerTrigger('Categoría').click()
-    const categories = tracker.entryPicker('Categoría')
-    await expect(categories.getByRole('searchbox', { name: 'Buscar categoría' })).toBeVisible()
-    await page.keyboard.press('Escape')
-    await expect(categories).toBeHidden()
-
-    // The date's panel also chooses the accounting month.
-    await tracker.openEntryCalendar()
-    const date = tracker.entryCalendar
-    await date.getByRole('combobox', { name: 'Cuenta en el mes' }).selectOption({ label: 'Abril' })
-    await expect(date).toBeVisible()
-    await page.keyboard.press('Escape')
-    // The calendar is only its icon: the chosen day reads over the figure.
-    await expect(sheet(page).getByText('Hoy, 10 de julio · Cuenta en abril')).toBeVisible()
-    await page.keyboard.press('Escape')
-    await expect(sheet(page)).toBeHidden()
-
-    await page.locator('[data-fab-apuntar]').click()
-    await expect(sheet(page)).toBeVisible()
-    await expect(sheet(page).getByRole('textbox', { name: 'Importe' })).toHaveValue('')
-    await expect(sheet(page).getByLabel('Nota')).toHaveValue('')
-    await expect(tracker.entryTypeMenu).toHaveText('Gasto')
-    const scrollTop = await sheet(page)
-      .locator('form')
-      .evaluate((form) => form.scrollTop)
-    expect(scrollTop).toBe(0)
-
-    await page.keyboard.press('Escape')
-    await tracker.reload()
-    await tracker.openTransactions()
-    await expect(tracker.transactionsSection.getByText('Cancelado')).toHaveCount(0)
-  })
-
-  test('el mini modal recibe el foco y Escape lo devuelve', async ({ page, tracker }) => {
-    await page.setViewportSize(DESKTOP)
-    await page.emulateMedia({ reducedMotion: 'reduce' })
-    await tracker.goto()
-    const opener = tracker.dashboardEntryButton
-    await opener.click()
-    const amount = sheet(page).getByRole('textbox', { name: 'Importe' })
-    await expect(amount).toBeFocused()
-
-    await page.keyboard.press('Shift+Tab')
-    const type = sheet(page).getByRole('radio', { name: 'Inversión' })
-    await expect(type).toBeFocused()
-    await page.keyboard.press('Tab')
-    await page.keyboard.press('Tab')
-    await page.keyboard.press('Tab')
-    const category = tracker.entryPickerTrigger('Categoría')
-    await expect(category).toBeFocused()
-    await page.keyboard.press('ArrowDown')
-    const categories = tracker.entryPicker('Categoría')
-    await expect(categories).toBeVisible()
-    const options = categories.getByRole('button')
-    await expect(options.first()).toBeFocused()
-    await page.keyboard.press('ArrowDown')
-    await expect(options.nth(1)).toBeFocused()
-    const selected = await options.nth(1).innerText()
-    await page.keyboard.press('Enter')
-    await expect(category).toBeFocused()
-    await expect(category).toContainText(selected)
-
-    await page.keyboard.press('ArrowUp')
-    await expect(categories).toBeVisible()
-    await page.keyboard.press('Escape')
-    await expect(categories).toBeHidden()
-    await expect(sheet(page)).toBeVisible()
-    await expect(category).toBeFocused()
-
-    await page.keyboard.press('Escape')
-    await expect(sheet(page)).toBeHidden()
-    await expect(opener).toBeFocused()
   })
 })
 

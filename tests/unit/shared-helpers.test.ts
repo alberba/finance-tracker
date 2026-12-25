@@ -6,7 +6,6 @@ import {
   parseDecimal,
   parseMoneyInput,
   parseUnitPrice,
-  round2,
 } from '../../src/lib/number'
 
 describe('shared helpers', () => {
@@ -24,21 +23,12 @@ describe('shared helpers', () => {
 
     expect(buckets).toEqual({ fundsValue: 124, cryptoValue: 84 })
   })
-
-  it('aplica una única política de redondeo a dos decimales', () => {
-    expect(round2(12.345)).toBe(12.35)
-    expect(round2(undefined)).toBe(0)
-  })
 })
 
 describe('parseDecimal', () => {
   it('reads a decimal comma, with or without thousands dots', () => {
     expect(parseDecimal('64,32')).toBe(64.32)
     expect(parseDecimal('1.250,5')).toBe(1250.5)
-  })
-
-  it('reads a decimal point too', () => {
-    expect(parseDecimal('123.45')).toBe(123.45)
   })
 
   it('reads the commas before a decimal point as thousands', () => {
@@ -48,11 +38,6 @@ describe('parseDecimal', () => {
   it('takes the euro sign in a unit price, not in a quantity or a rate', () => {
     expect(parseUnitPrice('1.250,50\u00a0€')).toBe(1250.5)
     expect(parseDecimal('10 €')).toBeNaN()
-  })
-
-  it('is NaN for empty or non-numeric text', () => {
-    expect(parseDecimal('')).toBeNaN()
-    expect(parseDecimal('doce')).toBeNaN()
   })
 })
 

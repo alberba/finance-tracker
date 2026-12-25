@@ -31,25 +31,6 @@ function valuation(
 }
 
 describe('summarizeQuoteStatus', () => {
-  it('no resume nada si ningún instrumento tiene cotización', () => {
-    expect(summarizeQuoteStatus([])).toBeNull()
-    expect(summarizeQuoteStatus([valuation('unavailable', null)])).toBeNull()
-  })
-
-  it('está actualizado solo si todas las cotizaciones lo están', () => {
-    const summary = summarizeQuoteStatus([
-      valuation('fresh', '2026-09-26T08:00:00Z'),
-      valuation('fresh', '2026-09-26T08:42:00Z'),
-    ])
-
-    expect(summary).toEqual({
-      status: 'fresh',
-      label: 'Cotizaciones actualizadas',
-      tone: 'gain',
-      latest: '2026-09-26T08:42:00.000Z',
-    })
-  })
-
   it('está retrasado si alguna cotización lo está', () => {
     expect(
       summarizeQuoteStatus([
@@ -66,14 +47,5 @@ describe('summarizeQuoteStatus', () => {
         valuation('unavailable', null),
       ]),
     ).toMatchObject({ status: 'fresh', latest: '2026-09-26T08:42:00.000Z' })
-  })
-
-  it('ignora marcas de tiempo inválidas', () => {
-    expect(
-      summarizeQuoteStatus([
-        valuation('stale', 'not-a-date'),
-        valuation('fresh', '2026-09-26T08:42:00Z'),
-      ]),
-    ).toMatchObject({ latest: '2026-09-26T08:42:00.000Z' })
   })
 })

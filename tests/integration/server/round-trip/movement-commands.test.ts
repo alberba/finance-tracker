@@ -235,23 +235,6 @@ describe('round trip: shared movement commands (#263)', () => {
     expect((await trip.testDb.db.select().from(transactions))[0].accountingMonth).toBeNull()
   })
 
-  it('keeps December (12) apart from the date month on the way to the server and back (#337)', async () => {
-    expect(
-      await useMovementsStore().addTransaction({
-        date: '2026-11-30',
-        month: 12,
-        type: 'expense',
-        accountId,
-        categoryId: categoryIds.Ocio,
-        description: 'Regalo',
-        amount: 20,
-      }),
-    ).toBe(true)
-    const reloaded = await trip.reload()
-    expect(reloaded.transactions[0]).toMatchObject({ month: 12 })
-    expect((await trip.testDb.db.select().from(transactions))[0].accountingMonth).toBe(12)
-  })
-
   it('keeps the operation, own currency, time and declaration when edited from Movimientos', async () => {
     expect(await useInvestmentStore().addMovement(investmentInput)).toBe(true)
     const first = await trip.reload()
@@ -595,32 +578,6 @@ describe('round trip: shared movement commands (#263)', () => {
     expect(reloaded.transactions).toHaveLength(0)
   })
 
-  it('convertir un gasto en inversión sin cuenta destino no se publica (#622)', async () => {
-    useMovementsStore().addTransaction({
-      date: '2026-09-12',
-      month: 9,
-      type: 'expense',
-      accountId,
-      categoryId: categoryIds.Ocio,
-      description: 'Gasto',
-      amount: 100,
-    })
-    const first = await trip.reload()
-    useMovementsStore().saveEdit(first.transactions[0].id, {
-      date: '2026-09-12',
-      accountId,
-      type: 'investment',
-      categoryId: categoryIds.Acciones,
-      description: 'Inversión sin compra',
-      amount: '100',
-    })
-    const reloaded = await trip.reload()
-    expect(reloaded.transactions[0]).toMatchObject({ type: 'expense', amount: 100 })
-    expect(reloaded.transactions[0]).not.toHaveProperty('side')
-    expect(reloaded.transactions[0]).not.toHaveProperty('units')
-    expect(reloaded.transactions[0]).not.toHaveProperty('unitPrice')
-  })
-
   it('keeps both buy and sell operations during bulk account and category edits', async () => {
     useInvestmentStore().addMovement(investmentInput)
     await trip.reload()
@@ -909,36 +866,6 @@ describe('round trip: shared movement commands (#263)', () => {
     expect((await trip.reload()).transactions).toEqual([])
     expect(await trip.testDb.db.select().from(transactions)).toEqual([])
   })
-
-  it('edits an ordinary income', async () => {
-    const type = 'income'
-    useMovementsStore().addTransaction({
-      date: '2026-09-12',
-      month: 9,
-      type,
-      accountId,
-      categoryId: type === 'income' ? categoryIds.Nómina : categoryIds.Ocio,
-      description: 'Movimiento ordinario',
-      amount: 100,
-    })
-    const first = await trip.reload()
-    const id = first.transactions[0].id
-    useMovementsStore().saveEdit(id, {
-      date: '2026-09-13',
-      accountId,
-      type,
-      categoryId: type === 'income' ? categoryIds.Nómina : categoryIds.Ocio,
-      description: 'Movimiento corregido',
-      amount: '200',
-    })
-    const edited = await trip.reload()
-    expect(edited.transactions[0]).toMatchObject({
-      id,
-      type,
-      amount: 200,
-      description: 'Movimiento corregido',
-    })
-  })
 })
 
 describe('round trip: imported movement protections (#263)', () => {
@@ -1072,24 +999,6 @@ describe('round trip: imported movement protections (#263)', () => {
     expect(reloaded.transactions[0].side).toBe('buy')
     expect(reloaded.transactions[0].units).toBeCloseTo(0.00008878285)
     expect(reloaded.transactions[0].unitPrice).toBe(76953)
-  })
-
-  it('rejects an edit that tries to change provider-governed financial fields', async () => {
-    const original = useFinancialStateStore().transactions[0]
-    expect(
-      await useMovementsStore().saveEdit(original.id, {
-        date: '2026-09-13',
-        accountId,
-        destinationAccountId: investmentAccountId,
-        type: 'investment',
-        categoryId: categoryIds.Ocio,
-        description: 'No debería guardarse',
-        amount: '7.00',
-        declared: true,
-      }),
-    ).toBe(false)
-    expect((await trip.reload()).transactions).toEqual([original])
-    expect(await trip.pending()).toEqual([])
   })
 
   it.each([

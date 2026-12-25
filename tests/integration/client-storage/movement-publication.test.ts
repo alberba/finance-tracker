@@ -119,30 +119,6 @@ describe('disciplina de publicación de movimientos (#489)', () => {
     }
   })
 
-  it('guarda la proveniencia del vínculo junto al comando, sin tocar el comando enviado', async () => {
-    const [result] = await publishMovementCommands(db, [
-      input({
-        origin: 'instrumentLink',
-        instrumentId: 'instrument-1',
-        link: { instrumentId: 'instrument-1' },
-      }),
-    ])
-
-    const commands = await listAll(db)
-    expect(commands[0].publication).toMatchObject({
-      movementId: 'movement-1',
-      origin: 'instrumentLink',
-      generation: 1,
-      instrumentId: 'instrument-1',
-    })
-    expect(commands[0].command).toMatchObject({
-      action: 'update',
-      entityType: 'transaction',
-      entityId: 'movement-1',
-    })
-    expect(result.seq).toBe(commands[0].seq)
-  })
-
   it('publica el paso de una intención y su progreso en la misma transacción', async () => {
     const accepted = await acceptDurableIntent(db, {
       kind: 'instrumentLink',

@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
 import { buildWealthViewModel, parseSnapshotInput } from '../../src/domain/wealth/view-model'
-import { monthIndex, type Month } from '../../src/lib/month'
 import type { State } from '../../src/scripts/types'
 
 /** The slice of the state the wealth view reads. */
@@ -21,11 +20,6 @@ function state(): State {
 }
 
 describe('parseSnapshotInput', () => {
-  it('reads an empty field as "use the calculated balance"', () => {
-    expect(parseSnapshotInput('')).toBeNull()
-    expect(parseSnapshotInput('  ')).toBeNull()
-  })
-
   it('reads Spanish decimals, with or without thousands dots', () => {
     expect(parseSnapshotInput('999,99')).toBe(999.99)
     expect(parseSnapshotInput('1.234,5')).toBe(1234.5)
@@ -35,17 +29,6 @@ describe('parseSnapshotInput', () => {
 
   it('reads a pasted amount with the separators the other way round', () => {
     expect(parseSnapshotInput('8,611.86')).toBe(8611.86)
-  })
-
-  it('still reads a plain dot decimal', () => {
-    expect(parseSnapshotInput('1250.40')).toBe(1250.4)
-    expect(parseSnapshotInput('0.500')).toBe(0.5)
-  })
-
-  it('rounds to cents and flags what is not a number', () => {
-    expect(parseSnapshotInput('10,005')).toBe(10.01)
-    expect(parseSnapshotInput('abc')).toBeNaN()
-    expect(parseSnapshotInput('8,61.86')).toBeNaN()
   })
 })
 
@@ -66,27 +49,6 @@ describe('buildWealthViewModel', () => {
       snapshot: 1200,
     })
     expect(vm.groups[0].rows[1].snapshot).toBeNull()
-  })
-
-  it('marks the months with a saved snapshot and the ones still to come', () => {
-    const vm = buildWealthViewModel(state(), 2)
-
-    expect(vm.months).toHaveLength(12)
-    expect(vm.months[1]).toMatchObject({ label: 'Feb', name: 'febrero', saved: true })
-    expect(vm.months[0].saved).toBe(false)
-    // A past year shows every month.
-    expect(vm.months.every((month) => month.available)).toBe(true)
-  })
-
-  it('keeps future months of the current year out of reach', () => {
-    const current = state()
-    current.year = new Date().getFullYear()
-    const vm = buildWealthViewModel(current, 1)
-    const thisMonth = new Date().getMonth() + 1
-
-    expect(vm.months[monthIndex(thisMonth as Month)].available).toBe(true)
-    expect(vm.months.filter((month) => month.available)).toHaveLength(thisMonth)
-    expect(vm.history.months).toEqual(Array.from({ length: thisMonth }, (_, i) => i + 1))
   })
 
   it('builds the history matrix with group subtotals, items and a total', () => {

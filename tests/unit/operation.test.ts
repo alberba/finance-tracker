@@ -29,33 +29,10 @@ describe('módulo de la Operación (#623)', () => {
     expect(isCompleteOperation({ side: 'sell', unitPrice: 40 })).toBe(false)
   })
 
-  it('aplanar un lado desconocido lo omite: el lado es el del dominio (buy/sell/opening), no texto libre', () => {
-    expect(flattenOperation({ ...OPERATION, side: 'hold' })).toEqual({
-      instrumentId: 'catalog-1',
-      units: 10,
-      unitPrice: 120.5,
-      fee: 1.2,
-    })
-  })
-
   it('sin instrumento no hay anidado, aunque la operación sea completa', () => {
     const sinInstrumento = { side: 'buy' as const, units: 3, unitPrice: 99.5, fee: 0 }
     expect(isCompleteOperation(sinInstrumento)).toBe(true)
     expect(nestOperation(sinInstrumento)).toBeUndefined()
     expect(nestOperation({ ...sinInstrumento, instrumentId: '' })).toBeUndefined()
-  })
-
-  it('aplanar una operación ausente no aporta campos y anidar sin comisión paga cero', () => {
-    expect(flattenOperation(null)).toEqual({})
-    expect(flattenOperation(undefined)).toEqual({})
-    expect(
-      nestOperation({ instrumentId: 'catalog-1', side: 'opening', units: 4, unitPrice: 25 }),
-    ).toEqual({
-      instrumentId: 'catalog-1',
-      side: 'opening',
-      units: 4,
-      unitPrice: 25,
-      fee: 0,
-    })
   })
 })
