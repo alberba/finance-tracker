@@ -1167,8 +1167,11 @@ export const useSyncStore = defineStore('sync', () => {
   /** Charges what fell due since the last time, once the server's rows are in. */
   function refreshLoadedSubscriptions(model: SyncBootstrap): SyncEffect<void> {
     return Effect.gen(function* () {
-      chargedOn = todayISO()
-      if (!model.subscriptions.length) return
+      const day = todayISO()
+      if (!model.subscriptions.length) {
+        chargedOn = day
+        return
+      }
       const recoveredSubscriptionIds = model.subscriptions
         .filter((subscription) => !subscription.startDate || !subscription.nextChargeDate)
         .map((subscription) => String(subscription.id))
@@ -1176,6 +1179,7 @@ export const useSyncStore = defineStore('sync', () => {
       yield* Effect.promise(() =>
         useMovementsStore(ownPinia).refreshSubscriptions(recoveredSubscriptionIds, droppedAdvances),
       )
+      chargedOn = day
     })
   }
 

@@ -341,7 +341,7 @@ describe('round trip: subscriptions', () => {
 
     it.each([
       ['el importe', {}, '2026-08-31', '2026-10-31'],
-      ['la frecuencia', { frequency: 'yearly' as const }, '2026-09-30', '2027-09-30'],
+      ['la frecuencia', { frequency: 'quarterly' as const }, '2026-08-31', '2026-12-31'],
       ['la fecha', { nextChargeDate: '2026-10-20' }, '2026-10-20', '2026-10-20'],
     ])(
       'al cambiar %s antes de que se apunte, no se pierde y lleva el importe de entonces',
@@ -371,11 +371,16 @@ describe('round trip: subscriptions', () => {
       },
     )
 
-    it('al pausarla antes de que se apunte, no se pierde', async () => {
+    it('al pausarla antes de que se apunte, no se pierde y lo dice', async () => {
       const { useMovementsStore } = await import('../../../../src/stores/movements')
       const { subscription } = await createNetflix('2026-09-14')
       vi.setSystemTime('2026-09-15T10:00:00Z')
+      const toast = document.createElement('div')
+      toast.id = 'toast'
+      document.body.append(toast)
       await useMovementsStore().setSubscriptionActive(subscription.id, false)
+      expect(toast.textContent).toContain('Suscripción pausada y 1 gasto generado.')
+      toast.remove()
 
       const reloaded = await trip.reload()
       expect(chargesOf(reloaded)).toEqual([['2026-09-14', 13.99]])
