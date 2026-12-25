@@ -22,7 +22,6 @@ bun run test:e2e:cross-browser # smoke opcional en Firefox y WebKit
 bun run test:e2e:webmcp       # herramientas de la app, en Chromium experimental
 bun run test:e2e:shard 1/4    # shard funcional equilibrado por tiempos históricos
 bun run test:e2e:sync       # offline, multiusuario y comandos de sync
-bun run test:e2e:bitvavo    # Bitvavo aislado: primera importación, sync y conciliación
 bun run test:e2e:headed        # navegador visible sobre el build Node
 bun run test:e2e:ui            # interfaz interactiva de Playwright
 ```

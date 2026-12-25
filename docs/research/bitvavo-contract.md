@@ -14,7 +14,7 @@ si Bitvavo cambia.
   `tests/unit/fixtures/bitvavo-real-sanitized.json`, que lleva su procedencia.
 - **Supuesto autorizado por el usuario, no observado:** la comisión cero llega como
   `feesAmount: "0"` y `feesCurrency: "EUR"`. No hubo ninguna operación sin comisión en el
-  intervalo. Las variantes de `tests/unit/fixtures/bitvavo-zero-fee-assumed.json` son sintéticas.
+  intervalo.
   No se extiende a comisiones en cripto ni a moneda nula o ausente.
 - **Sin verificar:** el contraste con la UI o el CSV de Bitvavo y los permisos reales de la clave
   (se pidió una de solo lectura; no se inspeccionó).

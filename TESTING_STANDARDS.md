@@ -40,9 +40,8 @@ narrativa.
    para tapar una carrera.
 8. **Lo temporal se valida en la PR, no en la suite.** Un backfill o un script de un solo uso se
    comprueba con una ejecución anotada, no con un test permanente. Son permanentes, con su caso de
-   integración contra SQLite: una migración versionada y una reparación con plan en seco +
-   ejecución que comprueba invariantes (`db:repair` y sus hermanas en `scripts/lib/`), porque se
-   vuelven a lanzar sobre datos nuevos.
+   integración contra SQLite: una migración versionada y una reparación que se vuelve a lanzar
+   sobre datos nuevos.
 
 ## Unit, component e integration
 
@@ -110,7 +109,8 @@ narrativa.
 22. **Una PR con tests escritos por IA indica qué queda sin cubrir y por qué.** Antes de entregarse,
     un agente sin el contexto de quien los escribió clasifica cada test nuevo como esencial,
     prescindible o borrar; se borran los dos últimos. Más de 3 tests nuevos exigen proponer antes la
-    lista (test y defecto que evita), salvo que el ticket ya la enumere.
+    lista (test y defecto que evita), salvo que el ticket ya la enumere. Sin humano al que
+    proponérsela (`/implement-spec`, agentes en segundo plano), va en el informe final y en la PR.
 
 ## Ejecución
 
@@ -119,7 +119,7 @@ narrativa.
   `bun run test:changed` corre solo los tests que importan lo que has cambiado sin commitear
   (`bun run test:changed main`, lo cambiado en la rama); la suite completa, en el gate.
 - Verificación final, antes de la PR: `bun run gate` (dependencias, documentos, lint, tipos y suite) y
-  después las specs E2E que cubren lo que has tocado; el CI ejecuta las suites de navegador completas.
+  después las specs E2E que cubren lo que has tocado; el CI de la PR solo ejecuta el smoke de navegador.
   El gate va paso a paso, reutiliza el lint y los tipos de lo que no ha cambiado (`.scratch/cache/`) y
   solo enseña la cola de los que fallan (logs en `.scratch/gate/`):
   no lo cortes con `| tail` ni lo repitas para ver el error. Un cambio solo de Markdown no necesita
@@ -136,12 +136,7 @@ narrativa.
 ## Cómo lo aplican los agentes
 
 - `AGENTS.md` obliga a leer este documento antes de escribir, modificar o borrar un test.
-- La skill `tdd` lo lee antes de empezar el ciclo rojo-verde; la skill `code-review` lo añade a las
-  fuentes del eje Standards.
-- Un agente que vaya a añadir más de 3 tests propone antes la lista (test y defecto que evita), salvo
-  que el ticket ya la enumere. Sin humano al que proponérsela (`/implement-spec`, agentes en segundo
-  plano), la lista va en su informe final y en el cuerpo de la PR, junto a la tabla de la regla 1. Una PR con tests de IA indica lo que queda sin cubrir y pasa la
-  revisión independiente de la regla 22.
+- La skill `code-review` lo añade a las fuentes del eje Standards.
 
 ## Checklist de PR de tests
 

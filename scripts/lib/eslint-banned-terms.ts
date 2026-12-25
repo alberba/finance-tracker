@@ -1,5 +1,3 @@
-import { relative, sep } from 'node:path'
-
 import type { Rule } from 'eslint'
 
 /**
@@ -35,15 +33,6 @@ const BANNED: Array<{ pattern: RegExp; label: string }> = [
 /** Exact substrings of third-party URLs that may carry a version segment. */
 const THIRD_PARTY_URLS = ['stockevents.app/api/v1', '/v2/account/history', 'oauth2/v2/auth']
 
-/** The SFC and Astro processors lint each script as `<file>.vue/<n>.ts`. */
-function realFile(filename: string): string {
-  return filename.replace(/(\.(?:astro|vue))[\\/][^\\/]+$/, '$1')
-}
-
-function toRepoPath(absolutePath: string, cwd: string): string {
-  return relative(cwd, absolutePath).split(sep).join('/')
-}
-
 export const noBannedTerms: Rule.RuleModule = {
   meta: {
     type: 'problem',
@@ -51,25 +40,22 @@ export const noBannedTerms: Rule.RuleModule = {
     docs: { description: 'Forbid references to the retired model vocabulary' },
   },
   create(context) {
-    const file = toRepoPath(realFile(context.filename), context.cwd)
-
     function check(text: string, node: Rule.Node, allowThirdPartyUrl: boolean) {
       if (allowThirdPartyUrl && THIRD_PARTY_URLS.some((url) => text.includes(url))) return
       const hit = BANNED.find(({ pattern }) => pattern.test(text))
       if (hit) {
         context.report({
           node,
-          message: `«${hit.label}» está retirado (#614): el modelo actual no se llama así. (${file})`,
+          message: `«${hit.label}» está retirado (#614): el modelo actual no se llama así.`,
         })
       }
     }
 
     return {
-      Program(node) {
+      Program() {
         for (const comment of context.sourceCode.getAllComments()) {
           check(comment.value, comment as unknown as Rule.Node, false)
         }
-        void node
       },
       Identifier(node) {
         check(node.name, node, false)
