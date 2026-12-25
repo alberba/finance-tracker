@@ -14,7 +14,7 @@ import { isProviderGoverned } from '../../../domain/transactions/provenance'
 import type { InvestmentSide, Transaction } from '../../../scripts/types'
 import { useFinancialStateStore } from '../../../stores/financial-state'
 import { useMovementsStore } from '../../../stores/movements'
-import { MONTH_OPTIONS, nextAccountingMonth } from '../../entry/entry-types'
+import { keepUntouchedDated, MONTH_OPTIONS, nextAccountingMonth } from '../../entry/entry-types'
 import NeonEntryDatePicker from '../../entry/NeonEntryDatePicker.vue'
 import NeonEntryPicker from '../../entry/NeonEntryPicker.vue'
 import NeonOperationDetails from '../../entry/NeonOperationDetails.vue'
@@ -161,24 +161,52 @@ watch([open, () => props.movement?.id], () => {
   editing.value = false
 })
 
+/** The form a saved movement fills, with the rate its exchange is shown by. */
+function formOf(movement: Transaction) {
+  // A rate towards another base currency is no use for this one.
+  const exchange = movement.movementCurrency === base.value ? movement.exchange : undefined
+  return {
+    amount: formatDecimalInput(Math.abs(Number(movement.amount) || 0)),
+    description: movement.description,
+    categoryId: movement.categoryId ?? '',
+    date: movement.date,
+    month: movement.month,
+    declared: Boolean(movement.declared),
+    accountId: movement.accountId,
+    destinationAccountId: movement.destinationAccountId ?? '',
+    time: movement.time ?? '',
+    side: movement.side ?? ('buy' as InvestmentSide),
+    units: decimalField(movement.units),
+    unitPrice: decimalField(movement.unitPrice),
+    fee: formatDecimalInput(Number(movement.fee) || 0),
+    currency: isTrade(movement.type) ? priceCurrencyOf(movement, base.value) : '',
+    exchangeRate: exchange ? decimalField(exchange.rate) : '',
+    shownIn: exchange?.shownIn ?? 'base',
+  }
+}
+
+/** Checked against each other, so an edit of one keeps them all as typed. */
+const OPERATION_FIELDS = [
+  'accountId',
+  'destinationAccountId',
+  'side',
+  'units',
+  'unitPrice',
+  'fee',
+  'currency',
+  'exchangeRate',
+  'shownIn',
+] as const
+
+/** The form as the edit started: what still matches it was not changed by the person. */
+let opened: ReturnType<typeof formOf> | null = null
+
 function startEdit(): void {
   const movement = props.movement
   if (!movement) return
-  form.amount = formatDecimalInput(Math.abs(Number(movement.amount) || 0))
-  form.description = movement.description
-  form.categoryId = movement.categoryId ?? ''
-  form.date = movement.date
-  form.month = movement.month
-  form.declared = Boolean(movement.declared)
-  form.accountId = movement.accountId
-  form.destinationAccountId = movement.destinationAccountId ?? ''
-  form.time = movement.time ?? ''
-  form.side = movement.side ?? 'buy'
-  form.units = decimalField(movement.units)
-  form.unitPrice = decimalField(movement.unitPrice)
-  form.fee = formatDecimalInput(Number(movement.fee) || 0)
-  form.currency = isTrade(movement.type) ? priceCurrencyOf(movement, base.value) : ''
-  // A rate towards another base currency is no use for this one.
+  opened = formOf(movement)
+  const { exchangeRate: _rate, shownIn: _shownIn, ...fields } = opened
+  Object.assign(form, fields)
   money.load(movement.movementCurrency === base.value ? movement.exchange : undefined)
   detailsOpen.value = false
   editing.value = true
@@ -227,22 +255,28 @@ function goAhead(): void {
 const saving = new Set<string>()
 async function save(evenIfShort = false): Promise<void> {
   const movement = props.movement
-  if (!movement || saving.has(movement.id)) return
+  if (!movement || !opened || saving.has(movement.id)) return
   if (!locked.value && !datePicker.value?.validate()) return
-  const amount = parseMoneyInput(form.amount)
+  const edited = keepUntouchedDated(
+    { ...form, exchangeRate: rate.value, shownIn: shownIn.value },
+    opened,
+    formOf(movement),
+    [OPERATION_FIELDS],
+  )
+  const amount = parseMoneyInput(edited.amount)
   const trade = isTradeMovement.value
   const fields = {
-    date: locked.value ? movement.date : form.date,
-    month: form.month,
-    accountId: locked.value ? movement.accountId : trade ? form.accountId : movement.accountId,
+    date: locked.value ? movement.date : edited.date,
+    month: edited.month,
+    accountId: locked.value ? movement.accountId : trade ? edited.accountId : movement.accountId,
     destinationAccountId: locked.value
       ? movement.destinationAccountId
       : trade
-        ? form.destinationAccountId
+        ? edited.destinationAccountId
         : movement.destinationAccountId,
     type: movement.type,
-    categoryId: form.categoryId || null,
-    description: form.description,
+    categoryId: edited.categoryId || null,
+    description: edited.description,
     amount: locked.value
       ? String(movement.amount)
       : trade
@@ -250,16 +284,18 @@ async function save(evenIfShort = false): Promise<void> {
         : Number.isFinite(amount)
           ? String(amount)
           : '',
-    declared: form.declared,
+    declared: edited.declared,
     ...(trade && !locked.value
       ? {
-          time: form.time,
+          time: edited.time,
           operation: {
-            side: form.side,
-            units: form.units,
-            unitPrice: form.unitPrice,
-            fee: form.fee,
-            ...money.exchangeInput(),
+            side: edited.side,
+            units: edited.units,
+            unitPrice: edited.unitPrice,
+            fee: edited.fee,
+            currency: edited.currency,
+            exchangeRate: edited.exchangeRate,
+            shownIn: edited.shownIn,
           },
         }
       : {}),

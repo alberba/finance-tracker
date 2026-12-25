@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue'
 
+import { keepUntouched } from '../../../lib/changed-fields'
 import { formatNumber } from '../../../lib/format'
 import NeonButton from '../../ui/NeonButton.vue'
 import NeonDetailPanel from '../../ui/NeonDetailPanel.vue'
@@ -24,6 +25,10 @@ const total = ref('')
 const shares = reactive<Record<string, number>>({})
 /** What is typed in a share while it is not a number yet. */
 const drafts = reactive<Record<string, string>>({})
+/** The shares on opening: what still matches them was not changed by the person. */
+let opened: Record<string, number> = {}
+
+const savedShares = () => Object.fromEntries(props.plans.map((plan) => [plan.id, plan.monthly]))
 
 watch(
   open,
@@ -33,7 +38,8 @@ watch(
     total.value = formatNumber(Math.round(props.saving || sum))
     for (const key of Object.keys(shares)) delete shares[key]
     for (const key of Object.keys(drafts)) delete drafts[key]
-    for (const plan of props.plans) shares[plan.id] = plan.monthly
+    opened = savedShares()
+    Object.assign(shares, opened)
   },
   { immediate: true },
 )
@@ -63,7 +69,7 @@ function type(id: string, text: string): void {
 }
 
 function save(): void {
-  emit('save', { ...shares })
+  emit('save', keepUntouched({ ...shares }, opened, savedShares()))
 }
 
 const iconButton =

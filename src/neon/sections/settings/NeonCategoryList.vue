@@ -2,6 +2,7 @@
 import { nextTick, ref, useTemplateRef } from 'vue'
 
 import type { CategoryTagViewModel } from '../../../domain/settings/view-model'
+import { keepUntouched } from '../../../lib/changed-fields'
 import type { BudgetType } from '../../../scripts/types'
 import { useSettingsStore } from '../../../stores/settings'
 import NeonButton from '../../ui/NeonButton.vue'
@@ -26,6 +27,8 @@ const name = ref('')
 const editing = ref<string | null>(null)
 const emoji = ref('')
 const newName = ref('')
+/** The category as its row was unfolded: what still matches it was not changed by the person. */
+let opened = { name: '', emoji: '' }
 
 const ICON_BUTTON =
   'bg-panel2 text-muted outline-accent grid size-9 pointer-coarse:size-11 shrink-0 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-40 pointer-fine:hover:text-text motion-safe:transition-transform motion-safe:duration-140 motion-safe:active:scale-[0.96]'
@@ -48,8 +51,9 @@ async function add(): Promise<void> {
 
 function edit(tag: CategoryTagViewModel): void {
   editing.value = editing.value === tag.id ? null : tag.id
-  emoji.value = tag.emoji
-  newName.value = tag.name
+  opened = { name: tag.name, emoji: tag.emoji }
+  emoji.value = opened.emoji
+  newName.value = opened.name
 }
 
 async function move(tag: CategoryTagViewModel, direction: 'up' | 'down', event: MouseEvent) {
@@ -71,9 +75,11 @@ async function save(tag: CategoryTagViewModel): Promise<void> {
 }
 
 async function saveNameAndEmoji(tag: CategoryTagViewModel): Promise<boolean> {
-  const icon = emoji.value.trim()
-  if (!(await settingsStore.renameCategory(tag.id, newName.value))) return false
-  if (icon === tag.emoji) return true
+  const typed = { name: newName.value, emoji: emoji.value.trim() }
+  const current = { name: tag.name, emoji: tag.emoji }
+  const { name: edited, emoji: icon } = keepUntouched(typed, opened, current)
+  if (!(await settingsStore.renameCategory(tag.id, edited))) return false
+  if (icon === current.emoji) return true
   // An emptied emoji is not saved: the row closes with the one it had.
   return (await settingsStore.setCategoryEmoji(tag.id, icon)) || !icon
 }

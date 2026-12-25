@@ -605,3 +605,37 @@ it('la edición que llega mientras se lee lo guardado no deja en pantalla la que
     expect(shown().subscriptions).toMatchObject([{ name: 'Circo', active: true }]),
   )
 })
+
+it.each<[string, () => Promise<boolean>]>([
+  [
+    'un movimiento',
+    () => {
+      const [movement] = useFinancialStateStore().transactions
+      return useMovementsStore().saveEdit('borrado', { ...movement, amount: '45' })
+    },
+  ],
+  ['una cuenta', () => useSettingsStore().saveEntity('borrado', 'Ahorros', 10)],
+  [
+    'un objetivo',
+    () =>
+      useGoalsStore().updateSavingGoal('borrado', {
+        name: 'Coche',
+        categoryId: 'coche',
+        targetAmount: 1000,
+      }),
+  ],
+  [
+    'una suscripción',
+    () => {
+      const [subscription] = useFinancialStateStore().subscriptions
+      return useMovementsStore().updateSubscription('borrado', subscription)
+    },
+  ],
+  [
+    'la pausa de una suscripción',
+    () => useMovementsStore().setSubscriptionActive('borrado', false),
+  ],
+])('guardar %s que se borró en otro dispositivo dice que ya no existe', async (_what, save) => {
+  expect(await save()).toBe(false)
+  expect(toasts).toEqual(['Ya no existe: se borró en otro dispositivo.'])
+})

@@ -1,10 +1,10 @@
 import { Effect } from 'effect'
 
 import type { Subscription } from '../../scripts/types'
+import { changedFields } from '../changed-fields'
 import { useFinancialStateStore } from '../../stores/financial-state'
 import {
   awaitQueuedCreate,
-  changedFields,
   syncChanges,
   syncCreate,
   syncRemove,

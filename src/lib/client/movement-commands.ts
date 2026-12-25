@@ -11,10 +11,11 @@ import {
   marketKeyFor,
   normalizeSymbol,
 } from '../../domain/investment/symbol-matching'
+import { changedFields } from '../changed-fields'
 import { useFinancialStateStore } from '../../stores/financial-state'
 import { useSyncStore } from '../../stores/sync'
 import { linkTargetFor } from './link-targets'
-import { awaitQueuedCreate, changedFields, type IntentionError } from './command-mapping'
+import { awaitQueuedCreate, type IntentionError } from './command-mapping'
 import {
   isCompleteOperation,
   nestOperation,

@@ -273,6 +273,7 @@ function onFormClosed(): void {
     <NeonGoalFormPanel
       v-model:open="formOpen"
       :goal="formPlan"
+      :current="plans.find((plan) => plan.id === formPlan?.id) ?? null"
       :categories="getCategoriesForType(financialStateStore.state, 'saving')"
       :free="formFree"
       :now="now"
