@@ -619,6 +619,19 @@ describe('/api/reports', () => {
     })
   })
 
+  it('rechaza comentar en un hilo cerrado con 409', async () => {
+    await record(userA.id, 10)
+    state.issues.set(10, {
+      number: 10,
+      title: 'Cerrada',
+      state: 'CLOSED',
+      stateReason: 'COMPLETED',
+    })
+    const { POST } = await import('../../../../src/pages/api/reports/[number]/comments/index')
+    const response = await POST(context(userA.id, { number: '10' }, { text: 'hola' }))
+    expect(response.status).toBe(409)
+  })
+
   it('guarda una aclaración privada y la devuelve al leer el hilo', async () => {
     await record(userA.id, 10)
     state.issues.set(10, { number: 10, title: 'Abierta', state: 'OPEN', stateReason: null })

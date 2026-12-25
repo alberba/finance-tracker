@@ -96,6 +96,14 @@ describe('payload de transacción para Stock Events', () => {
       buildStockEventsTransactionPayload(cryptoMovement, 'wl-1', 'ETH-USD', false, true)?.symbol,
     ).toBe('ETH-USD')
   })
+
+  it('rechaza movimientos sin datos válidos', () => {
+    expect(buildStockEventsTransactionPayload({ ...buyMovement, units: 0 }, 'wl-1')).toBeNull()
+    expect(
+      buildStockEventsTransactionPayload({ ...buyMovement, symbol: undefined }, 'wl-1'),
+    ).toBeNull()
+    expect(buildStockEventsTransactionPayload(buyMovement, '')).toBeNull()
+  })
 })
 
 describe('resolución del mapeo de símbolos', () => {

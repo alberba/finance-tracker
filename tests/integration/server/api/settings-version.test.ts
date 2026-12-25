@@ -6,7 +6,13 @@ import { createTestDb, type TestDatabase } from '../setup'
 import { seedAccount, seedUser } from '../repositories/fixtures'
 import { runWithDb } from '../../../../src/db/database'
 import * as syncRepository from '../../../../src/db/repositories/sync'
-import { applyRemoteChanges, emptyReadModel } from '../../../../src/lib/client/sync-read-model'
+import { projectSyncState } from '../../../../src/lib/client/state-projection'
+import { settingsUpdateCommandSchema } from '../../../../src/lib/server/sync/command-schemas'
+import {
+  applyPendingCommands,
+  applyRemoteChanges,
+  emptyReadModel,
+} from '../../../../src/lib/client/sync-read-model'
 
 /**
  * `user_settings` has no `entityId` to address, so `baseVersion` is its only
@@ -165,5 +171,43 @@ describe('settingsUpdate carries optimistic concurrency (audit §6.4)', () => {
     expect(
       await runWithDb(testDb.db, accountsRepository.listTwrLiquidityAccountsByUser(userId)),
     ).toMatchObject([{ accountId: account.id }])
+  })
+})
+
+describe('dashboard layout through sync', () => {
+  it('survives the outbox schema, offline projection, storage and remote changes', async () => {
+    const database = createTestDb()
+    try {
+      const user = await seedUser(database.db)
+      const layout = { version: 1 as const, items: [{ id: 'goals', col: 0, row: 0, w: 2, h: 3 }] }
+      const command = settingsUpdateCommandSchema.parse({
+        commandId: 'layout-save',
+        action: 'settingsUpdate',
+        patch: { dashboardLayout: layout },
+      })
+      expect(
+        projectSyncState(applyPendingCommands(emptyReadModel(), [command])).dashboardLayout,
+      ).toEqual(layout)
+      const result = await runWithDb(database.db, applySyncBatch(user.id, [command]))
+      expect(result.results[0].status).toBe('applied')
+      expect(
+        (await runWithDb(database.db, userSettingsRepository.get(user.id)))?.dashboardLayout,
+      ).toEqual(layout)
+      const changes = await runWithDb(database.db, syncRepository.listChangesSince(user.id, 0))
+      const remote = applyRemoteChanges(emptyReadModel(), changes, result.revision)
+      expect(projectSyncState(remote).dashboardLayout).toEqual(layout)
+      const reset = settingsUpdateCommandSchema.parse({
+        commandId: 'layout-reset',
+        action: 'settingsUpdate',
+        patch: { dashboardLayout: null },
+      })
+      expect(projectSyncState(applyPendingCommands(remote, [reset])).dashboardLayout).toBeNull()
+      await runWithDb(database.db, applySyncBatch(user.id, [reset]))
+      expect(
+        (await runWithDb(database.db, userSettingsRepository.get(user.id)))?.dashboardLayout,
+      ).toBeNull()
+    } finally {
+      database.close()
+    }
   })
 })

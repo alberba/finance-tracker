@@ -382,4 +382,21 @@ describe('adaptador de mercado server-side', () => {
       { price: 130, status: 'stale' },
     ])
   })
+
+  it('enfría la fuente después de un 429 para no repetir el golpe al proveedor', async () => {
+    quoteMock.mockRejectedValue(new YahooFinanceHttpError(429, 60_000))
+    const request = {
+      instrument: {
+        ...instrument,
+        id: 'rate-limit-cooldown',
+        symbol: 'COOLDOWN',
+        provider: 'yahoo',
+      },
+    }
+
+    await loadQuote(request, {})
+    await loadQuote(request, {})
+
+    expect(quoteMock).toHaveBeenCalledTimes(1)
+  })
 })

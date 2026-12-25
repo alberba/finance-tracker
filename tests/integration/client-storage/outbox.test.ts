@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import {
   InvalidCommandError,
   acknowledge,
+  clear,
   count,
   enqueue,
   listAll,
@@ -180,5 +181,12 @@ describe('outbox', () => {
     expect(reloaded?.attempts).toBe(1)
     expect(reloaded?.lastError).toBe('network error')
     expect(await count(db)).toBe(1)
+  })
+
+  it('clear empties the whole outbox', async () => {
+    await enqueue(db, { action: 'noop' })
+    await enqueue(db, { action: 'noop' })
+    await clear(db)
+    expect(await count(db)).toBe(0)
   })
 })
