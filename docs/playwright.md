@@ -92,7 +92,7 @@ El reparto de jobs está en `.github/workflows/` (`playwright.yml` para PR y pus
   `workflow_dispatch`) ejecuta todo lo demás y no bloquea el despliegue: para cambios de riesgo,
   lánzalo sobre la rama de la PR antes de mezclar.
 - El build de CI nunca corre en push: el despliegue ya construye la imagen Docker del commit
-  mezclado. El despliegue espera el CI verde del push sin repetir navegadores.
+  mezclado. El despliegue espera el CI verde del push, que pasa Vitest completo sin repetir navegadores.
 - Los jobs instalan el Chromium que corresponde a `@playwright/test` del lockfile: un bump del
   paquete trae su navegador solo. Las fuentes se sirven desde `public/fonts`, así que el render no
   depende de las del sistema.

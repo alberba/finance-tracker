@@ -22,7 +22,7 @@ env:
   GIT_CONFIG_KEY_0: init.defaultBranch
   GIT_CONFIG_VALUE_0: main
 
-# Reuse green PR validation only for an identical Git tree; otherwise validate the push.
+# Reuse green PR validation (all but Vitest) only for an identical Git tree; otherwise validate the push.
 # Extensive browser regression belongs to browser-regression.yml, off the delivery path.
 jobs:
   reuse:
@@ -39,6 +39,19 @@ jobs:
         run: node .github/scripts/reuse-pr-validation.mjs
         env:
           GH_TOKEN: ${{ github.token }}
+
+  # The PR only ran the tests its change can break. The deploy waits for this run, so all of Vitest
+  # passes on the merged tree before it reaches production.
+  vitest:
+    name: Vitest
+    needs: reuse
+    if: ${{ needs.reuse.outputs.reused == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+      - run: bun run test
 
   # Lint, types, Vitest and the browser smoke share a runner: preparing one each cost more than running
   # them, and the browsers wait most of the time. The smoke also makes the production build and applies

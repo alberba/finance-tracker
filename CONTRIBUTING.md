@@ -78,7 +78,7 @@ ficheros `.md` ejecuta `check:docs` y los tests de enlaces y rutas de la documen
 push a `main` pasa los checks de respaldo.
 Al empujar a `main`, un job breve busca el CI verde de la PR que produjo el merge y compara
 el árbol Git del push con el árbol que realmente se probó. Si coinciden, reutiliza la validación
-sin repetir checks. Si difieren, es un push directo o no se puede verificar la evidencia, ejecuta
+y solo pasa Vitest completo, porque la PR ejecutó una selección. Si difieren, es un push directo o no se puede verificar la evidencia, ejecuta
 lint/tipos y Vitest completo. El build de CI solo corre en PR:
 el despliegue construye la imagen Docker del commit mezclado. La evidencia caduca a los siete días;
 su ausencia siempre activa los checks de respaldo.
