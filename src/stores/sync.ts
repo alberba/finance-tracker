@@ -1100,7 +1100,10 @@ export const useSyncStore = defineStore('sync', () => {
       await run(resumeIntents({ publishPendingConfirmations: false }))
       installConnectionWatcher()
       rulesRefreshedOn = todayISO()
+      const checkedAt = lastCheckedAt.value
       await syncNow({ full: true })
+      // The server did not answer: what `app.ts` generates now may lack its rules.
+      if (lastCheckedAt.value === checkedAt) rulesRefreshedOn = ''
       initialized = true
     })()
     try {
@@ -1846,11 +1849,16 @@ export const useSyncStore = defineStore('sync', () => {
             flushing = false
           }),
         ),
+        Effect.andThen(
+          Effect.suspend(() => {
+            if (!flushAgainRequested) return Effect.void
+            flushAgainRequested = false
+            return flushEffect()
+          }),
+        ),
+        // Once nothing else goes out, or it failed: all the batches are told at once.
+        Effect.ensuring(Effect.sync(sayVersionNotice)),
       )
-      if (flushAgainRequested) {
-        flushAgainRequested = false
-        yield* flushEffect()
-      }
     })
   }
 
@@ -1911,6 +1919,31 @@ export const useSyncStore = defineStore('sync', () => {
     return true
   }
 
+  /** Whether this change, or one made here after it, skips, confirms or removes its pending. */
+  function closesPending({ seq, command }: OutboxEntry): SyncEffect<boolean, ClientStorageError> {
+    return Effect.gen(function* () {
+      if (command.action !== 'update') return false
+      const { entityId, patch } = command
+      const closed = (yield* listOutbox()).some(
+        ({ seq: later, command: next }) =>
+          later >= seq &&
+          ((next.action === 'update' &&
+            next.entityId === entityId &&
+            ['skipped', 'cancelled'].includes(String(next.patch.status))) ||
+            (next.action === 'remove' && next.entityId === patch.recurringRuleId)),
+      )
+      if (closed) return true
+      return (yield* listDurableIntents()).some(
+        ({ intent, steps }) =>
+          intent.kind === 'pendingConfirmation' &&
+          intent.targetIds.includes(entityId) &&
+          steps.some(
+            ({ step, state }) => step === 'movement' && !['failed', 'cancelled'].includes(state),
+          ),
+      )
+    })
+  }
+
   /** Sends the outbox head; runs under the sync lock so no other client resends it. */
   function sendBatch(): SyncEffect<void, SyncFailure> {
     return Effect.gen(function* () {
@@ -1922,7 +1955,6 @@ export const useSyncStore = defineStore('sync', () => {
       const peeked = beforeDependentChange(head && head.attempts > 0 ? [head] : yield* peekBatch(5))
       if (peeked.length === 0) {
         // Another tab sent what this one was waiting for.
-        sayVersionNotice()
         if (pendingCount.value > 0) yield* refreshIntentState()
         return
       }
@@ -2217,15 +2249,14 @@ export const useSyncStore = defineStore('sync', () => {
           //
           // A pending movement's rule can be removed elsewhere (another tab or
           // device): the server deletes its open unfulfilled occurrences (#656),
-          // so the queued update has nothing left to address. Treat that
-          // specific `not_found` as a settled dependency instead of a
-          // user-facing error (#493): an intent still records its failure so
-          // its status surface explains the partial result, but the global
-          // toast is not shown for a change the user cannot act on.
+          // so the queued update has nothing left to address. An intent records
+          // its own failure (#493); an edit is lost, and it is said, unless the
+          // pending was closed by it or by something done here afterwards.
           const removedDependency =
             result.status === 'not_found' &&
             'entityType' in entry.command &&
-            entry.command.entityType === 'pendingMovement'
+            entry.command.entityType === 'pendingMovement' &&
+            (entry.intent !== undefined || (yield* closesPending(entry)))
           // Removing what another device already removed loses nothing either.
           const alreadyRemoved = result.status === 'not_found' && entry.command.action === 'remove'
           if (entry.intent) {
@@ -2295,8 +2326,6 @@ export const useSyncStore = defineStore('sync', () => {
       lastError.value = lastDropMessage
       syncStatus.value = lastDropMessage ? 'error' : 'idle'
 
-      // What goes again right away is waited for, to say it all at once; a failed send does not wait.
-      if (retries.length === 0) sayVersionNotice()
       if (linkConflicts.length > 0) {
         // Fire-and-forget on purpose: the recovery must wait for this sync
         // cycle (and its lock) to finish before pulling and republishing.
@@ -2330,7 +2359,6 @@ export const useSyncStore = defineStore('sync', () => {
     reachedServer = false,
   ): SyncEffect<void> {
     return Effect.gen(function* () {
-      sayVersionNotice()
       syncStatus.value = 'error'
       lastError.value = message
       // A transient server failure cannot invalidate an accepted local edit.

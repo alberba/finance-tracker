@@ -179,6 +179,45 @@ describe('round trip: dos dispositivos cambian lo mismo', () => {
       expect(toast.textContent).toContain(COMBINED)
     })
 
+    it('dice una sola vez que se han combinado varios aunque salgan en envíos distintos', async () => {
+      const ids = ['uno', 'dos', 'tres', 'cuatro', 'cinco', 'seis']
+      await trip.asOtherDevice(
+        ids.map((id) => ({
+          commandId: `otro-crea-${id}`,
+          action: 'create',
+          entityType: 'transaction',
+          data: {
+            id,
+            accountId: 'banco',
+            categoryId: 'casa',
+            type: 'expense',
+            date: '2026-06-03',
+            description: id,
+            amount: 10,
+            currency: 'EUR',
+          },
+        })),
+      )
+      await trip.reload()
+      await offline(
+        () => ids.forEach((id) => editMovement(id, { description: `${id} aquí` })),
+        ids.length,
+      )
+      for (const id of ['uno', 'seis']) await otherDevice('transaction', id, { amount: 75 })
+      const told: Array<string | null> = []
+      const observer = new MutationObserver((records) => {
+        for (const { addedNodes } of records)
+          for (const node of addedNodes) told.push(node.textContent)
+      })
+      observer.observe(toast, { childList: true })
+
+      const { transactions } = await reconnect()
+      observer.disconnect()
+
+      expect(transactions.filter((row) => row.amount === 75)).toHaveLength(2)
+      expect(told).toEqual([expect.stringContaining(COMBINED)])
+    })
+
     it('se queda con el último importe si los dos lo cambian, sin decir que se ha combinado', async () => {
       await offline(() => editMovement('gasto', { amount: '80' }))
       await otherDevice('transaction', 'gasto', { amount: 75 })

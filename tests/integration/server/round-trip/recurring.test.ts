@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useFinancialStateStore } from '../../../../src/stores/financial-state'
 import { useMovementsStore } from '../../../../src/stores/movements'
 import { useRecurringStore } from '../../../../src/stores/recurring'
+import { confirmFieldsFromPending } from '../../../../src/domain/recurring/pending'
 import { assertBackupRestorable } from '../../../../src/lib/server/data-backup'
 import type { TestDatabase } from '../setup'
 import { startRoundTrip, type RoundTrip } from './harness'
@@ -237,6 +238,39 @@ describe('round trip: recurring rules and pending movements', () => {
       expect(april(await trip!.reload())).toHaveLength(1)
     })
 
+    it('si el servidor falla al abrir, la siguiente sincronización crea una sola vez lo que vence', async () => {
+      await trip!.asOtherDevice([
+        {
+          commandId: 'otro-crea-regla',
+          action: 'create',
+          entityType: 'recurringRule',
+          data: {
+            id: 'rule-gym',
+            name: 'Gimnasio',
+            type: 'expense',
+            accountId: 'cash-rent',
+            categoryId: useRecurringStore().rules[0].categoryId,
+            amount: 30,
+            currency: 'EUR',
+            frequency: 'monthly',
+            startDate: '2026-04-01',
+            nextRunDate: '2026-04-01',
+          },
+        },
+      ])
+      const gym = (state: State) => april(state).filter((item) => item.ruleId === 'rule-gym')
+      trip!.setOffline(true)
+      await trip!.reboot()
+      await useRecurringStore().refreshPending()
+      trip!.setOffline(false)
+
+      await trip!.syncStore.syncNow()
+
+      expect(gym(useFinancialStateStore().state)).toHaveLength(1)
+      await trip!.syncStore.syncNow()
+      expect(gym(await trip!.reload())).toHaveLength(1)
+    })
+
     it('no repite el que otro dispositivo ya creó y saltó', async () => {
       await runWithDb(trip!.testDb.db, materializeDueOccurrences(trip!.userId))
       const created = (
@@ -276,6 +310,48 @@ describe('round trip: recurring rules and pending movements', () => {
       expect(april(await trip!.reload())).toEqual([])
     })
   })
+
+  it.each([
+    ['editar', /^No se ha guardado un cambio: Alquiler/],
+    ['saltar', /^$/],
+    ['editar y saltar', /^$/],
+    ['editar y confirmar', /^$/],
+    ['editar y borrar la regla de', /^$/],
+  ])(
+    'al %s un pendiente cuya regla borró otro dispositivo, avisa solo si se pierde algo',
+    async (action, notice) => {
+      trip = await startRoundTrip(async (db, userId) => {
+        await seedRentPending(db, userId, 'cash-rent')
+      })
+      await trip.asOtherDevice([
+        {
+          commandId: 'otro-borra-regla',
+          action: 'remove',
+          entityType: 'recurringRule',
+          entityId: 'rule-rent',
+          baseVersion: 1,
+        },
+      ])
+
+      trip.setOffline(true)
+      if (action.startsWith('editar')) {
+        const [pending] = useFinancialStateStore().state.pendingMovements
+        const edit = { ...confirmFieldsFromPending(pending)!, date: '2026-02-01', amount: 950 }
+        expect(await useRecurringStore().editPending('pending-rent', edit)).toBe(true)
+      }
+      if (action.endsWith('saltar')) await useRecurringStore().skipPending('pending-rent')
+      if (action.endsWith('confirmar')) await useRecurringStore().confirmPending('pending-rent')
+      if (action.endsWith('regla de')) await useRecurringStore().removeRule('rule-rent')
+      trip.setOffline(false)
+      await vi.waitFor(async () => {
+        await trip!.syncStore.syncNow()
+        expect(await trip!.pending()).toEqual([])
+      })
+
+      expect(trip.syncStore.unsavedNotice).toMatch(notice)
+      expect(useFinancialStateStore().state.pendingMovements).toEqual([])
+    },
+  )
 
   it('keeps a pending accounting month through sync and into the confirmed movement (#573)', async () => {
     trip = await startRoundTrip(async (db, userId) => {
