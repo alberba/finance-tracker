@@ -17,16 +17,30 @@ function warmAuth(): void {
 }
 warmAuth()
 export type AccessMode = 'code' | 'password' | 'register' | 'verify' | 'recover'
+const CHOOSE_PASSWORD =
+  'Correo verificado. No hemos podido confirmar que el acceso anterior a esta cuenta lo pusiste tú, así que ya no vale. Pide un código y elige una contraseña nueva.'
+/** `account-creator.ts` adds it to the verification answers; Better Auth's types do not know it. */
+function passwordRevoked(data: object | null): boolean {
+  return data !== null && 'passwordRevoked' in data
+}
 export function useAuthenticationForm(
-  options: { verifyEmail?: string; initialError?: string; initialReference?: string } = {},
+  options: {
+    verifyEmail?: string
+    choosePasswordEmail?: string
+    initialError?: string
+    initialReference?: string
+  } = {},
 ) {
-  const mode = shallowRef<AccessMode>(options.verifyEmail ? 'verify' : 'password')
-  const email = shallowRef(options.verifyEmail ?? '')
+  const mode = shallowRef<AccessMode>(
+    options.verifyEmail ? 'verify' : options.choosePasswordEmail ? 'recover' : 'password',
+  )
+  const email = shallowRef(options.verifyEmail ?? options.choosePasswordEmail ?? '')
   const password = shallowRef('')
   const otp = shallowRef('')
   const sent = shallowRef(false)
   const { busy, message, error, reference, run } = useAuthenticationAction()
   error.value = options.initialError ?? ''
+  if (options.choosePasswordEmail) message.value = CHOOSE_PASSWORD
   reference.value = options.initialReference ?? ''
   const needsCode = computed(() => ['code', 'verify', 'recover'].includes(mode.value))
   const needsPassword = computed(() => ['password', 'register', 'recover'].includes(mode.value))
@@ -46,6 +60,10 @@ export function useAuthenticationForm(
     otp.value = ''
     message.value = ''
     error.value = ''
+  }
+  function choosePassword() {
+    changeMode('recover')
+    message.value = CHOOSE_PASSWORD
   }
   function sendCode() {
     const recipient = email.value
@@ -100,9 +118,12 @@ export function useAuthenticationForm(
           }),
         )
       } else if (mode.value === 'verify') {
-        await requireAuthenticationResult(
-          await authentication.emailOtp.verifyEmail({ email: email.value, otp: otp.value }),
-        )
+        const result = await authentication.emailOtp.verifyEmail({
+          email: email.value,
+          otp: otp.value,
+        })
+        await requireAuthenticationResult(result)
+        if (passwordRevoked(result.data)) return choosePassword()
         const session = await authentication.getSession()
         if (!session.data?.user.emailVerified) {
           changeMode('code')
@@ -121,9 +142,9 @@ export function useAuthenticationForm(
         }
         await requireAuthenticationResult(result)
       } else {
-        await requireAuthenticationResult(
-          await authentication.signIn.emailOtp({ email: email.value, otp: otp.value }),
-        )
+        const result = await authentication.signIn.emailOtp({ email: email.value, otp: otp.value })
+        await requireAuthenticationResult(result)
+        if (passwordRevoked(result.data)) return choosePassword()
       }
       openFinanzas()
     })

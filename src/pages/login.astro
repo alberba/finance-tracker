@@ -10,7 +10,9 @@ import { registrationInvitation } from '../db/repositories/authentication'
 const env = getRuntimeEnv(Astro.locals)
 const invitation = Astro.url.searchParams.get('invitation')
 let invitationError = ''
+let invitationAccepted = false
 let verifyEmail: string | undefined
+let choosePasswordEmail: string | undefined
 const cookieHeader = Astro.request.headers.get('cookie') ?? ''
 const hasSessionCookie = /(?:^|;\s*)(?:__Secure-)?better-auth\.session_token(?:\.\d+)?=/.test(
   cookieHeader,
@@ -22,6 +24,8 @@ if (hasSessionCookie) {
       query: { disableCookieCache: true },
     })
     if (session && !session.user.emailVerified) verifyEmail = session.user.email
+    else if (session && Astro.url.searchParams.has('choose-password'))
+      choosePasswordEmail = session.user.email
   } catch {
     /* The form remains usable while configuration is being prepared. */
   }
@@ -42,15 +46,20 @@ if (invitation) {
       path: '/',
       maxAge: 86400,
     })
+    invitationAccepted = true
   } catch (error) {
     invitationError = error instanceof Error ? error.message : 'Invitación no válida.'
     Astro.cookies.delete('finance-invitation', { path: '/' })
   }
 }
+// The token stays in the cookie, not in the address bar or the history.
+if (invitationAccepted) return Astro.redirect('/login')
 Astro.response.headers.set('Cache-Control', 'no-store')
 Astro.response.headers.set('Referrer-Policy', 'no-referrer')
 const access = {
   verifyEmail,
+  choosePasswordEmail,
+  alreadyVerified: Astro.url.searchParams.has('verified'),
   initialError,
   initialReference,
   invitationError,

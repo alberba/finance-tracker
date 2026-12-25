@@ -86,7 +86,12 @@ expone la app a Internet.
   día más una semana de `stale-while-revalidate`; `sw.js` y
   `build-files.json`, `no-cache`. NPM no necesita activar
   gzip: deja pasar las respuestas que ya traen `Content-Encoding` y no recomprime.
-  `node dist/server/entry.mjs` sigue arrancando, pero sin compresión.
+  `node dist/server/entry.mjs` sigue arrancando, pero sin compresión, topes ni cabeceras.
+- **Tope de los envíos**: `server/body-limit.mjs` responde 413 por encima de 1 MB; 16 MB en los
+  reportes con imágenes y 64 MB en la importación de una copia.
+- **Cabeceras de protección**: `server/security-headers.mjs` las pone en toda respuesta, así que NPM
+  no necesita añadirlas. Con `BETTER_AUTH_URL` en HTTPS incluyen HSTS de 30 días sin subdominios: el
+  navegador se niega a abrir el dominio por HTTP hasta 30 días después de la última visita.
 - **IP del cliente**: `CLIENT_IP_HEADER=x-real-ip`, que NPM sobrescribe con la IP real. Una
   cabecera `proxy_set_header` a nivel de servidor no sirve: nginx no la hereda en el
   `location /` de NPM.
@@ -102,6 +107,8 @@ expone la app a Internet.
   Las migraciones pendientes se aplican al arrancar.
 - **Mantenimiento**: `MAINTENANCE_MODE=true` en el `.env` y recrear el contenedor responde 503
   a todo (el healthcheck de `/login` marcará el contenedor como no saludable, sin reiniciarlo).
+  El aviso solo lo ve quien no tiene esa página guardada en el dispositivo: con copia, el service
+  worker abre la app, que guarda los cambios en local y los envía al terminar.
   Quítalo antes de desplegar: con él, la imagen nueva no pasa la prueba y no se sustituye nada.
 - **Integraciones**: el propio proceso sincroniza las conexiones importadas (Bitvavo) un minuto
   después de la primera petición y luego cada 15 minutos; no hay cron que configurar. En mantenimiento no
@@ -161,7 +168,9 @@ docker compose up -d
 ### Un 502 en el dominio
 
 NPM devuelve 502 cuando el contenedor no responde en `<ip-tailscale>:4321`; casi siempre es que
-la app está en bucle de reinicio al arrancar, no un fallo de una pantalla. Antes de mirar código:
+la app está en bucle de reinicio al arrancar, no un fallo de una pantalla. Un dispositivo con la
+página guardada no lo ve: ante 502, 503 o 504, o tras 5 s sin respuesta, el service worker
+(`public/sw.js`) abre la copia. Antes de mirar código:
 
 ```sh
 ssh servidor 'docker ps -a --filter name=finance-prod --format "{{.Names}} {{.Status}}"'
