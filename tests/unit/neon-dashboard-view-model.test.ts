@@ -433,3 +433,16 @@ describe('los atajos cruzan el año', () => {
     ])
   })
 })
+
+it('«Movimientos» de Inicio enseña lo último apuntado aunque el día tenga más de lo que cabe', () => {
+  const written = Array.from({ length: 12 }, (_, index) =>
+    tx(TODAY, 'expense', 5, {
+      id: `${'zyxwvutsrqpo'[index]}`,
+      description: `gasto ${index}`,
+      version: 1,
+      createdAt: `2026-10-09T10:${String(10 + index)}:00.000Z`,
+    }),
+  )
+  const { items } = build({ transactions: written }).recent
+  expect(items.slice(0, 2).map((item) => item.description)).toEqual(['gasto 11', 'gasto 10'])
+})

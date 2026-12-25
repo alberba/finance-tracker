@@ -672,7 +672,7 @@ export const useMovementsStore = defineStore('movements', () => {
    */
   async function restoreTransaction(movement: Transaction): Promise<string | null> {
     const id = uid('tx')
-    const restored = { ...movement, id }
+    const restored = { ...movement, id, version: undefined, createdAt: undefined }
     financialStateStore.commitState((draft) => {
       draft.transactions.push(restored)
     })

@@ -126,7 +126,8 @@ import { budgetCellKey } from '../lib/budget-cells'
 import { snapshotMonthKey } from '../lib/wealth-snapshots'
 import { UnsavedRows } from '../lib/client/unsaved-rows'
 import { quoteSourceKey } from '../domain/investment/symbol-matching'
-import { byDateThenId, useFinancialStateStore } from './financial-state'
+import { oldestFirst } from '../domain/transactions/order'
+import { useFinancialStateStore } from './financial-state'
 import {
   NATURAL_KEYS,
   type CommandResolution,
@@ -303,7 +304,7 @@ function keepShown<K extends ShownCollection>(
     return live ? [live] : []
   })
   next[collection] = [...rows, ...kept.values()] as State[K]
-  if (collection === 'transactions') next.transactions.sort(byDateThenId)
+  if (collection === 'transactions') next.transactions.sort(oldestFirst)
 }
 
 export const useSyncStore = defineStore('sync', () => {

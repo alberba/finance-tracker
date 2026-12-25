@@ -3,6 +3,7 @@ import { Schema } from 'effect'
 import { buildBudgetViewModel } from '../../domain/budget/view-model'
 import type { Month } from '../month'
 import { accountingYear, monthTotals } from '../../domain/transactions/registry'
+import { latestFirst } from '../../domain/transactions/order'
 import { categoryNameOf } from '../categories'
 import { TRANSACTION_TYPES, type State } from '../../scripts/types'
 import { safeParse } from '../schema'
@@ -100,8 +101,8 @@ export async function registerFinanceTools(
       search,
       ({ query = '', year, month, type, offset = 0, limit = 25 }, state) => {
         const term = query.trim().toLocaleLowerCase('es')
-        const matches = state.transactions
-          .filter(
+        const matches = latestFirst(
+          state.transactions.filter(
             (movement) =>
               (year === undefined || accountingYear(movement) === year) &&
               (month === undefined || movement.month === month) &&
@@ -109,8 +110,8 @@ export async function registerFinanceTools(
               [movement.description, categoryNameOf(state.categories, movement.categoryId)].some(
                 (text) => text.toLocaleLowerCase('es').includes(term),
               ),
-          )
-          .sort((a, b) => b.date.localeCompare(a.date) || a.id.localeCompare(b.id))
+          ),
+        )
         return {
           total: matches.length,
           offset,
