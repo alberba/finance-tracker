@@ -1,13 +1,21 @@
 <script setup lang="ts">
 import { computed, useTemplateRef } from 'vue'
 
+import { useToday } from '../../../composables/useToday'
 import NeonButton from '../../ui/NeonButton.vue'
 import NeonEmptyState from '../../ui/NeonEmptyState.vue'
 import NeonBudgetCategoryPopover from './NeonBudgetCategoryPopover.vue'
 import NeonBudgetSpendChart from './NeonBudgetSpendChart.vue'
 import NeonCents from './NeonCents.vue'
 import { ICON_PREPARE, ICON_REVIEW, useMonthCover } from './month-session'
-import { categoryAria, daysText, isWarning, monthKicker, STATUS_LABEL } from './month-view-model'
+import {
+  categoryAria,
+  daysText,
+  isWarning,
+  monthKicker,
+  paceMarkLabel,
+  STATUS_LABEL,
+} from './month-view-model'
 
 // «Este mes», the cover of Presupuesto: every category's budget in one
 // ledger, tightest first, with today's pace marked; beside it, what is left to
@@ -33,6 +41,7 @@ const {
   currency,
   screens,
 } = useMonthCover()
+const today = useToday()
 
 // A category opens its detail in a popover beside its row; the same row closes it.
 const cover = useTemplateRef<HTMLElement>('cover')
@@ -117,7 +126,7 @@ const sortedCategories = computed(() =>
         >
           <span>Categoría</span>
           <span class="@max-[640px]:hidden">Gastado</span>
-          <span class="@max-[640px]:hidden">Raya: hoy</span>
+          <span class="@max-[640px]:hidden">Raya: {{ paceMarkLabel(position, today) }}</span>
           <span class="text-end">Queda</span>
         </div>
         <ul class="col-span-full grid grid-cols-subgrid">

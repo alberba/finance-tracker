@@ -213,7 +213,9 @@ const investNow = computed(() => {
         ? investments.value.gain
         : null
   return {
-    lead: reading ? `Tu cartera en ${reading.name.toLowerCase()}` : 'Tu cartera hoy',
+    lead: reading
+      ? `Tu cartera en ${reading.name.toLowerCase()}`
+      : `Tu cartera ${props.viewModel.asOf}`,
     value: reading?.value ?? investments.value.value,
     gain,
     invested:
@@ -384,7 +386,7 @@ const PRESS =
           <h2 id="dashboard-wealth-title" class="text-soft text-[15px] leading-[1.35] font-bold">
             {{
               wealthHot === null
-                ? 'Patrimonio hoy'
+                ? `Patrimonio ${viewModel.asOf}`
                 : `Patrimonio en ${wealthChart.names[wealthHot]?.toLowerCase()}`
             }}
           </h2>

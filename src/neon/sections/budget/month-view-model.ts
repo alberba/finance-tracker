@@ -1,9 +1,10 @@
 import type { BudgetRow, BudgetViewModel } from '../../../domain/budget/view-model'
-import { formatMoney, formatMonthName } from '../../../lib/format'
+import { formatDayMonth, formatMoney, formatMonthName } from '../../../lib/format'
 import { ALL_MONTHS, asMonth, atMonth, type Month } from '../../../lib/month'
 import { round2 } from '../../../lib/number'
 import { dailyCumulative } from '../../../domain/transactions/registry'
 import type { Transaction } from '../../../scripts/types'
+import { todayISO } from '../../../scripts/utils'
 
 // «Este mes», the cover of Presupuesto (artboard «Presupuesto · 2560 px»,
 // #433): what is left of each expense budget this month and at what pace, the
@@ -36,6 +37,13 @@ export function daysIn(year: number, month: Month): number {
 export function monthKicker({ year, month, day, days }: MonthPosition): string {
   const name = `${formatMonthName(month)} ${year}`
   return day > 0 ? `${name} · día ${day} de ${days}` : name
+}
+
+/** What the pace mark stands for: today, or the last day of a closed year («31 dic»). */
+export function paceMarkLabel({ year, month, day }: MonthPosition, now: Date): string {
+  return year === now.getFullYear()
+    ? 'hoy'
+    : formatDayMonth(todayISO(new Date(year, month - 1, Math.max(day, 1))))
 }
 
 export type CategoryStatus = 'over' | 'spent' | 'ahead' | 'slack' | 'on-pace'

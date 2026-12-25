@@ -29,6 +29,7 @@ import {
   resultFigures,
   sparkPath,
   UNPRICED_NOTE,
+  valueLabel,
   type ConversionLine,
   type Tone,
 } from './view-model'
@@ -287,6 +288,7 @@ function assetPosition(
   position: InvestmentAccount,
   single: AccountPosition | null,
   only: PositionLine | null,
+  worth: string,
   currency: string,
 ): AssetFact[] {
   const { ret, tone } = resultFigures(position, currency)
@@ -294,7 +296,7 @@ function assetPosition(
   const row = (label: string, value: string, note = '', tone: Tone = 'neutral') =>
     rows.push({ label, value, note, tone })
 
-  if (single) row('Vale hoy', formatMoney(position.value, currency))
+  if (single) row(worth, formatMoney(position.value, currency))
   row('Resultado', formatSignedMoney(position.gain, currency), ret, tone)
   row('Has puesto', formatMoney(position.invested, currency))
   row('Peso en la cartera', formatPercent(position.weight, { digits: 1 }))
@@ -312,7 +314,7 @@ export function assetDetail(
   state: State,
   vm: InvestmentDashboardViewModel,
   positionId: string,
-  { evolution = [] }: { evolution?: PositionEvolution[] } = {},
+  { evolution = [], latest = true }: { evolution?: PositionEvolution[]; latest?: boolean } = {},
 ): AssetDetail | null {
   const position = vm.accounts.find((candidate) => candidate.id === positionId)
   if (!position) return null
@@ -321,6 +323,7 @@ export function assetDetail(
   const average = single?.averagePrice ?? null
   const movements = assetMovements(state, position)
   const { currency } = vm
+  const worth = valueLabel(vm.asOf, latest)
   const result = resultFigures(position, currency)
   const operationCount = movements.length
   const last = movements.find(isOperation) ?? movements[0]
@@ -341,7 +344,7 @@ export function assetDetail(
     figures: [
       {
         key: 'value',
-        label: 'Vale hoy',
+        label: worth,
         value: formatMoney(position.value, currency),
         tone: 'neutral',
       },
@@ -368,7 +371,7 @@ export function assetDetail(
     chart: accountChart(position, state.year, currency),
     facts: assetFacts(average, movements, only, currency),
     units: unitsHeld(single),
-    position: assetPosition(position, single, only, currency),
+    position: assetPosition(position, single, only, worth, currency),
     count: `${operationCount} ${operationCount === 1 ? 'operación' : 'operaciones'}`,
     entry: {
       ...(last?.symbol

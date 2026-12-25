@@ -18,6 +18,7 @@ import { useNeonWealthScreens } from './wealth-screens'
 // screen readers and focus.
 const {
   month,
+  asOf,
   monthLower,
   view,
   needsAccount,
@@ -61,7 +62,9 @@ const TONE = { gain: 'text-gain', loss: 'text-loss', muted: 'text-muted' } as co
     <template v-else>
       <div class="motion-safe:animate-rise gap-sibling flex flex-wrap items-end justify-between">
         <p class="grid">
-          <span class="text-muted text-meta font-bold">Tienes</span>
+          <span class="text-muted text-meta font-bold">{{
+            asOf === 'hoy' ? 'Tienes' : asOf.replace('a ', 'A ')
+          }}</span>
           <span
             class="font-display text-[28px] leading-[1.1] font-bold tracking-[-0.04em] whitespace-nowrap tabular-nums"
             data-wealth-net

@@ -1,6 +1,8 @@
 import { asMonth, monthIndex, YEAR_START, type Month } from '../../lib/month'
 import { wealthTotals } from '../../lib/finance-core'
+import { toSnapshotDate } from '../../scripts/contribution-workflow'
 import {
+  formatAsOf,
   formatAxisMoney,
   formatDayMonth,
   formatMoney as formatMoneyIn,
@@ -98,6 +100,8 @@ export interface NeonDashboardViewModel {
   /** What the picker says for the range in use: «último año», «desde mayo». */
   rangeLabel: string
   selectedRange: ChartRange
+  /** When the resting figures are from: «hoy», or «a 31 dic 2024» in another year. */
+  asOf: string
   rangeBounds: { firstYear: number; endYear: number; endMonth: Month }
   month: {
     name: string
@@ -339,6 +343,7 @@ export function buildNeonDashboardViewModel({
     })),
     rangeLabel: rangeLabel(period, range),
     selectedRange: range,
+    asOf: formatAsOf(toSnapshotDate(period.year, period.month), today),
     rangeBounds,
     month: {
       name: monthName,

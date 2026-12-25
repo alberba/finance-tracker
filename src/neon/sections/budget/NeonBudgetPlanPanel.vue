@@ -9,6 +9,7 @@ import type { BudgetType } from '../../../scripts/types'
 import NeonButton from '../../ui/NeonButton.vue'
 import NeonDetailPanel from '../../ui/NeonDetailPanel.vue'
 import {
+  actualLabel,
   editLabel,
   monthName,
   parseDraft,
@@ -99,7 +100,7 @@ async function submit(): Promise<void> {
           </dd>
         </div>
         <div class="gap-bond px-item grid min-w-0">
-          <dt class="text-muted text-meta">Real hasta hoy</dt>
+          <dt class="text-muted text-meta">{{ actualLabel(year, currentMonth) }}</dt>
           <dd
             class="font-display truncate text-[16px] font-semibold tracking-[-0.04em] tabular-nums"
           >

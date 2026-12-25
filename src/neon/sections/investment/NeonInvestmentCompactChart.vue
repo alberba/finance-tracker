@@ -11,7 +11,7 @@ import type { CompactChart } from './view-model'
 // arrows): `hot` is the point being looked at, null at rest, with a cursor
 // line and the date on the axis; the cover reads it to show that month's
 // figures.
-const props = defineProps<{ chart: CompactChart; when: string | null }>()
+const props = defineProps<{ chart: CompactChart; when: string | null; resting: string }>()
 const hot = defineModel<number | null>('hot', { required: true })
 
 const last = computed(() => props.chart.points.length - 1)
@@ -119,7 +119,7 @@ function onKey(event: KeyboardEvent): void {
       aria-valuemin="0"
       :aria-valuemax="last"
       :aria-valuenow="current"
-      :aria-valuetext="when ?? 'Hoy'"
+      :aria-valuetext="when ?? resting"
       class="outline-accent absolute inset-0 cursor-crosshair touch-none select-none focus-visible:outline-2 focus-visible:-outline-offset-2"
       @pointerdown="onDown"
       @pointermove="onMove"
