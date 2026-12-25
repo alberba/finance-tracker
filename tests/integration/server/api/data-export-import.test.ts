@@ -960,6 +960,51 @@ describe('GET /api/data/export + POST /api/data/import', () => {
     },
   )
 
+  it.each([
+    ['sin cuenta destino', 'pending_movements', 'movimientos por confirmar (1)'],
+    ['cuya regla no la tiene', 'recurring_rules', 'movimientos por confirmar (1)'],
+  ])(
+    'con un pendiente de inversión abierto %s no deja empezar de cero, que lo borraría sin vuelta',
+    async (_, table, lost) => {
+      const { assertBackupRestorable } = await import('../../../../src/lib/server/data-backup')
+      await seedFullDataset(testDb.db, principal.userId)
+      testDb.sqlite.exec(`
+        UPDATE pending_movements SET status = 'pending', transaction_id = NULL WHERE type = 'investment';
+        UPDATE ${table} SET destination_account_id = NULL WHERE type = 'investment';
+      `)
+
+      await expect(assertBackupRestorable(testDb.db, principal.userId)).rejects.toThrow(
+        `La copia no podría devolverte todo. Faltaría: ${lost}.`,
+      )
+    },
+  )
+
+  it('una compra recurrente sin cuenta destino y su pendiente ya descartado no impiden empezar de cero', async () => {
+    const { assertBackupRestorable } = await import('../../../../src/lib/server/data-backup')
+    await seedFullDataset(testDb.db, principal.userId)
+    // The oldest occurrences do not say their own type.
+    testDb.sqlite.exec(`
+      UPDATE pending_movements SET status = 'skipped', transaction_id = NULL, type = NULL
+        WHERE type = 'investment';
+      UPDATE recurring_rules SET destination_account_id = NULL WHERE type = 'investment';
+    `)
+
+    await expect(assertBackupRestorable(testDb.db, principal.userId)).resolves.toBeUndefined()
+  })
+
+  it('con un cierre o una suscripción de fecha imposible no deja empezar de cero', async () => {
+    const { assertBackupRestorable } = await import('../../../../src/lib/server/data-backup')
+    await seedFullDataset(testDb.db, principal.userId)
+    testDb.sqlite.exec(`
+      UPDATE wealth_snapshots SET snapshot_date = '2026-13-45';
+      UPDATE subscriptions SET next_charge_date = '2026-02-30';
+    `)
+
+    await expect(assertBackupRestorable(testDb.db, principal.userId)).rejects.toThrow(
+      /Faltaría: suscripciones \(1\), patrimonio \(\d+\)\./,
+    )
+  })
+
   it('un instrumento de la copia sin moneda entra en euros, no con una moneda vacía ilegible', async () => {
     const { POST } = await import('../../../../src/pages/api/data/import')
     const url = new URL('https://example.test/api/data/import')
