@@ -11,7 +11,6 @@ import {
   type AccountLedger,
 } from './account-ledger'
 import { twrLiquidityAccounts } from './calculations'
-import { exchangeRateOf } from './operation-exchange'
 import type { InvestmentToday } from './investment-today'
 
 // La rentabilidad por tiempo (TWR): la de cada tramo entre dos cierres,
@@ -132,15 +131,15 @@ function growthByPoint(
 
   /**
    * Whether the account shows up in the portfolio at this point, the first that says
-   * what it is worth: neither its opening balance nor a purchase tells where that
-   * value comes from, only an opening, which costs nothing, or no movement at all.
+   * what it is worth and nothing tells what was put in: it has no movement, or an
+   * opening with no price.
    */
   function joinsAt({ openingBalance, closes: own, moves }: AccountLedger, at: number): boolean {
     const known = moves.filter((move) => move.at <= at)
     return (
       openingBalance === 0 &&
       (own[0]?.at === at || (at === todayAt && !own.some((close) => close.at < at))) &&
-      (!known.length || known.some(({ tx }) => tx.side === 'opening'))
+      (!known.length || known.some(({ tx, amount }) => tx.side === 'opening' && amount === 0))
     )
   }
 
@@ -153,14 +152,7 @@ function growthByPoint(
         joined += accountValueAt(id, ledger, to.at) - bookValue(ledger, from)
         continue
       }
-      // An opening dated after a close brings what that close could not have yet.
-      const closed = ledger.openingBalance === 0 && ledger.closes.some(({ at }) => at <= from)
       for (const { tx, at, amount } of ledger.moves) {
-        if (closed && tx.side === 'opening' && tx.date > start.date && tx.date <= to.date) {
-          const cost = Number(tx.units) * Number(tx.unitPrice || 0) * exchangeRateOf(tx)
-          byMovement.set(tx.id, { date: tx.date, amount: round2(cost) })
-          continue
-        }
         if (at <= from || at > to.at) continue
         const flow = byMovement.get(tx.id) ?? { date: tx.date, amount: 0 }
         byMovement.set(tx.id, { ...flow, amount: round2(flow.amount + amount) })
