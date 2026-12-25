@@ -203,6 +203,29 @@ test.describe('Configuración', () => {
     await expect(failure).toHaveCount(0)
   })
 
+  test('sin conexión, «Cerrar sesión» avisa sin ofrecer descartar lo que falta por enviar', async ({
+    page,
+    context,
+    tracker,
+  }) => {
+    await context.setOffline(true)
+    await tracker.openEntrySheet()
+    await tracker.entryAmount.fill('12,5')
+    await tracker.entrySaveButton.click()
+    await expect(tracker.syncStatus).toContainText('(1 pendiente)')
+
+    const questions: string[] = []
+    page.on('dialog', (dialog) => {
+      questions.push(dialog.message())
+      void dialog.accept()
+    })
+    await page.getByRole('button', { name: 'Abrir menú de usuario' }).click()
+    await page.getByRole('button', { name: /^Cerrar sesión/ }).click()
+    await expect(tracker.toast).toHaveText('No se puede cerrar sesión sin conexión.')
+    expect(questions).toEqual([])
+    await expect(tracker.syncStatus).toContainText('(1 pendiente)')
+  })
+
   test('crea una regla recurrente, la pausa y la elimina desde su historial', async ({
     page,
     tracker,

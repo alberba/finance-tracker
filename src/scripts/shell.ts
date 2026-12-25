@@ -5,7 +5,8 @@ import { requestReportDialogOpen } from './report-dialog'
 import { useSectionNavigation } from '../composables/useSectionNavigation'
 import { initReportsBadge } from './app/reports-badge'
 import { getNeonThemeController } from '../lib/client/neon-theme'
-import { logOut } from './app/logout'
+import { logOut, logoutErrorMessage, withinLimit } from './app/logout'
+import { showToast } from './toast'
 import { pinia } from '../stores/pinia'
 import { SESSION_EXPIRED_MESSAGE, useSyncStore, type SyncStatus } from '../stores/sync'
 import { DEMO_SYNC_LABEL, syncView } from '../lib/sync-status'
@@ -348,8 +349,9 @@ function initSyncMenu(): void {
   }
 
   logoutAction?.addEventListener('click', () => {
+    if (logoutAction.getAttribute('aria-disabled') === 'true') return
     logoutAction.setAttribute('aria-disabled', 'true')
-    void loadSession()
+    void withinLimit(loadSession())
       .catch(() => null)
       .then(async (session) => {
         if (!(await logOut(session))) logoutAction.removeAttribute('aria-disabled')
@@ -357,6 +359,7 @@ function initSyncMenu(): void {
       .catch((error: unknown) => {
         logoutAction.removeAttribute('aria-disabled')
         console.error('No se pudo cerrar sesión.', error)
+        showToast(logoutErrorMessage(error))
       })
   })
 }
