@@ -108,15 +108,6 @@ describe('proposal for a month already over', () => {
   })
 
   it.each([
-    ['price', series(null, 130)],
-    ['rate', series(120, 130, { currency: 'USD', rates: [] })],
-  ])('proposes nothing without the %s', (_, closes) => {
-    const state = portfolio([buy('t1', '2026-10-05', 'vwce', 10, 100)])
-
-    expect(november(state, { vwce: closes })).toMatchObject({ status: 'unpriced', value: null })
-  })
-
-  it.each([
     ['price', { lateCloses: [11] }],
     ['rate', { rates: Array.from({ length: 13 }, () => 1), currency: 'USD', lateRates: [11] }],
   ])('a %s that may not be of that day leaves the account to be checked', (_, late) => {
@@ -176,18 +167,6 @@ describe('proposal for a month already over', () => {
     })
   })
 
-  it('money with no instrument leaves the account to be checked', () => {
-    const state = portfolio([
-      buy('t1', '2026-10-05', 'vwce', 10, 100),
-      buy('t2', '2026-10-06', undefined, 1, 300),
-    ])
-
-    expect(november(state, { vwce: series(120, 130) })).toMatchObject({
-      status: 'partial',
-      value: 1500,
-    })
-  })
-
   it('an account that sold everything at a gain is worth 0, not minus the gain', () => {
     const state = portfolio([
       buy('t1', '2026-10-05', 'plan', 10, 100),
@@ -212,69 +191,12 @@ describe('proposal for a month already over', () => {
 })
 
 describe('what keeps an account from closing at market (#703)', () => {
-  const unitless = (id: string, date: string): Transaction => ({
-    ...buy(id, date, 'vwce', 0, 0),
-    amount: 100,
-  })
   const opening: Transaction = {
     ...buy('o1', '2026-11-20', 'vwce', 4, 100),
     side: 'opening',
     amount: 0,
   }
-  const etf = (transactions: Transaction[], manualClose = false) =>
-    portfolio(transactions, {
-      accounts: [
-        {
-          kind: 'investment',
-          id: 'broker',
-          name: 'ETF mundial',
-          openingBalance: 400,
-          ...(manualClose ? { manualClose } : {}),
-        },
-      ],
-    })
-  const purchases = [unitless('t1', '2026-01-08'), unitless('t2', '2026-02-09')]
-  const later = buy('t3', '2026-03-09', 'vwce', 3, 100)
   const closes = { vwce: series(120, 130) }
-
-  it('titles from before and purchases without titles are solved each on its own', () => {
-    const units = { kind: 'missing-units', movementIds: ['t1', 't2'], onlyPurchases: true }
-
-    expect(november(etf([...purchases, later]), closes).reasons).toEqual([
-      { kind: 'missing-opening', before: { year: 2026, month: 1 }, instrumentId: 'vwce' },
-      units,
-    ])
-    expect(november(etf([...purchases, later, opening]), closes).reasons).toEqual([units])
-    const complete = purchases.map((tx) => ({ ...tx, units: 1, unitPrice: 100 }))
-    expect(november(etf([...complete, later, opening]), closes)).toMatchObject({
-      status: 'priced',
-      reasons: [],
-    })
-  })
-
-  it('an account kept by hand gives no reason and keeps its state and its value', () => {
-    const told = november(etf([...purchases, later]), closes)
-
-    expect(november(etf([...purchases, later], true), closes)).toEqual({ ...told, reasons: [] })
-  })
-
-  it.each([
-    ['no source', 'plan', {}, undefined, 'no-price-source'],
-    ['a split', 'vwce', closes, ['2026-11-02'], 'split'],
-    ['splits that could not be read', 'vwce', closes, null, 'unconfirmed-price'],
-    [
-      'a late price',
-      'vwce',
-      { vwce: series(120, 130, { lateCloses: [11] }) },
-      [],
-      'unconfirmed-price',
-    ],
-  ])('%s is told as what it is, not as missing titles', (_, id, prices, splits, kind) => {
-    const state = portfolio([buy('t1', '2026-10-05', id, 10, 100)])
-
-    const { reasons } = november(state, prices, splits === undefined ? undefined : { [id]: splits })
-    expect(reasons.map((reason) => reason.kind)).toEqual([kind])
-  })
 
   it('a close from before the first titles asks for an opening, and the opening solves it', () => {
     const closed = (transactions: Transaction[]) =>

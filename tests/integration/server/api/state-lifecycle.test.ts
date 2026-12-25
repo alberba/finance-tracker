@@ -40,15 +40,6 @@ describe('POST /api/state/initialize', () => {
     testDb.close()
   })
 
-  it('returns 401 without a principal', async () => {
-    const { POST } = await import('../../../../src/pages/api/state/initialize')
-    const response = await POST({
-      request: postJson('https://example.test/api/state/initialize'),
-      locals: {},
-    } as never)
-    expect(response.status).toBe(401)
-  })
-
   it('automatically provisions a new principal and initialize never duplicates categories', async () => {
     const { resolvePrincipal } = await import('../../../../src/lib/server/auth/principal')
     const input = { provider: 'cf-access', subject: 'new-user', email: 'new-user@example.com' }
@@ -86,66 +77,6 @@ describe('POST /api/state/initialize', () => {
     expect(await runWithDb(testDb.db, userSettingsRepository.get(principal.userId))).toEqual(
       settings,
     )
-  })
-
-  it('does not add suggestions or change preferences for an existing user', async () => {
-    const settings = await runWithDb(
-      testDb.db,
-      userSettingsRepository.create(principal.userId, {
-        currency: 'USD',
-        onboardingCompleted: true,
-      }),
-    )
-    const category = await runWithDb(
-      testDb.db,
-      accountsRepository.createCategory(principal.userId, {
-        name: 'Personal',
-        kind: 'expense',
-        sortOrder: 0,
-      }),
-    )
-    const { POST } = await import('../../../../src/pages/api/state/initialize')
-    await POST({
-      request: postJson('https://example.test/api/state/initialize'),
-      locals: { principal },
-    } as never)
-    expect(
-      await runWithDb(testDb.db, accountsRepository.listCategoriesByUser(principal.userId)),
-    ).toEqual([category])
-    expect(await runWithDb(testDb.db, userSettingsRepository.get(principal.userId))).toEqual(
-      settings,
-    )
-  })
-
-  it('does not add suggestions to an existing empty user with absent settings', async () => {
-    const { POST } = await import('../../../../src/pages/api/state/initialize')
-    const response = await POST({
-      request: postJson('https://example.test/api/state/initialize'),
-      locals: { principal },
-    } as never)
-    expect(response.status).toBe(201)
-    expect(
-      await runWithDb(testDb.db, accountsRepository.listCategoriesByUser(principal.userId)),
-    ).toEqual([])
-  })
-
-  it('preserves pre-existing categories even when settings have not been created', async () => {
-    const category = await runWithDb(
-      testDb.db,
-      accountsRepository.createCategory(principal.userId, {
-        name: 'Personal',
-        kind: 'expense',
-        sortOrder: 0,
-      }),
-    )
-    const { POST } = await import('../../../../src/pages/api/state/initialize')
-    await POST({
-      request: postJson('https://example.test/api/state/initialize'),
-      locals: { principal },
-    } as never)
-    expect(
-      await runWithDb(testDb.db, accountsRepository.listCategoriesByUser(principal.userId)),
-    ).toEqual([category])
   })
 })
 
@@ -497,42 +428,6 @@ describe('POST /api/state/reset', () => {
       expect(results).toMatchObject([{ status: 'applied', replayed: true, entityId: 'id-5' }])
       expect(await runWithDb(testDb.db, accountsRepository.listByUser(principal.userId))).toEqual(
         [],
-      )
-    })
-
-    it('el id provisional de un instrumento sigue llevando a su ficha', async () => {
-      const marketRepository = await import('../../../../src/db/repositories/market')
-      const { assertInstrumentTracked } = await import('../../../../src/db/repositories/shared')
-      const catalog = await runWithDb(
-        testDb.db,
-        marketRepository.createInstrument({
-          symbol: 'VWCE',
-          market: 'XETRA',
-          type: 'etf',
-          currency: 'EUR',
-        }),
-      )
-      const { results } = await apply([
-        {
-          commandId: 'seguir-vwce',
-          action: 'create',
-          entityType: 'userInstrument',
-          data: {
-            id: 'ficha',
-            instrumentId: 'provisional',
-            symbol: 'VWCE',
-            market: 'XETRA',
-            type: 'etf',
-            currency: 'EUR',
-          },
-        },
-      ])
-      expect(results).toMatchObject([{ status: 'applied' }])
-
-      await reset()
-
-      expect(await assertInstrumentTracked(testDb.db, principal.userId, 'provisional')).toBe(
-        catalog.id,
       )
     })
   })

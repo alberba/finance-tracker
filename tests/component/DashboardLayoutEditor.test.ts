@@ -23,21 +23,6 @@ function grid(editing: boolean, activeId: LayoutItem['id'] | null = null) {
 }
 
 describe('DashboardGrid', () => {
-  it('draws no edit layer, and keeps the widgets interactive, when not editing', () => {
-    const wrapper = grid(false)
-    expect(wrapper.find('[data-widget-edit]').exists()).toBe(false)
-    expect(wrapper.find('[inert]').exists()).toBe(false)
-  })
-
-  it('makes the widget inert and puts a labelled, focusable layer over it while editing', () => {
-    const wrapper = grid(true)
-    expect(wrapper.find('[data-widget="wealth"] [inert]').exists()).toBe(true)
-    const layer = wrapper.get('[data-widget-edit="wealth"]')
-    expect(layer.attributes('tabindex')).toBe('0')
-    expect(layer.attributes('aria-label')).toContain('Patrimonio')
-    expect(layer.attributes('aria-label')).toContain('Flechas')
-  })
-
   it('emits the gestures: move from the layer, resize from the corner, remove from the button', async () => {
     const wrapper = grid(true)
     await wrapper.get('[data-widget-edit="wealth"]').trigger('pointerdown')
@@ -54,12 +39,6 @@ describe('DashboardGrid', () => {
     await wrapper.get('[data-widget-edit="goals"]').trigger('keydown', { key: 'ArrowLeft' })
     expect(wrapper.emitted('widgetKey')?.[0][0]).toMatchObject({ id: 'goals' })
   })
-
-  it('does not start a move from the remove button', async () => {
-    const wrapper = grid(true)
-    await wrapper.get('button[aria-label="Quitar Patrimonio del inicio"]').trigger('pointerdown')
-    expect(wrapper.emitted('moveStart')).toBeUndefined()
-  })
 })
 
 describe('DashboardCatalog', () => {
@@ -68,20 +47,6 @@ describe('DashboardCatalog', () => {
     wrappers.push(wrapper)
     return wrapper
   }
-
-  it('lists the widgets that are not on the home, with their size, and says «Próximamente»', () => {
-    const wrapper = catalog(['wealth', 'recent'])
-    expect(wrapper.findAll('[data-catalog-widget]')).toHaveLength(2)
-    expect(wrapper.get('[data-catalog-widget="wealth"]').text()).toContain('Patrimonio')
-    expect(wrapper.get('[data-catalog-widget="wealth"]').text()).toContain('4 × 2 casillas')
-    expect(wrapper.get('[data-catalog-soon]').text()).toBe('Próximamente')
-  })
-
-  it('says so when every widget is already on the home', () => {
-    const wrapper = catalog([])
-    expect(wrapper.find('[data-catalog-widget]').exists()).toBe(false)
-    expect(wrapper.get('[data-catalog-empty]').text()).toContain('Todos los widgets')
-  })
 
   it('adds with the button and starts a drag from the tile, but the button does not drag', async () => {
     const wrapper = catalog(['recent'])

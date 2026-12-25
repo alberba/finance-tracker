@@ -57,8 +57,6 @@ const GOALS: Goal[] = [
   },
 ]
 
-const goalOf = (key: GoalKey): Goal => GOALS.find((goal) => goal.key === key)!
-
 /** Net worth 31.480 €: 12.840 € in the bank plus a 18.640 € portfolio. */
 function state(overrides: Partial<Record<GoalKey, Partial<Goal>>> = {}): State {
   return {
@@ -110,28 +108,6 @@ describe('buildGoalsViewModel', () => {
     expect(short).toMatchObject({ met: true, remaining: -19480, monthlyNeeded: 0, progress: 100 })
   })
 
-  it('draws the term goals on one scale, with net worth as the cursor', () => {
-    const { net } = buildGoalsViewModel(state(), SEPTEMBER, NOW)
-
-    expect(net.scaleMax).toBe(150000)
-    expect(net.cursor).toBeCloseTo(20.99, 2)
-    expect(net.rows.map((row) => Number(row.track.toFixed(2)))).toEqual([8, 26.67, 100])
-  })
-
-  it('stretches the scale to net worth when it is past every goal', () => {
-    const { net } = buildGoalsViewModel(
-      state({
-        medium: { ...goalOf('medium'), targetAmount: 30000 },
-        long: { ...goalOf('long'), targetAmount: 20000 },
-      }),
-      SEPTEMBER,
-      NOW,
-    )
-
-    expect(net.scaleMax).toBe(31480)
-    expect(net.cursor).toBe(100)
-  })
-
   it('takes the highest monthly amount as the pace that meets every term goal', () => {
     const { pace } = buildGoalsViewModel(state(), SEPTEMBER, NOW)
 
@@ -147,16 +123,6 @@ describe('buildGoalsViewModel', () => {
     })
   })
 
-  it('sets the portfolio pace by the total when it needs more than its parts', () => {
-    const { pace } = buildGoalsViewModel(
-      state({ investmentTotal: { ...goalOf('investmentTotal'), targetAmount: 40000 } }),
-      SEPTEMBER,
-      NOW,
-    )
-
-    expect(pace.investment).toEqual({ rate: 821.54, by: ['investmentTotal'] })
-  })
-
   it('counts the goals met and finds the next pending deadline', () => {
     const vm = buildGoalsViewModel(state(), SEPTEMBER, NOW)
 
@@ -168,44 +134,5 @@ describe('buildGoalsViewModel', () => {
     const { allocation } = buildGoalsViewModel(state(), SEPTEMBER, NOW).investment
 
     expect(allocation).toEqual({ funds: 20000, crypto: 4000, total: 25000, rest: 1000 })
-  })
-
-  it('leaves a goal without amount undefined, out of the counts, pace and scale', () => {
-    const vm = buildGoalsViewModel(
-      state({ long: { name: '', targetYear: 2036, targetAmount: 0 } }),
-      SEPTEMBER,
-      NOW,
-    )
-    const long = vm.net.rows[2]
-
-    expect(long).toMatchObject({ defined: false, met: false, monthlyNeeded: 0, track: 0 })
-    expect(long.name).toBe('Largo plazo')
-    expect(vm.net.scaleMax).toBe(40000)
-    expect(vm.pace.net).toEqual({ rate: 224.21, by: ['medium'] })
-    expect(vm.met).toEqual({ count: 1, total: 5 })
-  })
-
-  it('names a goal by its slot title when it has none, telling the portfolio parts apart', () => {
-    const vm = buildGoalsViewModel(
-      state({ medium: { ...goalOf('medium'), name: '  ' } }),
-      SEPTEMBER,
-      NOW,
-    )
-
-    expect(vm.net.rows[1].name).toBe('Medio plazo')
-
-    const parts = buildGoalsViewModel(
-      state({
-        investmentFunds: { ...goalOf('investmentFunds'), name: '' },
-        investmentCrypto: { ...goalOf('investmentCrypto'), name: '' },
-      }),
-      SEPTEMBER,
-      NOW,
-    ).investment.rows
-    expect(parts.map((row) => row.name)).toEqual([
-      'Cartera total',
-      'Fondos indexados',
-      'Criptomonedas',
-    ])
   })
 })

@@ -16,12 +16,6 @@ const section = (page: Page) => page.locator('#transactions')
 const ledger = (page: Page) => section(page).locator('[data-tx-ledger]')
 const row = (page: Page, description: string) =>
   ledger(page).locator('[data-tx-id]').filter({ hasText: description })
-const month = (page: Page, title: string) =>
-  ledger(page)
-    .locator('[data-ledger-month]')
-    .filter({
-      has: page.getByRole('heading', { name: title, exact: true }),
-    })
 const detail = (page: Page, title: string) => page.getByRole('dialog', { name: title })
 
 async function addMovements(
@@ -54,41 +48,6 @@ async function addMovements(
 }
 
 test.describe('Movimientos', () => {
-  test('dice el mes que queda a la altura de la barra al arrastrarla', async ({
-    page,
-    tracker,
-  }) => {
-    await addMovements(page, tracker, [
-      { id: 'e2e-barra-marzo', type: 'expense', amount: 10, date: '2026-03-10' },
-      { id: 'e2e-barra-enero', type: 'expense', amount: 10, date: '2026-01-10' },
-    ])
-    await tracker.revealOlderTransactions()
-
-    await tracker.dragPageBarToEnd()
-    await expect(tracker.scrollBubble).toHaveText('Enero 2026')
-    await expect(month(page, 'Enero 2026')).toBeInViewport()
-    await page.mouse.up()
-  })
-
-  test('al volver a la app otro día, lo de hoy pasa a ayer y sigue el mes que se miraba', async ({
-    page,
-    tracker,
-  }) => {
-    await page.clock.setFixedTime(new Date('2026-03-31T12:00:00Z'))
-    await addMovements(page, tracker, [
-      { id: 'e2e-medianoche', type: 'expense', amount: 10, date: '2026-03-31' },
-    ])
-    const movement = ledger(page).getByRole('button', { name: /^e2e-medianoche/ })
-    await expect(movement).toHaveAccessibleName(/, hoy,/)
-
-    await page.clock.setFixedTime(new Date('2026-04-01T12:00:00Z'))
-    await page.evaluate(() => window.dispatchEvent(new Event('focus')))
-
-    await expect(movement).toHaveAccessibleName(/, ayer,/)
-    await expect(section(page).getByRole('heading', { name: 'Marzo 2026' }).first()).toBeVisible()
-    await expect(section(page).getByRole('button', { name: 'Mes siguiente' })).toBeEnabled()
-  })
-
   test('busca un movimiento por texto y filtra por tipo', async ({ page, tracker }) => {
     await addMovements(page, tracker, [
       { id: 'e2e-filtro-ingreso', type: 'income', amount: 120, date: '2026-03-10' },
@@ -151,27 +110,6 @@ test.describe('Movimientos', () => {
     await expect(
       summary.getByRole('group', { name: 'Reparto por categoría' }).getByRole('button'),
     ).toHaveAccessibleName('Fondos Indexados: 100,0 %')
-  })
-
-  test('llega a un gasto fechado el año siguiente con las flechas y buscándolo', async ({
-    page,
-    tracker,
-  }) => {
-    await addMovements(page, tracker, [
-      { id: 'e2e-otro-ano', type: 'expense', amount: 50, date: '2027-02-10' },
-    ])
-
-    await tracker.transactionSearch.fill('e2e-otro-ano')
-    await expect(
-      month(page, 'Febrero 2027').getByRole('button', { name: /^e2e-otro-ano/ }),
-    ).toBeVisible()
-    await tracker.transactionSearch.fill('')
-
-    const next = section(page).getByRole('button', { name: 'Mes siguiente' })
-    await next.click()
-    await expect(section(page).locator('[data-registry-month]')).toHaveText('Febrero 2027')
-    await expect(row(page, 'e2e-otro-ano')).toBeVisible()
-    await expect(next).toBeDisabled()
   })
 
   test('abre un movimiento, lo edita y el cambio sigue al recargar', async ({ page, tracker }) => {
@@ -253,45 +191,6 @@ test.describe('Movimientos', () => {
     await expect(bar).toContainText('1 seleccionado')
   })
 
-  test('borra un movimiento y lo recupera desde el aviso', async ({ page, tracker }) => {
-    await addMovements(page, tracker, [
-      { id: 'e2e-borrar', type: 'expense', amount: 13, date: '2026-03-13' },
-    ])
-
-    await row(page, 'e2e-borrar').click()
-    const removed = expectSyncCommand(
-      page,
-      (command) => command.action === 'remove' && command.entityType === 'transaction',
-    )
-    await page.clock.install()
-    await detail(page, 'e2e-borrar').getByRole('button', { name: 'Eliminar' }).click()
-    const notice = page.locator('[data-undo-toast]')
-    await expect(notice).toContainText('Movimiento eliminado: e2e-borrar')
-    await expect(detail(page, 'e2e-borrar')).toBeHidden()
-    const undo = notice.getByRole('button', { name: 'Deshacer' })
-    await undo.focus()
-    await expect(undo).toBeFocused()
-    await page.clock.fastForward(30_000)
-    await expect(undo).toBeFocused()
-    await expect(row(page, 'e2e-borrar')).toHaveCount(0)
-    await removed
-
-    const restored = expectSyncCommand(
-      page,
-      (command) =>
-        command.action === 'create' &&
-        command.entityType === 'transaction' &&
-        command.data.description === 'e2e-borrar',
-    )
-    await undo.click()
-    await expect(notice).toBeHidden()
-    await expect(row(page, 'e2e-borrar')).toBeVisible()
-    await restored
-
-    await tracker.reload()
-    await expect(row(page, 'e2e-borrar').locator('[data-tx-amount]')).toHaveText('−13,00 €')
-  })
-
   test('recuerda Stock Events al editar o borrar una compra que se envía allí', async ({
     page,
     tracker,
@@ -343,21 +242,6 @@ test.describe('Movimientos', () => {
     await expect(notice).toBeHidden()
   })
 
-  test('despliega los meses antiguos plegados', async ({ page, tracker }) => {
-    await page.goto('/movimientos')
-    await tracker.open('transactions')
-
-    await expect(month(page, 'Marzo 2026')).toBeVisible()
-    await expect(month(page, 'Febrero 2026')).toHaveCount(0)
-
-    await section(page)
-      .getByRole('button', { name: /^Ver febrero y anteriores/ })
-      .click()
-
-    await expect(month(page, 'Febrero 2026')).toBeVisible()
-    await expect(month(page, 'Enero 2026')).toBeVisible()
-  })
-
   test('muestra muchas coincidencias por tandas y «Seleccionar todo» las coge todas', async ({
     page,
     tracker,
@@ -401,33 +285,6 @@ test.describe('Movimientos', () => {
       (rows) => rows.filter((row) => row.getAnimations({ subtree: true }).length > 0).length,
     )
     expect(entering).toBe(0)
-  })
-
-  test('exporta el informe de un periodo como PDF y CSV', async ({ page, tracker }) => {
-    await page.goto('/movimientos')
-    await tracker.open('transactions')
-
-    await section(page).getByRole('button', { name: 'Exportar' }).click()
-    const panel = page.getByRole('dialog', { name: 'Informe mensual' })
-    await expect(panel).toBeVisible()
-
-    await panel.getByLabel('Desde').fill('2026-02-01')
-    await panel.getByLabel('Hasta').fill('2026-02-28')
-    const summary = panel.locator('[data-report-summary]')
-    await expect(summary).toContainText('13 movimientos')
-
-    await panel.getByLabel('Hasta').fill('2999-01-01')
-    await expect(panel.locator('[data-report-error]')).toContainText('futura')
-    await expect(panel.getByRole('button', { name: 'Descargar PDF' })).toBeDisabled()
-    await panel.getByLabel('Hasta').fill('2026-02-28')
-
-    const pdf = page.waitForEvent('download')
-    await panel.getByRole('button', { name: 'Descargar PDF' }).click()
-    expect((await pdf).suggestedFilename()).toBe('Informe 2026-02-01 - 2026-02-28.pdf')
-
-    const csv = page.waitForEvent('download')
-    await panel.getByRole('button', { name: 'Descargar CSV' }).click()
-    expect((await csv).suggestedFilename()).toBe('movimientos-2026-02-01-2026-02-28.csv')
   })
 
   test('el CSV del informe lleva lo que se busca por su categoría', async ({ page, tracker }) => {

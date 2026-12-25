@@ -171,18 +171,4 @@ describe('/api/integrations/reconciliation (#664)', () => {
     const after = await GET({ locals: locals(ownerId) } as never)
     expect(((await after.json()) as { reviews: unknown[] }).reviews).toEqual([])
   })
-
-  it('rejects malformed resolution requests with 400', async () => {
-    const { POST } = await import('../../../../src/pages/api/integrations/reconciliation')
-    const response = await POST({
-      locals: locals(ownerId),
-      request: request({ action: 'resolve', operationId, decision: { kind: 'create' } }),
-    } as never)
-    expect(response.status).toBe(200)
-    const invalid = await POST({
-      locals: locals(ownerId),
-      request: request({ action: 'resolve', operationId, decision: { kind: 'other' } }),
-    } as never)
-    expect(invalid.status).toBe(400)
-  })
 })

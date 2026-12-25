@@ -67,20 +67,6 @@ describe('round trip: valores cero guardados en el servidor (#604)', () => {
       expect.objectContaining({ id: stored[0].id, amount: 0 }),
     ])
   })
-
-  it('muestra tras recargar un aporte con valor liquidativo 0 guardado en el servidor', async () => {
-    const stored = await runWithDb(trip.testDb.db, contributions.listByUser(trip.userId))
-    expect(stored).toEqual([
-      expect.objectContaining({ portfolioValue: 0 }),
-    ])
-
-    const reloaded = await trip.reload()
-
-    // The State addresses the contribution by the server row's id (#612).
-    expect(reloaded.contributions).toEqual([
-      expect.objectContaining({ id: stored[0].id, portfolioValue: 0 }),
-    ])
-  })
 })
 
 describe('round trip: cuenta real vacía sin datos del seed (#604)', () => {

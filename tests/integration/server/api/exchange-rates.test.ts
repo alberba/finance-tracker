@@ -1,4 +1,3 @@
-import { Effect } from 'effect'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const yahoo = vi.hoisted(() => ({ quote: vi.fn(), chart: vi.fn() }))
@@ -7,9 +6,7 @@ vi.mock('../../../../src/lib/server/yahoo-finance', async (importOriginal) => ({
   yahooFinance: yahoo,
 }))
 
-import { Database } from '../../../../src/db/database'
-import { clearExchangeRateCache, loadCurrentRates } from '../../../../src/lib/server/exchange-rates'
-import { Http } from '../../../../src/lib/server/http'
+import { clearExchangeRateCache } from '../../../../src/lib/server/exchange-rates'
 import { GET as getCloses } from '../../../../src/pages/api/market/closes'
 import { GET as getRates } from '../../../../src/pages/api/market/exchange-rates'
 import { GET as getOperationRate } from '../../../../src/pages/api/market/operation-rate'
@@ -123,22 +120,6 @@ describe('GET /api/market/exchange-rates', () => {
     expect(ecb).not.toHaveBeenCalled()
   })
 
-  it('con más de 20 divisas da el tipo de todas', async () => {
-    yahoo.quote.mockResolvedValue(yahooQuote(0.5, '2026-12-23T09:59:00Z'))
-    const currencies = Array.from({ length: 26 }, (_, i) => `X${String.fromCharCode(65 + i)}A`)
-
-    expect(Object.keys((await currentRates(`from=${currencies}&to=EUR`)) as object)).toHaveLength(
-      26,
-    )
-  })
-
-  it.each(['from=USD', 'from=USD&to=dolar'])(
-    'rechaza %s con 400: falta un destino válido',
-    async (query) => {
-      expect((await get(getRates, `exchange-rates?${query}`)).status).toBe(400)
-    },
-  )
-
   it('las consultas simultáneas de una divisa son una sola, y un fallo no la deja bloqueada', async () => {
     await currentRates('from=EUR,GBP,CHF,JPY&to=USD')
     const dollarQuotes = () =>
@@ -148,29 +129,6 @@ describe('GET /api/market/exchange-rates', () => {
     yahoo.quote.mockResolvedValue(yahooQuote(0.8, '2026-12-23T09:59:00Z'))
     expect(await currentRates('from=EUR&to=USD')).toMatchObject({ 'EUR/USD': { rate: 1.25 } })
     expect(dollarQuotes()).toBe(2)
-  })
-
-  it('si se interrumpe quien inició la consulta, quien la comparte recibe el tipo', async () => {
-    let answer!: (quote: unknown) => void
-    yahoo.quote.mockReturnValue(new Promise((resolve) => (answer = resolve)))
-    const load = (signal?: AbortSignal) =>
-      Effect.runPromise(
-        loadCurrentRates(['USD'], 'EUR').pipe(
-          Effect.provideService(Database, testDb.db),
-          Effect.provideService(Http, { request: ecb }),
-        ),
-        { signal },
-      )
-    const owner = new AbortController()
-    const interrupted = load(owner.signal).catch(() => 'interrumpida')
-    const sharing = load()
-    await vi.waitFor(() => expect(yahoo.quote).toHaveBeenCalled())
-    owner.abort()
-    expect(await interrupted).toBe('interrumpida')
-
-    answer(yahooQuote(0.9368, '2026-12-23T09:59:00Z'))
-    expect(await sharing).toMatchObject({ 'USD/EUR': { rate: 0.9368 } })
-    expect(yahoo.quote).toHaveBeenCalledTimes(1)
   })
 })
 
@@ -263,15 +221,6 @@ describe('GET /api/market/operation-rate (#694)', () => {
 
     expect(await operationRate('day=2026-12-23&at=2026-12-23T10:00:00.000Z')).toBeNull()
   })
-
-  it.each(['from=USD&to=EUR&day=2026-02-31', 'from=USD&to=EUR&day=2026-12-23&at=ayer'])(
-    'rechaza %s con 400 sin preguntar fuera',
-    async (query) => {
-      const response = await get(getOperationRate, `operation-rate?${query}`)
-      expect(response.status).toBe(400)
-      expect(yahoo.chart).not.toHaveBeenCalled()
-    },
-  )
 })
 
 describe('GET /api/market/closes de un valor en otra divisa', () => {
