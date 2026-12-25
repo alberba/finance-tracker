@@ -5,9 +5,9 @@ import type { WealthSnapshot } from '../scripts/types'
  * Derived readings of the wealth snapshot collection (#610, following the
  * pattern #607 fixed for categories, #608 for accounts and #609 for budget
  * cells): the store keeps every snapshot by the server's id, with one
- * balance per account, and «the snapshots of a year», «the balance of this
- * account» and «the balances of the cash accounts» are computed from that
- * one collection — never stored apart, and never split by the active year.
+ * balance per account, and «the snapshots of a year» and «the balance of this
+ * account» are computed from that one collection — never stored apart, and
+ * never split by the active year.
  * An account's type is the `kind` it carries (#608), so the balances by type
  * are read from the accounts, not from buckets on the snapshot.
  */

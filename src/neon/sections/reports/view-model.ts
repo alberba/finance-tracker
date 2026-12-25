@@ -100,21 +100,17 @@ export function sentLine(entry: ReportEntry): string {
 export interface ThreadPerson {
   /** What the round avatar says: «Tú» or the first letter of the login. */
   initial: string
-  author: string
   role: string
   own: boolean
   when: string
-  edited: boolean
 }
 
 export function threadPerson(item: ThreadItem): ThreadPerson {
   const own = item.kind === 'reporter'
   return {
     initial: own ? 'Tú' : item.author.charAt(0).toUpperCase(),
-    author: item.author,
     role: own ? 'Aclaración del reportero' : 'Mantenedor',
     own,
     when: formatStamp(item.createdAt),
-    edited: item.editedAt !== null,
   }
 }

@@ -21,12 +21,7 @@ import { parseCachedReadModel, READ_MODEL_SHAPE_VERSION } from './sync-read-mode
 import type { SyncBootstrap } from './state-projection'
 import { attemptStorage, ClientStorage, type ClientStorageError } from './storage'
 
-import {
-  READ_MODEL_ENTITY_TYPES,
-  SYNC_ENTITY_TYPES,
-  type ReadModelEntityType,
-  type SyncEntityType,
-} from '../server/sync/command-schemas'
+import { READ_MODEL_ENTITY_TYPES, type ReadModelEntityType } from '../server/sync/command-schemas'
 
 const DB_VERSION = 3
 const META_STORE = '__meta'
@@ -168,23 +163,6 @@ export const setCachedSettings = <T = unknown>(
     const tx = db.transaction(META_STORE, 'readwrite')
     tx.objectStore(META_STORE).put({ key: SETTINGS_KEY, value: settings })
     await txDone(tx)
-  })
-
-/** Reads the shape version of the stored read model, or `null` when none was stamped. */
-export const getReadModelShapeVersion = (): Effect.Effect<
-  number | null,
-  ClientStorageError,
-  ClientStorage
-> =>
-  withCache('No se pudo leer la versión de la caché.', async (db) => {
-    const tx = db.transaction(META_STORE, 'readonly')
-    const row = await requestToPromise(
-      tx.objectStore(META_STORE).get(SHAPE_VERSION_KEY) as IDBRequest<
-        { key: string; value: number } | undefined
-      >,
-    )
-    await txDone(tx)
-    return typeof row?.value === 'number' ? row.value : null
   })
 
 /**
@@ -366,5 +344,4 @@ export const advanceReadModel = (
     return next
   })
 
-export { SYNC_ENTITY_TYPES }
-export type { ReadModelEntityType, SyncEntityType }
+export type { ReadModelEntityType }

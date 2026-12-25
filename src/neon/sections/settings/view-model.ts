@@ -131,6 +131,9 @@ export function accountsTable(
   }
 }
 
+export const movementCount = (count: number): string =>
+  count === 1 ? '1 movimiento' : `${count} movimientos`
+
 export interface AssetRow {
   id: string
   name: string
@@ -149,6 +152,8 @@ export interface AssetRow {
   provider: string
   /** What needs a look: movements to link or a symbol Stock Events cannot sync. */
   warning: string
+  /** Movements to move onto one of its instruments; null when there is none. */
+  link: { instrumentId: string; count: number } | null
 }
 
 export interface AssetsTable {
@@ -161,10 +166,7 @@ export interface AssetsTable {
 /** The investment assets with their quote, their links and how they sync. */
 export function assetsTable(
   assets: ReadonlyArray<
-    Pick<
-      AssetRowViewModel,
-      'id' | 'name' | 'openingBalance' | 'instruments' | 'pending' | 'symbols'
-    > & {
+    Pick<AssetRowViewModel, 'id' | 'name' | 'openingBalance' | 'instruments' | 'symbols'> & {
       sync: StockEventsSyncSummary
     }
   >,
@@ -177,6 +179,11 @@ export function assetsTable(
         ? asset.instruments.find(({ id }) => id === target.instrumentId)
         : undefined
     const instrument = wanted ?? asset.instruments[0]
+    // Two instruments with the same symbol claim each other's movements: the one with more
+    // of its own keeps them.
+    const keeper = asset.instruments
+      .filter(({ pending }) => pending > 0)
+      .toSorted((a, b) => b.linked - a.linked)[0]
     return {
       id: asset.id,
       name: asset.name,
@@ -192,12 +199,12 @@ export function assetsTable(
       quoted: wanted?.symbol ?? asset.name,
       ticker: instrument?.provider ? instrument.quoteSymbol || instrument.symbol : '',
       provider: instrument ? providerLabel(instrument.provider) : '',
-      warning:
-        asset.pending > 0
-          ? `Revisar ${asset.pending === 1 ? '1 movimiento' : `${asset.pending} movimientos`}`
-          : asset.sync.tone === 'warn'
-            ? asset.sync.label
-            : '',
+      warning: keeper
+        ? `Revisar ${movementCount(keeper.pending)}`
+        : asset.sync.tone === 'warn'
+          ? asset.sync.label
+          : '',
+      link: keeper ? { instrumentId: keeper.id, count: keeper.pending } : null,
     }
   })
   return {
@@ -314,7 +321,6 @@ export function investmentRulesTable(
 
 export interface OccurrenceHistoryRow {
   id: string
-  date: string
   dateLabel: string
   description: string
   plannedAmount: string
@@ -327,7 +333,6 @@ export interface OccurrenceHistoryRow {
 }
 
 export interface RuleHistoryView {
-  ruleId: string
   name: string
   frequency: string
   detail: string
@@ -369,7 +374,6 @@ export function ruleHistoryView(
           : (OCCURRENCE_STATUS[occurrence.status] ?? occurrence.status)
       return {
         id: occurrence.id,
-        date: occurrence.occurrenceDate,
         dateLabel: formatShortDate(occurrence.occurrenceDate),
         description: occurrence.description,
         plannedAmount: formatMoney(occurrence.amount, currency),
@@ -386,7 +390,6 @@ export function ruleHistoryView(
       }
     })
   return {
-    ruleId: rule.id,
     name: rule.description,
     frequency: frequencyText(rule),
     detail: `${categoryNameOf(categories, rule.categoryId)} · ${accounts.find((account) => account.id === rule.accountId)?.name ?? ''}`,

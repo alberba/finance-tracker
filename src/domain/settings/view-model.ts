@@ -5,7 +5,7 @@ import { categoriesOfKind } from '../../lib/categories'
 import { activeEntities } from '../../lib/finance-core'
 import { getCategoryEmoji } from '../../scripts/category-emoji'
 import { accountsOfKind } from '../../lib/accounts'
-import type { Account, BudgetType, Instrument, State } from '../../scripts/types'
+import type { BudgetType, Instrument, State } from '../../scripts/types'
 
 export interface CategoryTagViewModel {
   id: string
@@ -18,9 +18,6 @@ export interface CategoryTagViewModel {
 export interface SettingsViewModel {
   year: number
   currency: string
-  cashAccounts: Account[]
-  investmentAccounts: Account[]
-  liabilityAccounts: Account[]
   incomeCategories: CategoryTagViewModel[]
   expenseCategories: CategoryTagViewModel[]
   savingCategories: CategoryTagViewModel[]
@@ -40,9 +37,6 @@ export function buildSettingsViewModel(state: State): SettingsViewModel {
   return {
     year: state.year,
     currency: state.currency || 'EUR',
-    cashAccounts: accountsOfKind(state.accounts, 'cash'),
-    investmentAccounts: accountsOfKind(state.accounts, 'investment'),
-    liabilityAccounts: accountsOfKind(state.accounts, 'liability'),
     incomeCategories: buildCategoryTags(state, 'income'),
     expenseCategories: buildCategoryTags(state, 'expense'),
     savingCategories: buildCategoryTags(state, 'saving'),
@@ -86,8 +80,6 @@ export interface InstrumentRowViewModel {
   symbol: string
   quoteSymbol?: string
   type: Instrument['type']
-  market: string
-  currency: string
   provider: string
   /** Movements already linked to the instrument. */
   linked: number
@@ -100,7 +92,6 @@ export interface AssetRowViewModel {
   name: string
   openingBalance: number
   instruments: InstrumentRowViewModel[]
-  pending: number
   /** Stock Events symbols of the asset: its instruments' and its movements', sorted. */
   symbols: string[]
 }
@@ -163,8 +154,6 @@ export function buildAssetsViewModel(state: State): AssetsViewModel {
             symbol: instrument.symbol,
             ...(instrument.quoteSymbol ? { quoteSymbol: instrument.quoteSymbol } : {}),
             type: instrument.type,
-            market: instrument.market,
-            currency: instrument.currency,
             provider: instrument.provider ?? '',
             linked: linkedHere,
             pending: investments.filter((tx) => isUnlinkedMovementForInstrument(tx, instrument))
@@ -178,7 +167,6 @@ export function buildAssetsViewModel(state: State): AssetsViewModel {
       name: asset.name,
       openingBalance: asset.openingBalance,
       instruments,
-      pending: instruments.reduce((sum, instrument) => sum + instrument.pending, 0),
       symbols: [...(symbolsByAsset.get(asset.id) ?? [])].sort((a, b) => a.localeCompare(b)),
     }
   })

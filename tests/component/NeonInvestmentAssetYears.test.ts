@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 import { groupByYear } from '../../src/neon/sections/investment/movements'
 import NeonInvestmentAssetYears from '../../src/neon/sections/investment/NeonInvestmentAssetYears.vue'
-import type { Transaction } from '../../src/scripts/types'
+import type { State, Transaction } from '../../src/scripts/types'
 import { useFinancialStateStore } from '../../src/stores/financial-state'
 import { useSyncStore } from '../../src/stores/sync'
 import { makeState } from '../helpers/state'
@@ -34,8 +34,8 @@ const transactions = [
 beforeEach(() => setActivePinia(createPinia()))
 afterEach(() => vi.unstubAllGlobals())
 
-function mountYears() {
-  useFinancialStateStore().replaceState(makeState({ year: 2026, transactions }))
+function mountYears(patch: Partial<State> = {}) {
+  useFinancialStateStore().replaceState(makeState({ year: 2026, transactions, ...patch }))
   const wrapper = mount(NeonInvestmentAssetYears, {
     props: { years: groupByYear(transactions, 'EUR') },
   })
@@ -89,4 +89,50 @@ it('deshacer un borrado que no se puede guardar se ofrece otra vez', async () =>
   await flushPromises()
   expect(queued).toHaveBeenCalledTimes(3)
   expect(useFinancialStateStore().transactions.at(-1)).toMatchObject({ date: '2026-03-10' })
+})
+
+/** «Stock Events» connected, with the movements of the list among those it is sent. */
+function mountConnected() {
+  vi.stubGlobal('fetch', async () => Response.json({ configured: true }))
+  const queued = vi.spyOn(useSyncStore(), 'queueShown').mockResolvedValue(true)
+  const mapping = { symbol: 'VWCE', sync: true, watchlistId: 'lista', targetSymbol: '' }
+  return {
+    queued,
+    ...mountYears({
+      stockEvents: { enabled: true, apiKey: '', symbolMappings: [{ ...mapping, hidden: false }] },
+    }),
+  }
+}
+
+it('recuerda Stock Events al borrar una operación, y no si falla «Deshacer»', async () => {
+  const { wrapper, button, queued } = mountConnected()
+  await wrapper.get('[data-asset-movement]').trigger('click')
+  await flushPromises()
+  await button('Eliminar').trigger('click')
+  await flushPromises()
+  const notice = wrapper.get('[data-undo-toast]')
+  expect(notice.text()).toContain(
+    'Movimiento eliminado: Compra VWCE. Hazlo también en Stock Events.',
+  )
+
+  queued.mockResolvedValueOnce(false)
+  await button('Deshacer').trigger('click')
+  await flushPromises()
+  expect(notice.text()).toContain('No se pudo recuperar el movimiento')
+  expect(notice.text()).not.toContain('Stock Events')
+})
+
+it('recuerda Stock Events al borrar varias operaciones', async () => {
+  const toast = document.createElement('div')
+  toast.id = 'toast'
+  document.body.append(toast)
+  const { wrapper, button } = mountConnected()
+  await wrapper.get('[data-asset-pick]').trigger('click')
+  await button('Seleccionar todo').trigger('click')
+  await flushPromises()
+  await button('Eliminar').trigger('click')
+  await button('Eliminar 3 movimientos').trigger('click')
+  await flushPromises()
+  expect(toast.textContent).toBe('Eliminadas 3 filas. Hazlo también en Stock Events.')
+  toast.remove()
 })

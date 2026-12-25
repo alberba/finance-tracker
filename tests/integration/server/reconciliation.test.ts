@@ -119,10 +119,8 @@ describe('reconciliation service (#662)', () => {
       overrides: Partial<ReconcileProviderOperationInput> = {},
       options: ReconcileOptions = {},
     ) => runWithDb(db, reconcileProviderOperation(user.id, operation(overrides), options))
-    const propose = (
-      overrides: Partial<ReconcileProviderOperationInput> = {},
-      options: Omit<ReconcileOptions, 'decision' | 'fulfillOccurrence'> = {},
-    ) => runWithDb(db, proposeProviderOperation(user.id, operation(overrides), options))
+    const propose = (overrides: Partial<ReconcileProviderOperationInput> = {}) =>
+      runWithDb(db, proposeProviderOperation(user.id, operation(overrides)))
     const movements = () => runWithDb(db, transactionsRepository.listByUser(user.id))
     const details = async (ids: string[]) =>
       runWithDb(db, transactionsRepository.listTradeDetailsByTransactions(user.id, ids))

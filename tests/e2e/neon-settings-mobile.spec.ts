@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test'
 import { test, expect } from './fixtures'
 import { expectSyncCommand } from './pages/sync'
+import { splitFundInstrument } from './seed-sync'
 
 /**
  * Configuración in the mobile frame (#444), in the mobile
@@ -122,4 +123,20 @@ test('una regla de ahorro sin categorías crea la suya, que se gestiona en «Aho
   await expect(
     page.getByRole('alertdialog', { name: 'No se puede eliminar «Viaje a Japón»' }),
   ).toBeVisible()
+})
+
+test('vincula desde la hoja del activo la compra que está en otro instrumento', async ({
+  page,
+}) => {
+  await splitFundInstrument(page)
+  await openPart(page, 'Activos')
+  const row = section(page).getByRole('button', { name: /^Editar Fondos Indexados/ })
+  await expect(row).toContainText('Revisar 1 movimiento')
+  await row.click()
+  const sheet = page.getByRole('dialog', { name: 'Editar activo' })
+  await sheet.getByRole('button', { name: 'Vincular' }).click()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Vincular' }).click()
+
+  await expect(sheet).toBeHidden()
+  await expect(row).not.toContainText('Revisar')
 })

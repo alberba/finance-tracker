@@ -1,8 +1,6 @@
 import type { Month } from './month'
 import { round2 } from './number'
 
-export { round2 }
-
 export type TxType = 'income' | 'expense' | 'saving' | 'investment'
 
 export interface Transaction {

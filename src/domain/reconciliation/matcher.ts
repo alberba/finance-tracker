@@ -37,7 +37,6 @@ export function normalizeReconciliationSymbol(value: string | null | undefined):
 }
 
 export function localDateOfOperation(operation: MatchProviderOperation): string | null {
-  if (isValidISODate(operation.executedDate)) return operation.executedDate
   return localExecutionDateTime(operation.executedAt, operation.timeZone)?.date ?? null
 }
 
@@ -211,9 +210,7 @@ function matchingOccurrences(
   }
   const proposals: RecurringOccurrenceProposal[] = []
   for (const group of byRule.values()) {
-    const dueDates = [
-      ...new Set(group.map((occurrence) => occurrence.dueDate).filter(isValidISODate)),
-    ].sort()
+    const dueDates = [...new Set(group.map((occurrence) => occurrence.dueDate))].sort()
     for (const occurrence of group) {
       if (occurrence.status !== 'pending' && occurrence.status !== 'confirmed') continue
       if (!isTrade(occurrence.type)) continue

@@ -216,10 +216,6 @@ export interface LedgerRowView {
   tone: AmountTone
   /** Accessible name of the row's button: what, when and how much. */
   label: string
-  /** Provider-governed movement via its provenance link. */
-  remote: boolean
-  /** Provider id from the movement's link, for its generic provenance badge. */
-  provider: string | null
   /** Visible provider name resolved from the provider registry. */
   providerName: string | null
   /** Confirmed recurring occurrence linked to this movement. */
@@ -269,8 +265,6 @@ export function ledgerRow(tx: Transaction, context: LedgerContext): LedgerRowVie
     amount,
     tone: amountTone(tx.type),
     label: `${description}, ${dayLabel(tx.date, context.today).toLowerCase()}, ${amount}`,
-    remote: Boolean(tx.provenance?.provider),
-    provider: tx.provenance?.provider ?? null,
     providerName: tx.provenance?.provider ? providerDisplayName(tx.provenance.provider) : null,
     recurring: Boolean(tx.provenance?.recurring),
   }
@@ -531,7 +525,10 @@ export function movementDetail(
       fields.push({ label: 'Títulos', value: formatDecimal(Number(tx.units) || 0) })
       fields.push({
         label: 'Precio',
-        value: formatUnitPrice(Number(tx.unitPrice) || 0, tx.exchange?.currency ?? context.currency),
+        value: formatUnitPrice(
+          Number(tx.unitPrice) || 0,
+          tx.exchange?.currency ?? context.currency,
+        ),
       })
     }
     if (Number(tx.fee) > 0) {
@@ -613,10 +610,8 @@ export interface ProvenanceComparisonRow {
 }
 
 export interface MovementProvenanceView {
-  providerId: string | null
   providerName: string | null
   recurring: boolean
-  occurrenceId: string | null
   ruleId: string | null
   occurrenceStatus: string | null
   comparison: ProvenanceComparisonRow[]
@@ -757,10 +752,8 @@ export function movementProvenanceView(
     { label: 'Vinculado', value: provenance.linkedAt && formatStamp(provenance.linkedAt) },
   ].flatMap(({ label, value }) => (value ? [{ label, value }] : []))
   return {
-    providerId,
     providerName,
     recurring: Boolean(provenance.recurring),
-    occurrenceId: occurrence?.id ?? tx.occurrenceId ?? null,
     ruleId,
     occurrenceStatus: occurrence
       ? (OCCURRENCE_STATUS_LABEL[occurrence.status] ?? occurrence.status)
@@ -770,11 +763,6 @@ export function movementProvenanceView(
       unplanned || comparison.some((row) => row.planned !== '—' && row.planned !== row.executed),
     links,
   }
-}
-
-/** «5 oct» for an occurrence row, or the long date in its detail. */
-export function occurrenceDateLabel(date: string): string {
-  return formatShortDate(date)
 }
 
 // --- The phone's month line ---------------------------------------------------

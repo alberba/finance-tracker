@@ -1,6 +1,6 @@
 import type { RemovalBlock } from '../../../domain/settings/removal'
 
-/** A deletion waiting for the user to confirm it in the dialog of the page. */
+/** A deletion, or another change of data, waiting for the user to confirm it in the dialog of the page. */
 export interface PendingDeletion {
   title: string
   /** Absent when it cannot be removed: the dialog only explains why. */
@@ -10,6 +10,8 @@ export interface PendingDeletion {
   /** Where it is used, for whoever wants to know. */
   uses?: RemovalBlock['uses']
   run?: () => void
+  /** Nothing is lost: the button is not in the colour of a deletion. */
+  safe?: boolean
 }
 
 /** What the dialog says of something in use, instead of asking to remove it. */

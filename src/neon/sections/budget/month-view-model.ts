@@ -281,7 +281,6 @@ export interface DetailRow {
 }
 
 export interface CategoryDetail {
-  categoryId: string
   category: string
   /** The current month's budget, drawn as the dashed line. */
   plan: number
@@ -309,7 +308,6 @@ export function categoryDetail(
   const max = Math.max(plan, ...shown.map((cell) => cell.actual ?? 0), 1) * 1.1
   const pct = (value: number) => round1((value / max) * 100)
   return {
-    categoryId: row.categoryId,
     category: row.category,
     plan,
     planLine: pct(plan),

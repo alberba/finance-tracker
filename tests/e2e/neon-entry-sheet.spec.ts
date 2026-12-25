@@ -1,7 +1,6 @@
-import { randomUUID } from 'node:crypto'
 import type { Page } from '@playwright/test'
 import { test, expect } from './fixtures'
-import { editScenarioState, readScenarioState, syncTestHeaders } from './seed-sync'
+import { connectStockEvents, editScenarioState, readScenarioState } from './seed-sync'
 import { breakLocalWrites, expectSyncCommand } from './pages/sync'
 import { typeOnKeypad } from './entry-keypad'
 
@@ -100,44 +99,13 @@ test.describe('Mini modal de alta', () => {
     tracker,
     testUserEmail,
   }) => {
-    // Never the real service: both answers come from here.
-    await page.route('**/api/integrations/stockevents', (route) =>
-      route.fulfill({ json: { configured: true } }),
-    )
+    await connectStockEvents(page, testUserEmail)
     await page.route('**/api/stockevents/transactions', (route) =>
       route.fulfill({
         status: 201,
         json: { transaction: { id: 'se-1', watchlistId: 'lista', symbol: 'VWCE' } },
       }),
     )
-    const seeded = await page.request.post('/api/sync', {
-      headers: await syncTestHeaders(page.request, testUserEmail),
-      data: {
-        commands: [
-          {
-            commandId: randomUUID(),
-            action: 'settingsUpdate',
-            patch: { stockeventsEnabled: true, stockeventsTradesToCash: true },
-          },
-          {
-            commandId: randomUUID(),
-            action: 'create',
-            entityType: 'stockeventsMapping',
-            data: {
-              id: randomUUID(),
-              stockeventsSymbol: 'VWCE',
-              sync: true,
-              watchlistId: 'lista',
-              hidden: false,
-            },
-          },
-        ],
-      },
-    })
-    expect((await seeded.json()).results).toMatchObject([
-      { status: 'applied' },
-      { status: 'applied' },
-    ])
     await page.setViewportSize(DESKTOP)
     await tracker.reload()
 

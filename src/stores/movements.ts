@@ -72,6 +72,7 @@ import {
 import { parseDecimal, parseMoneyInput, parseUnitPrice } from '../lib/number'
 import { confirmSaved, refuseDeleted } from './confirm-saved'
 import { useFinancialStateStore } from './financial-state'
+import { useStockEventsStore } from './stockevents'
 import { useSyncStore } from './sync'
 import { useUiStore } from './ui'
 
@@ -226,6 +227,7 @@ const SUBSCRIPTION_NOT_SAVED = 'No se pudo guardar la suscripción. Inténtalo d
 
 export const useMovementsStore = defineStore('movements', () => {
   const financialStateStore = useFinancialStateStore()
+  const stockEventsStore = useStockEventsStore()
   const uiStore = useUiStore()
   const { showToast } = useToast()
   const ui = uiStore.ui
@@ -603,8 +605,11 @@ export const useMovementsStore = defineStore('movements', () => {
         tx.amount = round2(amount)
       }
     })
+    const after = financialStateStore.transactions.find((item) => item.id === id)
     return confirmSaved(publishShown([id], publishMovementUpdate(id, known)), {
-      saved: 'Movimiento actualizado.',
+      saved: stockEventsStore.withReminder('Movimiento actualizado.', [
+        { before: existing, after },
+      ]),
       failed: RETRY_MOVEMENT,
     })
   }
@@ -733,10 +738,17 @@ export const useMovementsStore = defineStore('movements', () => {
         }
       })
     })
+    const edits = financialStateStore.transactions.flatMap((after) => {
+      const before = knownById.get(after.id)
+      return before ? [{ before, after }] : []
+    })
     return confirmSaved(
       publishShown([...knownById.keys()], publishMovementsUpdate([...knownById.keys()], knownById)),
       {
-        saved: `Actualizadas ${updated} filas.`,
+        saved: stockEventsStore.withReminder(
+          updated === 1 ? 'Actualizada 1 fila.' : `Actualizadas ${updated} filas.`,
+          edits,
+        ),
         failed: 'No se pudieron guardar los cambios. Inténtalo de nuevo.',
       },
     )
@@ -794,7 +806,12 @@ export const useMovementsStore = defineStore('movements', () => {
       [...selectedIds],
       publishShown(removedIds, publishMovementsRemove(removals)),
       {
-        saved: notify ? `Eliminadas ${removals.length} filas.` : undefined,
+        saved: notify
+          ? stockEventsStore.withReminder(
+              removals.length === 1 ? 'Eliminada 1 fila.' : `Eliminadas ${removals.length} filas.`,
+              removed.map((before) => ({ before })),
+            )
+          : undefined,
         failed,
       },
     )
