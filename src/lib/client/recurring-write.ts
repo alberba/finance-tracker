@@ -319,7 +319,7 @@ export function resumePendingConfirmations(
     for (const view of views) {
       if (view.intent.kind !== PENDING_CONFIRMATION_KIND) continue
       if (view.intent.ownerUserId !== syncStore.userId) continue
-      const decision = decodeDecision(view.intent.payload)
+      let decision = decodeDecision(view.intent.payload)
       if (!decision) {
         if (!isUnresolvedIntent(view.intent)) continue
         // An unreadable stored request can never rebuild its commands: fail
@@ -344,6 +344,13 @@ export function resumePendingConfirmations(
       // and reopening it locally would offer a second confirmation. The
       // reservation remains either way.
       if (refusedForItsDate(view, decision)) {
+        // Its edit is an old one: if another device fulfilled the occurrence since, that stands.
+        decision = { ...decision, adoptedEditApplied: true }
+        yield* syncStore.adoptIntentResolutionEffect({
+          intentId: view.intent.id,
+          resolution: { occurrenceId: decision.pendingId, transactionId: null },
+          payload: { adoptedEditApplied: true },
+        })
         yield* syncStore.retryIntentEffect(view.intent.id)
       } else if (view.intent.failure || view.intent.discardRequested) {
         if (stepOf(view, MOVEMENT_STEP)?.state === 'confirmed') reconcileConfirmedLink(decision)
@@ -929,7 +936,7 @@ function adoptPendingConfirmation(
     const retireTransaction = oldTransaction
       ? { id: decision.transaction.id, baseVersion: oldTransaction.version ?? 1 }
       : null
-    const preserveEdit = txChanged && decision.edited
+    const preserveEdit = txChanged && decision.edited && !decision.adoptedEditApplied
     let commands: OutboxCommandInput[] = []
     let notice: string | null = null
     let editPublished = false

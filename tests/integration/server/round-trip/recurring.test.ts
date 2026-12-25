@@ -426,6 +426,39 @@ describe('round trip: recurring rules and pending movements', () => {
       })
     }
 
+    /**
+     * The confirmation of February, dated in March, as earlier versions left it stored: its
+     * movement saved and its link refused, or discarded over that. The movement's id is `stuck`.
+     */
+    async function leaveStuck({ discarded = false } = {}): Promise<RoundTrip & { stuck: string }> {
+      const stuckTrip = (trip = await openRent('2026-03-02'))
+      await useRecurringStore().refreshPending()
+      await stuckTrip.reload()
+      const held = stuckTrip.holdSync((commands) =>
+        (commands as Array<{ entityType?: string }>).some(
+          (command) => command.entityType === 'pendingMovement',
+        ),
+      )
+      await useRecurringStore().confirmPending('pending-rent', { date: '2026-03-01' })
+      void stuckTrip.syncStore.syncNow()
+      await held.entered
+      const [queued] = (await stuckTrip.pending()) as Array<{ command: { commandId: string } }>
+      stuckTrip.rejectSyncCommand(queued.command.commandId, 'Rechazada.')
+      held.release()
+      await vi.waitFor(() => expect(stuckTrip.syncStore.failedIntentCount).toBe(1))
+      const { intent } = (await stuckTrip.intents()).find(
+        (view) => view.intent.kind === 'pendingConfirmation',
+      )!
+      if (discarded) await useRecurringStore().discardConfirmation('pending-rent')
+      else {
+        await stuckTrip.syncStore.failIntent(
+          intent.id,
+          'Ya existe una ocurrencia para esa regla y fecha.',
+        )
+      }
+      return Object.assign(stuckTrip, { stuck: String(intent.payload.transactionId) })
+    }
+
     it('con la de otro abierto cumple el suyo, no el otro, y borrar el gasto lo reabre', async () => {
       trip = await openRent('2026-03-02')
       await useRecurringStore().refreshPending()
@@ -464,34 +497,7 @@ describe('round trip: recurring rules and pending movements', () => {
     it.each(['sin tocarla', 'tras pulsar «Descartar»'])(
       'una confirmación que ya se quedó atascada se completa sola al abrir la aplicación, %s',
       async (state) => {
-        trip = await openRent('2026-03-02')
-        await useRecurringStore().refreshPending()
-        await trip.reload()
-        const held = trip.holdSync((commands) =>
-          (commands as Array<{ entityType?: string }>).some(
-            (command) => command.entityType === 'pendingMovement',
-          ),
-        )
-        await useRecurringStore().confirmPending('pending-rent', { date: '2026-03-01' })
-        void trip.syncStore.syncNow()
-        await held.entered
-        const [queued] = (await trip.pending()) as Array<{ command: { commandId: string } }>
-        trip.rejectSyncCommand(queued.command.commandId, 'Rechazada.')
-        held.release()
-        await vi.waitFor(() => expect(trip!.syncStore.failedIntentCount).toBe(1))
-        // What earlier versions left stored: the server's refusal, or the discard over it.
-        if (state === 'sin tocarla') {
-          const { intent } = (await trip.intents()).find(
-            (view) => view.intent.kind === 'pendingConfirmation',
-          )!
-          await trip.syncStore.failIntent(
-            intent.id,
-            'Ya existe una ocurrencia para esa regla y fecha.',
-          )
-        } else {
-          await useRecurringStore().discardConfirmation('pending-rent')
-        }
-
+        const trip = await leaveStuck({ discarded: state === 'tras pulsar «Descartar»' })
         await trip.reboot()
         const recovered = await trip.reload()
         expect(trip.syncStore.failedIntentCount).toBe(0)
@@ -510,6 +516,56 @@ describe('round trip: recurring rules and pending movements', () => {
         })
       },
     )
+
+    it('una atascada que otro dispositivo ya confirmó con otro importe retira su gasto y deja el del otro', async () => {
+      const trip = await leaveStuck()
+      const { categoryId } = useRecurringStore().rules[0]
+      await trip.asOtherDevice([
+        {
+          commandId: 'corrected-movement',
+          action: 'create',
+          entityType: 'transaction',
+          data: {
+            id: 'corrected-tx',
+            accountId: 'cash-rent',
+            categoryId,
+            type: 'expense',
+            date: '2026-02-03',
+            description: 'Alquiler corregido',
+            amount: 945,
+            currency: 'EUR',
+          },
+        },
+        {
+          commandId: 'corrected-confirmation',
+          action: 'update',
+          entityType: 'pendingMovement',
+          entityId: 'pending-rent',
+          baseVersion: 1,
+          patch: {
+            status: 'confirmed',
+            transactionId: 'corrected-tx',
+            amount: 945,
+            description: 'Alquiler corregido',
+          },
+        },
+      ])
+
+      await trip.reboot()
+      const synced = await trip.reload()
+      expect(trip.syncStore.failedIntentCount).toBe(0)
+      expect(synced.transactions).toHaveLength(1)
+      expect(synced.transactions[0]).toMatchObject({
+        id: 'corrected-tx',
+        date: '2026-02-03',
+        amount: 945,
+        description: 'Alquiler corregido',
+      })
+      expect(synced.pendingMovements.find((item) => item.id === 'pending-rent')).toMatchObject({
+        transactionId: 'corrected-tx',
+        amount: 945,
+      })
+    })
 
     it('desde un dispositivo sin actualizar, que manda su fecha como vencimiento, tampoco lo mueve', async () => {
       trip = await openRent('2026-03-02')
