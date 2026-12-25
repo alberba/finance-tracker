@@ -20,10 +20,15 @@ const HEAVY = [
   ['vue-tsc', 'bun', ['run', 'check:vue']],
   ['test', 'bun', ['run', 'test']],
 ]
+// `--parallel` runs lint, types and tests at once, for a machine with nothing else to do (CI).
+// `--since=<commit>` runs only the tests that what changed since then can break.
+const PARALLEL = process.argv.includes('--parallel')
+const SINCE = process.argv.find((arg) => arg.startsWith('--since='))?.slice('--since='.length)
+if (SINCE) HEAVY.splice(-1, 1, ['test', 'node', ['scripts/test-affected.mjs', SINCE]])
 const LOGS = '.scratch/gate'
 const TAIL = 40
 
-export function step([name, command, args]) {
+export function step([name, command, args, env]) {
   const log = resolve(LOGS, `${name}.log`)
   const out = createWriteStream(log)
   const started = Date.now()
@@ -37,7 +42,10 @@ export function step([name, command, args]) {
       console.log(`${code === 0 ? 'ok  ' : 'FALLA'} ${name.padEnd(12)} ${seconds.padStart(5)} s`)
       done({ name, log, ok: code === 0 })
     }
-    const child = spawn(command, args, { stdio: ['ignore', 'pipe', 'pipe'] })
+    const child = spawn(command, args, {
+      stdio: ['ignore', 'pipe', 'pipe'],
+      env: { ...process.env, ...env },
+    })
     child.stdout.pipe(out, { end: false })
     child.stderr.pipe(out, { end: false })
     // Sin binario (p. ej. `bunx` fuera del PATH), `spawn` emite `error` y no siempre `close`
@@ -59,11 +67,17 @@ async function run() {
   // Sin dependencias al día, lint, tipos y tests fallan por razones ajenas al cambio.
   const results = [...fast]
   if (fast.every((result) => result.ok)) {
-    for (const heavy of HEAVY) results.push(await step(heavy))
+    const inOrder = async (steps) => {
+      for (const heavy of steps) results.push(await step(heavy))
+    }
+    const [lint, astro, types, test] = HEAVY
+    await (PARALLEL ? Promise.all([[lint], [astro, types], [test]].map(inOrder)) : inOrder(HEAVY))
   }
   const failed = results.filter((result) => !result.ok)
   for (const { name, log } of failed) {
-    console.log(`\n── ${name} (${log}) ──\n${tail(readFileSync(log, 'utf8'))}`)
+    console.log(
+      `\n── ${name} (${log}) ──\n${tail(readFileSync(log, 'utf8'), process.env.CI ? 400 : TAIL)}`,
+    )
   }
   const seconds = Math.round((Date.now() - started) / 1000)
   console.log(

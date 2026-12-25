@@ -21,14 +21,20 @@ env:
 
 # These jobs never trigger production deployment.
 jobs:
-  vitest:
-    name: Unit, component and integration
+  # Everything, with no cache: what PRs select or reuse is contrasted here, and the caches it leaves
+  # on main are the ones a new PR starts from.
+  checks:
+    name: Lint, types, unit, component and integration
     runs-on: ubuntu-latest
     timeout-minutes: 6
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
-      - run: bun run test --maxWorkers=4
+      - run: node scripts/gate.mjs --parallel
+      - uses: actions/cache/save@v6
+        with:
+          path: .scratch/cache
+          key: checks-${{ runner.os }}-${{ hashFiles('bun.lock') }}-${{ github.run_id }}-${{ github.run_attempt }}
 
   e2e:
     name: Full E2E shard ${{ matrix.shard }}/4
@@ -98,7 +104,7 @@ jobs:
 
   budget:
     name: Full suite within six minutes
-    needs: [vitest, e2e, sync, authentication-e2e]
+    needs: [checks, e2e, sync, authentication-e2e]
     runs-on: ubuntu-latest
     timeout-minutes: 1
     steps:

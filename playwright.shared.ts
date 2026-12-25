@@ -89,9 +89,9 @@ export function createPlaywrightRuntime({
       extraHTTPHeaders: {
         'X-Test-User-Email': 'developer@e2e.test',
       },
-      // Recording every passing test costs a third of the CPU; locally, rerun the failing spec with
-      // `--trace on`.
-      trace: isCI ? 'retain-on-first-failure' : 'off',
+      // Recording every passing test costs a third of the CPU: CI records the retry of a failure;
+      // locally, rerun the failing spec with `--trace on`.
+      trace: isCI ? 'on-first-retry' : 'off',
       screenshot: 'only-on-failure',
       video: {
         mode: 'on-first-retry',

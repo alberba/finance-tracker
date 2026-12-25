@@ -4,8 +4,7 @@ description: bun, Node and frozen-lockfile install, with Chromium for Playwright
 inputs:
   playwright:
     description: >-
-      'true' installs the Chromium and system dependencies matching the
-      installed @playwright/test, restored from a cache keyed by its version.
+      'true' installs the headless Chromium that matches the installed @playwright/test.
     default: 'false'
 
 runs:
@@ -18,34 +17,11 @@ runs:
     - uses: actions/setup-node@v7
       with:
         node-version: 24
-    - name: Cache bun packages
-      uses: actions/cache@v6
-      with:
-        path: ~/.bun/install/cache
-        key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
-        restore-keys: bun-${{ runner.os }}-
     - name: Install dependencies
       shell: bash
-      run: bun install --frozen-lockfile
-    - name: Resolve the Playwright version
+      run: time bun install --frozen-lockfile
+    # The runner image already has the system libraries of Chromium, so `install-deps` is not needed.
+    - name: Install headless Chromium
       if: ${{ inputs.playwright == 'true' }}
-      id: playwright-version
       shell: bash
-      run: echo "version=$(node -p 'require("@playwright/test/package.json").version')" >> "$GITHUB_OUTPUT"
-    - name: Cache Chromium
-      if: ${{ inputs.playwright == 'true' }}
-      id: chromium-cache
-      uses: actions/cache@v6
-      with:
-        path: ~/.cache/ms-playwright
-        # Only a new @playwright/test download invalidates the browser cache, so an
-        # unrelated dependency bump does not pay for Chromium again.
-        key: chromium-${{ runner.os }}-${{ steps.playwright-version.outputs.version }}
-    - name: Install Chromium
-      if: ${{ inputs.playwright == 'true' && steps.chromium-cache.outputs.cache-hit != 'true' }}
-      shell: bash
-      run: bunx playwright install --with-deps chromium
-    - name: Install Chromium system dependencies
-      if: ${{ inputs.playwright == 'true' && steps.chromium-cache.outputs.cache-hit == 'true' }}
-      shell: bash
-      run: bunx playwright install-deps chromium
+      run: time bunx playwright install --only-shell chromium

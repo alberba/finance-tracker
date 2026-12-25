@@ -15,7 +15,7 @@ export default defineConfig({
   use: {
     connectOptions: browserConnectionOptions,
     baseURL: `http://localhost:${port}`,
-    trace: process.env.CI ? 'retain-on-first-failure' : 'off',
+    trace: process.env.CI ? 'on-first-retry' : 'off',
     screenshot: 'only-on-failure',
   },
   projects: [{ name: 'chromium-auth', use: { ...devices['Desktop Chrome'] } }],
