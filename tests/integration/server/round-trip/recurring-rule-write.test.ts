@@ -260,15 +260,15 @@ describe('regla recurrente durable (#493)', () => {
       await trip.reload()
 
       trip.setOffline(true)
-      await at('2026-06-06', false)
+      await at('2026-06-13', false)
       await at('2026-06-27', true)
       await at('2026-06-27')
-      expect(dates()).toEqual(['2026-06-05'])
+      expect(dates()).toEqual(['2026-06-05', '2026-06-12'])
 
       await at('2026-07-04', false)
       await at('2026-07-25', true)
       await at('2026-07-25')
-      expect(dates()).toEqual(['2026-06-05', '2026-07-03'])
+      expect(dates()).toEqual(['2026-06-05', '2026-06-12', '2026-07-03'])
 
       trip.setOffline(false)
       const synced = await trip.reload()
@@ -276,7 +276,7 @@ describe('regla recurrente durable (#493)', () => {
         active: true,
         nextOccurrenceDate: '2026-07-31',
       })
-      expect(dates()).toEqual(['2026-06-05', '2026-07-03'])
+      expect(dates()).toEqual(['2026-06-05', '2026-06-12', '2026-07-03'])
     } finally {
       vi.useRealTimers()
     }
@@ -631,6 +631,61 @@ describe('regla recurrente durable (#493)', () => {
       expect(await trip.pending()).toEqual([])
       // At most the stale attempt and the one rebuilt over the server's version.
       expect(trip.commandBatches().length - batchesBefore).toBeLessThanOrEqual(2)
+    },
+  )
+
+  it.each([
+    ['pausada', [false]],
+    ['pausada y reanudada', [false, true]],
+  ])(
+    '%s sin conexión conserva el importe y las fechas que puso otro dispositivo',
+    async (_, toggles) => {
+      setToday('2026-07-15')
+      await useRecurringStore().addRule({
+        type: 'expense',
+        accountId: seeded.accountId,
+        categoryId: seeded.viviendaId,
+        description: 'Gimnasio',
+        amount: 50,
+        frequency: 'monthly',
+        interval: 1,
+        startDate: '2026-08-01',
+      })
+      await trip.reload()
+      const [rule] = useRecurringStore().rules
+      trip.setOffline(true)
+      await trip.asOtherDevice([
+        {
+          commandId: 'other-device-edit',
+          action: 'update',
+          entityType: 'recurringRule',
+          entityId: rule.id,
+          baseVersion: rule.version,
+          patch: { amount: 77, lastExecutionDate: '2026-08-01', nextRunDate: '2026-09-01' },
+        },
+      ])
+      setToday('2026-08-20')
+      for (const active of toggles) await useRecurringStore().toggleRule(rule.id, active)
+
+      const expected = {
+        active: toggles.at(-1),
+        amount: 77,
+        lastExecutionDate: '2026-08-01',
+        nextOccurrenceDate: '2026-09-01',
+      }
+      // What the screen shows each time something is sent, with the other device's change pulled.
+      const shown: unknown[] = []
+      trip.holdSync(() => {
+        shown.push({ ...useRecurringStore().rules[0] })
+        return false
+      })
+      trip.setOffline(false)
+      await trip.reload()
+      const synced = await trip.reload()
+      expect(synced.recurringRules).toMatchObject([expected])
+      expect(shown.length).toBeGreaterThan(0)
+      expect(shown).toMatchObject(shown.map(() => expected))
+      expect(await trip.pending()).toEqual([])
     },
   )
 

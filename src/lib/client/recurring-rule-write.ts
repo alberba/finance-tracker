@@ -394,6 +394,18 @@ function publishRuleWritesFor(
       // A definitive failure or an explicit discard is terminal for ordering:
       // the newer accepted change may proceed, and the failure keeps its retry.
       if (view.intent.failure || view.intent.discardRequested) continue
+      // A conflict puts a toggle back behind the later one, already sent: the later one stands.
+      if (
+        isToggle(view) &&
+        stepOf(view, RULE_STEP)?.state === 'pending' &&
+        views
+          .slice(index + 1)
+          .some(
+            (later) => isToggle(later) && !later.intent.failure && !later.intent.discardRequested,
+          )
+      ) {
+        yield* syncStore.completeIntentStepEffect(view.intent.id, RULE_STEP)
+      }
       yield* publishRuleWrite(view.intent.id)
       const after = (yield* syncStore.listIntentsEffect()).find(
         (item) => item.intent.id === view.intent.id,
@@ -655,9 +667,9 @@ function publishRuleStep(
   return Effect.gen(function* () {
     if (stored.action === 'refresh') return 'completed'
     if (stored.action === 'remove') return yield* publishRuleRemoval(intentId, stored)
-    const data = yield* buildRuleData(stored)
-    if (!data) return 'blocked'
     if (stored.action === 'create') {
+      const data = yield* buildRuleData(stored)
+      if (!data) return 'blocked'
       return yield* publishCommands(intentId, [
         {
           step: RULE_STEP,
@@ -679,7 +691,7 @@ function publishRuleStep(
           entityType: 'recurringRule',
           entityId: target.entityId,
           baseVersion: target.version,
-          patch: data,
+          patch: togglePatch(stored.rule),
         },
       },
     ])
@@ -897,15 +909,15 @@ function buildRuleStepCommand(
 ): Effect.Effect<OutboxCommandInput | null, IntentionError, ClientRuntimeServices> {
   return Effect.gen(function* () {
     if (request.action === 'refresh' || request.action === 'remove') return null
-    const data = yield* buildRuleData({
-      action: request.action,
-      rule: request.rule,
-      pendings: [...request.pendings],
-      calendar: request.calendar,
-      currency,
-    })
-    if (!data) return null
     if (request.action === 'create') {
+      const data = yield* buildRuleData({
+        action: request.action,
+        rule: request.rule,
+        pendings: [...request.pendings],
+        calendar: request.calendar,
+        currency,
+      })
+      if (!data) return null
       return {
         action: 'create',
         entityType: 'recurringRule',
@@ -919,9 +931,38 @@ function buildRuleStepCommand(
       entityType: 'recurringRule',
       entityId: target.entityId,
       baseVersion: target.version,
-      patch: data,
+      patch: togglePatch(request.rule),
     }
   })
+}
+
+/** Pausing and resuming are the only `update` writes. */
+const isToggle = (view: DurableIntentView): boolean => view.intent.payload.action === 'update'
+
+/**
+ * What a toggle changes: resuming also moves the calendar. The rest
+ * of the rule, which another device may have edited since, is not sent back.
+ */
+function toggledFields(
+  rule: RecurringRule,
+): Pick<RecurringRule, 'active'> &
+  Partial<Pick<RecurringRule, 'lastExecutionDate' | 'nextOccurrenceDate'>> {
+  if (!rule.active) return { active: false }
+  return {
+    active: true,
+    lastExecutionDate: rule.lastExecutionDate,
+    nextOccurrenceDate: rule.nextOccurrenceDate,
+  }
+}
+
+/** `toggledFields` as the server names them. */
+function togglePatch(rule: RecurringRule) {
+  if (!rule.active) return { status: 'paused' as const }
+  return {
+    status: 'active' as const,
+    lastExecutionDate: rule.lastExecutionDate,
+    nextRunDate: rule.nextOccurrenceDate,
+  }
 }
 
 function buildRuleData(
@@ -1025,7 +1066,12 @@ function projectWrite(request: RecurringRuleWriteRequest): void {
     }
     const existing = draft.recurringRules.find((rule) => rule.id === request.rule.id)
     if (existing) {
-      if (request.action !== 'refresh') Object.assign(existing, request.rule)
+      if (request.action !== 'refresh') {
+        Object.assign(
+          existing,
+          request.action === 'update' ? toggledFields(request.rule) : request.rule,
+        )
+      }
     } else if (request.action === 'create') {
       draft.recurringRules.push({ ...request.rule })
     }
@@ -1055,7 +1101,8 @@ function projectFromIntent(
       // intent, which is the reconstructible record of the accepted edit.
       if (existing && stored.action !== 'refresh' && !(ruleStep && isDurableStep(ruleStep))) {
         // The edit is the user's; the version is the server's, and never goes back.
-        Object.assign(existing, stored.rule, {
+        const edit = stored.action === 'update' ? toggledFields(stored.rule) : stored.rule
+        Object.assign(existing, edit, {
           version: latestRuleVersion(stored.rule.id, stored.rule.version),
         })
       }
@@ -1065,12 +1112,12 @@ function projectFromIntent(
         const state = stepOf(view, pendingStep(pending.id))?.state
         if (state !== 'confirmed' && state !== 'cancelled') addPending(draft, pending)
       }
-      // An edit carries a calendar too (resuming moves it), and an earlier write projected before
-      // it has just put its own back.
+      // Resuming moves the calendar too, and an earlier write projected before it has just put its
+      // own back.
       const calendar =
         calendarStep && isDurableStep(calendarStep)
           ? stored.calendar
-          : stored.action === 'update'
+          : stored.action === 'update' && stored.rule.active
             ? stored.rule
             : null
       if (calendar && existing) {
