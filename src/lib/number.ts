@@ -33,7 +33,7 @@ export function parseMoneyInput(text: string): number {
  * one ("1.250" is 1.25); NaN when it is no number. Money goes through `parseMoneyInput`.
  */
 export function parseDecimal(text: string): number {
-  const compact = String(text).trim().replace(/\s/g, '')
+  const compact = String(text).replace(/[\s€]/g, '')
   const normalized = compact.includes(',') ? compact.replace(/\./g, '').replace(',', '.') : compact
   return normalized === '' ? NaN : Number(normalized)
 }

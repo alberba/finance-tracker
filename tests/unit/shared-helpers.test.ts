@@ -35,6 +35,10 @@ describe('parseDecimal', () => {
     expect(parseDecimal('123.45')).toBe(123.45)
   })
 
+  it('reads a price pasted with its euro sign', () => {
+    expect(parseDecimal('1.250,50\u00a0€')).toBe(1250.5)
+  })
+
   it('is NaN for empty or non-numeric text', () => {
     expect(parseDecimal('')).toBeNaN()
     expect(parseDecimal('doce')).toBeNaN()

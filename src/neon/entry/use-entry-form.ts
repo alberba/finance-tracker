@@ -431,6 +431,8 @@ export function useEntryForm(hooks: EntryFormHooks) {
 
   /** The amount as the store keeps it (no thousands dots) from a whole one, typed or pasted. */
   function fromShown(shown: string): string {
+    if (/^[1-9]\d{0,2}(?:,\d{3})+\.\d+$/.test(shown))
+      return shown.replaceAll(',', '').replace('.', ',')
     return /^[1-9]\d{0,2}(?:\.\d{3})+(?:,\d*)?$/.test(shown)
       ? shown.replaceAll('.', '')
       : shown.replace('.', ',')

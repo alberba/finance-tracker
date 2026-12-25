@@ -235,7 +235,7 @@ function editAmount(input: HTMLInputElement, event: InputEvent): boolean {
   if (!input.value.slice(0, caret).endsWith(added)) return false
   const before = input.value.slice(0, caret - added.length).replaceAll('.', '')
   const after = input.value.slice(caret).replaceAll('.', '')
-  const amount = `${before}${fromShown(added.replace(/\s/g, ''))}${after}`
+  const amount = `${before}${fromShown(added.replace(/[\s€]/g, ''))}${after}`
   if (/^\d*(?:,\d*)?$/.test(amount)) form.amount = amount.replace(/^0+(?=\d)/, '')
 
   const shown = amountShown.value
@@ -252,12 +252,15 @@ function updateAmount(event: Event): void {
   const input = event.target
   if (!(input instanceof HTMLInputElement)) return
   if (full.value && event instanceof InputEvent && editAmount(input, event)) return
-  const compact = input.value.replace(/\s/g, '')
-  if (/^\d*(?:[.,]\d*)?$|^\d{1,3}(?:\.\d{3})+(?:\.\d{0,3}|,\d*)?$/.test(compact)) {
-    form.amount = full.value ? fromShown(compact) : input.value
-  } else {
-    input.value = full.value ? amountShown.value : form.amount
+  const compact = input.value.replace(/[\s€]/g, '')
+  if (
+    /^\d*(?:[.,]\d*)?$|^\d{1,3}(?:\.\d{3})+(?:\.\d{0,3}|,\d*)?$|^\d{1,3}(?:,\d{3})+\.\d+$/.test(
+      compact,
+    )
+  ) {
+    form.amount = full.value ? fromShown(compact) : compact
   }
+  input.value = full.value ? amountShown.value : form.amount
 }
 
 // --- Opening and closing -------------------------------------------------
