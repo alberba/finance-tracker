@@ -83,6 +83,38 @@ test.describe('Configuración', () => {
     await expect(currency).toHaveValue('EUR')
   })
 
+  test('Escape en la puesta en marcha con una moneda a medio escribir la cierra sin preguntar', async ({
+    page,
+    tracker,
+  }) => {
+    await tracker.openSettings()
+    const currency = section(page).getByLabel('Moneda')
+    await section(page).getByRole('button', { name: 'Puesta en marcha' }).click()
+    const setup = page.locator('[data-setup]')
+    await setup.getByRole('button', { name: 'Otra' }).click()
+    await setup.getByLabel('Código de tres letras').fill('SEK')
+    await page.keyboard.press('Escape')
+
+    await expect(setup).toBeHidden()
+    await currency.click()
+    await expect(currency).toBeFocused()
+    await expect(currency).toHaveValue('EUR')
+  })
+
+  test('volver atrás con una moneda a medio escribir avisa de que no ha cambiado', async ({
+    page,
+    tracker,
+  }) => {
+    await tracker.openSettings()
+    const currency = section(page).getByLabel('Moneda')
+    await currency.fill('usd')
+    await page.goBack()
+    await expect(page.locator('#toast')).toHaveText('No se ha cambiado la moneda.')
+
+    await tracker.openSettings()
+    await expect(currency).toHaveValue('EUR')
+  })
+
   test('edita una cuenta en su fila y ve el total al recargar', async ({ page, tracker }) => {
     await tracker.openSettings()
     const row = section(page).locator('[data-account-id]').first()

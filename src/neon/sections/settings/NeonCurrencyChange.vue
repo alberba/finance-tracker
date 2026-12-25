@@ -1,16 +1,12 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 
-import { hasAmounts } from '../../../domain/settings/amounts'
 import { currencySymbol, formatWholeMoney } from '../../../lib/format'
 import { useFinancialStateStore } from '../../../stores/financial-state'
-import { useSettingsStore } from '../../../stores/settings'
 import NeonConfirmDialog from '../../ui/NeonConfirmDialog.vue'
 
-// Changes the base currency for Preferencias and the setup wizard. Amounts are
-// not converted, so with any saved it asks first.
+// The question of `useCurrencyChange`: amounts are not converted.
 const financial = useFinancialStateStore()
-const settingsStore = useSettingsStore()
 
 const open = ref(false)
 // The dialog keeps what it says while it closes.
@@ -20,7 +16,8 @@ let confirmed = false
 let origin: HTMLElement | null = null
 let answer: ((accepted: boolean) => void) | null = null
 
-function ask(currency: string): Promise<boolean> {
+function ask(currency: string, field: HTMLElement | null): Promise<boolean> {
+  origin = field
   from.value = financial.currency || 'EUR'
   to.value = currency
   confirmed = false
@@ -35,17 +32,7 @@ function closed(): void {
   answer?.(confirmed)
 }
 
-/** `field` is where the currency was typed: the focus goes back to it. */
-async function change(
-  currency: string,
-  field: HTMLElement | null = null,
-): Promise<'saved' | 'cancelled' | 'failed'> {
-  origin = field
-  if (hasAmounts(financial.state) && !(await ask(currency))) return 'cancelled'
-  return (await settingsStore.saveCurrency(currency)) ? 'saved' : 'failed'
-}
-
-defineExpose({ change })
+defineExpose({ ask })
 </script>
 
 <template>

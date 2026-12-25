@@ -3,8 +3,10 @@ import { computed, nextTick, ref, useTemplateRef } from 'vue'
 
 import { useNeonTheme } from '../../../composables/useNeonTheme'
 import { useFinancialStateStore } from '../../../stores/financial-state'
+import { useUiStore } from '../../../stores/ui'
 import { recoverFocus } from '../../../lib/client/focus'
 import NeonCurrencyChange from '../../sections/settings/NeonCurrencyChange.vue'
+import { useCurrencyChange } from '../../sections/settings/use-currency-change'
 import { parseCurrency, THEME_CHOICES } from '../../sections/settings/view-model'
 
 // «Moneda y tema»: both saved as soon as they are chosen. Each theme tile is
@@ -24,7 +26,8 @@ const isCommon = computed(() => COMMON.some((item) => item.code === currency.val
 const otherOpen = ref(!isCommon.value)
 const other = ref(isCommon.value ? '' : currency.value)
 const otherInvalid = ref(false)
-const currencyChange = useTemplateRef('currencyChange')
+const uiStore = useUiStore()
+const changeCurrency = useCurrencyChange(useTemplateRef('currencyChange'))
 const options = useTemplateRef('options')
 const otherField = useTemplateRef('otherField')
 
@@ -35,7 +38,7 @@ function showCurrent(): void {
 }
 
 async function change(code: string, field: HTMLElement | null = null): Promise<void> {
-  if ((await currencyChange.value!.change(code, field)) !== 'cancelled') return
+  if ((await changeCurrency(code, field)) !== 'cancelled') return
   showCurrent()
   await nextTick()
   recoverFocus(options.value?.querySelector<HTMLElement>('[aria-pressed="true"]'))
@@ -48,6 +51,8 @@ function choose(code: string): void {
 }
 
 function saveOther(): void {
+  // Escape closed the wizard, and the field sends what it had as it loses the focus.
+  if (!uiStore.setupOpen) return showCurrent()
   const code = parseCurrency(other.value)
   otherInvalid.value = code === null
   if (code && code !== currency.value) void change(code, otherField.value)

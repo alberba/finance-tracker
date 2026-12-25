@@ -4,6 +4,7 @@ import { beforeEach, expect, it, vi } from 'vitest'
 
 import SetupPreferences from '../../src/neon/onboarding/steps/SetupPreferences.vue'
 import { useFinancialStateStore } from '../../src/stores/financial-state'
+import { useUiStore } from '../../src/stores/ui'
 
 vi.mock('../../src/lib/client/command-mapping', async () => {
   const { Effect } = await import('effect')
@@ -13,6 +14,7 @@ vi.mock('../../src/lib/client/command-mapping', async () => {
 beforeEach(() => setActivePinia(createPinia()))
 
 function mountStep(openingBalance: number) {
+  useUiStore().setupOpen = true
   useFinancialStateStore().commitState((draft) => {
     draft.accounts = [{ id: 'a', name: 'Banco', kind: 'cash', openingBalance }] as never
   })
