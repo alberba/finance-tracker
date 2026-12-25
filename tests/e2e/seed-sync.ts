@@ -526,3 +526,12 @@ export async function serveMarchCloses(page: Page): Promise<string[]> {
   })
   return asked
 }
+
+/** Moves one purchase of the seed's fund to a second instrument with the same symbol. */
+export async function splitFundInstrument(page: Page): Promise<void> {
+  await editScenarioState(page, (state) => {
+    const fund = state.instruments.find(({ symbol }) => symbol === 'FNDX')!
+    state.instruments.push({ ...fund, id: 'e2e-fndx-2', market: 'E2E', quoteSymbol: 'FNDX.E2E' })
+    state.transactions.find((tx) => tx.instrumentId === fund.id)!.instrumentId = 'e2e-fndx-2'
+  })
+}
