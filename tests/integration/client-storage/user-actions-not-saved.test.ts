@@ -546,6 +546,35 @@ describe('si no se puede guardar el cobro vencido de una suscripción', () => {
     expect(shown().transactions.filter((row) => row.subscriptionId === 'cine')).toHaveLength(1)
   })
 
+  it.each(actions.slice(0, 2))(
+    'al arrancar, %s después no pierde los gastos',
+    async (_action, act) => {
+      const userId = useSyncStore().userId!
+      const restart = async () => {
+        await useSyncStore().dispose()
+        setActivePinia(createTestPinia())
+        await useSyncStore().init(userId)
+      }
+      vi.setSystemTime(new Date(2026, 5, 16))
+      const enqueue = vi.spyOn(IDBObjectStore.prototype, 'add').mockImplementation(() => {
+        throw new DOMException('Sin espacio', 'QuotaExceededError')
+      })
+      await restart()
+      expect(enqueue).toHaveBeenCalled()
+      enqueue.mockRestore()
+
+      expect(await act()).toBe(true)
+
+      await restart()
+      expect(
+        shown()
+          .transactions.filter((row) => row.subscriptionId === 'cine')
+          .map(({ date }) => date)
+          .toSorted(),
+      ).toEqual(['2026-04-15', '2026-05-15', '2026-06-15'])
+    },
+  )
+
   it.each(actions)('con su cuenta borrada, sin cobro posible, %s sí se guarda', async (_a, act) => {
     vi.setSystemTime(new Date(2026, 3, 16))
     useFinancialStateStore().commitState((draft) => {

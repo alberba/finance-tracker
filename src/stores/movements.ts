@@ -839,7 +839,10 @@ export const useMovementsStore = defineStore('movements', () => {
           recoveredIds.includes(row.id) ? { ...row, startDate: '', nextChargeDate: '' } : row,
         ),
     )
-    return saved ? generatedIds : null
+    if (saved) return generatedIds
+    // What could not be saved leaves the screen, and those charges are due again.
+    await useSyncStore().repaintSaved()
+    return null
   }
 
   /** False when it was not saved. */
@@ -910,10 +913,7 @@ export const useMovementsStore = defineStore('movements', () => {
     seen: Subscription,
   ): Promise<{ known: Subscription | undefined; charges: number } | null> {
     const made = await refreshSubscriptions()
-    if (!made) {
-      await useSyncStore().repaintSaved()
-      return null
-    }
+    if (!made) return null
     const { subscriptions: rows, transactions } = financialStateStore
     return {
       known: rows.find(({ id }) => id === seen.id),
