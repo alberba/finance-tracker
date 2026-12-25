@@ -50,7 +50,8 @@ const planCategoryId = ref<string | null>(null)
 const current = computed(() => viewModel.value.types[type.value])
 const needsCategories = computed(() => budgetStore.getCategoriesForType(type.value).length === 0)
 // A year with nothing planned nor recorded offers how to plan it, not a list of zeros.
-const { copyLabel, copyFills, copyPlan, entries } = useMonthCover()
+const { copyLabelFor, copyPlan, entries } = useMonthCover()
+const copyLabel = computed(() => copyLabelFor(type.value))
 const prepare = computed(() => entries.value.find(({ key, done }) => key === 'prepare' && !done))
 const settingLimits = ref(false)
 const blank = computed(
@@ -227,9 +228,7 @@ const circle =
         Aún no hay presupuesto de {{ TYPE_LABEL[type].toLowerCase() }} para {{ viewModel.year }}.
         <template #action>
           <div class="gap-item flex flex-wrap">
-            <NeonButton v-if="copyLabel && copyFills(current.rows)" @click="leaveBlank(copyPlan)">{{
-              copyLabel
-            }}</NeonButton>
+            <NeonButton v-if="copyLabel" @click="leaveBlank(copyPlan)">{{ copyLabel }}</NeonButton>
             <NeonButton v-else-if="prepare" @click="prepare.open">{{ prepare.title }}</NeonButton>
             <NeonButton @click="leaveBlank(() => (settingLimits = true))">Fijar límites</NeonButton>
           </div>

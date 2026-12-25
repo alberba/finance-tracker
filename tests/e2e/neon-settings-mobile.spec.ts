@@ -181,6 +181,8 @@ test('un enlace abre su apartado, y «Atrás» y «Ajustes» deshacen el camino 
   const rename = section(page).getByLabel('Nombre de Ocio')
   await row.click()
   await rename.fill('Ocio y viajes')
+  const fresh = section(page).getByLabel('Nueva categoría de gastos')
+  await fresh.fill('Mascotas')
   await section(page).getByRole('button', { name: 'Ajustes' }).click()
 
   await openPart(page, 'Cuentas')
@@ -197,6 +199,7 @@ test('un enlace abre su apartado, y «Atrás» y «Ajustes» deshacen el camino 
   await tracker.openSettings()
   await openPart(page, 'Categorías')
   await expect(rename).toHaveValue('Ocio y viajes')
+  await expect(fresh).toHaveValue('Mascotas')
   await section(page).getByRole('button', { name: 'Ajustes' }).click()
   await openPart(page, 'Cuentas')
   await add.click()

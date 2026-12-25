@@ -185,6 +185,11 @@ test('el año sin nada apuntado ofrece prepararlo en vez de una lista a cero', a
     )
   })
   await tracker.openBudget()
+  const copy = section(page).getByRole('button', { name: 'Copiar el plan de 2025' })
+  await expect(
+    section(page).getByText('Aún no hay presupuesto de gastos para marzo.'),
+  ).toBeVisible()
+  await expect(copy).toHaveCount(0)
   await section(page)
     .getByRole('group', { name: 'Para hacer este mes' })
     .getByRole('button', { name: 'Ver el año' })
@@ -192,7 +197,6 @@ test('el año sin nada apuntado ofrece prepararlo en vez de una lista a cero', a
   const plan = section(page).getByRole('button', { name: 'Plan de Ocio para el año' })
   await expect(section(page).getByText('Aún no hay presupuesto de gastos para 2026.')).toBeVisible()
   await expect(plan).toHaveCount(0)
-  const copy = section(page).getByRole('button', { name: 'Copiar el plan de 2025' })
   await section(page).getByRole('button', { name: 'Ingresos', exact: true }).click()
   await expect(copy).toBeVisible()
   await section(page).getByRole('button', { name: 'Gastos', exact: true }).click()

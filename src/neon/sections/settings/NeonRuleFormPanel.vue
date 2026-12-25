@@ -56,6 +56,8 @@ const destinations = computed(() => accounts.value.filter((a) => a.id !== form.a
 const needsDestination = computed(() => hasCashDestination(form.type))
 
 function settle(): void {
+  // A rule on an account that no longer exists would be refused after closing the panel.
+  if (!accounts.value.some((account) => account.id === form.accountId)) form.accountId = ''
   if (!categories.value.some((category) => category.id === form.categoryId)) {
     form.categoryId = categories.value[0]?.id ?? ''
   }
