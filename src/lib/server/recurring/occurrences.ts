@@ -10,7 +10,7 @@
  */
 
 import { Effect } from 'effect'
-import { transaction, type Database, type DatabaseError } from '../../../db/database'
+import { DatabaseError, transaction, type Database } from '../../../db/database'
 import * as pendingMovementsRepository from '../../../db/repositories/pending-movements'
 import type { CreatePendingMovementInput } from '../../../db/repositories/pending-movements'
 import * as recurringRulesRepository from '../../../db/repositories/recurring-rules'
@@ -24,12 +24,23 @@ import { recordSyncChange } from '../sync/record-change'
 import { domainRuleOf } from './rule-template'
 
 export { resolveOccurrence } from './resolve-occurrence'
+
+/** The data was refused, by this module or inside a repository; a failing database is not. */
+function isRejected(error: DatabaseError | RejectedCommandError): boolean {
+  return (
+    error instanceof RejectedCommandError ||
+    (error instanceof DatabaseError && error.cause instanceof RejectedCommandError)
+  )
+}
+
 /**
  * Materializes every due occurrence of the user's active rules up to
  * `throughDate` (today by default) using #656's idempotent server service.
  * Reconciliation preview, confirmation and incremental sync call this before
  * matching so a provider operation can fulfil an occurrence the client has
  * not materialized yet. Rules whose calendar is already ahead are a no-op.
+ * A rule the repository rejects (one saved before investments required their
+ * destination account) stays as it is and does not stop the rest.
  */
 export function materializeDueOccurrences(
   userId: string,
@@ -39,7 +50,9 @@ export function materializeDueOccurrences(
     const rules = yield* recurringRulesRepository.listByUser(userId)
     for (const rule of rules) {
       if (rule.status !== 'active') continue
-      yield* materializeOccurrencesForRule(userId, rule.id, throughDate)
+      yield* materializeOccurrencesForRule(userId, rule.id, throughDate).pipe(
+        Effect.catchIf(isRejected, () => Effect.void),
+      )
     }
   })
 }

@@ -82,6 +82,8 @@ contienen nombres ni tipos de proveedores concretos; las pruebas de frontera
   resolución idempotente (`resolve-occurrence.ts`) devuelve los ids canónicos también en caso de
   conflicto, y el cliente adopta esos ids en su cola durable, retira el Movimiento optimista
   duplicado y conserva las ediciones locales permitidas (#657, #658).
+  Una regla que el repositorio rechaza (una inversión guardada antes de exigir cuenta destino) no se
+  materializa ni avanza su calendario, y no detiene la vista previa ni el sync.
 - Una **vista previa** (`integration_previews`) tiene identidad propia, versión de la conexión,
   rango, instantánea de operaciones y resoluciones canónicas guardadas. Si dos escrituras chocan
   con una restricción única, la transacción de conciliación se reintenta una vez y converge a la
