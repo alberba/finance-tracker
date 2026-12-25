@@ -303,8 +303,9 @@ test.describe('Configuración', () => {
     await expect(section(page).getByRole('heading', { name: 'Activos', level: 2 })).toBeFocused()
   })
 
-  test('«Nueva categoría» la crea en el grupo elegido', async ({ page }) => {
-    // The link «Presupuesto» and others use: straight to the apartado.
+  test('«Nueva categoría» la crea en el grupo elegido', async ({ page, tracker }) => {
+    // The link other sections use: straight to the apartado.
+    await tracker.openDashboard()
     await page.goto('/configuracion#categorias')
     await expect(section(page).getByRole('heading', { name: 'Categorías', level: 2 })).toBeVisible()
     await expect(section(page).getByRole('textbox')).toHaveCount(0)
