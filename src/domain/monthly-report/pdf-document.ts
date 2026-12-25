@@ -140,10 +140,10 @@ function categoryTable(
   head.push(th('Importe', 'right'), th('%', 'right'))
   const body: TableCell[][] = rows.map((row) => {
     const cells: TableCell[] = [td(row.category), td(String(row.count), 'right', FIGURE)]
-    if (withBars) cells.push(bar(row.amount, max))
+    if (withBars) cells.push(row.share === null ? td('') : bar(row.amount, max))
     cells.push(
       amountCell(formatMoney(row.amount, currency)),
-      amountCell(formatPercent(row.share, { digits: 1 })),
+      amountCell(row.share === null ? '' : formatPercent(row.share, { digits: 1 })),
     )
     return cells
   })

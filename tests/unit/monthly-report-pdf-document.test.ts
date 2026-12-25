@@ -191,6 +191,22 @@ describe('buildMonthlyReportDocument', () => {
       expect(rightmostLine(content)).toBeLessThanOrEqual(555.3)
     },
   )
+
+  it('lists a category with a net refund with no bar nor percentage', () => {
+    const refunded = report([movement('super', 'expense', 100), movement('dev', 'expense', -40)])
+    const [row] = refunded.expenseCategories
+    const document = buildMonthlyReportDocument({
+      ...refunded,
+      expenseCategories: [
+        { ...row!, category: 'Ropa', amount: 100, share: 100 },
+        { ...row!, category: 'Viajes', amount: -40, share: null },
+      ],
+    })
+
+    expect(allText(document)).toMatch(/Viajes\n[^]*?−40,00\s€/)
+    expect(allText(document).match(/^.*\d\s%$/gm)).toEqual([expect.stringMatching(/^100,0\s%$/)])
+    expect(collect(document, 'canvas')).toHaveLength(1)
+  })
 })
 
 describe('reportFileName', () => {
