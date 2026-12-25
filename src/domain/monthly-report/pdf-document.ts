@@ -44,8 +44,19 @@ const TYPE_NAME: Record<TransactionType, string> = {
   investment: 'Inversión',
 }
 
+/**
+ * The embedded fonts leave some joined glyphs empty («tt», or a bracket next to a digit), so letters
+ * are never joined. pdfkit also takes an object, the only way to switch a feature off, but its type
+ * only knows the list.
+ */
+const UNJOINED = { liga: false, calt: false }
+
+function fontFeatures(features: Record<string, boolean>): ContentText['fontFeatures'] {
+  return features as unknown as ContentText['fontFeatures']
+}
+
 /** Digits in the display face with fixed width, so amounts line up in a column. */
-const FIGURE = { font: 'Unbounded', fontFeatures: ['tnum' as const] }
+const FIGURE = { font: 'Unbounded', fontFeatures: fontFeatures({ ...UNJOINED, tnum: true }) }
 
 function kicker(text: string): ContentText {
   return {
@@ -129,14 +140,14 @@ function categoryTable(
   head.push(th('Importe', 'right'), th('%', 'right'))
   const body: TableCell[][] = rows.map((row) => {
     const cells: TableCell[] = [td(row.category), td(String(row.count), 'right', FIGURE)]
-    if (withBars) cells.push(bar(row.amount, max))
+    if (withBars) cells.push(row.share === null ? td('') : bar(row.amount, max))
     cells.push(
       amountCell(formatMoney(row.amount, currency)),
-      amountCell(formatPercent(row.share, { digits: 1 })),
+      amountCell(row.share === null ? '' : formatPercent(row.share, { digits: 1 })),
     )
     return cells
   })
-  const widths = withBars ? ['*', 28, BAR_WIDTH, 84, 52] : ['*', 28, 84, 52]
+  const widths = withBars ? ['*', 28, BAR_WIDTH, 'auto', 52] : ['*', 28, 'auto', 52]
   return ledger({ widths, body: [head, ...body] })
 }
 
@@ -162,10 +173,25 @@ function movementsTable(rows: MonthlyReportMovementRow[], currency: string): Con
     td(TYPE_NAME[row.type]),
     amountCell(movementAmount(row, currency)),
   ])
-  return ledger({ widths: [58, '*', 64, 52, 42, 80], body: [head, ...body] })
+  return ledger({ widths: [58, '*', 64, 52, 42, 'auto'], body: [head, ...body] })
 }
 
-function figure(label: string, value: string): Content {
+const FIGURE_SIZE = 15
+/** Width of a strip's columns once the page margins are taken out of an A4 page. */
+const STRIP_WIDTH = 515
+/** Side padding of a strip's column. */
+const FIGURE_PADDING = 14
+/** Average width of a character of a formatted amount in Unbounded Bold, in ems, rounded up. */
+const FIGURE_CHAR_WIDTH = 0.68
+
+/** One size for the whole strip: the usual one, or the largest that fits its longest amount. */
+function figureSize(values: string[]): number {
+  const room = STRIP_WIDTH / values.length - FIGURE_PADDING
+  const longest = Math.max(...values.map((value) => value.length))
+  return Math.min(FIGURE_SIZE, room / (longest * FIGURE_CHAR_WIDTH))
+}
+
+function figure(label: string, value: string, fontSize: number): Content {
   return {
     stack: [
       {
@@ -175,16 +201,17 @@ function figure(label: string, value: string): Content {
         color: MUTED,
         characterSpacing: 0.6,
       },
-      { text: value, ...FIGURE, bold: true, fontSize: 15, margin: [0, 3, 0, 0] },
+      { text: value, ...FIGURE, bold: true, fontSize, margin: [0, 3, 0, 0] },
     ],
   }
 }
 
 function figureStrip(figures: Array<[string, string]>): Content {
+  const fontSize = figureSize(figures.map(([, value]) => value))
   return {
     table: {
       widths: figures.map(() => '*'),
-      body: [figures.map(([label, value]) => figure(label, value))],
+      body: [figures.map(([label, value]) => figure(label, value, fontSize))],
     },
     layout: {
       hLineWidth: (index: number) => (index === 0 ? 0.8 : 0.4),
@@ -278,7 +305,13 @@ export function buildMonthlyReportDocument(report: MonthlyReportViewModel): TDoc
       title: `Informe mensual ${report.periodLabel}`,
       subject: 'Informe mensual de movimientos',
     },
-    defaultStyle: { font: 'Manrope', fontSize: 9, color: INK, lineHeight: 1.15 },
+    defaultStyle: {
+      font: 'Manrope',
+      fontSize: 9,
+      color: INK,
+      lineHeight: 1.15,
+      fontFeatures: fontFeatures(UNJOINED),
+    },
     footer: (currentPage: number, pageCount: number): Content => ({
       columnGap: 16,
       columns: [
