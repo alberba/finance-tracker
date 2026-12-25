@@ -62,20 +62,27 @@ export interface GoalPlan {
   monthly: number
   /** The month of its first saving, where its «today» mark starts counting. */
   start: number | null
+  /** The month it was created; null when unknown. */
+  created: number | null
+  /** The months with a saving in its category. */
+  savedMonths: ReadonlySet<number>
 }
 
 /** The user's savings goals with what each has saved and its plan. */
 export function goalPlans(state: Pick<State, 'goals' | 'transactions' | 'categories'>): GoalPlan[] {
-  const first = new Map<string, string>()
+  const savedMonths = new Map<string, Set<number>>()
   for (const tx of state.transactions) {
     if (!movementType(tx.type)?.savingsGoal || !tx.date) continue
     if (!tx.categoryId) continue
-    const seen = first.get(tx.categoryId)
-    if (!seen || tx.date < seen) first.set(tx.categoryId, tx.date)
+    const seen = savedMonths.get(tx.categoryId) ?? new Set()
+    savedMonths.set(
+      tx.categoryId,
+      seen.add(monthNumber(Number(tx.date.slice(0, 4)), Number(tx.date.slice(5, 7)))),
+    )
   }
   const measured = new Map(buildSavingGoals(state as State).map((row) => [row.id, row]))
   return savingGoals(state.goals).map((goal) => {
-    const firstDate = first.get(goal.categoryId ?? '')
+    const saved = savedMonths.get(goal.categoryId ?? '') ?? new Set<number>()
     return {
       id: goal.id,
       name: goal.name,
@@ -87,11 +94,24 @@ export function goalPlans(state: Pick<State, 'goals' | 'transactions' | 'categor
           ? monthNumber(goal.targetYear, goal.targetMonth)
           : null,
       monthly: goal.monthlyAmount ?? 0,
-      start: firstDate
-        ? monthNumber(Number(firstDate.slice(0, 4)), Number(firstDate.slice(5, 7)))
-        : null,
+      start: saved.size ? Math.min(...saved) : null,
+      created: goal.createdAt ? monthOf(new Date(goal.createdAt)) : null,
+      savedMonths: saved,
     }
   })
+}
+
+/**
+ * The months left to save for a goal until `due`, that one included. The month in progress counts
+ * while it has no saving, unless the goal was created in it: its plan starts the next one.
+ */
+export function monthsToSave(
+  plan: Pick<GoalPlan, 'created' | 'savedMonths'>,
+  due: number,
+  now: number,
+): number {
+  const pending = plan.created !== null && plan.created < now && !plan.savedMonths.has(now)
+  return due - now + (pending ? 1 : 0)
 }
 
 /** Where a goal gets to at a monthly amount. */
@@ -108,12 +128,17 @@ export interface GoalForecast {
 export function forecast(plan: GoalPlan, monthly: number, now: number): GoalForecast {
   const remaining = Math.max(plan.target - plan.saved, 0)
   const met = plan.target > 0 && remaining <= 0
-  const arrival = met ? now : monthly > 0 ? now + Math.ceil(remaining / monthly) : null
+  // The month before the first one left to save.
+  const base = now - monthsToSave(plan, now, now)
+  const arrival = met ? now : monthly > 0 ? base + Math.ceil(remaining / monthly) : null
   return {
     met,
     arrival,
     late: arrival !== null && plan.due !== null ? arrival - plan.due : null,
-    needed: plan.due !== null ? Math.ceil(remaining / Math.max(plan.due - now, 1)) : null,
+    needed:
+      plan.due !== null
+        ? Math.ceil(remaining / Math.max(monthsToSave(plan, plan.due, now), 1))
+        : null,
   }
 }
 
@@ -160,7 +185,10 @@ function share(value: number, target: number): number {
 function tube(plan: GoalPlan, now: number): GoalTube {
   const saved = share(plan.saved, plan.target)
   if (plan.due === null) return { saved, projected: saved, short: 0, today: null }
-  const projected = share(plan.saved + plan.monthly * Math.max(plan.due - now, 0), plan.target)
+  const projected = share(
+    plan.saved + plan.monthly * Math.max(monthsToSave(plan, plan.due, now), 0),
+    plan.target,
+  )
   const start = plan.start ?? now
   const span = Math.max(plan.due - start, 1)
   return {

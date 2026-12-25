@@ -14,6 +14,7 @@ import {
   MAX_MONTHLY,
   MAX_TARGET,
   monthLabel,
+  monthsToSave,
   newGoalFit,
   WHEN_OPTIONS,
   yearMonth,
@@ -124,7 +125,12 @@ const remaining = computed(() =>
   Math.max((Number.isFinite(target.value) ? target.value : 0) - (props.goal?.saved ?? 0), 0),
 )
 const fit = computed(() =>
-  newGoalFit(remaining.value, form.due - props.now, props.free, currency.value),
+  newGoalFit(
+    remaining.value,
+    props.goal ? monthsToSave(props.goal, form.due, props.now) : form.due - props.now,
+    props.free,
+    currency.value,
+  ),
 )
 const valid = computed(
   () =>

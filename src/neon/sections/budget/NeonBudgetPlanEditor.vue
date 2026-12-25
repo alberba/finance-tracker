@@ -71,7 +71,7 @@ function onBlur(): void {
       autocomplete="off"
       :aria-label="label"
       :aria-invalid="invalid"
-      class="border-accent bg-panel text-text font-display rounded-field outline-accent aria-invalid:border-loss px-item min-h-[46px] min-w-0 flex-1 border text-right text-[15px] font-semibold tabular-nums focus-visible:outline-2 focus-visible:outline-offset-2"
+      class="border-accent bg-panel text-text font-display rounded-field outline-accent aria-invalid:border-loss px-item min-h-[46px] min-w-0 flex-1 border text-right text-[16px] font-semibold tabular-nums focus-visible:outline-2 focus-visible:outline-offset-2"
       @keydown.enter.prevent="commit"
       @keydown.esc.prevent.stop="cancel"
       @blur="onBlur"

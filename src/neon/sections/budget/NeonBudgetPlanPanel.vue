@@ -140,7 +140,7 @@ async function submit(): Promise<void> {
                 :aria-label="editLabel(row.category, month)"
                 :aria-describedby="`budget-plan-ref-${month}`"
                 :aria-invalid="atMonth(invalid, month)"
-                class="border-ctrl-line bg-panel text-text font-display rounded-field outline-accent aria-invalid:border-loss px-group min-h-[46px] w-full min-w-0 border text-right text-[15px] font-semibold tabular-nums focus-visible:outline-2 focus-visible:outline-offset-2"
+                class="border-ctrl-line bg-panel text-text font-display rounded-field outline-accent aria-invalid:border-loss px-sibling min-h-[46px] w-full min-w-0 border text-right text-[16px] font-semibold tabular-nums focus-visible:outline-2 focus-visible:outline-offset-2"
               />
               <span class="text-muted text-[14px]" aria-hidden="true">{{ currencySymbol }}</span>
             </span>

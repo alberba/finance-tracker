@@ -18,6 +18,7 @@ import {
   seedValue,
   split,
   startOptions,
+  type PrepareRow,
   type StartMode,
 } from './prepare-view-model'
 import { parseDraft } from './year-view-model'
@@ -52,15 +53,29 @@ export function usePrepareSession() {
   const saved = computed(() => hasSavedPlan(groups.value))
 
   // The budget section unmounts when opening the subscriptions list.
-  const { chosenStart, edited, drafts, repeat, confirmation } = toRefs(screens.prepareDraft)
+  const { chosenStart, storedAtStart, edited, drafts, repeat, confirmation } = toRefs(
+    screens.prepareDraft,
+  )
   watch(target, (period) => screens.setPreparePeriod(period), { immediate: true })
   const start = computed<StartMode>(() => {
     const chosen = chosenStart.value
     return chosen && (chosen !== 'saved' || saved.value) ? chosen : defaultStart(groups.value)
   })
+  // Coming back, what was stored meanwhile («El año», another device) is newer than the draft.
+  for (const row of rows.value) {
+    if (row.key in edited.value && row.stored !== storedAtStart.value[row.key]) {
+      delete edited.value[row.key]
+      delete drafts.value[row.key]
+    }
+  }
+  /** What was stored after choosing the start (another device, «El año») wins over that start. */
+  function untouchedValue(row: PrepareRow): number {
+    const before = storedAtStart.value[row.key] ?? 0
+    return row.stored === before ? seedValue(row, start.value) : row.stored
+  }
   const values = computed(() =>
     Object.fromEntries(
-      rows.value.map((row) => [row.key, edited.value[row.key] ?? seedValue(row, start.value)]),
+      rows.value.map((row) => [row.key, edited.value[row.key] ?? untouchedValue(row)]),
     ),
   )
   const figure = computed(() => split(groups.value, values.value))
@@ -93,13 +108,20 @@ export function usePrepareSession() {
 
   function pickStart(mode: StartMode): void {
     chosenStart.value = mode
+    storedAtStart.value = Object.fromEntries(rows.value.map((row) => [row.key, row.stored]))
     edited.value = {}
     drafts.value = {}
     confirmation.value = ''
   }
 
-  function setValue(key: string, value: number): void {
+  function edit(key: string, value: number): void {
     edited.value = { ...edited.value, [key]: value }
+    const stored = rows.value.find((row) => row.key === key)?.stored ?? 0
+    storedAtStart.value = { ...storedAtStart.value, [key]: stored }
+  }
+
+  function setValue(key: string, value: number): void {
+    edit(key, value)
     const next = { ...drafts.value }
     delete next[key]
     drafts.value = next
@@ -110,7 +132,7 @@ export function usePrepareSession() {
     const raw = (event.target as HTMLInputElement).value
     drafts.value = { ...drafts.value, [key]: raw }
     const value = parseDraft(raw)
-    if (value !== null) edited.value = { ...edited.value, [key]: value }
+    if (value !== null) edit(key, value)
     confirmation.value = ''
   }
 
@@ -131,6 +153,8 @@ export function usePrepareSession() {
       { onlyIfMissing: year !== view.value.year },
     )
     if (!saved) return
+    screens.clearPrepareDraft()
+    repeat.value = withRepeat
     const summary = savedSummary(month, withRepeat)
     confirmation.value = `${summary}.`
     screens.prepared = { month, summary }

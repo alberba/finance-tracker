@@ -14,7 +14,7 @@ import { confirmSaved, refuseDeleted } from './confirm-saved'
 import { useFinancialStateStore } from './financial-state'
 import { useSyncStore } from './sync'
 
-export type SavingGoalInput = Omit<Goal, 'id' | 'key'>
+export type SavingGoalInput = Omit<Goal, 'id' | 'key' | 'createdAt'>
 
 const NOT_SAVED = 'No se pudo guardar el objetivo. Inténtalo de nuevo.'
 
@@ -109,6 +109,7 @@ export const useGoalsStore = defineStore('goals', () => {
         name: input.name.trim(),
         categoryId,
         targetAmount: financialStateStore.roundAmount(input.targetAmount),
+        createdAt: new Date().toISOString(),
         ...savingGoalPlan(input),
       })
     })
