@@ -707,6 +707,30 @@ describe('los atajos cruzan el año', () => {
     })
   })
 
+  it('con más retirado que aportado, cada punto da la ganancia en euros sin porcentaje', () => {
+    const vm = build(
+      {
+        year: 2027,
+        accounts: fund,
+        transactions: [
+          buy('2026-11-05', 1000),
+          tx('2026-12-05', 'investment', -3000, { destinationAccountId: 'fund', side: 'sell' }),
+        ],
+        wealthSnapshots: [
+          close(2026, 11, { fund: 1100 }),
+          close(2026, 12, { fund: 500 }),
+          close(2027, 1, { fund: 500 }),
+        ],
+      },
+      JANUARY,
+    )
+    expect(vm.investments.gains?.texts).toEqual([
+      '+100,00\u00a0€ (+10,0\u00a0%)',
+      '+2.500,00\u00a0€',
+      '+2.500,00\u00a0€',
+    ])
+  })
+
   it('«Inicio» solo abre la cartera cuando no hay meses de un año anterior', () => {
     const accounts = [
       { id: 'fund', kind: 'investment', name: 'Fondo', openingBalance: 4000 },
