@@ -55,15 +55,18 @@ import {
   type IntentStepState,
   type IntentWaitReason,
 } from './durable-intents'
-import type { OutboxCommandInput } from './outbox'
+import { CREATED_VERSION, type OutboxCommandInput } from './outbox'
 import {
   RECONCILING_MESSAGE,
   awaitInstrumentTracking,
+  hasTemplateReferences,
   isDurableStep,
   mintNonce,
+  needsExplicitRetry,
   operationData,
   stepOf,
 } from './recurring-intent-support'
+import { rowKey, type UnsavedChange } from './unsaved-changes'
 
 const RECURRING_RULE_WRITE_KIND = 'recurringRuleWrite' as const
 
@@ -333,13 +336,13 @@ export function savePendingMovement(
 /**
  * Re-projects and publishes every accepted rule change that is still
  * unresolved. Called at startup, on reconnection and after a configuration
- * confirmation; it never decides the financial values again.
+ * confirmation; it never decides the financial values again. `downloaded` says
+ * the server's state was just read: only then is a refused change known to have
+ * lost what it depends on.
  */
-export function resumeRecurringRuleWrites(): Effect.Effect<
-  void,
-  IntentionError,
-  ClientRuntimeServices
-> {
+export function resumeRecurringRuleWrites(
+  options: { downloaded?: boolean } = {},
+): Effect.Effect<void, IntentionError, ClientRuntimeServices> {
   return Effect.gen(function* () {
     if (isReadOnlyDemoActive()) return
     const syncStore = useSyncStore()
@@ -349,11 +352,45 @@ export function resumeRecurringRuleWrites(): Effect.Effect<
       if (view.intent.kind !== RECURRING_RULE_WRITE_KIND) continue
       if (view.intent.ownerUserId !== syncStore.userId) continue
       if (!isUnresolvedIntent(view.intent)) continue
+      if (options.downloaded && (yield* abandonIfOrphaned(view))) continue
       const ruleId = ruleIdFromIntentId(view.intent.id)
       if (ruleId) ruleIds.add(ruleId)
     }
     for (const ruleId of ruleIds) yield* publishRuleWritesFor(ruleId)
     yield* pruneSettledRuleWrites()
+  })
+}
+
+/** How a rule change that cannot be saved is told; nobody asked for a refresh, so it is not. */
+function lostWrite(stored: StoredRuleWrite, reason: string | null): UnsavedChange[] {
+  const { action, rule } = stored
+  if (action === 'refresh' || action === 'remove') return []
+  const key = rowKey('recurringRule', rule.id)
+  return [{ key, name: rule.description, ...(reason ? { reason } : {}) }]
+}
+
+/**
+ * Forgets a refused change whose rule the server no longer has or, when that rule never got there,
+ * whose accounts or category. Any other refusal waits for the user's explicit retry.
+ */
+function abandonIfOrphaned(
+  view: DurableIntentView,
+): Effect.Effect<boolean, IntentionError, ClientRuntimeServices> {
+  return Effect.gen(function* () {
+    if (!needsExplicitRetry(view)) return false
+    const stored = decodeRequest(view.intent.payload)
+    if (!stored) return false
+    const { rule } = stored
+    const neverLanded = stored.action === 'create' && stepOf(view, RULE_STEP)?.state !== 'confirmed'
+    const syncStore = useSyncStore()
+    const complete = neverLanded
+      ? yield* hasTemplateReferences(rule)
+      : yield* syncStore.serverMayHaveEffect('recurringRule', rule.id)
+    if (complete) return false
+    return yield* syncStore.abandonIntentEffect(
+      view.intent.id,
+      lostWrite(stored, view.intent.failure),
+    )
   })
 }
 
@@ -792,7 +829,12 @@ function publishCalendarStep(
       yield* useSyncStore().completeIntentStepEffect(intentId, CALENDAR_STEP)
       return 'completed'
     }
-    const target = yield* resolveRuleTarget(stored.rule.id)
+    // Without the rule its own create left, only the server can tell that it was taken away since.
+    const target =
+      (yield* resolveRuleTarget(stored.rule.id)) ??
+      (stored.action === 'create'
+        ? { entityId: stored.rule.id, version: CREATED_VERSION }
+        : undefined)
     if (!target) return (yield* discardIfRuleGone(intentId, stored)) ? 'completed' : 'blocked'
     const patch = {
       lastExecutionDate: stored.calendar.lastExecutionDate,
@@ -883,7 +925,7 @@ function discardIfRuleGone(
       (data) => data.id === stored.rule.id,
     )
     if (queued) return false
-    yield* useSyncStore().discardIntentEffect(intentId)
+    yield* useSyncStore().abandonIntentEffect(intentId, lostWrite(stored, null))
     return true
   })
 }

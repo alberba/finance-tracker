@@ -474,4 +474,120 @@ describe('round trip: restaurar una copia con otro dispositivo en uso', () => {
     await waitForIntent(trip, ({ intent }) => intent.state === 'confirmed')
     expect(vi.mocked(fetch).mock.calls.length).toBeLessThan(20)
   })
+
+  describe('un cambio que depende de algo que la restauración se ha llevado se cierra', () => {
+    type Sent = { entityType: string; action: string }
+
+    /** Restores once the server is about to receive the command, and lets it arrive afterwards. */
+    async function restoreBefore(copy: string, sent: Sent, change: () => Promise<unknown>) {
+      const request = trip.holdSync((commands) =>
+        (commands as Sent[]).some(
+          ({ entityType, action }) => entityType === sent.entityType && action === sent.action,
+        ),
+      )
+      await change()
+      void trip.syncStore.syncNow()
+      await request.entered
+      await restore(copy)
+      request.release()
+    }
+
+    /** Nothing is left waiting, and `notice` is all that is said, also after reopening the app. */
+    async function expectClosed(notice: string): Promise<void> {
+      await vi.waitFor(async () => {
+        await trip.syncStore.syncNow()
+        expect(trip.syncStore.pendingCount).toBe(0)
+      })
+      expect(trip.syncStore.unsavedNotice).toBe(notice)
+      await trip.reload()
+      expect(trip.syncStore.failedIntentCount).toBe(0)
+      expect(trip.syncStore.unsavedNotice).toBe('')
+    }
+
+    const addGym = (categoryId = 'casa') =>
+      useRecurringStore().addRule({
+        type: 'expense',
+        accountId: 'banco',
+        categoryId,
+        description: 'Gimnasio',
+        amount: 30,
+        frequency: 'monthly',
+        interval: 1,
+        startDate: '2026-07-01',
+      })
+
+    it('una regla nueva se avisa, y el gasto de su pendiente confirmado se queda', async () => {
+      const copy = await exportCopy()
+      trip.setOffline(true)
+      await addGym()
+      const pending = useRecurringStore().openPendingMovements.find(
+        ({ description }) => description === 'Gimnasio',
+      )!
+      await useRecurringStore().confirmPending(pending.id)
+      trip.setOffline(false)
+      trip.loseNextResponse()
+      await trip.syncStore.syncNow()
+      await restore(copy)
+
+      await expectClosed('No se ha guardado un cambio: Gimnasio (entidad no encontrada).')
+      expect(listed(useFinancialStateStore().state)).toEqual(['Cine 50', 'Gimnasio 30', 'Súper 50'])
+    })
+
+    it('una regla nueva con una categoría que ya no está se avisa una vez, con sus vencimientos', async () => {
+      const copy = await exportCopy()
+      const category = await useSettingsStore().addCategory('expense', 'Piso')
+      await trip.reload()
+
+      await restoreBefore(copy, { entityType: 'recurringRule', action: 'create' }, () =>
+        addGym(category!.id),
+      )
+
+      await expectClosed(
+        'No se ha guardado una regla: Gimnasio (la categoría indicada no existe o no pertenece al usuario).',
+      )
+    })
+
+    it('una regla rechazada por otra causa sigue esperando a que la persona la reintente', async () => {
+      trip.setOffline(true)
+      await addGym()
+      const [{ command }] = (await trip.pending()) as Array<{ command: { commandId: string } }>
+      trip.rejectSyncCommand(command.commandId, 'Rechazada.')
+      trip.setOffline(false)
+      await trip.syncStore.syncNow()
+      await trip.syncStore.syncNow()
+      await trip.reboot()
+
+      expect(trip.syncStore.failedIntentCount).toBe(1)
+    })
+
+    it('borrar una regla que ya no está no deja nada pendiente ni que avisar', async () => {
+      const copy = await exportCopy()
+      await addGym()
+      const state = await trip.reload()
+      const { id } = state.recurringRules.find(({ description }) => description === 'Gimnasio')!
+
+      await restoreBefore(copy, { entityType: 'recurringRule', action: 'remove' }, () =>
+        useRecurringStore().removeRule(id),
+      )
+
+      await expectClosed('')
+    })
+
+    it('un pendiente confirmado con una categoría que ya no está vuelve a quedar abierto', async () => {
+      const copy = await exportCopy()
+      const category = await useSettingsStore().addCategory('expense', 'Piso')
+      await trip.reload()
+
+      await restoreBefore(copy, { entityType: 'transaction', action: 'create' }, () =>
+        useRecurringStore().confirmPending('alquiler-julio', { categoryId: category!.id }),
+      )
+
+      await expectClosed(
+        'No se ha guardado un movimiento: Alquiler (la categoría indicada no existe o no pertenece al usuario).',
+      )
+      expect(useRecurringStore().openPendingMovements.map(({ id }) => id)).toEqual([
+        'alquiler-julio',
+      ])
+    })
+  })
 })
