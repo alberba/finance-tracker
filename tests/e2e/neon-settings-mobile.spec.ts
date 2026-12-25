@@ -112,7 +112,8 @@ test('una regla de ahorro sin categorías crea la suya, que se gestiona en «Aho
   await expect(form).toBeHidden()
   await tracker.waitForSync()
   await tracker.reload()
-  await tracker.openSettings()
+  // A reload stays in the apartado of the address.
+  await section(page).getByRole('button', { name: 'Ajustes' }).click()
 
   await openPart(page, 'Categorías')
   const kinds = section(page).getByRole('group', { name: 'Tipo de categoría' })
@@ -141,7 +142,10 @@ test('vincula desde la hoja del activo la compra que está en otro instrumento',
   await expect(row).not.toContainText('Revisar')
 })
 
-test('«Editar categorías» abre su pantalla una sola vez', async ({ page, tracker }) => {
+test('un enlace abre su apartado, y «Atrás» y «Ajustes» deshacen el camino', async ({
+  page,
+  tracker,
+}) => {
   await editScenarioState(page, (state) => {
     state.categories = state.categories.filter(({ kind }) => kind !== 'saving')
     for (const tx of state.transactions) if (tx.type === 'saving') tx.categoryId = null
@@ -151,7 +155,17 @@ test('«Editar categorías» abre su pantalla una sola vez', async ({ page, trac
   await page.getByRole('button', { name: 'Ver el año' }).click()
   await page.getByRole('button', { name: 'Ahorro', exact: true }).click()
   await page.getByRole('button', { name: 'Editar categorías' }).click()
-  await expect(title('Categorías')).toBeVisible()
+  await expect(title('Categorías')).toBeFocused()
+  await page.goBack()
+  await expect(tracker.section('budget')).toBeVisible()
+
+  await page.goto('/configuracion#conexiones')
+  await expect(title('Conexiones')).toBeVisible()
+  await section(page).getByRole('button', { name: 'Ajustes' }).click()
+  await expect(title('Configuración')).toBeFocused()
+  await openPart(page, 'Cuentas')
+  await page.goBack()
+  await expect(title('Configuración')).toBeFocused()
 
   await tracker.openTransactions()
   await tracker.openSettings()

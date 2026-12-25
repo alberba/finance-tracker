@@ -34,7 +34,6 @@ export const useUiStore = defineStore('ui', () => {
   const ui = reactive<UiState>(createDefaultUiState())
   /** Página montada por el shell: una sección normal o «Mis reportes» (#340). */
   const page = ref<'section' | 'reports'>('section')
-  const settingsTab = ref('accounts')
   /** The setup wizard (#452) is on screen. */
   const setupOpen = ref(false)
   /** Whether the wizard opens on this visit is decided: until then the tour waits. */
@@ -55,7 +54,6 @@ export const useUiStore = defineStore('ui', () => {
   return {
     ui,
     page,
-    settingsTab,
     setupOpen,
     setupSettled,
     tourOpen,
