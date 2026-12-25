@@ -415,18 +415,6 @@ async function listTwrLiquidityAccountsByUserSql(
   return db.select().from(twrLiquidityAccounts).where(eq(twrLiquidityAccounts.userId, userId))
 }
 
-async function getTwrLiquidityAccountSql(
-  db: Db,
-  userId: string,
-  id: string,
-): Promise<TwrLiquidityAccountRow | undefined> {
-  const [row] = await db
-    .select()
-    .from(twrLiquidityAccounts)
-    .where(and(eq(twrLiquidityAccounts.id, id), eq(twrLiquidityAccounts.userId, userId)))
-  return row
-}
-
 async function createTwrLiquidityAccountSql(
   db: Db,
   userId: string,
@@ -523,7 +511,6 @@ export const updateCategory = lift(updateCategorySql)
 export const removeCategory = lift(removeCategorySql)
 export const bulkInsertCategories = lift(bulkInsertCategoriesSql)
 export const listTwrLiquidityAccountsByUser = lift(listTwrLiquidityAccountsByUserSql)
-export const getTwrLiquidityAccount = lift(getTwrLiquidityAccountSql)
 export const createTwrLiquidityAccount = lift(createTwrLiquidityAccountSql)
 export const bulkInsertTwrLiquidityAccounts = lift(bulkInsertTwrLiquidityAccountsSql)
 export const replaceTwrLiquidityAccounts = lift(replaceTwrLiquidityAccountsSql)

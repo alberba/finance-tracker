@@ -122,7 +122,7 @@ describe("accounts repository", () => {
   });
 
   describe("twr liquidity accounts", () => {
-    it("supports CRUD, FK violation, and cross-user isolation", async () => {
+    it("creates and lists, with FK violation and cross-user isolation", async () => {
       const { db } = testDb;
       const userA = await seedUser(db);
       const userB = await seedUser(db);
@@ -133,11 +133,11 @@ describe("accounts repository", () => {
         openingBalance: 0,
       }));
 
-      const created = await runWithDb(db, accountsRepo.createTwrLiquidityAccount(userA.id, {
+      await runWithDb(db, accountsRepo.createTwrLiquidityAccount(userA.id, {
         accountId: account.id,
         name: "Liquidez broker",
       }));
-      expect(await runWithDb(db, accountsRepo.getTwrLiquidityAccount(userB.id, created.id))).toBeUndefined();
+      expect(await runWithDb(db, accountsRepo.listTwrLiquidityAccountsByUser(userB.id))).toEqual([]);
       expect(await runWithDb(db, accountsRepo.listTwrLiquidityAccountsByUser(userA.id))).toHaveLength(1);
 
       await expect(
