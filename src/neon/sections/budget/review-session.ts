@@ -133,11 +133,6 @@ export function useReviewSession() {
     return decisions[category.categoryId]?.mode
   }
 
-  /** Takes a decision back, to decide again. */
-  function reopen(category: ReviewCategory): void {
-    decisions[category.categoryId] = undefined
-  }
-
   function isPressed(category: ReviewCategory, mode: DecisionMode): boolean {
     return modeOf(category) === mode
   }
@@ -214,7 +209,6 @@ export function useReviewSession() {
     pick,
     draftOf,
     setDraft,
-    reopen,
     isPressed,
     showAmount,
     apply,
