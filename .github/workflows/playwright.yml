@@ -40,7 +40,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
 
-  # Lint, types and Vitest share a runner: preparing one each cost more than running them.
+  # Lint, types, Vitest and the browser smoke share a runner: preparing one each cost more than running
+  # them, and the browsers wait most of the time. The smoke also makes the production build and applies
+  # the migrations to a new SQLite.
   checks:
     name: Checks
     needs: reuse
@@ -58,7 +60,21 @@ jobs:
         id: scope
         if: ${{ github.event_name == 'pull_request' }}
         run: echo "docs_only=$(bash .github/scripts/docs-only.sh)" >> "$GITHUB_OUTPUT"
+      # The same app and the same specs already passed in this PR or in main: the smoke is not repeated.
+      - name: Fingerprint of the app and its smoke
+        id: smoke
+        if: ${{ github.event_name == 'pull_request' && steps.scope.outputs.docs_only != 'true' }}
+        run: echo "key=smoke-$(node scripts/smoke-key.mjs)" >> "$GITHUB_OUTPUT"
+      - name: Look for a green smoke of the same app
+        id: passed
+        if: ${{ steps.smoke.outputs.key }}
+        uses: actions/cache/restore@v6
+        with:
+          path: .smoke-passed
+          key: ${{ steps.smoke.outputs.key }}
       - uses: ./.github/actions/setup
+        with:
+          playwright: ${{ steps.smoke.outputs.key && steps.passed.outputs.cache-hit != 'true' }}
       - name: Links and documented paths
         if: ${{ steps.scope.outputs.docs_only == 'true' }}
         run: |
@@ -74,9 +90,21 @@ jobs:
           key: checks-${{ runner.os }}-${{ hashFiles('bun.lock') }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: checks-${{ runner.os }}-${{ hashFiles('bun.lock') }}-
       # In a PR, Vitest runs what the change can break; the base was validated before.
-      - name: Lint, types and Vitest
+      - name: Lint, types, Vitest and smoke
         if: ${{ steps.scope.outputs.docs_only != 'true' }}
-        run: node scripts/gate.mjs --parallel ${{ github.event_name == 'pull_request' && '--since=HEAD^1' || '' }}
+        run: node scripts/gate.mjs --parallel $SINCE $SMOKE
+        env:
+          SINCE: ${{ github.event_name == 'pull_request' && '--since=HEAD^1' || '' }}
+          SMOKE: ${{ steps.smoke.outputs.key && steps.passed.outputs.cache-hit != 'true' && '--smoke' || '' }}
+      - name: Mark the smoke as green
+        if: ${{ steps.smoke.outputs.key && steps.passed.outputs.cache-hit != 'true' }}
+        run: touch .smoke-passed
+      - name: Keep the mark
+        if: ${{ steps.smoke.outputs.key && steps.passed.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v6
+        with:
+          path: .smoke-passed
+          key: ${{ steps.smoke.outputs.key }}
       - name: Record the validated PR tree
         if: ${{ github.event_name == 'pull_request' && steps.scope.outputs.docs_only != 'true' }}
         run: git rev-parse 'HEAD^{tree}' > "$RUNNER_TEMP/validated-tree.txt"
@@ -87,36 +115,6 @@ jobs:
           name: validated-tree
           path: ${{ runner.temp }}/validated-tree.txt
           retention-days: 7
-
-  # Also the production build and the migrations over a new SQLite: the E2E server makes both.
-  smoke:
-    name: PR smoke E2E
-    if: ${{ github.event_name == 'pull_request' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v7
-      # The same app and the same specs already passed in this PR or in main: nothing to repeat.
-      - name: Look for a green run of the same app
-        id: key
-        run: echo "key=smoke-$(node scripts/smoke-key.mjs)" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache/restore@v6
-        id: passed
-        with:
-          path: .smoke-passed
-          key: ${{ steps.key.outputs.key }}
-      - uses: ./.github/actions/setup
-        if: ${{ steps.passed.outputs.cache-hit != 'true' }}
-        with:
-          playwright: true
-      - name: Run the smoke of the app, authentication and sync
-        if: ${{ steps.passed.outputs.cache-hit != 'true' }}
-        run: node scripts/smoke.mjs && touch .smoke-passed
-      - uses: actions/cache/save@v6
-        if: ${{ steps.passed.outputs.cache-hit != 'true' }}
-        with:
-          path: .smoke-passed
-          key: ${{ steps.key.outputs.key }}
       - name: Upload failure report
         if: failure()
         continue-on-error: true

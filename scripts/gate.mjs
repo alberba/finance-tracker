@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process'
 import { createWriteStream, mkdirSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { BUILD, SUITES } from './smoke.mjs'
 
 // `bun run gate`: las comprobaciones de CONTRIBUTING antes de abrir la PR. Las pesadas van de una en
 // una: juntas llegaban a 2,9 GB de memoria y dejaban sin CPU a los tests, que caducaban. Lint y tipos
@@ -21,8 +22,11 @@ const HEAVY = [
   ['test', 'bun', ['run', 'test']],
 ]
 // `--parallel` runs lint, types and tests at once, for a machine with nothing else to do (CI).
+// `--smoke` adds the browser smoke to them: it waits for pages most of the time and leaves its CPU to
+// the rest.
 // `--since=<commit>` runs only the tests that what changed since then can break.
 const PARALLEL = process.argv.includes('--parallel')
+const SMOKE = process.argv.includes('--smoke')
 const SINCE = process.argv.find((arg) => arg.startsWith('--since='))?.slice('--since='.length)
 if (SINCE) HEAVY.splice(-1, 1, ['test', 'node', ['scripts/test-affected.mjs', SINCE]])
 const LOGS = '.scratch/gate'
@@ -72,7 +76,20 @@ async function run() {
       for (const heavy of steps) results.push(await step(heavy))
     }
     const [lint, astro, types, test] = HEAVY
-    await (PARALLEL ? Promise.all([[lint], [astro, types], [test]].map(inOrder)) : inOrder(HEAVY))
+    if (!PARALLEL) await inOrder(HEAVY)
+    else {
+      await Promise.all([
+        inOrder([lint]),
+        inOrder([test]),
+        // The build writes the types of `.astro/` that the checkers read: they start after it.
+        inOrder(SMOKE ? [BUILD] : []).then(() =>
+          Promise.all([
+            inOrder([astro, types]),
+            ...(SMOKE ? SUITES.map((suite) => inOrder([suite])) : []),
+          ]),
+        ),
+      ])
+    }
   }
   const failed = results.filter((result) => !result.ok)
   for (const { name, log } of failed) {
