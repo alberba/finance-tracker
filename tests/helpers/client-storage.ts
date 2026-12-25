@@ -27,7 +27,6 @@ export type {
 } from '../../src/lib/client/outbox'
 export type { IntentCommandOutcome } from '../../src/lib/client/durable-intents'
 export type { MovementPublicationInput } from '../../src/lib/client/movement-publication'
-export type { EncryptedPayload } from '../../src/lib/client/crypto'
 export { InvalidCommandError } from '../../src/lib/client/outbox'
 
 export function runWithStorage<A, E>(
@@ -231,16 +230,7 @@ export const discardDurableIntent = (
 export const countDurableWork = (storage: ClientStorageHandles) =>
   runWithStorage(storage, durableIntents.countDurableWork())
 
-// -- crypto and wipe -----------------------------------------------------------
-
-export const getOrCreateEncryptionKey = (userId: string) =>
-  Effect.runPromise(crypto.getOrCreateEncryptionKey(userId))
-
-export const encryptText = (key: CryptoKey, plaintext: string) =>
-  Effect.runPromise(crypto.encryptText(key, plaintext))
-
-export const decryptText = (key: CryptoKey, payload: crypto.EncryptedPayload) =>
-  Effect.runPromise(crypto.decryptText(key, payload))
+// -- wipe -----------------------------------------------------------------------
 
 export const wipeEncryptionKey = (userId: string) =>
   Effect.runPromise(crypto.wipeEncryptionKey(userId))

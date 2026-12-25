@@ -1,7 +1,7 @@
 /**
  * Full client-storage wipe — logout must leave nothing recoverable
  * for the identity that just signed out: cached entities, the outbox, and
- * the non-extractable encryption key all live in separate IndexedDB
+ * the key database of older builds all live in separate IndexedDB
  * databases, so all three need deleting, plus the market data and the `ETag`
  * remembered in `localStorage`.
  *
