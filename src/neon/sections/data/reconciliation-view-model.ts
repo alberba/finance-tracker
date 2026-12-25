@@ -11,7 +11,7 @@ import type {
   ReconciliationReviewDecision,
   ProviderOperation,
 } from '../../../lib/integration-types'
-import { mergedDescription } from '../../../domain/reconciliation'
+import { mergedDescription, RECONCILIATION_REASONS } from '../../../domain/reconciliation'
 import type { ReconciliationProposal } from '../../../domain/reconciliation/types'
 import type { State } from '../../../scripts/types'
 import { providerDisplayName } from '../../providers'
@@ -40,7 +40,8 @@ export interface ReconciliationReviewView {
   providerName: string
   title: string
   dateLabel: string
-  reason: string
+  /** Why it waits; null when it was a match and no candidate is left. */
+  reason: string | null
   fields: ReconciliationFieldView[]
   externalId: string
   candidates: ReconciliationCandidateView[]
@@ -174,6 +175,14 @@ function operationFields(
   return fields
 }
 
+const MATCH_REASONS: readonly string[] = Object.values(RECONCILIATION_REASONS)
+
+/** The reason is stored when the operation arrives; its candidates may have been linked since. */
+function reviewReason({ reason, proposals }: ReconciliationReview): string | null {
+  if (!reason) return 'Operación pendiente de revisión.'
+  return proposals.length === 0 && MATCH_REASONS.includes(reason) ? null : reason
+}
+
 function candidateView(
   proposal: ReconciliationProposal,
   operation: ProviderOperation,
@@ -243,7 +252,7 @@ export function reconciliationReviewViews(
       providerName: providerDisplayName(operation.provider),
       title: `${side} ${symbol}`,
       dateLabel: operationDateLabel(operation),
-      reason: review.reason ?? 'Operación pendiente de revisión.',
+      reason: reviewReason(review),
       fields: operationFields(operation, state),
       externalId: operation.externalId,
       candidates: review.proposals.map((proposal) => candidateView(proposal, operation, state)),

@@ -178,7 +178,9 @@ function keepBoth(event: MouseEvent, movementId: string): Promise<void> {
             review.dateLabel
           }}</span>
         </header>
-        <p class="text-loss text-note font-bold" data-reconciliation-reason>{{ review.reason }}</p>
+        <p v-if="review.reason" class="text-loss text-note font-bold" data-reconciliation-reason>
+          {{ review.reason }}
+        </p>
         <dl class="text-note gap-x-group gap-y-bond grid grid-cols-[auto_minmax(0,1fr)]">
           <template v-for="field in review.fields" :key="field.label">
             <dt class="text-muted">{{ field.label }}</dt>
