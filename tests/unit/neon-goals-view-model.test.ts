@@ -204,6 +204,9 @@ describe('selected goal', () => {
     )
     expect(selectedGoal(trip, 100, NOW).action).toMatchObject({ amount: 500 })
     expect(selectedGoal(trip, 500, NOW)).toMatchObject({ late: true, action: null })
+    // It reads «500 €» too.
+    expect(selectedGoal(trip, 499.6, NOW).action).toBeNull()
+    expect(selectedGoal(trip, 500.4, NOW).action).toBeNull()
   })
 
   it('keeps the top of the slider within the monthly maximum', () => {

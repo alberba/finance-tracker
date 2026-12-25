@@ -217,7 +217,10 @@ export function selectedGoal(plan: GoalPlan, monthly: number, date: Date): Selec
   const reading = goalReading(result)
   const needed = result.needed
   const off =
-    needed !== null && !result.met && monthly !== needed && (reading.late || monthly > needed)
+    needed !== null &&
+    !result.met &&
+    Math.round(monthly) !== needed &&
+    (reading.late || monthly > needed)
   return {
     ...reading,
     monthly: wholeEuros(monthly),
