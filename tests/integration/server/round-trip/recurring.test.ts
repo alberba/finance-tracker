@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useFinancialStateStore } from '../../../../src/stores/financial-state'
 import { useMovementsStore } from '../../../../src/stores/movements'
 import { useRecurringStore } from '../../../../src/stores/recurring'
@@ -213,6 +213,66 @@ describe('round trip: recurring rules and pending movements', () => {
     const reloaded = await trip.reload()
     expect(dueDates(reloaded)).toEqual(['2026-02-01', '2026-03-01'])
     expect(reloaded.recurringRules[0].nextOccurrenceDate).toBe('2026-04-01')
+  })
+
+  describe('con la app abierta al llegar el día', () => {
+    const april = (state: State) =>
+      state.pendingMovements.filter((item) => item.occurrenceDate === '2026-04-01')
+
+    beforeEach(async () => {
+      vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-03-31T10:00:00Z') })
+      trip = await startRoundTrip((db, userId) => seedRentPending(db, userId, 'cash-rent'))
+      await useRecurringStore().refreshPending()
+      await trip.reload()
+      expect(april(useFinancialStateStore().state)).toEqual([])
+      vi.setSystemTime(new Date('2026-04-01T10:00:00Z'))
+    })
+
+    it('la regla que vence crea su pendiente sin recargar, una sola vez', async () => {
+      await trip!.syncStore.syncNow()
+      expect(april(useFinancialStateStore().state)).toMatchObject([{ status: 'pending' }])
+      await trip!.syncStore.syncNow()
+      expect(april(await trip!.reload())).toHaveLength(1)
+    })
+
+    it('no repite el que otro dispositivo ya creó y saltó', async () => {
+      await runWithDb(trip!.testDb.db, materializeDueOccurrences(trip!.userId))
+      const created = (
+        await runWithDb(trip!.testDb.db, pendingMovements.listByUser(trip!.userId))
+      ).find((row) => row.dueDate === '2026-04-01')!
+      await trip!.asOtherDevice([
+        {
+          commandId: 'otro-salta',
+          action: 'update',
+          entityType: 'pendingMovement',
+          entityId: created.id,
+          baseVersion: created.version,
+          patch: { status: 'skipped' },
+        },
+      ])
+
+      const sent = trip!.commandBatches().length
+      await trip!.syncStore.syncNow()
+      expect(april(await trip!.reload())).toMatchObject([{ id: created.id, status: 'skipped' }])
+      expect(trip!.commandBatches()).toHaveLength(sent)
+    })
+
+    it('la que otro dispositivo pausó no crea nada', async () => {
+      const [rule] = useFinancialStateStore().state.recurringRules
+      await trip!.asOtherDevice([
+        {
+          commandId: 'otro-pausa',
+          action: 'update',
+          entityType: 'recurringRule',
+          entityId: rule.id,
+          baseVersion: rule.version,
+          patch: { status: 'paused' },
+        },
+      ])
+
+      await trip!.syncStore.syncNow()
+      expect(april(await trip!.reload())).toEqual([])
+    })
   })
 
   it('keeps a pending accounting month through sync and into the confirmed movement (#573)', async () => {

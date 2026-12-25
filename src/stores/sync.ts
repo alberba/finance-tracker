@@ -424,6 +424,8 @@ export const useSyncStore = defineStore('sync', () => {
   let advancesDue = false
   /** The day whose due charges are already made: with the app open, the next one brings its own. */
   let chargedOn = ''
+  /** The same for the rules. Opening the app generates its own once it has loaded (`app.ts`). */
+  let rulesRefreshedOn = ''
   let stopConnection: (() => void) | null = null
   let recheckingSession = false
 
@@ -970,6 +972,7 @@ export const useSyncStore = defineStore('sync', () => {
         advancesDue = false
         yield* refreshLoadedSubscriptions(readModel)
       }
+      if (readModel && rulesRefreshedOn !== todayISO()) yield* refreshLoadedRules()
     })
   }
 
@@ -1087,6 +1090,7 @@ export const useSyncStore = defineStore('sync', () => {
       // server-confirmed resolution before publishing their movement (#658).
       await run(resumeIntents({ publishPendingConfirmations: false }))
       installConnectionWatcher()
+      rulesRefreshedOn = todayISO()
       await syncNow({ full: true })
       initialized = true
     })()
@@ -1197,6 +1201,16 @@ export const useSyncStore = defineStore('sync', () => {
         useMovementsStore(ownPinia).refreshSubscriptions(recoveredSubscriptionIds, droppedAdvances),
       )
       chargedOn = day
+    })
+  }
+
+  /** Generates the occurrences that fell due since the last time. */
+  function refreshLoadedRules(): SyncEffect<void> {
+    return Effect.gen(function* () {
+      const day = todayISO()
+      const { useRecurringStore } = yield* Effect.promise(() => import('./recurring'))
+      yield* Effect.promise(() => useRecurringStore(ownPinia).refreshPending())
+      rulesRefreshedOn = day
     })
   }
 
