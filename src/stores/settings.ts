@@ -268,7 +268,10 @@ export const useSettingsStore = defineStore('settings', () => {
       if (field === 'name') {
         item.name = value
       } else {
-        item.openingBalance = financialStateStore.roundAmount(parseFloatSafe(value, 0))
+        item.openingBalance = financialStateStore.roundAmount(
+          parseFloatSafe(value, 0),
+          item.openingBalance,
+        )
       }
 
       if (item.kind === 'investment') {
@@ -296,6 +299,7 @@ export const useSettingsStore = defineStore('settings', () => {
       item.name = trimmedName
       item.openingBalance = financialStateStore.roundAmount(
         Number.isFinite(openingBalance) ? openingBalance : 0,
+        item.openingBalance,
       )
       if (item.kind === 'investment') {
         createdCategories = syncInvestmentCategoriesWithAssets(draft)

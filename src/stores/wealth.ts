@@ -51,15 +51,18 @@ export const useWealthStore = defineStore('wealth', () => {
     const targetMonth = month ?? ui.snapshotMonth
     const targetYear = year ?? financialStateStore.state.year
 
-    const edits = written.map((edit) => ({
-      ...edit,
-      value: edit.value === null ? null : financialStateStore.roundAmount(edit.value),
-    }))
     const known = wealthSnapshotOf(
       financialStateStore.state.wealthSnapshots,
       targetYear,
       targetMonth,
     )
+    const edits = written.map((edit) => ({
+      ...edit,
+      value:
+        edit.value === null
+          ? null
+          : financialStateStore.roundAmount(edit.value, known?.balances[edit.id]),
+    }))
     const changes = edits.filter(({ id, value }) => value !== (known?.balances[id] ?? null))
     let snapshotId = ''
     financialStateStore.commitState((draft) => {

@@ -50,7 +50,8 @@ export const useBudgetStore = defineStore('budget', () => {
     month: Month,
     value: number,
   ): Promise<boolean> {
-    const cell = { categoryId, year, month, amount: financialStateStore.roundAmount(value) }
+    const saved = plannedAmount(financialStateStore.state.budgetCells, categoryId, year, month)
+    const cell = { categoryId, year, month, amount: financialStateStore.roundAmount(value, saved) }
     financialStateStore.commitState((draft) => {
       draft.budgetCells = upsertBudgetCell(draft.budgetCells, cell)
     })
@@ -81,8 +82,9 @@ export const useBudgetStore = defineStore('budget', () => {
     financialStateStore.commitState((draft) => {
       for (const { categoryId, plan } of plans) {
         for (const month of ALL_MONTHS) {
-          const amount = financialStateStore.roundAmount(atMonth(plan, month) ?? 0)
-          if (plannedAmount(draft.budgetCells, categoryId, year, month) === amount) continue
+          const planned = plannedAmount(draft.budgetCells, categoryId, year, month)
+          const amount = financialStateStore.roundAmount(atMonth(plan, month) ?? 0, planned)
+          if (planned === amount) continue
           const cell = { categoryId, year, month, amount }
           draft.budgetCells = upsertBudgetCell(draft.budgetCells, cell)
           cells.push(cell)

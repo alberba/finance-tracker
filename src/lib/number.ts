@@ -1,5 +1,6 @@
+/** 15 digits drop the binary error of a product: 0.1 × 41.05 is 4.105, not 4.10499…. */
 export function round2(value: unknown): number {
-  return Math.round(Number(value || 0) * 100) / 100
+  return Math.round(Number((Number(value || 0) * 100).toPrecision(15))) / 100
 }
 
 /** Rounds to the 8 decimals a crypto unit carries. */

@@ -981,7 +981,7 @@ export const useMovementsStore = defineStore('movements', () => {
     const seen = financialStateStore.subscriptions.find((item) => item.id === id)
     if (!seen) return refuseDeleted()
     const name = input.name.trim()
-    const amount = financialStateStore.roundAmount(input.amount)
+    const amount = financialStateStore.roundAmount(input.amount, seen.amount)
     if (
       !name ||
       amount <= 0 ||

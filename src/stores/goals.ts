@@ -31,12 +31,16 @@ export const useGoalsStore = defineStore('goals', () => {
   /** Deadline and monthly amount as given, rounded; what the input leaves out stays out. */
   function savingGoalPlan(
     input: SavingGoalInput,
+    saved?: Goal,
   ): Pick<Goal, 'targetYear' | 'targetMonth' | 'monthlyAmount'> {
     return {
       ...(input.targetYear !== undefined && { targetYear: Math.trunc(input.targetYear) }),
       ...(input.targetMonth !== undefined && { targetMonth: Math.trunc(input.targetMonth) }),
       ...(input.monthlyAmount !== undefined && {
-        monthlyAmount: financialStateStore.roundAmount(Math.max(input.monthlyAmount, 0)),
+        monthlyAmount: financialStateStore.roundAmount(
+          Math.max(input.monthlyAmount, 0),
+          saved?.monthlyAmount,
+        ),
       }),
     }
   }
@@ -52,7 +56,7 @@ export const useGoalsStore = defineStore('goals', () => {
       Boolean(input.name.trim()) &&
       (Boolean(newCategoryName?.trim()) || savingCategoryExists(input.categoryId)) &&
       Number.isFinite(input.targetAmount) &&
-      input.targetAmount > 0
+      financialStateStore.roundAmount(input.targetAmount) > 0
     )
   }
 
@@ -126,8 +130,8 @@ export const useGoalsStore = defineStore('goals', () => {
       if (!goal) return
       goal.name = input.name.trim()
       goal.categoryId = input.categoryId
-      goal.targetAmount = financialStateStore.roundAmount(input.targetAmount)
-      Object.assign(goal, savingGoalPlan(input))
+      goal.targetAmount = financialStateStore.roundAmount(input.targetAmount, goal.targetAmount)
+      Object.assign(goal, savingGoalPlan(input, goal))
     })
     return confirmSaved(publishShownGoal(id, publishSavingGoalUpdate(known)), {
       saved: 'Objetivo de ahorro guardado.',
@@ -146,7 +150,10 @@ export const useGoalsStore = defineStore('goals', () => {
       for (const goal of draft.goals) {
         const amount = amounts[goal.id]
         if (amount !== undefined && Number.isFinite(amount)) {
-          goal.monthlyAmount = financialStateStore.roundAmount(Math.max(amount, 0))
+          goal.monthlyAmount = financialStateStore.roundAmount(
+            Math.max(amount, 0),
+            goal.monthlyAmount,
+          )
           affectedIds.add(goal.id)
         }
       }
