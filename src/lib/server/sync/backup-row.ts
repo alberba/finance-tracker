@@ -18,6 +18,7 @@ import {
   normalizeSymbol,
 } from '../../../domain/investment/symbol-matching'
 import { isInvestmentSide, type InstrumentType } from '../../../scripts/types'
+import { isValidISODate } from '../../../scripts/utils'
 import { nestOperation } from '../../operation'
 import {
   entityRowValidators,
@@ -76,6 +77,57 @@ export function asRows(value: unknown): BackupRow[] {
 
 export function isObject(value: unknown): value is BackupRow {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value)
+}
+
+const NUMBER_FIELDS = [
+  'amount',
+  'openingBalance',
+  'balance',
+  'syncedAmount',
+  'targetAmount',
+  'monthlyAmount',
+  'portfolioValue',
+  'flow',
+  'units',
+  'unitPrice',
+  'fee',
+  'year',
+  'month',
+  'targetYear',
+  'targetMonth',
+]
+const DATE_FIELDS = [
+  'date',
+  'startDate',
+  'endDate',
+  'nextChargeDate',
+  'subscriptionChargeDate',
+  'lastExecutionDate',
+  'nextRunDate',
+  'dueDate',
+  'portfolioDate',
+  'snapshotDate',
+  'contributionDate',
+]
+const NESTED_LISTS = ['allocations', 'balances']
+
+/**
+ * Whether every figure a row carries is a number and every date is on the
+ * calendar: decoding would turn `"40"` into 0 and keep `2026-13-45`. An absent
+ * or empty field passes, as old backups leave the optional ones out. Not for
+ * the read-only integration rows, whose decimals travel as text.
+ */
+export function hasUsableValues(row: BackupRow): boolean {
+  const given = (field: string) => row[field] !== undefined && row[field] !== null
+  return (
+    NUMBER_FIELDS.every((field) => !given(field) || Number.isFinite(row[field])) &&
+    DATE_FIELDS.every(
+      (field) =>
+        !given(field) || row[field] === '' || isValidISODate(String(row[field]).slice(0, 10)),
+    ) &&
+    NESTED_LISTS.every((field) => !given(field) || Array.isArray(row[field])) &&
+    (!isObject(row.operation) || hasUsableValues(row.operation))
+  )
 }
 
 export function optionalString(value: unknown): string | null {

@@ -109,6 +109,7 @@ import {
   asRows,
   decodeBackupInstrumentId,
   decodeBackupOperation,
+  hasUsableValues,
   instrumentTypeOf,
   isFlagSet,
   isObject,
@@ -1698,7 +1699,7 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
           flow: optionalNumber(row.flow),
           allocations: asRows(row.allocations).flatMap((allocation) => {
             const accountId = refs.optionalId('account', allocation.accountId)
-            if (accountId === undefined) {
+            if (accountId === undefined || !hasUsableValues(allocation)) {
               refs.skipped('contributionAllocations')
               return []
             }
@@ -2026,7 +2027,7 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
           month: numberOr(row.month, 1),
           balances: asRows(row.balances).flatMap((balance) => {
             const accountId = refs.optionalId('account', balance.accountId)
-            if (accountId === undefined) {
+            if (accountId === undefined || !hasUsableValues(balance)) {
               refs.skipped('snapshotBalances')
               return []
             }

@@ -817,6 +817,12 @@ describe('GET /api/data/export + POST /api/data/import', () => {
     ['wealthSnapshots', { month: 0 }],
     ['wealthSnapshots', { month: 13 }],
     ['providerOperations', { quantity: 'mucho' }],
+    ['transactions', { amount: '40' }],
+    ['transactions', { date: '2026-13-45' }],
+    ['transactions', { operation: { symbol: 'VWCE', side: 'buy', units: '2', unitPrice: 100 } }],
+    ['subscriptions', { nextChargeDate: '2026-02-30' }],
+    ['goals', { monthlyAmount: '40' }],
+    ['wealthSnapshots', { balances: { accountId: 'broker', balance: 40 } }],
   ])(
     'omite la fila de %s con %o y el resto de la copia se puede cargar',
     async (collection, invalid) => {
@@ -842,6 +848,78 @@ describe('GET /api/data/export + POST /api/data/import', () => {
       expect(loaded[collection as 'accounts']).toHaveLength(rows.length - 1)
     },
   )
+
+  it('un saldo o un reparto que no es un número se cuenta como saltado, no entra como 0', async () => {
+    const { POST } = await import('../../../../src/pages/api/data/import')
+    const url = new URL('https://example.test/api/data/import')
+    const response = await POST({
+      request: postJson(url.href, {
+        accounts: ['broker', 'plan'].map((id) => ({ id, name: id, kind: 'investment' })),
+        contributions: [
+          {
+            date: '2026-03-01',
+            amount: 100,
+            allocations: [
+              { accountId: 'broker', amount: 60 },
+              { accountId: 'plan', amount: '40' },
+            ],
+          },
+        ],
+        wealthSnapshots: [
+          {
+            snapshotDate: '2026-03-31',
+            year: 2026,
+            month: 3,
+            balances: [
+              { accountId: 'broker', balance: 60 },
+              { accountId: 'plan', balance: '40' },
+            ],
+          },
+        ],
+      }),
+      locals: { principal },
+      url,
+    } as never)
+
+    expect((await response.json()).skipped).toEqual({
+      contributionAllocations: 1,
+      snapshotBalances: 1,
+    })
+    const loaded = await loadBootstrap(testDb.db, principal.userId)
+    expect(loaded.contributions[0].allocations).toMatchObject([{ amount: 60 }])
+    expect(loaded.wealthSnapshots[0].balances).toMatchObject([{ balance: 60 }])
+  })
+
+  it('una copia antigua con los importes y fechas opcionales vacíos o ausentes entra entera', async () => {
+    const { POST } = await import('../../../../src/pages/api/data/import')
+    const url = new URL('https://example.test/api/data/import')
+    const response = await POST({
+      request: postJson(url.href, {
+        accounts: [{ id: 'cuenta', name: 'Corriente', kind: 'cash' }],
+        categories: null,
+        recurringRules: [
+          {
+            name: 'Alquiler',
+            type: 'expense',
+            amount: 700,
+            startDate: '',
+            endDate: null,
+            fee: null,
+          },
+        ],
+        goals: [{ key: 'short', name: 'Colchón', targetAmount: 1000, monthlyAmount: null }],
+        contributions: [{ date: '2026-03-01T10:00:00.000Z', amount: 100, flow: null }],
+        wealthSnapshots: [{ snapshotDate: '2026-03-31', year: 2026, month: 3, balances: null }],
+      }),
+      locals: { principal },
+      url,
+    } as never)
+
+    expect(await response.json()).toMatchObject({
+      imported: { accounts: 1, recurringRules: 1, goals: 1, contributions: 1, wealthSnapshots: 1 },
+      skipped: {},
+    })
+  })
 
   it.each([
     ['a la regla', 'recurring_rules', 'recurringRules'],
@@ -1303,7 +1381,17 @@ describe('GET /api/data/export + POST /api/data/import', () => {
       },
       'La copia tiene una fila no válida en patrimonio (2026-03-31): Está repetida o le falta un dato obligatorio. No se ha importado nada.',
     ],
-  ])('con %s dice qué fila falla y conserva los datos de antes', async (_, invalid, error) => {
+    [
+      'movimientos que no son una lista',
+      { transactions: { a: 1 } },
+      'La copia no se puede leer: «transactions» debería ser una lista. No se ha importado nada.',
+    ],
+    [
+      'cuentas de liquidez que no son una lista',
+      { twrLiquidityAccounts: 'broker' },
+      'La copia no se puede leer: «twrLiquidityAccounts» debería ser una lista. No se ha importado nada.',
+    ],
+  ])('con %s dice qué falla y conserva los datos de antes', async (_, invalid, error) => {
     await seedFullDataset(testDb.db, principal.userId)
     const { GET } = await import('../../../../src/pages/api/data/export')
     const exportData = async () =>

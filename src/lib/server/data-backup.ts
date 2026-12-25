@@ -27,6 +27,7 @@ import {
 import { READ_ONLY_ENTITY_REGISTRY, SYNC_ENTITY_REGISTRY } from './sync/entity-registry'
 import {
   asRows,
+  hasUsableValues,
   instrumentTypeOf,
   isObject,
   isReadableRow,
@@ -121,6 +122,15 @@ const COLLECTION_LABEL: Record<ReadModelEntityType, string> = {
   movementLink: 'vínculos de una integración',
 }
 
+/** Every key of the backup that carries a list of rows. */
+const BACKUP_COLLECTIONS: readonly string[] = [
+  ...SYNC_ENTITY_TYPES.map((entityType) => SYNC_ENTITY_REGISTRY[entityType].collection),
+  ...READ_ONLY_ENTITY_TYPES.map((entityType) => READ_ONLY_ENTITY_REGISTRY[entityType].collection),
+  'instruments',
+  'twrLiquidityAccounts',
+  'stockeventsCashMappings',
+]
+
 /** The backup cannot be restored as it is; the caller's transaction must not keep anything of it. */
 export class InvalidBackupError extends Error {}
 
@@ -166,8 +176,9 @@ async function restoreRows<A>(
  * keeping a dangling link. A row whose referenced parent was not in the
  * backup (or itself failed to import) is skipped and reported under
  * `skipped`, rather than failing the whole import, and so is a row the
- * bootstrap could not read back (an unknown `kind`, month 13); a fulfilled occurrence
- * survives even when its rule was already deleted (#656).
+ * bootstrap could not read back (an unknown `kind`, month 13) or whose figures
+ * or dates are not such (`hasUsableValues`); a fulfilled occurrence survives
+ * even when its rule was already deleted (#656).
  *
  * A readable row that breaks a rule of its repository (a saving into an
  * account that is now an investment one) is not skipped: the whole import is
@@ -192,6 +203,14 @@ export async function restoreBackup(
   body: Row,
   { replace }: { replace: boolean },
 ): Promise<ImportSummary> {
+  // Read as empty, it would leave its rows out without a word.
+  const notAList = BACKUP_COLLECTIONS.find(
+    (collection) => body[collection] != null && !Array.isArray(body[collection]),
+  )
+  if (notAList) {
+    throw new InvalidBackupError(`La copia no se puede leer: «${notAList}» debería ser una lista.`)
+  }
+
   // An operation with an unknown side cannot be imported or skipped
   // silently (#623): the movement would vanish from the backup. The whole
   // import is rejected before anything is written, with the side named.
@@ -297,7 +316,7 @@ export async function restoreBackup(
       bump(imported, collection)
     }
     for (const row of asRows(body[collection])) {
-      const input = await runServer(tx, backup.decode(row, refs))
+      const input = hasUsableValues(row) ? await runServer(tx, backup.decode(row, refs)) : null
       if (!input || !isReadableRow(entityType, input)) {
         bump(skipped, collection)
       } else if (backup.restoreMany) {
