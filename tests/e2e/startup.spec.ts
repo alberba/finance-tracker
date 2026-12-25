@@ -56,3 +56,27 @@ test('sin copia local y con el servidor caído, no parece una cuenta vacía y se
     await context.close()
   }
 })
+
+test.describe('sin service worker ni secciones precargadas', () => {
+  test.use({ serviceWorkers: 'block' })
+
+  test('una sección que no se pudo descargar lo dice y «Reintentar» la abre', async ({
+    page,
+    tracker,
+    context,
+  }) => {
+    // Data Saver: nothing is downloaded before it is opened.
+    await page.addInitScript(() =>
+      Object.defineProperty(navigator, 'connection', { value: { saveData: true } }),
+    )
+    await tracker.goto()
+    await context.setOffline(true)
+    await page.locator('#nav-tabs [data-section="budget"]:visible').click()
+    const failure = tracker.loadError('No se ha podido abrir esta sección.')
+    await expect(failure).toBeVisible()
+
+    await context.setOffline(false)
+    await failure.getByRole('button', { name: 'Reintentar' }).click()
+    await expect(tracker.budgetSection).toBeVisible()
+  })
+})

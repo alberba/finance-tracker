@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, onMounted, ref, watch } from 'vue'
-import type { Component } from 'vue'
+import { computed, defineAsyncComponent, h, onMounted, ref, watch } from 'vue'
+import type { AsyncComponentLoader, Component } from 'vue'
 
 import { useFinanceReady } from '../../composables/useFinanceReady'
 import { useUserTheme } from '../../composables/useNeonTheme'
@@ -18,17 +18,30 @@ import NeonReportLauncher from '../layout/NeonReportLauncher.vue'
 import NeonSetup from '../onboarding/NeonSetup.vue'
 import NeonTour from '../onboarding/NeonTour.vue'
 
-const ReportsPage = defineAsyncComponent(reportsLoader)
+/** A page mounted again downloads its code again, if it had failed. */
+const attempt = ref(0)
+const PageError = () =>
+  h(NeonLoadError, {
+    message: 'No se ha podido abrir esta sección.',
+    onRetry: () => {
+      moved = true
+      attempt.value += 1
+    },
+  })
+const lazyPage = (loader: AsyncComponentLoader) =>
+  defineAsyncComponent({ loader, errorComponent: PageError })
+
+const ReportsPage = lazyPage(reportsLoader)
 
 const sectionComponents = {
-  dashboard: defineAsyncComponent(sectionLoaders.dashboard),
-  transactions: defineAsyncComponent(sectionLoaders.transactions),
-  budget: defineAsyncComponent(sectionLoaders.budget),
-  wealth: defineAsyncComponent(sectionLoaders.wealth),
-  investment: defineAsyncComponent(sectionLoaders.investment),
-  goals: defineAsyncComponent(sectionLoaders.goals),
-  settings: defineAsyncComponent(sectionLoaders.settings),
-  data: defineAsyncComponent(sectionLoaders.data),
+  dashboard: lazyPage(sectionLoaders.dashboard),
+  transactions: lazyPage(sectionLoaders.transactions),
+  budget: lazyPage(sectionLoaders.budget),
+  wealth: lazyPage(sectionLoaders.wealth),
+  investment: lazyPage(sectionLoaders.investment),
+  goals: lazyPage(sectionLoaders.goals),
+  settings: lazyPage(sectionLoaders.settings),
+  data: lazyPage(sectionLoaders.data),
 } satisfies Record<SectionId, Component>
 
 const props = withDefaults(
@@ -153,7 +166,7 @@ async function retryData(): Promise<void> {
     <NeonSetup />
     <NeonTour />
     <!-- «Mis reportes» reads nothing of the financial data: it does not wait for it. -->
-    <ReportsPage v-if="isReportsPage" @vue:mounted="onPageMounted" />
+    <ReportsPage v-if="isReportsPage" :key="attempt" @vue:mounted="onPageMounted" />
     <template v-else-if="!canShow" />
     <NeonLoadError
       v-else-if="loadFailed"
@@ -164,7 +177,7 @@ async function retryData(): Promise<void> {
     <component
       :is="activeSectionComponent"
       v-else
-      :key="currentSection"
+      :key="`${currentSection}-${attempt}`"
       :is-active="true"
       @vue:mounted="onPageMounted"
     />
