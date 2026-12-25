@@ -138,6 +138,14 @@ export function currencySymbol(currency: string): string {
   return symbol
 }
 
+/** "euros", "dólares estadounidenses": the currency in running text; the code itself when it has no name. */
+export function currencyName(currency: string): string {
+  const code = currency.toUpperCase()
+  const options = { style: 'currency', currency: code, currencyDisplay: 'name' } as const
+  const parts = cachedFormatter(options)?.formatToParts(0)
+  return parts?.find((part) => part.type === 'currency')?.value ?? code
+}
+
 /** "18.420 €": a whole amount with its currency. */
 export function formatWholeMoney(value: number, currency: string): string {
   return `${formatWholeAmount(value)}${NBSP}${currencySymbol(currency)}`

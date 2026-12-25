@@ -306,6 +306,7 @@ function movementDataFromExternalRecord(
       units,
       unitPrice,
       fee,
+      currency,
     })
     const local = localDateTimeFromInstant(operation.executedAt, operation.timeZone)
     return {
