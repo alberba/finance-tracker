@@ -1,0 +1,459 @@
+import 'fake-indexeddb/auto'
+import { Effect } from 'effect'
+import { setActivePinia } from 'pinia'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+
+import { createTestPinia } from '../../helpers/pinia'
+import { InvalidCommandError } from '../../../src/lib/client/outbox'
+import { nothingToSend } from '../../../src/lib/client/unsaved-rows'
+import { useBudgetStore } from '../../../src/stores/budget'
+import { useFinancialStateStore } from '../../../src/stores/financial-state'
+import { useGoalsStore } from '../../../src/stores/goals'
+import { useMovementsStore } from '../../../src/stores/movements'
+import { useSettingsStore } from '../../../src/stores/settings'
+import { useStockEventsStore } from '../../../src/stores/stockevents'
+import { useSyncStore } from '../../../src/stores/sync'
+import { useWealthStore } from '../../../src/stores/wealth'
+
+const SUBSCRIPTION = {
+  id: 'cine',
+  name: 'Cine',
+  amount: 10,
+  currency: 'EUR',
+  accountId: 'nomina',
+  categoryId: 'ocio',
+  frequency: 'monthly',
+  startDate: '2026-01-15',
+  nextChargeDate: '2026-04-15',
+  isActive: true,
+  version: 1,
+}
+
+const BOOTSTRAP = {
+  revision: 1,
+  settings: null,
+  accounts: [{ id: 'nomina', name: 'Nómina', kind: 'cash', openingBalance: 10, version: 1 }],
+  twrLiquidityAccounts: [],
+  categories: [
+    { id: 'ocio', name: 'Ocio', kind: 'expense', sortOrder: 0, version: 1 },
+    { id: 'coche', name: 'Coche', kind: 'saving', sortOrder: 0, version: 1 },
+  ],
+  instruments: [],
+  userInstruments: [],
+  transactions: [],
+  subscriptions: [SUBSCRIPTION],
+  recurringRules: [],
+  pendingMovements: [],
+  budgetEntries: [
+    {
+      id: 'b1',
+      categoryId: 'ocio',
+      year: 2026,
+      month: 1,
+      amount: 100,
+      currency: 'EUR',
+      version: 1,
+    },
+  ],
+  goals: [
+    {
+      id: 'g1',
+      key: 'saving:g1',
+      name: 'Coche',
+      categoryId: 'coche',
+      targetAmount: 900,
+      currency: 'EUR',
+      version: 1,
+    },
+  ],
+  contributions: [],
+  wealthSnapshots: [],
+  stockeventsSymbolMappings: [],
+  stockeventsCashSyncEntries: [],
+  integrationConnections: [],
+  providerOperations: [],
+  movementLinks: [],
+}
+
+let users = 0
+let toasts: string[]
+
+beforeEach(async () => {
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 2, 20) })
+  setActivePinia(createTestPinia())
+  toasts = []
+  vi.stubGlobal('navigator', { onLine: true })
+  const toast = {
+    dataset: {},
+    hasAttribute: () => false,
+    set textContent(message: string) {
+      toasts.push(message)
+    },
+  }
+  vi.stubGlobal('document', {
+    getElementById: () => toast,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  })
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string) => {
+      if (url === '/api/bootstrap') return Response.json(BOOTSTRAP)
+      if (url.startsWith('/api/changes')) return Response.json({ revision: 1, changes: [] })
+      throw new TypeError('sin red')
+    }),
+  )
+  await useSyncStore().init(`user-actions-not-saved-${(users += 1)}`)
+  expect(useFinancialStateStore().state.goals).toHaveLength(1)
+})
+
+afterEach(async () => {
+  vi.restoreAllMocks()
+  await useSyncStore().dispose()
+  vi.unstubAllGlobals()
+  vi.useRealTimers()
+})
+
+/** From now on the queue takes no write, as with a full disk. */
+function breakQueue(): void {
+  const { transaction } = IDBDatabase.prototype
+  vi.spyOn(IDBDatabase.prototype, 'transaction').mockImplementation(function (
+    this: IDBDatabase,
+    stores,
+    mode,
+  ) {
+    if (mode === 'readwrite' && this.name.includes('outbox'))
+      throw new DOMException('Sin espacio', 'QuotaExceededError')
+    return transaction.call(this, stores, mode)
+  })
+}
+
+const shown = () => structuredClone(useFinancialStateStore().state)
+
+const goal = { name: 'Moto', categoryId: 'coche', targetAmount: 3000 }
+const subscription = {
+  name: 'Teatro',
+  amount: 20,
+  accountId: 'nomina',
+  categoryId: 'ocio',
+  frequency: 'monthly' as const,
+}
+const GOAL = 'No se pudo guardar el objetivo. Inténtalo de nuevo.'
+const SUBSCRIPTION_NOT_SAVED = 'No se pudo guardar la suscripción. Inténtalo de nuevo.'
+
+const ACTIONS: Array<[string, () => Promise<boolean>, string]> = [
+  [
+    'guardar un plan de presupuesto',
+    () => useBudgetStore().saveBudgetPlan('ocio', 2026, Array(12).fill(200)),
+    'No se pudo guardar el presupuesto. Inténtalo de nuevo.',
+  ],
+  [
+    'editar un mes del presupuesto',
+    () => useBudgetStore().updateBudgetValue('ocio', 2026, 2, 200),
+    'No se pudo guardar el presupuesto. Inténtalo de nuevo.',
+  ],
+  [
+    'crear un objetivo con su categoría',
+    () => useGoalsStore().addSavingGoal({ ...goal, newCategoryName: 'Moto' }),
+    GOAL,
+  ],
+  ['editar un objetivo', () => useGoalsStore().updateSavingGoal('g1', goal), GOAL],
+  [
+    'repartir el ahorro',
+    () => useGoalsStore().setSavingGoalMonthlyAmounts({ g1: 50 }),
+    'No se pudo guardar la aportación. Inténtalo de nuevo.',
+  ],
+  [
+    'eliminar un objetivo',
+    () => useGoalsStore().removeSavingGoal('g1'),
+    'No se pudo eliminar el objetivo. Inténtalo de nuevo.',
+  ],
+  [
+    'activar Stock Events',
+    () => useStockEventsStore().setEnabled(true),
+    'No se pudo guardar. Inténtalo de nuevo.',
+  ],
+  [
+    'mover el efectivo en Stock Events',
+    () => useStockEventsStore().setTradesToCash(true),
+    'No se pudo guardar. Inténtalo de nuevo.',
+  ],
+  [
+    'crear una suscripción ya cobrada',
+    () => useMovementsStore().addSubscription({ ...subscription, firstChargeDate: '2026-03-15' }),
+    SUBSCRIPTION_NOT_SAVED,
+  ],
+  [
+    'editar una suscripción',
+    () =>
+      useMovementsStore().updateSubscription('cine', {
+        ...subscription,
+        nextChargeDate: '2026-04-20',
+      }),
+    SUBSCRIPTION_NOT_SAVED,
+  ],
+  [
+    'pausar una suscripción',
+    () => useMovementsStore().setSubscriptionActive('cine', false),
+    SUBSCRIPTION_NOT_SAVED,
+  ],
+  [
+    'eliminar una suscripción',
+    () => useMovementsStore().deleteSubscription('cine'),
+    'No se pudo eliminar la suscripción. Inténtalo de nuevo.',
+  ],
+  [
+    'cerrar el mes de Patrimonio',
+    () => useWealthStore().saveSnapshot([{ id: 'nomina', value: 99 }], { month: 2 }),
+    'No se pudo guardar el mes. Inténtalo de nuevo.',
+  ],
+]
+
+it.each(ACTIONS)(
+  '%s sin poder guardarlo avisa y deja lo que había',
+  async (_action, act, notice) => {
+    const before = shown()
+    breakQueue()
+
+    expect(await act()).toBe(false)
+
+    expect(shown()).toEqual(before)
+    expect(toasts.at(-1)).toBe(notice)
+  },
+)
+
+it.each(ACTIONS)(
+  '%s sin almacenamiento avisa de que no se guarda',
+  async (_action, act, notice) => {
+    const state = shown()
+    await useSyncStore().dispose()
+    setActivePinia(createTestPinia())
+    useFinancialStateStore().replaceState(state)
+    vi.spyOn(IDBFactory.prototype, 'open').mockImplementation(() => {
+      throw new DOMException('Sin acceso', 'SecurityError')
+    })
+    await expect(useSyncStore().init('sin-almacenamiento')).rejects.toThrow()
+
+    expect(await act()).toBe(false)
+
+    expect(toasts.at(-1)).toBe(notice)
+  },
+)
+
+/** Only this entity's writes meet `before`; the rest reach the queue. */
+function interceptQueue(entityType: string, before: () => Effect.Effect<null>): void {
+  const sync = useSyncStore()
+  const enqueue = sync.enqueueCommandEffect
+  vi.spyOn(sync, 'enqueueCommandEffect').mockImplementation((command) =>
+    'entityType' in command && command.entityType === entityType ? before() : enqueue(command),
+  )
+}
+
+it('si falla solo la categoría nueva, el objetivo tampoco se guarda', async () => {
+  const before = shown()
+  interceptQueue('category', () => Effect.succeed(null))
+
+  expect(await useGoalsStore().addSavingGoal({ ...goal, newCategoryName: 'Moto' })).toBe(false)
+
+  expect(shown()).toEqual(before)
+  expect(await useSyncStore().listPending()).toEqual([])
+})
+
+it('un mes que aún espera su turno sigue en pantalla si falla otro cambio', async () => {
+  let release = (): void => {}
+  const waiting = new Promise<null>((resolve) => (release = () => resolve(null)))
+  interceptQueue('account', () => Effect.promise(() => waiting))
+  void useSettingsStore().addEntity('cash', 'Ahorro', '0')
+  const accountId = useFinancialStateStore().cashAccounts.find(({ name }) => name === 'Ahorro')!.id
+  const closed = useWealthStore().saveSnapshot([{ id: accountId, value: 99 }], { month: 2 })
+
+  await useSyncStore().repaintSaved()
+
+  expect(shown().wealthSnapshots).toMatchObject([{ month: 2, balances: { [accountId]: 99 } }])
+  release()
+  expect(await closed).toBe(true)
+})
+
+const pending = () => useSyncStore().listPending()
+
+const editedGoal = (changes: object = {}) =>
+  useGoalsStore().updateSavingGoal('g1', { ...goal, ...changes })
+const editedSubscription = (changes: object = {}) =>
+  useMovementsStore().updateSubscription('cine', {
+    ...subscription,
+    nextChargeDate: '2026-04-20',
+    ...changes,
+  })
+const closedMonth = (value = 99, filled?: true) =>
+  useWealthStore().saveSnapshot([{ id: 'nomina', value, filled }], { month: 2 })
+
+it.each<[string, () => Promise<boolean>, string]>([
+  ['un objetivo', editedGoal, 'Objetivo de ahorro guardado.'],
+  [
+    'el reparto del ahorro',
+    () => useGoalsStore().setSavingGoalMonthlyAmounts({ g1: 50 }),
+    'Aportación guardada.',
+  ],
+  ['una suscripción', editedSubscription, 'Suscripción actualizada.'],
+  [
+    'una suscripción pausada',
+    () => useMovementsStore().setSubscriptionActive('cine', false),
+    'Suscripción pausada.',
+  ],
+  ['un mes de Patrimonio', closedMonth, 'Snapshot de febrero guardado.'],
+])(
+  'volver a guardar %s sin cambiar nada dice guardado y no envía nada',
+  async (_row, act, saved) => {
+    expect(await act()).toBe(true)
+    const [before, sent] = [shown(), await pending()]
+    expect(sent).not.toEqual([])
+    toasts.length = 0
+    breakQueue()
+
+    expect(await act()).toBe(true)
+
+    expect(toasts).toEqual([saved])
+    expect(shown()).toEqual(before)
+    expect(await pending()).toEqual(sent)
+  },
+)
+
+it.each<[string, () => Promise<boolean>, () => Promise<boolean>, string]>([
+  ['un objetivo', editedGoal, () => editedGoal({ targetAmount: 5000 }), GOAL],
+  [
+    'una suscripción',
+    editedSubscription,
+    () => editedSubscription({ amount: 35 }),
+    SUBSCRIPTION_NOT_SAVED,
+  ],
+  [
+    'un mes de Patrimonio',
+    closedMonth,
+    () => closedMonth(120),
+    'No se pudo guardar el mes. Inténtalo de nuevo.',
+  ],
+])(
+  'cambiar un solo campo de %s sin poder guardarlo vuelve a la edición anterior',
+  async (_row, first, second, notice) => {
+    await first()
+    const [before, sent] = [shown(), await pending()]
+    breakQueue()
+
+    expect(await second()).toBe(false)
+
+    expect(shown()).toEqual(before)
+    expect(await pending()).toEqual(sent)
+    expect(toasts.at(-1)).toBe(notice)
+  },
+)
+
+it('un mes cerrado con el saldo que rellenó la app tampoco se da por guardado si no se guarda', async () => {
+  const before = shown()
+  breakQueue()
+
+  expect(await closedMonth(10, true)).toBe(false)
+
+  expect(shown()).toEqual(before)
+  expect(toasts.at(-1)).toBe('No se pudo guardar el mes. Inténtalo de nuevo.')
+})
+
+it('si no se guarda el avance de una suscripción cobrada, avisa', async () => {
+  vi.setSystemTime(new Date(2026, 3, 16))
+  interceptQueue('subscription', () => Effect.succeed(null))
+
+  await useMovementsStore().refreshSubscriptions()
+
+  expect(await pending()).toMatchObject([{ command: { entityType: 'transaction' } }])
+  expect(toasts).toEqual([SUBSCRIPTION_NOT_SAVED])
+})
+
+it.each<[string, () => Promise<boolean>, () => Promise<boolean>, () => object[], object]>([
+  [
+    'una suscripción',
+    () => useMovementsStore().setSubscriptionActive('cine', false),
+    () => editedSubscription({ name: 'Circo' }),
+    () => shown().subscriptions,
+    { id: 'cine', name: 'Circo', active: true },
+  ],
+  [
+    'un mes de Patrimonio',
+    () => closedMonth(120),
+    () => useWealthStore().saveSnapshot([{ id: 'ahorro', value: 7 }], { month: 2 }),
+    () => shown().wealthSnapshots,
+    { month: 2, balances: { nomina: 99, ahorro: 7 } },
+  ],
+])(
+  'si falla la primera de dos ediciones seguidas de %s, solo queda en pantalla la segunda',
+  async (_row, first, second, rows, expected) => {
+    await closedMonth()
+    vi.spyOn(useSyncStore(), 'enqueueCommandEffect').mockReturnValueOnce(Effect.succeed(null))
+    vi.spyOn(useSyncStore(), 'mergeIntoPendingCreateEffect').mockReturnValueOnce(
+      Effect.fail(new InvalidCommandError([])),
+    )
+
+    expect(await Promise.all([first(), second()])).toEqual([false, true])
+
+    await vi.waitFor(() => expect(rows()).toMatchObject([expected]))
+  },
+)
+
+const renamedAccount = () => useSettingsStore().saveEntity('nomina', 'Nómina nueva', 10)
+
+it.each<[string, () => Promise<boolean>]>([
+  ['un objetivo', editedGoal],
+  ['el reparto del ahorro', () => useGoalsStore().setSavingGoalMonthlyAmounts({ g1: 50 })],
+  ['una suscripción', editedSubscription],
+  ['un mes de Patrimonio', closedMonth],
+  ['una cuenta', renamedAccount],
+  ['el tipo de una cuenta', () => useSettingsStore().changeEntityKind('nomina', 'investment')],
+])('repetir la edición de %s mientras se escribe no dice guardado si falla', async (_row, act) => {
+  const before = shown()
+  breakQueue()
+
+  expect(await Promise.all([act(), act()])).toEqual([false, false])
+
+  await vi.waitFor(() => expect(shown()).toEqual(before))
+  expect(toasts.filter((toast) => /guardad[oa]\.|actualizad[oa]\./.test(toast))).toEqual([])
+})
+
+it('repetir una edición que sí se guarda dice guardado y la envía una vez', async () => {
+  expect(await Promise.all([editedGoal(), editedGoal()])).toEqual([true, true])
+
+  expect(await pending()).toHaveLength(1)
+})
+
+it('lo que falló sigue sin darse por guardado aunque otra edición posterior sí se guarde', async () => {
+  const sync = useSyncStore()
+  let release = (): void => {}
+  const landing = new Promise<boolean>((resolve) => (release = () => resolve(true)))
+  const failed = sync.queueShown('goals', ['g1'], async () => false)
+  const later = sync.queueShown('goals', ['g1'], () => landing)
+  expect(await failed).toBe(false)
+
+  const repeated = sync.publishShown('goals', ['g1'], nothingToSend('g1'), false)
+  release()
+
+  expect(await Promise.all([later, repeated])).toEqual([true, false])
+})
+
+it('la edición que llega mientras se lee lo guardado no deja en pantalla la que falló', async () => {
+  vi.spyOn(useSyncStore(), 'enqueueCommandEffect').mockReturnValueOnce(Effect.succeed(null))
+  const paused = useMovementsStore().setSubscriptionActive('cine', false)
+  let renamed: Promise<boolean> | undefined
+  const { transaction } = IDBDatabase.prototype
+  vi.spyOn(IDBDatabase.prototype, 'transaction').mockImplementation(function (
+    this: IDBDatabase,
+    stores,
+    mode,
+  ) {
+    if (this.name.includes('outbox')) renamed ??= editedSubscription({ name: 'Circo' })
+    return transaction.call(this, stores, mode)
+  })
+
+  expect(await paused).toBe(false)
+
+  expect(await renamed).toBe(true)
+  await vi.waitFor(() =>
+    expect(shown().subscriptions).toMatchObject([{ name: 'Circo', active: true }]),
+  )
+})

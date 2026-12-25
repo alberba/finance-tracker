@@ -120,16 +120,17 @@ export function usePrepareSession() {
     drafts.value = next
   }
 
-  function save(): void {
+  async function save(): Promise<void> {
     if (!target.value) return
     const { year, month } = target.value
     const withRepeat = repeat.value && month < 12
-    budgetStore.saveBudgetPlans(
+    const saved = await budgetStore.saveBudgetPlans(
       plansToSave(targetView.value, groups.value, values.value, month, withRepeat),
       year,
       // What another device already put in the new year stays, as when copying the plan.
       { onlyIfMissing: year !== view.value.year },
     )
+    if (!saved) return
     const summary = savedSummary(month, withRepeat)
     confirmation.value = `${summary}.`
     screens.prepared = { month, summary }

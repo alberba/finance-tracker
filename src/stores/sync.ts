@@ -123,6 +123,8 @@ import { noteBootstrapEtag, takeEarlyBootstrap } from '../lib/client/early-boots
 import { forgetMarket, recallQuotes, type RememberedQuote } from '../lib/client/market-memory'
 import { wipeAllClientData } from '../lib/client/wipe'
 import { budgetCellKey } from '../lib/budget-cells'
+import { snapshotMonthKey } from '../lib/wealth-snapshots'
+import { UnsavedRows } from '../lib/client/unsaved-rows'
 import { quoteSourceKey } from '../domain/investment/symbol-matching'
 import { byDateThenId, useFinancialStateStore } from './financial-state'
 import {
@@ -260,15 +262,19 @@ type ShownCollection =
   | 'instruments'
   | 'subscriptions'
   | 'transactions'
+  | 'wealthSnapshots'
 type ShownRows = {
   collection: ShownCollection
-  /** Row ids; for a budget cell, its natural key. */
+  /** Row ids; for a budget cell or a month's balances, its natural key. */
   ids: ReadonlySet<string>
   /** Settles once the write is in the outbox, or could not be. */
   landed: Promise<unknown>
+  /** Its rows that were not saved, by this write or by an earlier one it found on its way. */
+  unsaved: Promise<ReadonlySet<string>>
 }
 
 function shownRowId(row: State[ShownCollection][number]): string {
+  if ('balances' in row) return snapshotMonthKey(row.year, row.month)
   return 'categoryId' in row && 'year' in row
     ? budgetCellKey(row.categoryId, row.year, row.month)
     : row.id
@@ -505,20 +511,29 @@ export const useSyncStore = defineStore('sync', () => {
    * first waits for what it references (an account, a category, an instrument) and is built from
    * the State, so a render that lands in between (the answer to an earlier command, another
    * device's change) must leave those rows as they are. Writes of the same row reach the outbox
-   * in the order they were made: each waits for the earlier ones still on their way.
+   * in the order they were made: each waits for the earlier ones still on their way, and learns
+   * which of its rows those left unsaved (`write` answers `false` when it was not saved).
    */
   async function queueShown<A>(
     collection: ShownCollection,
     ids: readonly string[],
-    write: () => Promise<A>,
+    write: (unsaved: ReadonlySet<string>) => Promise<A>,
   ): Promise<A> {
     const earlier = [...unqueuedRows].filter(
       (rows) => rows.collection === collection && ids.some((id) => rows.ids.has(id)),
     )
-    const landed = earlier.length
-      ? Promise.allSettled(earlier.map((rows) => rows.landed)).then(write)
-      : write()
-    const shown = { collection, ids: new Set(ids), landed }
+    const before = Promise.all(earlier.map((rows) => rows.unsaved)).then(
+      (rows) => new Set(rows.flatMap((unsaved) => [...unsaved])),
+    )
+    const landed = earlier.length ? before.then(write) : write(new Set())
+    const unsaved = Promise.all([
+      before,
+      landed.then(
+        (result) => result === false,
+        () => true,
+      ),
+    ]).then(([rows, failed]) => (failed ? new Set([...rows, ...ids]) : rows))
+    const shown = { collection, ids: new Set(ids), landed, unsaved }
     unqueuedRows.add(shown)
     try {
       return await landed
@@ -534,7 +549,9 @@ export const useSyncStore = defineStore('sync', () => {
     effect: Effect.Effect<A, E, ClientRuntimeServices>,
     fallback: A,
   ): Promise<A> {
-    return queueShown(collection, ids, () => runIntention(effect, fallback))
+    return queueShown(collection, ids, (unsaved) =>
+      runIntention(effect.pipe(Effect.provideService(UnsavedRows, unsaved)), fallback),
+    )
   }
 
   function identityHeaders(): Record<string, string> {
@@ -594,8 +611,12 @@ export const useSyncStore = defineStore('sync', () => {
    * Puts back on screen what is saved, after a change that could not be: the read model and the
    * queue, without that change but with later ones still on their way. A page that loaded nothing
    * goes back to what it showed then, plus whatever its queue holds.
+   *
+   * A row with a later change on its way stays as shown, and that change carries only its own
+   * fields: once queued, a second pass takes the lost one off the screen.
    */
   async function repaintSaved(): Promise<void> {
+    const onTheirWay = new Set(unqueuedRows)
     try {
       if (readModel) return await runEffect(renderReadModel())
       const unloaded = shownUnloaded
@@ -611,6 +632,11 @@ export const useSyncStore = defineStore('sync', () => {
       )
     } catch (error) {
       lastError.value = errorMessage(error, 'No se pudo leer lo guardado.')
+    } finally {
+      // Also those that arrived while the queue was being read.
+      for (const rows of unqueuedRows) onTheirWay.add(rows)
+      if (onTheirWay.size)
+        void Promise.allSettled([...onTheirWay].map(({ landed }) => landed)).then(repaintSaved)
     }
   }
 
@@ -1184,12 +1210,15 @@ export const useSyncStore = defineStore('sync', () => {
     })
   }
 
-  /** Queues creates and edits together, all or none (`enqueueAll`), then attempts a flush. */
+  /**
+   * Queues creates and edits together, all or none (`enqueueAll`), then attempts a flush. Not ready
+   * it succeeds with `false`: nothing was queued.
+   */
   function enqueueAllEffect(
     commands: readonly OutboxCommandInput[],
-  ): SyncEffect<void, InvalidCommandError | ClientStorageError> {
+  ): SyncEffect<boolean, InvalidCommandError | ClientStorageError> {
     return Effect.gen(function* () {
-      if (!isReady()) return
+      if (!isReady()) return false
       yield* enqueueAll(commands, ({ entityType, data }) => {
         const key = NATURAL_KEYS[entityType]
         const rows = (readModel?.[SYNC_COLLECTIONS[entityType]] ?? []) as unknown as Array<
@@ -1202,6 +1231,7 @@ export const useSyncStore = defineStore('sync', () => {
         Effect.orElseSucceed(() => pendingCount.value),
       )
       if (!isLocalDemo()) void syncNow()
+      return true
     })
   }
 
@@ -2425,20 +2455,12 @@ export const useSyncStore = defineStore('sync', () => {
     entityType: SyncEntityType,
     matches: PendingCreateMatch,
     patch: Record<string, unknown>,
-  ): SyncEffect<boolean, ClientStorageError> {
+  ): SyncEffect<boolean, ClientStorageError | InvalidCommandError> {
     return Effect.gen(function* () {
       if (!isReady()) return false
       const pending = yield* findPendingCreate(entityType, matches)
       if (!pending) return false
-      const surface = (error: unknown) =>
-        Effect.sync(() => {
-          surfaceEnqueueError(error)
-          return true
-        })
-      return yield* amendPendingCreate(pending.seq, patch).pipe(
-        Effect.catchTag('InvalidCommandError', surface),
-        Effect.catchTag('ClientStorageError', surface),
-      )
+      return yield* amendPendingCreate(pending.seq, patch)
     })
   }
 
@@ -2451,11 +2473,10 @@ export const useSyncStore = defineStore('sync', () => {
    *
    * `amendPendingCreate` validates the merged payload per entity (issue
    * #138) and leaves the still-queued create untouched if it doesn't match
-   * — surfaced the same visible way `enqueueCommand` surfaces a bad command,
-   * never thrown. A pending create counts as "found" either way: returning
-   * `false` here would make `syncUpsert`'s caller fall through to
-   * `syncCreate` and enqueue a *second*, duplicate create for the same
-   * entity.
+   * or cannot be written. That fails, and `runIntention` shows it and counts
+   * the edit as not saved: returning `false` here would make
+   * `syncUpsertByKey` fall through to `syncCreate` and enqueue a *second*,
+   * duplicate create for the same entity.
    */
   async function mergeIntoPendingCreate(
     entityType: SyncEntityType,

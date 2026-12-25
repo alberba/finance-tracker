@@ -53,8 +53,8 @@ const closing = computed(() =>
     : null,
 )
 // Accepting and undoing swap the card for the other one, and its button goes with it.
-function settle(act: () => void): void {
-  act()
+async function settle(act: () => Promise<void>): Promise<void> {
+  await act()
   void nextTick(() => recoverFocus())
 }
 const reviewed = computed(() => (review.applied.value ? screens.reviewed : null))

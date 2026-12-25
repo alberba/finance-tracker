@@ -10,7 +10,9 @@ import {
   syncUpsertByKey,
   type IntentionError,
 } from './command-mapping'
+import { snapshotMonthKey } from '../wealth-snapshots'
 import type { ClientRuntimeServices } from './runtime'
+import { nothingToSend } from './unsaved-rows'
 
 /**
  * Publishes the balances of `edits` for the live snapshot with this id, as a domain intention
@@ -19,17 +21,18 @@ import type { ClientRuntimeServices } from './runtime'
  * id, and later saves change that same row. While this device does not know it landed it is found by
  * its month, not by its id: another device may have saved that month first, and then the row keeps
  * the other's. The year and month travel on the snapshot itself, never the active year. A referenced
- * account create still landing in this tab's queue is awaited so FIFO keeps the order.
+ * account create still landing in this tab's queue is awaited so FIFO keeps the order. False when it was not queued.
  */
 export function publishWealthSnapshotSave(
   id: string,
   edits: readonly SnapshotCommitEdit[],
   known: WealthSnapshot | null,
-): Effect.Effect<void, IntentionError, ClientRuntimeServices> {
+): Effect.Effect<boolean, IntentionError, ClientRuntimeServices> {
   return Effect.gen(function* () {
     const snapshot = liveSnapshot(id)
-    if (!snapshot) return
+    if (!snapshot) return true
     const { version, year, month } = snapshot
+    if (known && !edits.length) return yield* nothingToSend(snapshotMonthKey(year, month))
     const { currency } = useFinancialStateStore().state
     const balanceChanges: BalanceChange[] = edits.map((edit) => ({
       accountId: edit.id,
@@ -41,15 +44,14 @@ export function publishWealthSnapshotSave(
     const key = { snapshotDate: `${year}-${String(month).padStart(2, '0')}-01`, year, month }
     if (!known) {
       const balances = applyBalanceChanges([], balanceChanges)
-      yield* syncCreate('wealthSnapshot', id, { ...key, balances })
-      return
+      return yield* syncCreate('wealthSnapshot', id, { ...key, balances })
     }
     const balances = Object.entries(snapshot.balances).map(([accountId, balance]) => ({
       accountId,
       balance,
       currency,
     }))
-    yield* syncUpsertByKey(
+    return yield* syncUpsertByKey(
       'wealthSnapshot',
       typeof version === 'number' ? { id, version } : null,
       (row) => row.year === year && row.month === month,

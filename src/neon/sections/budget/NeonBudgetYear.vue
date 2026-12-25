@@ -111,11 +111,11 @@ function move(direction: -1 | 1): void {
   cursor.value = moveCursor(view.value, cursor.value, direction)
 }
 
-function updateCell(categoryId: string, month: Month, value: number): void {
-  if (needsCategories.value) return
+async function updateCell(categoryId: string, month: Month, value: number): Promise<boolean> {
+  if (needsCategories.value) return true
   const row = current.value.rows.find((candidate) => candidate.categoryId === categoryId)
-  if (row && !isChange(atMonth(row.cells, month).planned, value)) return
-  budgetStore.updateBudgetValue(categoryId, viewModel.value.year, month, value)
+  if (row && !isChange(atMonth(row.cells, month).planned, value)) return true
+  return budgetStore.updateBudgetValue(categoryId, viewModel.value.year, month, value)
 }
 
 function openPlan(categoryId: string): void {
@@ -124,11 +124,9 @@ function openPlan(categoryId: string): void {
   planOpen.value = true
 }
 
-function savePlan(plan: number[]): void {
-  if (planCategoryId.value && !needsCategories.value) {
-    budgetStore.saveBudgetPlan(planCategoryId.value, viewModel.value.year, plan)
-  }
-  planOpen.value = false
+async function savePlan(plan: number[]): Promise<boolean> {
+  if (!planCategoryId.value || needsCategories.value) return true
+  return budgetStore.saveBudgetPlan(planCategoryId.value, viewModel.value.year, plan)
 }
 </script>
 
@@ -302,8 +300,8 @@ function savePlan(plan: number[]): void {
           :type="type"
           :month="cursor.month"
           :list="monthList"
+          :update="updateCell"
           @plan="openPlan"
-          @update="updateCell"
         />
         <NeonBudgetYearGrid
           v-else
@@ -311,8 +309,8 @@ function savePlan(plan: number[]): void {
           :type="type"
           :view="view"
           :grid="grid"
+          :update="updateCell"
           @plan="openPlan"
-          @update="updateCell"
         />
       </template>
     </div>
@@ -323,7 +321,7 @@ function savePlan(plan: number[]): void {
       :row="planRow"
       :year="viewModel.year"
       :current-month="viewModel.currentMonth"
-      @save="savePlan"
+      :save="savePlan"
     />
   </div>
 </template>

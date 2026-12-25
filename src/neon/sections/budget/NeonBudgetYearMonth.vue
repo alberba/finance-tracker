@@ -18,17 +18,21 @@ import NeonScrollArea from '../../ui/NeonScrollArea.vue'
 
 // «Mes» of «El año»: one row per category with what was recorded, its bar, the
 // plan (a click turns it into a field) and what is left or over.
-const props = defineProps<{ type: BudgetType; month: Month; list: MonthList }>()
-const emit = defineEmits<{
-  plan: [categoryId: string]
-  update: [categoryId: string, month: Month, value: number]
+const props = defineProps<{
+  type: BudgetType
+  month: Month
+  list: MonthList
+  /** Saves one month of a category; false when it was not saved. */
+  update: (categoryId: string, month: Month, value: number) => Promise<boolean>
 }>()
+const emit = defineEmits<{ plan: [categoryId: string] }>()
 
 const editing = ref<string | null>(null)
 
-function save(categoryId: string, value: number): void {
-  editing.value = null
-  emit('update', categoryId, props.month, value)
+async function save(categoryId: string, value: number): Promise<boolean> {
+  const saved = await props.update(categoryId, props.month, value)
+  if (saved && editing.value === categoryId) editing.value = null
+  return saved
 }
 
 // Same columns in the header, every row and the total.
@@ -89,7 +93,7 @@ function toneClass(tone: 'gain' | 'loss' | null): string {
                 :plan="line.plan"
                 :label="line.editLabel"
                 :save-label="saveLabel(line.category, month)"
-                @save="(value) => save(line.categoryId, value)"
+                :save="(value) => save(line.categoryId, value)"
                 @cancel="editing = null"
               />
               <button

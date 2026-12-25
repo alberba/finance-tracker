@@ -85,9 +85,8 @@ function barClass(kind: 'over' | 'closed' | 'normal'): string {
   return kind === 'over' ? 'bg-loss' : kind === 'closed' ? 'bg-soft' : 'bg-neutral-bar'
 }
 
-function apply(): void {
-  review.apply()
-  screens.go('month')
+async function apply(): Promise<void> {
+  if (await review.apply()) screens.go('month')
 }
 
 function accept(category: ReviewCategory): void {
