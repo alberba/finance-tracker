@@ -24,7 +24,8 @@
 - Where am I, is this worktree's dev server up, how do I log in: `bun run dev:status` (read-only;
   the SessionStart hook prints it). Never start dev in the main checkout from a worktree session.
 - See a UI change: `bun run shot <ruta…>` (1512 and 390 px, demo data, `--account` or `--empty` for a
-  user with no data, dark theme, no entry animation; starts, and stops, this worktree's server if needed) writes
+  user with no data, dark theme, no entry animation; without a dev server it serves the build the E2E
+  share; ask for every route in one call) writes
   PNGs to `.scratch/shots/`. For a sheet or dialog, open it with `--click "<button name>"` or
   repeatable `--step` (`click:<nombre>`, `drag:x1,y1>x2,y2`, `wait:<ms>`); for interaction evidence
   record `--video captures/x.webm` (recipe in [dev-local](docs/operations/dev-local.md#evidencia-visual-antes-y-despues)).
