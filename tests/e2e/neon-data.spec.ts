@@ -249,7 +249,7 @@ test.describe('Datos', () => {
           ? route.abort('connectionreset')
           : route.fulfill({ status: 502, contentType: 'text/html', body: '<h1>502</h1>' }))
       })
-      await section(page).getByRole('button', { name: 'Sustituir mis datos' }).click()
+      await section(page).getByRole('button', { name: 'Sustituir mis datos' }).press('Enter')
       await expect(section(page).getByRole('button', { name: 'Restaurando…' })).toBeDisabled()
 
       if (applied) {
@@ -262,6 +262,12 @@ test.describe('Datos', () => {
         await expect(tracker.toast).toHaveText(
           'No sabemos si la copia se restauró. Mira tus datos antes de repetirlo.',
         )
+        await expect(
+          section(page).getByRole('button', { name: 'Sustituir mis datos' }),
+        ).toBeFocused()
+        await tracker.openTransactions()
+        await tracker.openData()
+        await expect(section(page).locator('[data-restore-unknown]')).toBeVisible()
       }
       await tracker.openTransactions()
       await expect(
@@ -292,6 +298,10 @@ test.describe('Datos', () => {
 
     const toggle = section(page).locator('[data-import-toggle]')
     await toggle.press('Enter')
+    const chooser = page.waitForEvent('filechooser')
+    await section(page).locator('[data-origin="json"]').press('Enter')
+    await chooser
+    await expect(section(page).getByRole('heading', { name: 'Importar' })).toBeFocused()
     await section(page)
       .locator('#import-json')
       .setInputFiles({

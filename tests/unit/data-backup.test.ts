@@ -77,4 +77,41 @@ describe('restoreBackup — identificador de formato', () => {
 
     expect(await result).toEqual({ ok: false, unknown: true })
   })
+
+  it.each([
+    [
+      'la suya, aunque la primera consulta también se pierda',
+      true,
+      { ok: true, value: { skipped: null } },
+    ],
+    ['la de otro dispositivo no cuenta como la suya', false, { ok: false, unknown: true }],
+  ])('sin respuesta, busca su restauración: %s', async (_, own, expected) => {
+    vi.useFakeTimers()
+    onTestFinished(() => void vi.useRealTimers())
+    let restoreId: string | null = null
+    let cut = false
+    let sent = () => {}
+    const answerLost = new Promise<void>((resolve) => (sent = resolve))
+    const request: typeof fetch = async (input, init) => {
+      if (!String(input).startsWith('/api/changes')) {
+        restoreId = new Headers(init?.headers).get('X-Restore-Id')
+        cut = true
+        sent()
+        throw new TypeError('Failed to fetch')
+      }
+      if (cut) {
+        cut = false
+        throw new TypeError('Failed to fetch')
+      }
+      const payload = JSON.stringify(own ? restoreId : 'otra')
+      const changes = restoreId ? [{ entityType: 'reset', changeType: 'update', payload }] : []
+      return Response.json({ revision: 7, changes })
+    }
+
+    const result = runRestore('{"format":"finance-tracker/export"}', request)
+    await answerLost
+    await vi.advanceTimersByTimeAsync(10_000)
+
+    expect(await result).toEqual(expected)
+  })
 })

@@ -27,16 +27,15 @@ const dataStore = useDataStore()
 const syncStore = useSyncStore()
 // A plain value of the store, not a ref: `storeToRefs` would leave it out.
 const backsUpServerData = dataStore.backsUpServerData
+const { restoring: working, restoreUnknown } = storeToRefs(dataStore)
 const { pendingCount, syncStatus, connection } = storeToRefs(syncStore)
 
 const fileInput = useTemplateRef<HTMLInputElement>('fileInput')
 const rowList = useTemplateRef<HTMLElement>('rowList')
-const importFlow = useTemplateRef<InstanceType<typeof NeonDataImportFlow>>('importFlow')
 
 const importOpen = ref(false)
 const origin = ref<ImportOrigin | null>(null)
 const file = ref<File | null>(null)
-const working = ref(false)
 const done = ref<ImportResult | null>(null)
 const lastImport = ref('')
 const lastExport = ref('')
@@ -65,12 +64,6 @@ async function closeImport(): Promise<void> {
   recoverFocus(rowList.value?.querySelector<HTMLElement>('[data-import-toggle]'))
 }
 
-async function chooseOrigin(): Promise<void> {
-  reset()
-  await nextTick()
-  recoverFocus(importFlow.value?.$el.querySelector('[data-origin]'))
-}
-
 function reset(): void {
   origin.value = null
   file.value = null
@@ -97,7 +90,6 @@ function onFileChange(event: Event): void {
 async function confirmJson(): Promise<void> {
   const chosen = file.value
   if (!chosen || working.value) return
-  working.value = true
   observeReportOutcome('data', 'import-running')
   try {
     if (await dataStore.importJson(chosen)) {
@@ -109,8 +101,6 @@ async function confirmJson(): Promise<void> {
     }
   } catch {
     observeReportOutcome('data', 'import-failed')
-  } finally {
-    working.value = false
   }
 }
 
@@ -217,6 +207,9 @@ function syncNow(): void {
         </button>
       </li>
     </ul>
+    <p v-if="restoreUnknown" class="text-note font-bold" data-restore-unknown>
+      No sabemos si la copia se restauró. Mira tus datos antes de repetirlo.
+    </p>
     <p v-if="lastImport" class="text-muted text-meta" data-last-import>{{ lastImport }}</p>
     <p v-if="lastExport" class="text-muted text-meta" data-last-export>{{ lastExport }}</p>
 
@@ -234,7 +227,6 @@ function syncNow(): void {
 
     <NeonDataImportFlow
       v-if="importOpen"
-      ref="importFlow"
       :step="step"
       :origin="origin"
       :server-import="backsUpServerData"
@@ -246,11 +238,11 @@ function syncNow(): void {
       :done="done"
       @close="closeImport"
       @pick="pick"
-      @back="chooseOrigin"
+      @back="reset"
       @choose-file="fileInput?.click()"
       @confirm-json="confirmJson"
       @sync="syncNow"
-      @reset="chooseOrigin"
+      @reset="reset"
       @provider-done="onProviderDone"
     />
   </NeonCard>

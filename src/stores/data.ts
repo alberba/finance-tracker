@@ -2,6 +2,7 @@ import { carryImportThroughReload } from '../lib/client/report-observations'
 /** JSON backups use the authenticated relational export; demo remains local. */
 import { Effect } from 'effect'
 import { defineStore } from 'pinia'
+import { ref } from 'vue'
 
 import { buildTransactionsCsv } from '../domain/data/view-model'
 import { useToast } from '../composables/useToast'
@@ -90,8 +91,23 @@ export const useDataStore = defineStore('data', () => {
     showToast('CSV exportado.')
   }
 
+  /** A copy on its way, and one nobody knows about: they outlive the screen that sent it. */
+  const restoring = ref(false)
+  const restoreUnknown = ref(false)
+
   /** Resolves to whether the copy was restored; the toast already says why not. */
   async function importJson(file: File): Promise<boolean> {
+    if (restoring.value) return false
+    restoring.value = true
+    restoreUnknown.value = false
+    try {
+      return await importFile(file)
+    } finally {
+      restoring.value = false
+    }
+  }
+
+  async function importFile(file: File): Promise<boolean> {
     let content: string | null
     try {
       content = decodeBackup(await file.arrayBuffer())
@@ -148,9 +164,10 @@ export const useDataStore = defineStore('data', () => {
       showToast('Envía tus cambios pendientes antes de importar.')
       return false
     }
-    const result = await runClientHttp(restoreBackup(content))
+    const result = await runClientHttp(restoreBackup(content, syncStore.userId))
     if (!result.ok) {
       if ('unknown' in result) {
+        restoreUnknown.value = true
         showToast('No sabemos si la copia se restauró. Mira tus datos antes de repetirlo.')
         void syncStore.syncNow()
       } else {
@@ -227,6 +244,8 @@ export const useDataStore = defineStore('data', () => {
     exportJson,
     exportTransactionsCsv,
     importJson,
+    restoring,
+    restoreUnknown,
     backsUpServerData,
     canStartFresh,
     startedFresh,
