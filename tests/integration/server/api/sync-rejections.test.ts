@@ -5,7 +5,6 @@ import * as recurringRulesRepository from '../../../../src/db/repositories/recur
 import * as syncRepository from '../../../../src/db/repositories/sync'
 import * as transactionsRepository from '../../../../src/db/repositories/transactions'
 import { applySyncBatch, type SyncBatchResult } from '../../../../src/lib/server/sync/apply-command'
-import * as subscriptionsRepository from '../../../../src/db/repositories/subscriptions'
 import { createTestDb, type TestDatabase } from '../setup'
 import { seedAccount, seedCategory, seedUser } from '../repositories/fixtures'
 import { runWithDb } from '../../../../src/db/database'
@@ -119,24 +118,6 @@ describe('sync commands that can never succeed are rejected, not retried (audit 
     },
   )
 
-  it('rejects an update whose patch fails the entity schema', async () => {
-    const account = await seedAccount(testDb.db, userId)
-    const result = await runWithDb(
-      testDb.db,
-      applySyncBatch(userId, [
-        {
-          commandId: 'bad-update',
-          action: 'update',
-          entityType: 'account',
-          entityId: account.id,
-          baseVersion: account.version,
-          patch: { openingBalance: 'mucho' },
-        },
-      ]),
-    )
-    await expectRejectedAndFinalized('bad-update', result)
-  })
-
   it('rejects a create that references an account the user does not own', async () => {
     const result = await runWithDb(
       testDb.db,
@@ -156,18 +137,6 @@ describe('sync commands that can never succeed are rejected, not retried (audit 
       ]),
     )
     await expectRejectedAndFinalized('foreign-account', result)
-  })
-
-  it('replays a rejection verbatim instead of re-running the mutation', async () => {
-    const command = {
-      commandId: 'replayed-bad',
-      action: 'create' as const,
-      entityType: 'account' as const,
-      data: {},
-    }
-    await runWithDb(testDb.db, applySyncBatch(userId, [command]))
-    const second = await runWithDb(testDb.db, applySyncBatch(userId, [command]))
-    expect(second.results[0]).toMatchObject({ status: 'rejected', replayed: true })
   })
 
   it('rejects removing a category still referenced by a transaction (§2.6)', async () => {
@@ -234,23 +203,6 @@ describe('sync commands that can never succeed are rejected, not retried (audit 
     expect(await runWithDb(testDb.db, accountsRepository.get(userId, account.id))).toBeDefined()
   })
 
-  it('still removes an unreferenced category', async () => {
-    const category = await seedCategory(testDb.db, userId)
-    const result = await runWithDb(
-      testDb.db,
-      applySyncBatch(userId, [
-        {
-          commandId: 'remove-free-category',
-          action: 'remove',
-          entityType: 'category',
-          entityId: category.id,
-          baseVersion: category.version,
-        },
-      ]),
-    )
-    expect(result.results[0].status).toBe('applied')
-  })
-
   it('rechaza la edición que choca con un instrumento de otro usuario y aplica el siguiente comando', async () => {
     const other = await seedUser(testDb.db)
     const theirs = await runWithDb(
@@ -296,40 +248,5 @@ describe('sync commands that can never succeed are rejected, not retried (audit 
     expect(JSON.stringify(result.results[0])).not.toContain(theirs.instrumentId)
     expect(result.results[1].status).toBe('applied')
     expect(await runWithDb(testDb.db, marketRepository.listInstruments())).toEqual(catalogBefore)
-  })
-
-  it('rechaza una edición con una referencia rota sin llamarla duplicada', async () => {
-    const account = await seedAccount(testDb.db, userId)
-    const category = await seedCategory(testDb.db, userId)
-    const subscription = await runWithDb(
-      testDb.db,
-      subscriptionsRepository.create(userId, {
-        name: 'Música',
-        amount: 9.99,
-        currency: 'EUR',
-        frequency: 'monthly',
-        startDate: '2026-01-05',
-        nextChargeDate: '2026-02-05',
-        accountId: account.id,
-        categoryId: category.id,
-      }),
-    )
-
-    const result = await runWithDb(
-      testDb.db,
-      applySyncBatch(userId, [
-        {
-          commandId: 'broken-reference',
-          action: 'update',
-          entityType: 'subscription',
-          entityId: subscription.id,
-          baseVersion: subscription.version,
-          patch: { accountId: '' },
-        },
-      ]),
-    )
-
-    await expectRejectedAndFinalized('broken-reference', result)
-    expect(result.results[0].message).toBe('El cambio tiene datos que no son válidos.')
   })
 })

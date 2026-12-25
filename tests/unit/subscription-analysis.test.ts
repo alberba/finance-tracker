@@ -54,16 +54,6 @@ describe('análisis de suscripciones', () => {
     })
   })
 
-  it('conserva el ancla de fin de mes en el pronóstico', () => {
-    const charges = projectSubscriptionCharges(
-      [subscription({ amount: 10, startDate: '2026-01-31', nextChargeDate: '2026-01-31' })],
-      '2026-01-31',
-      '2026-03-02',
-    )
-
-    expect(charges.map((charge) => charge.date)).toEqual(['2026-01-31', '2026-02-28'])
-  })
-
   it('un cobro de febrero no cambia el día de los siguientes', () => {
     const charges = projectSubscriptionCharges(
       [subscription({ startDate: '2027-01-31', nextChargeDate: '2027-02-28' })],

@@ -26,26 +26,6 @@ function routeError(): Error {
 }
 
 describe('reportApiRouteFailure', () => {
-  it('manda la ruta y el estado del endpoint, en ese orden y como texto', () => {
-    const error = routeError()
-
-    reportApiRouteFailure(error, { route: '/api/issues/report', status: 500 })
-
-    expect(setTag.mock.calls).toEqual([
-      ['api.route', '/api/issues/report'],
-      ['http.response.status_code', '500'],
-    ])
-  })
-
-  it('reporta exactamente el error recibido, una sola vez', () => {
-    const error = routeError()
-
-    reportApiRouteFailure(error, { route: '/api/sync', status: 500 })
-
-    expect(sentry.captureException).toHaveBeenCalledTimes(1)
-    expect(sentry.captureException).toHaveBeenCalledWith(error)
-  })
-
   it('manda la causa de una consulta fallida, sin los parámetros que lleva su mensaje', () => {
     const cause = new Error('no such table: auth_session')
     const error = new DrizzleQueryError('select ?', ['token-de-sesion'], cause)

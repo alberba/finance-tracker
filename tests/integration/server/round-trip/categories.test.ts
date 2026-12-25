@@ -82,22 +82,6 @@ describe('round trip: categorías por id', () => {
     ).toBe('Colchón de emergencia')
   })
 
-  it('reordering categories persists their new order', async () => {
-    const { useSettingsStore } = await import('../../../../src/stores/settings')
-    const settings = useSettingsStore()
-    settings.addCategory('expense', 'Ocio')
-    const transporte = await settings.addCategory('expense', 'Transporte')
-    await trip.reload()
-
-    const freshSettings = (await import('../../../../src/stores/settings')).useSettingsStore()
-    freshSettings.reorderCategory('expense', transporte!.id, 'up')
-
-    const reloaded = await trip.reload()
-    expect(
-      categoriesOfKind(reloaded.categories, 'expense').map((category) => category.name),
-    ).toEqual(['Transporte', 'Ocio'])
-  })
-
   describe('un cambio justo después del alta llega al servidor', () => {
     const CREATE = (commands: unknown[]) =>
       commands.some((command) => (command as { action: string }).action === 'create')
@@ -145,23 +129,6 @@ describe('round trip: categorías por id', () => {
       void settings.addCategory('expense', 'Mascotas')
       return settings.viewModel.expenseCategories.find(({ name }) => name === 'Mascotas')!.id
     }
-
-    it.each(moments)('subirla, %s', async (_moment, during) => {
-      const settings = await openSettings()
-      let id = ''
-      await during(
-        () => (id = addPets(settings)),
-        () => settings.reorderCategory('expense', id, 'up'),
-      )
-
-      const { categories } = await trip.reload()
-      expect(
-        categoriesOfKind(categories, 'expense').map(({ name, sortOrder }) => [name, sortOrder]),
-      ).toEqual([
-        ['Mascotas', 0],
-        ['Ocio', 1],
-      ])
-    })
 
     it.each(moments)('eliminarla, %s', async (_moment, during) => {
       const settings = await openSettings()

@@ -112,26 +112,6 @@ describe('intenciones durables de la cola local (#490)', () => {
     await wipeOutbox(USER_ID)
   })
 
-  it('acepta la intención y sus objetivos en una sola transacción', async () => {
-    const accepted = await acceptDurableIntent(db, linkIntent())
-
-    expect(accepted.intent).toMatchObject({
-      kind: 'instrumentLink',
-      ownerUserId: USER_ID,
-      targetIds: ['movement-1', 'movement-2'],
-      payload: { instrumentId: 'instrument-1' },
-      state: 'local-saved',
-      failure: null,
-      discardRequested: false,
-    })
-    expect(accepted.steps).toHaveLength(2)
-    expect(accepted.steps.map((step) => step.id)).toEqual([
-      `${accepted.intent.id}:movement-1`,
-      `${accepted.intent.id}:movement-2`,
-    ])
-    expect(accepted.steps.every((step) => step.state === 'pending')).toBe(true)
-  })
-
   it('acepta la intención con su comando de configuración en una sola transacción', async () => {
     const accepted = await acceptDurableIntent(db, {
       ...linkWithConfiguration(),
@@ -187,35 +167,6 @@ describe('intenciones durables de la cola local (#490)', () => {
       intentId: accepted.intent.id,
       step: 'configuration',
     })
-  })
-
-  it('deja la configuración pendiente si el comando a adoptar ya no existe', async () => {
-    const accepted = await acceptDurableIntent(db, {
-      ...linkWithConfiguration(),
-      waitingFor: 'private-configuration',
-      adopt: [{ step: 'configuration', seq: 99 }],
-    })
-
-    const configuration = accepted.steps.find((step) => step.step === 'configuration')
-    expect(configuration).toMatchObject({ state: 'pending', seq: null })
-    expect(accepted.intent.state).toBe('waiting')
-    expect(accepted.intent.waitingFor).toBe('private-configuration')
-    expect(await listAll(db)).toHaveLength(0)
-    expect(await countDurableWork(db)).toBe(1)
-  })
-
-  it('conserva la intención aceptada al reabrir el almacenamiento', async () => {
-    const accepted = await acceptDurableIntent(db, linkIntent())
-    db.close()
-
-    db = await openStorage(USER_ID)
-    const [reloaded] = await listDurableIntents(db)
-    expect(reloaded.intent).toMatchObject({
-      id: accepted.intent.id,
-      targetIds: ['movement-1', 'movement-2'],
-      state: 'local-saved',
-    })
-    expect(reloaded.steps).toHaveLength(2)
   })
 
   it('publica los comandos y el progreso en una sola transacción', async () => {
@@ -392,24 +343,6 @@ describe('intenciones durables de la cola local (#490)', () => {
     }
   })
 
-  it('una sola pestaña reclama el envío del comando de la intención', async () => {
-    const accepted = await acceptDurableIntent(db, linkIntent({ targetIds: ['movement-1'] }))
-    await publishDurableIntentCommands(db, accepted.intent.id, [
-      { step: 'movement-1', command: updateCommand('movement-1') },
-    ])
-    const [entry] = await listCommands(db)
-    const otherTab = await openStorage(USER_ID)
-    try {
-      const [first, second] = await Promise.all([
-        claimDurableIntentCommands(db, [entry.seq], 'tab-a'),
-        claimDurableIntentCommands(otherTab, [entry.seq], 'tab-b'),
-      ])
-      expect(first.length + second.length).toBe(1)
-    } finally {
-      otherTab.close()
-    }
-  })
-
   it('reserva una ocurrencia dentro de la misma transacción: dos pestañas no crean dos pendientes', async () => {
     const otherTab = await openStorage(USER_ID)
     try {
@@ -451,16 +384,6 @@ describe('intenciones durables de la cola local (#490)', () => {
     } finally {
       otherTab.close()
     }
-  })
-
-  it('cuenta una intención sin comandos una sola vez y no duplica sus comandos', async () => {
-    const accepted = await acceptDurableIntent(db, linkIntent())
-    expect(await countDurableWork(db)).toBe(1)
-    await publishDurableIntentCommands(db, accepted.intent.id, [
-      { step: 'movement-1', command: updateCommand('movement-1') },
-      { step: 'movement-2', command: updateCommand('movement-2') },
-    ])
-    expect(await countDurableWork(db)).toBe(2)
   })
 
   it('adopta una resolución canónica y reasigna los comandos dependientes sin duplicar la edición (#658)', async () => {

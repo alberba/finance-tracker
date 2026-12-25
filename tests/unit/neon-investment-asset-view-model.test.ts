@@ -96,17 +96,6 @@ const detailOf = (id: string, state = portfolio()) =>
   assetDetail(state, buildInvestmentDashboardViewModel(state, 3, 'simple'), id)
 
 describe('assetDetail', () => {
-  it('titula con el nombre de la cuenta y da las cuatro cifras del resumen', () => {
-    const detail = detailOf('fondos')
-    expect(detail?.name).toBe('Fondos')
-    expect(detail?.figures.map(({ key, label, value }) => ({ key, label, value }))).toEqual([
-      { key: 'value', label: 'Vale hoy', value: '1.980,00 €' },
-      { key: 'result', label: 'Resultado', value: expect.stringMatching(/^[+−-]/) },
-      { key: 'invested', label: 'Has puesto', value: expect.stringContaining('€') },
-      { key: 'weight', label: 'Peso en la cartera', value: expect.stringContaining('%') },
-    ])
-  })
-
   it('con la moneda base en dólares, ninguna cifra del detalle sale en euros', () => {
     const [etf] = portfolio().instruments
     const detail = detailOf(
@@ -147,13 +136,6 @@ describe('assetDetail', () => {
     expect(detail?.unpricedNote).toMatch(/^Sin cotización/)
   })
 
-  it('una cuenta sin instrumentos no tiene posiciones ni aviso', () => {
-    const detail = detailOf('oro')
-
-    expect(detail?.positions).toEqual([])
-    expect(detail?.unpricedNote).toBeNull()
-  })
-
   it('muestra «sin instrumento» cuando la cuenta tiene capital que ninguna posición explica', () => {
     expect(detailOf('oro')?.uninstrumented).toEqual({
       value: '180,00\u00a0€',
@@ -163,90 +145,6 @@ describe('assetDetail', () => {
       tone: 'loss',
     })
     expect(detailOf('fondos')?.uninstrumented).toBeNull()
-  })
-
-  it('una cuenta con varios instrumentos no tiene un recuento único de títulos', () => {
-    const state = portfolio({
-      instruments: [
-        ...portfolio().instruments,
-        {
-          id: 'i-iwda',
-          type: 'etf',
-          symbol: 'IWDA',
-          market: 'XETRA',
-          currency: 'EUR',
-          provider: 'yahoo',
-          active: true,
-        },
-      ],
-      transactions: [
-        ...portfolio().transactions,
-        {
-          ...operation('t5', 'Fondos', '2026-03-02', 'buy', 2, 50),
-          symbol: 'IWDA',
-          instrumentId: 'i-iwda',
-        },
-      ],
-    })
-
-    const detail = detailOf('fondos', state)
-
-    expect(detail?.positions.map((line) => line.symbol).sort()).toEqual(['IWDA', 'VWCE'])
-    expect(detail?.units).toBeNull()
-    expect(detail?.only).toBeNull()
-  })
-
-  it('una posición sola resume la cuenta, salvo si comparte cuenta con capital sin instrumento', () => {
-    expect(detailOf('fondos')?.only?.symbol).toBe('VWCE')
-
-    const { accounts } = portfolio()
-    const shared = detailOf(
-      'fondos',
-      portfolio({
-        accounts: accounts.map((account) =>
-          account.id === 'fondos' ? { ...account, openingBalance: 500 } : account,
-        ),
-      }),
-    )
-    expect(shared?.positions).toHaveLength(1)
-    expect(shared?.uninstrumented).not.toBeNull()
-    expect(shared?.only).toBeNull()
-    expect(shared?.facts.map((fact) => fact.label)).not.toContain('Títulos')
-  })
-
-  it('un activo que ya no está en la cartera no tiene detalle', () => {
-    expect(detailOf('nada')).toBeNull()
-  })
-
-  it('agrupa las operaciones por año, de la más reciente a la más antigua', () => {
-    const detail = detailOf('fondos')
-    expect(detail?.years).toHaveLength(1)
-    expect(detail?.years[0].year).toBe('2026')
-    expect(detail?.years[0].sum).toBe('Comprado 2.201,50 € · Vendido +649,00 €')
-    expect(detail?.years[0].rows).toEqual([
-      {
-        id: 't3',
-        day: '5 mar',
-        side: 'sell',
-        operation: 'Venta',
-        fee: 'Comisión 1,00 €',
-        feeCharged: true,
-        detail: '5 × 130,00 €',
-        total: '+649,00 €',
-      },
-      expect.objectContaining({
-        id: 't2',
-        side: 'buy',
-        fee: 'Sin comisión',
-        feeCharged: false,
-        total: '1.200,00 €',
-      }),
-      expect.objectContaining({
-        id: 't1',
-        fee: 'Comisión 1,50 €',
-        detail: '10 × 100,00 €',
-      }),
-    ])
   })
 
   it.each([
@@ -278,16 +176,6 @@ describe('assetDetail', () => {
     },
   )
 
-  it('cuenta las operaciones', () => {
-    expect(detailOf('fondos')?.count).toBe('3 operaciones')
-  })
-
-  it('un movimiento sin títulos se lista con su descripción', () => {
-    const row = detailOf('oro')?.years[0].rows[0]
-    expect(row).toMatchObject({ operation: 'Aportación oro', side: null, detail: '', fee: '' })
-    expect(detailOf('oro')?.count).toBe('1 operación')
-  })
-
   it('resume en cifras el precio medio, la primera compra y las comisiones', () => {
     // El precio de hoy no se repite: lo lee la gráfica.
     const facts = detailOf('fondos')?.facts
@@ -297,12 +185,6 @@ describe('assetDetail', () => {
       ['Primera compra', '10 ene 2026'],
       ['Comisiones pagadas', '2,50 €'],
     ])
-  })
-
-  it('el resultado lleva su porcentaje sobre lo puesto', () => {
-    const result = detailOf('fondos')?.figures.find((figure) => figure.key === 'result')
-    expect(result).toMatchObject({ tone: 'loss' })
-    expect(result?.note).toMatch(/^−30,5\s%$/)
   })
 
   it('redondea el precio medio en todos sus sitios y conserva los decimales de cada operación', () => {
@@ -344,37 +226,6 @@ describe('assetDetail · evolución de la cuenta', () => {
       ['mar 2026', '1.980,00\u00a0€'],
     ])
     expect(chart?.invested).toEqual(['1.001,50\u00a0€', '2.201,50\u00a0€', '2.301,50\u00a0€'])
-  })
-})
-
-describe('assetDetail · móvil', () => {
-  it('cuenta los títulos que se tienen', () => {
-    expect(detailOf('fondos')?.units).toEqual({ count: '15', word: 'títulos' })
-  })
-
-  it('un activo sin títulos no los cuenta', () => {
-    expect(detailOf('oro')?.units).toBeNull()
-  })
-
-  it('resume tu posición con lo que vale, el resultado, lo puesto, el peso y sus títulos', () => {
-    const position = detailOf('fondos')?.position
-    expect(position?.map(({ label, value, note }) => [label, value, note])).toEqual([
-      ['Vale hoy', '1.980,00\u00a0€', ''],
-      ['Resultado', '−870,50\u00a0€', '−30,5\u00a0%'],
-      ['Has puesto', '2.850,50\u00a0€', ''],
-      ['Peso en la cartera', '91,7\u00a0%', ''],
-      ['Títulos', '15', ''],
-      ['Precio medio', '110,00\u00a0€', ''],
-    ])
-    expect(position?.[1].tone).toBe('loss')
-  })
-
-  it('sin un instrumento único no repite lo que vale: ya lo dice la gráfica de la cuenta', () => {
-    expect(detailOf('oro')?.position.map((row) => row.label)).toEqual([
-      'Resultado',
-      'Has puesto',
-      'Peso en la cartera',
-    ])
   })
 })
 

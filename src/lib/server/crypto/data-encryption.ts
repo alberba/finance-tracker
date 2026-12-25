@@ -74,7 +74,7 @@ function base64Decode(value: string): Uint8Array {
 }
 
 /** Resolves `DATA_ENCRYPTION_KEY_VERSION`, defaulting to `1` when unset. */
-export function resolveActiveKeyVersion(env: DataEncryptionEnv): number {
+function resolveActiveKeyVersion(env: DataEncryptionEnv): number {
   const raw = env.DATA_ENCRYPTION_KEY_VERSION
   if (!raw) {
     return 1

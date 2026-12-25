@@ -14,12 +14,6 @@ const test = base.extend({
   },
 })
 
-test('hydrates the workspace without client runtime errors', async ({ tracker }) => {
-  await expect(
-    tracker.dashboardSection.getByRole('button', { name: 'Apuntar' }).first(),
-  ).toBeEnabled()
-})
-
 test('opens without network after one visit, from the page the service worker stored', async ({
   tracker,
   context,

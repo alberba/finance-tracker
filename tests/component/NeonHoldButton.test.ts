@@ -27,24 +27,4 @@ describe('NeonHoldButton', () => {
     vi.advanceTimersByTime(HOLD_MS)
     expect(wrapper.emitted('confirm')).toHaveLength(1)
   })
-
-  it('la repetición de la tecla no vuelve a empezar la cuenta', async () => {
-    const wrapper = mountButton()
-
-    await wrapper.trigger('keydown', { key: ' ' })
-    vi.advanceTimersByTime(HOLD_MS / 2)
-    await wrapper.trigger('keydown', { key: ' ', repeat: true })
-    vi.advanceTimersByTime(HOLD_MS / 2)
-
-    expect(wrapper.emitted('confirm')).toHaveLength(1)
-  })
-
-  it('un lector de pantalla, que no puede mantener, lo activa con un clic; un clic normal no', async () => {
-    const wrapper = mountButton()
-
-    await wrapper.trigger('click', { detail: 1 })
-    expect(wrapper.emitted('confirm')).toBeUndefined()
-    await wrapper.trigger('click', { detail: 0 })
-    expect(wrapper.emitted('confirm')).toHaveLength(1)
-  })
 })

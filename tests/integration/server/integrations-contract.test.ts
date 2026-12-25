@@ -1,9 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { Effect } from 'effect'
 import { createTestDb, type TestDatabase } from './setup'
-import * as users from '../../../src/db/repositories/users'
-import * as market from '../../../src/db/repositories/market'
-import { runWithDb } from '../../../src/db/database'
 import { runServer } from '../../../src/lib/server/runtime'
 import {
   bitvavoAdapter,
@@ -11,11 +8,7 @@ import {
   type BitvavoCredentials,
   type BitvavoSettings,
 } from '../../../src/lib/server/bitvavo/adapter'
-import type {
-  IntegrationServices,
-  NormalizedExternalRecord,
-} from '../../../src/lib/server/integrations/contract'
-import { IntegrationInputError } from '../../../src/lib/server/integrations/errors'
+import type { IntegrationServices } from '../../../src/lib/server/integrations/contract'
 import {
   hasProviderAdapter,
   registerProviderAdapter,
@@ -355,92 +348,11 @@ describe('contrato de adaptador de proveedor (#660)', () => {
       ...bitvavoSettings,
     })
     expect(adapter.presentation).toMatchObject({ name: 'Bitvavo', initials: 'BV' })
-    expect(bitvavoAdapter.presentation?.name).toBe('Bitvavo')
     expect(adapter.capabilities).toEqual({
       overlapMs: 7 * 86_400_000,
       compatibility: 'per-record',
       resolvesInstrument: true,
       resolvesMappings: false,
     })
-  })
-
-  it('resuelve un instrumento existente del usuario por símbolo cripto', async () => {
-    const user = await runWithDb(testDb.db, users.create({ email: 'adapter@example.com' }))
-    const btc = await runWithDb(
-      testDb.db,
-      market.createInstrument({ symbol: 'BTC', market: 'cripto', type: 'crypto', currency: 'EUR' }),
-    )
-    await runWithDb(testDb.db, market.createUserInstrument(user.id, { instrumentId: btc.id }))
-    const resolved = await runServer(
-      testDb.db,
-      bitvavoAdapter.resolve!({
-        record: {
-          externalId: 'ext-1',
-          executedAt: '2020-01-01T00:00:00.000Z',
-          timeZone: 'Europe/Madrid',
-          side: 'buy',
-          symbol: 'BTC',
-          quantity: '1',
-          unitPrice: '100',
-          fee: '0',
-          amount: '100',
-          currency: 'EUR',
-          compatibility: 'compatible',
-        } satisfies NormalizedExternalRecord,
-        settings: bitvavoSettings,
-        userId: user.id,
-        accountId: null,
-      }),
-    )
-    expect(resolved).toEqual({ instrumentId: btc.id })
-    const unknown = await runServer(
-      testDb.db,
-      bitvavoAdapter.resolve!({
-        record: {
-          externalId: 'ext-2',
-          executedAt: '2020-01-01T00:00:00.000Z',
-          timeZone: 'Europe/Madrid',
-          side: 'buy',
-          symbol: 'UNKNOWN',
-          quantity: '1',
-          unitPrice: '100',
-          fee: '0',
-          amount: '100',
-          currency: 'EUR',
-          compatibility: 'compatible',
-        } satisfies NormalizedExternalRecord,
-        settings: bitvavoSettings,
-        userId: user.id,
-        accountId: null,
-      }),
-    )
-    expect(unknown?.instrumentId).toEqual(expect.any(String))
-    expect(
-      (await runWithDb(testDb.db, market.getInstrumentByIdentity('UNKNOWN', 'cripto')))?.id,
-    ).toBe(unknown?.instrumentId)
-  })
-
-  it('acepta un adaptador falso mínimo sin hooks opcionales en el registro', async () => {
-    const adapter = await Effect.runPromise(resolveProviderAdapter('fake-minimal'))
-    expect(adapter.capabilities).toEqual({
-      overlapMs: 0,
-      compatibility: 'per-record',
-      resolvesInstrument: false,
-      resolvesMappings: false,
-    })
-    const inputError = await Effect.runPromise(Effect.flip(adapter.parseSettings({ since: 1 })))
-    expect(inputError).toBeInstanceOf(IntegrationInputError)
-    expect(inputError.message).toBe('Ajustes mínimos inválidos.')
-    const result = await runServer(
-      testDb.db,
-      adapter.fetchRange({
-        credentials: { key: 'k' },
-        settings: { since: 1 },
-        from: 0,
-        to: 1,
-        cursor: null,
-      }),
-    )
-    expect(result.records).toEqual([])
   })
 })

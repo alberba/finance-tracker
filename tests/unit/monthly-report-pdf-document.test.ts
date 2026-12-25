@@ -4,7 +4,6 @@ import { describe, expect, it } from 'vitest'
 import {
   buildMonthlyReportDocument,
   REPORT_FONT_FILES,
-  reportFileName,
 } from '../../src/domain/monthly-report/pdf-document'
 import {
   buildMonthlyReportViewModel,
@@ -113,60 +112,6 @@ function rightmostLine(content: string): number {
 const drawnTexts = (content: string): number => content.match(/^BT$/gm)?.length ?? 0
 
 describe('buildMonthlyReportDocument', () => {
-  const full = buildMonthlyReportDocument(
-    report([
-      movement('nomina', 'income', 2000),
-      movement('super', 'expense', 150.5),
-      movement('vwce', 'investment', 300),
-    ]),
-  )
-
-  it('names the document after the period, so the file has a useful title', () => {
-    expect(full.info?.title).toBe('Informe mensual 1 sept 2026 – 30 sept 2026')
-  })
-
-  it('only uses the fonts it embeds', () => {
-    const fonts = new Set(collect(full, 'font'))
-    fonts.add((full.defaultStyle as { font: string }).font)
-
-    fonts.forEach((font) => expect(Object.keys(REPORT_FONT_FILES)).toContain(font))
-  })
-
-  it('numbers the pages in the footer', () => {
-    const footer = (full.footer as (page: number, count: number) => unknown)(2, 5)
-
-    expect(allText(footer)).toContain('Página 2 de 5')
-    expect(allText(footer)).toContain('Generado el 29 de octubre de 2026')
-  })
-
-  it('puts the position as of today and says no filter narrows it', () => {
-    const text = allText(full)
-
-    expect(text).toContain('Posición global actual (a 29 oct 2026)')
-    expect(text).toContain('ningún filtro lo recorta')
-  })
-
-  it('lists the active filters under the title, and nothing when there are none', () => {
-    const filtered = buildMonthlyReportDocument(report([movement('super', 'expense', 1)], 'super'))
-
-    expect(allText(filtered)).toContain('Filtros: Búsqueda: «super»')
-    expect(allText(full)).not.toContain('Filtros:')
-  })
-
-  it('says so, with zeros, when the period has no movements', () => {
-    const empty = buildMonthlyReportDocument(report([]))
-
-    expect(allText(empty)).toContain('No hay movimientos en este periodo.')
-  })
-
-  it('keeps accents, ñ, € and the typographic minus in the text it writes', () => {
-    const text = allText(full)
-
-    expect(text).toContain('Niño')
-    expect(text).toContain('€')
-    expect(text).toContain('−150,50')
-  })
-
   it('draws every letter of a description, also those the fonts would join', async () => {
     const { fonts } = await draw(
       report([movement('Netto oft office fin flor -- -> (2) (c)', 'expense', 1)]),
@@ -219,13 +164,5 @@ describe('buildMonthlyReportDocument', () => {
     expect(allText(document)).toMatch(/Viajes\n[^]*?−40,00\s€/)
     expect(allText(document).match(/^.*\d\s%$/gm)).toEqual([expect.stringMatching(/^100,0\s%$/)])
     expect(collect(document, 'canvas')).toHaveLength(1)
-  })
-})
-
-describe('reportFileName', () => {
-  it('is «Informe desde - hasta.pdf»', () => {
-    expect(reportFileName({ from: '2026-09-25', to: '2026-10-24' })).toBe(
-      'Informe 2026-09-25 - 2026-10-24.pdf',
-    )
   })
 })

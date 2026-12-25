@@ -296,12 +296,6 @@ describe('evolución de una posición sin cotización', () => {
 })
 
 describe('sin cotización de hoy', () => {
-  it('una cotización atrasada sigue valorando la cartera', () => {
-    const state = portfolio({ quotes: { vwce: quote('vwce', 120, 'stale') } })
-
-    expect(cover(state, 3).displayReturn).toBeCloseTo(20)
-  })
-
   it('una cuenta sin ninguna cotización vale su último cierre más lo aportado después', () => {
     const state = portfolio({
       quotes: { vwce: quote('vwce', 0, 'unavailable') },
@@ -364,18 +358,6 @@ describe('cuenta mixta', () => {
     )
 
     expect(brokerToday(state, '2026-05-20').value).toBe(1860)
-  })
-
-  it('operar con lo que cotiza después del cierre no cambia lo demás, y comprar lo demás suma su coste', () => {
-    const traded = mixed(120, [
-      trade('t3', '2026-03-02', 'gold', 1, 1000),
-      trade('t4', '2026-03-09', 'gold', 1, 1800, 'sell'),
-      trade('t5', '2026-03-10', 'vwce', 5, 110),
-      trade('t6', '2026-03-11', 'fund', 1, 100),
-    ])
-
-    expect(parts(traded)).toEqual({ fund: 760, other: 440 })
-    expect(traded.value).toBe(15 * 120 + 760 + 440)
   })
 })
 

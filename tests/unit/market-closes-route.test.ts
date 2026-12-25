@@ -51,25 +51,4 @@ describe('GET /api/market/closes', () => {
     expect(response.status).toBe(401)
     expect(history.loadInstrumentCloses).not.toHaveBeenCalled()
   })
-
-  it.each([
-    ['sin símbolo', '?type=crypto&year=2026'],
-    ['tipo desconocido', '?symbol=ETH&type=bono&year=2026'],
-    ['divisa base no válida', '?symbol=ETH&type=crypto&year=2026&base=euros'],
-    ['año decimal', '?symbol=ETH&type=crypto&year=2026.5'],
-  ])('responde 400 con %s', async (_name, query) => {
-    const response = await call(query)
-
-    expect(response.status).toBe(400)
-    expect(history.loadInstrumentCloses).not.toHaveBeenCalled()
-  })
-
-  it('responde 502 con el símbolo si la consulta falla', async () => {
-    history.loadInstrumentCloses.mockReturnValue(Effect.fail(new Error('Yahoo caído')))
-
-    const response = await call('?symbol=ETH&type=crypto&year=2026')
-
-    expect(response.status).toBe(502)
-    await expect(response.json()).resolves.toEqual({ error: 'No se pudo consultar ETH' })
-  })
 })

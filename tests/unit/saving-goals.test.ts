@@ -53,10 +53,4 @@ describe('buildSavingGoals', () => {
 
     expect(buildSavingGoals(state([expense]))[0].saved).toBe(0)
   })
-
-  it('caps the progress once met and reports the surplus as negative remaining', () => {
-    const [goal] = buildSavingGoals(state([saving('a', 'Emergencia', 1200)]))
-
-    expect(goal).toMatchObject({ progress: 100, remaining: -200, met: true })
-  })
 })

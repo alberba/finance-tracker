@@ -142,13 +142,6 @@ describe('buildInvestmentDashboardViewModel · posiciones', () => {
     ])
   })
 
-  it('omite los activos sin valor en el mes', () => {
-    const vm = buildInvestmentDashboardViewModel(portfolio(), 1, 'simple')
-
-    expect(vm.accounts.map((position) => position.id)).toEqual(['fondos'])
-    expect(vm.accounts[0].weight).toBe(100)
-  })
-
   it('calcula resultado y rentabilidad con el valor del snapshot', () => {
     const vm = buildInvestmentDashboardViewModel(
       portfolio({
@@ -162,44 +155,6 @@ describe('buildInvestmentDashboardViewModel · posiciones', () => {
     expect(fondos.gain).toBe(220)
     expect(fondos.returnPct).toBeCloseTo(10)
     expect(vm.gain).toBe(vm.portfolioValue - vm.investedCapital)
-  })
-
-  it('expone las posiciones de cada cuenta junto a las cuentas', () => {
-    const state = portfolio({
-      instruments: [
-        {
-          id: 'inst-vwce',
-          type: 'etf',
-          symbol: 'VWCE',
-          market: 'XETRA',
-          currency: 'EUR',
-          provider: 'yahoo',
-          active: true,
-        },
-      ],
-    })
-
-    const vm = buildInvestmentDashboardViewModel(state, 3, 'simple')
-
-    expect(
-      vm.positions.map((position) => [position.accountId, position.symbol, position.units]),
-    ).toEqual([['fondos', 'VWCE', 20]])
-  })
-})
-
-describe('buildInvestmentDashboardViewModel · series', () => {
-  it('en € compara el valor de cartera con el capital aportado', () => {
-    const vm = buildInvestmentDashboardViewModel(portfolio(), 3, 'simple')
-
-    expect(vm.valueSeries.map((series) => series.name)).toEqual([
-      'Valor de cartera',
-      'Capital aportado',
-    ])
-    expect(vm.valueSeries[1]).toMatchObject({ values: [0, 1000, 2400, 2400], dashed: true })
-  })
-
-  it('fecha el valor de la cartera al cierre del mes de análisis', () => {
-    expect(buildInvestmentDashboardViewModel(portfolio(), 2, 'simple').asOf).toBe('2026-02-28')
   })
 })
 

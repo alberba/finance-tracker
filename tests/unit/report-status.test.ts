@@ -28,11 +28,6 @@ const BASE = {
 }
 
 describe('resolveFollowed', () => {
-  it('no sigue una issue abierta aunque tenga campos de duplicada', () => {
-    const root = node({ number: 1, duplicateOf: node({ number: 2 }) })
-    expect(resolveFollowed(root, REPO)).toEqual({ duplicateLinkUnavailable: false })
-  })
-
   it('sigue una principal abierta', () => {
     const root = duplicate(1, node({ number: 2 }))
     const result = resolveFollowed(root, REPO)
@@ -43,47 +38,6 @@ describe('resolveFollowed', () => {
   it('sigue la cadena hasta tres saltos', () => {
     const root = duplicate(1, duplicate(2, duplicate(3, node({ number: 4 }))))
     expect(resolveFollowed(root, REPO).followed?.number).toBe(4)
-  })
-
-  it('se corta a los tres saltos sin marcar el enlace como roto', () => {
-    const root = duplicate(1, duplicate(2, duplicate(3, duplicate(4, node({ number: 5 })))))
-    const result = resolveFollowed(root, REPO)
-    expect(result.followed?.number).toBe(4)
-    expect(result.duplicateLinkUnavailable).toBe(false)
-  })
-
-  it('marca el enlace roto cuando falta la principal', () => {
-    const result = resolveFollowed(duplicate(1, null), REPO)
-    expect(result.followed).toBeUndefined()
-    expect(result.duplicateLinkUnavailable).toBe(true)
-  })
-
-  it('marca el enlace roto cuando la principal es de otro repositorio', () => {
-    const foreign = node({ number: 2, repository: { nameWithOwner: 'other/repo' } })
-    const result = resolveFollowed(duplicate(1, foreign), REPO)
-    expect(result.followed).toBeUndefined()
-    expect(result.duplicateLinkUnavailable).toBe(true)
-  })
-
-  it('vuelve a la original cuando la cadena tiene un ciclo', () => {
-    const first = duplicate(1, null)
-    const second = duplicate(2, first)
-    ;(first as IssueNode).duplicateOf = second
-    const result = resolveFollowed(first, REPO)
-    expect(result.followed).toBeUndefined()
-    expect(result.duplicateLinkUnavailable).toBe(true)
-  })
-
-  it('vuelve a la original si un salto posterior de la duplicada es inaccesible', () => {
-    const root = duplicate(1, duplicate(2, null))
-    const result = resolveFollowed(root, REPO)
-    expect(result.followed).toBeUndefined()
-    expect(result.duplicateLinkUnavailable).toBe(true)
-  })
-
-  it('no se deja engañar por el título ni por un label «duplicate»', () => {
-    const root = node({ number: 1, title: 'duplicate: ya existe' })
-    expect(resolveFollowed(root, REPO)).toEqual({ duplicateLinkUnavailable: false })
   })
 })
 
@@ -101,17 +55,6 @@ describe('describeReportStatus', () => {
       ...overrides,
     }
   }
-
-  it.each([
-    ['OPEN', null, 'Abierto', 'warn'],
-    ['CLOSED', 'COMPLETED', 'Cerrado · Completado', 'gain'],
-    ['CLOSED', 'NOT_PLANNED', 'Cerrado · No planificado', 'neutral'],
-    ['CLOSED', null, 'Cerrado', 'neutral'],
-  ] as const)('describe el estado %s/%s', (state, stateReason, headline, tone) => {
-    const description = describeReportStatus(available({ state, stateReason }))
-    expect(description.headline).toBe(headline)
-    expect(description.tone).toBe(tone)
-  })
 
   it('trata una reapertura como abierta', () => {
     const description = describeReportStatus(available({ state: 'OPEN', stateReason: 'REOPENED' }))

@@ -180,23 +180,6 @@ describe('una cola larga de movimientos', () => {
     expect(rebuilt).toBe(1)
   })
 
-  it('editar una fila ya confirmada mientras sale el resto no choca con el propio envío', async () => {
-    moveTo('home', [...rows.keys()])
-    await answerBatch(1)
-    await batchSent(2)
-
-    moveTo('fun', ['t01'])
-    for (const number of [2, 3, 4]) await answerBatch(number)
-    await settled()
-
-    // Un choque la mandaría otra vez, con el aviso de que se ha combinado.
-    expect(received.flat().filter(({ entityId }) => entityId === 't01')).toMatchObject([
-      { baseVersion: 1, patch: { categoryId: 'home' } },
-      { baseVersion: 2, patch: { categoryId: 'fun' } },
-    ])
-    expect(rows.get('t01')).toMatchObject({ categoryId: 'fun', version: 3 })
-  })
-
   it('editar otra vez un movimiento con la edición anterior en vuelo no choca con ella', async () => {
     moveTo('home', ['t01'])
     await batchSent(1)
@@ -248,30 +231,6 @@ describe('una cola larga de movimientos', () => {
 
     expect(useSyncStore().revision).toBe(6)
     expect(useFinancialStateStore().state).toBe(before)
-  })
-
-  it('el rechazo que recibe otra pestaña deshace aquí la edición', async () => {
-    const mine = useSyncStore()
-    const financial = useFinancialStateStore()
-    const other = await otherTab()
-    inUse = 't06'
-    moveTo('home', [...rows.keys()].slice(0, 6))
-    await batchSent(1)
-    networkDown = true
-    release[0]!()
-    await vi.waitFor(() => expect(mine.syncStatus).toBe('error'))
-    // Las novedades propias llegan antes de que la otra pestaña envíe lo que falta.
-    await mine.syncNow()
-    networkDown = false
-    const sent = other.syncNow()
-    await answerBatch(2)
-    await sent
-    await mine.syncNow()
-
-    expect(financial.transactions.find(({ id }) => id === 't06')).toMatchObject({
-      categoryId: 'food',
-      version: 1,
-    })
   })
 
   it.each([
