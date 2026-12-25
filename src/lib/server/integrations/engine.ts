@@ -15,7 +15,6 @@ import * as credentials from '../../../db/repositories/integration-credentials'
 import * as repository from '../../../db/repositories/integrations'
 import type { IntegrationConnectionRow } from '../../../db/repositories/integrations'
 import { RejectedCommandError } from '../../../db/repositories/shared'
-import type { ReconciliationPolicy } from '../../../domain/reconciliation'
 import { recordReadOnlyChange } from '../sync/read-only-changes'
 import { DataEncryptionError, type DataEncryptionEnv } from '../crypto/data-encryption'
 import { materializeDueOccurrences } from '../recurring/occurrences'
@@ -62,11 +61,6 @@ const SYNC_RETRY = 'La sincronización se interrumpió. Reintenta: no se duplica
 
 type EngineFailure = IntegrationError | RejectedCommandError | DatabaseError | DataEncryptionError
 
-export interface PreviewIntegrationOptions {
-  /** Policy shared with sync and confirmation; defaults to the domain policy. */
-  policy?: ReconciliationPolicy
-}
-
 export interface ConfigureIntegrationInput {
   provider: string
   connectionId?: string
@@ -76,14 +70,9 @@ export interface ConfigureIntegrationInput {
   credentialSecret?: string
 }
 
-export interface ConfirmIntegrationOptions {
-  policy?: ReconciliationPolicy
-}
-
 export interface SyncIntegrationOptions {
   /** Re-query from the earliest incompatible record of this connection. */
   retryIncompatible?: boolean
-  policy?: ReconciliationPolicy
 }
 
 export interface SyncIntegrationResult {
@@ -666,7 +655,6 @@ export function previewIntegration(
   userId: string,
   connectionId: string,
   env: DataEncryptionEnv,
-  options: PreviewIntegrationOptions = {},
 ): Effect.Effect<IntegrationPreview, EngineFailure, IntegrationServices> {
   return Effect.gen(function* () {
     const connection = yield* repository.getConnection(userId, connectionId)
@@ -712,7 +700,6 @@ export function previewIntegration(
       const proposal = yield* proposeProviderOperation(
         userId,
         operationInputFromRecord(connection, record, resolvedInstrumentId),
-        { policy: options.policy },
       )
       operations.push(previewOperationOf(record, proposal, resolvedInstrumentId))
     }
@@ -878,7 +865,6 @@ export function confirmIntegrationPreview(
   userId: string,
   previewId: string,
   resolutions: readonly IntegrationDuplicateResolution[],
-  options: ConfirmIntegrationOptions = {},
 ): Effect.Effect<ConfirmIntegrationResult, EngineFailure, IntegrationServices> {
   return Effect.gen(function* () {
     const stored = yield* repository.getPreview(userId, previewId)
@@ -971,10 +957,7 @@ export function confirmIntegrationPreview(
           reconcileProviderOperation(
             userId,
             operationInputFromPreview(active, operation, resolvedInstrumentId),
-            {
-              policy: options.policy,
-              decision: decisionForChoice(choices.get(operation.externalId)),
-            },
+            { decision: decisionForChoice(choices.get(operation.externalId)) },
           ),
           PREVIEW_RETRY,
         )
@@ -1086,7 +1069,6 @@ export function syncIntegration(
           reconcileProviderOperation(
             userId,
             operationInputFromRecord(active, record, resolution?.instrumentId ?? null),
-            { policy: options.policy },
           ),
           SYNC_RETRY,
         )

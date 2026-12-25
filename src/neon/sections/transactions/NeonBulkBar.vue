@@ -6,6 +6,7 @@ import { recoverFocus } from '../../../lib/client/focus'
 import type { TransactionType } from '../../../scripts/types'
 import { useFinancialStateStore } from '../../../stores/financial-state'
 import { useMovementsStore } from '../../../stores/movements'
+import { useStockEventsStore } from '../../../stores/stockevents'
 import { useDeletionNotice } from '../../entry/shortfall-text'
 import NeonButton from '../../ui/NeonButton.vue'
 import {
@@ -26,6 +27,7 @@ const emit = defineEmits<{ selectAll: []; remove: []; done: [] }>()
 
 const movementsStore = useMovementsStore()
 const financialStateStore = useFinancialStateStore()
+useStockEventsStore().prepareReminder()
 
 const bulk = reactive({ type: '' as TransactionType | '', accountId: '', categoryId: '' })
 const selected = computed(() => movementsStore.selectedTransactions)

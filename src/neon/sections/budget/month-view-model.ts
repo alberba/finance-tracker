@@ -281,7 +281,6 @@ export interface DetailRow {
 }
 
 export interface CategoryDetail {
-  categoryId: string
   category: string
   /** The current month's budget, drawn as the dashed line. */
   plan: number
@@ -309,7 +308,6 @@ export function categoryDetail(
   const max = Math.max(plan, ...shown.map((cell) => cell.actual ?? 0), 1) * 1.1
   const pct = (value: number) => round1((value / max) * 100)
   return {
-    categoryId: row.categoryId,
     category: row.category,
     plan,
     planLine: pct(plan),
@@ -362,13 +360,6 @@ export function detailReading(over: number, closed: number): string {
   if (over === 0) return 'No se ha pasado ningún mes.'
   if (over === 1) return 'Se pasó un mes.'
   return `Se pasó ${over} de ${closed} meses; quizá el presupuesto se queda corto.`
-}
-
-/** «Media ene–sep»: the closed months the average spans. */
-export function averageLabel(closedCount: number): string {
-  if (closedCount <= 1) return closedCount ? 'Media de enero' : 'Media'
-  const last = asMonth(closedCount) ?? 12
-  return `Media ene–${formatMonthName(last).slice(0, 3).toLowerCase()}`
 }
 
 /** «E», «F»… under the bars. */
