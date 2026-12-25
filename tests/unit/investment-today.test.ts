@@ -1248,12 +1248,15 @@ describe('una apertura en una cuenta con saldo inicial 0', () => {
     expect(byHand.valueSeries[0].values.slice(1, 3)).toEqual([1050, 1050])
     expect(byHand.twr).toBeCloseTo(10, 6)
 
-    const [{ value, parts }] = buildCloseProposals(openings([late]), 1, {
+    // Closed with all of it: 1.050 € and the 1.000 € of the fund, which has no price.
+    const both = [opening, fund, { ...late, id: 'a2', instrumentId: 'fund', units: 5 }]
+    const [{ value, parts }] = buildCloseProposals(openings(both), 1, {
       unitPrices: { vwce: { amount: 105, doubtful: false } },
     })
-    const proposed = vm([{ ...close(1, value!), parts: { broker: parts } }])
-    expect(proposed).toMatchObject({ portfolioValue: 1100, investedCapital: 1000, gain: 100 })
-    expect(proposed.valueSeries[0].values.slice(1, 3)).toEqual([1050, 1050])
+    const proposed = openings(both, {
+      wealthSnapshots: [{ ...close(1, value!), parts: { broker: parts } }],
+    })
+    expect(cover(proposed, 3)).toMatchObject({ portfolioValue: 2100, investedCapital: 2000 })
 
     // Beside the fund, January kept 1.050 € with no instrument: the titles written down later.
     const untitled = { holdings: { fund: 500 }, other: 1050 }
@@ -1261,6 +1264,18 @@ describe('una apertura en una cuenta con saldo inicial 0', () => {
       wealthSnapshots: [{ ...close(1, 1550), parts: { broker: untitled } }],
     })
     expect(cover(state, 3)).toMatchObject({ portfolioValue: 1600, investedCapital: 1500 })
+  })
+
+  it('una venta anterior a su fecha no sale del dinero sin instrumento', () => {
+    const deposit = { ...trade('d1', '2026-01-10', '', 0, 0), amount: 300, side: undefined }
+    const sale = trade('s1', '2026-02-10', 'vwce', 5, 120, 'sell')
+    const parts = { broker: { holdings: { fund: null }, other: 300 } }
+    const state = openings([fund, deposit, sale, late], {
+      wealthSnapshots: [{ ...close(1, 800), parts }],
+    })
+
+    // 500 € of the fund, 300 € with no instrument and 5 × 110 €.
+    expect(brokerToday(state)).toMatchObject({ value: 1350, other: { value: 300 } })
   })
 
   it('en una cuenta nueva no cambia los meses cerrados sin ella', () => {
