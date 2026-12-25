@@ -354,8 +354,8 @@ la copia del paso 2 en el volumen y vuelve a desplegar la versión anterior.
   nueva vacía), como se avisa en el paso 1.
 - **Reexporta** una copia JSON de Datos y guárdala donde conserves las exportaciones:
   las exportaciones anteriores a la unificación ya no se importan. Tampoco las hechas después y
-  hasta el 13 de diciembre de 2026 si llevan activos (`quoteConfig` en `userInstruments`): sus
-  títulos iniciales se perderían.
+  hasta desplegar la #627, el 14 de diciembre de 2026, si llevan activos (`quoteConfig` en
+  `userInstruments`): sus títulos iniciales se perderían.
 
 Las bases locales de desarrollo (SQLite de `.data/` y de Docker en cada
 worktree) no se marcan: se borran y se recrean con la migración base.
