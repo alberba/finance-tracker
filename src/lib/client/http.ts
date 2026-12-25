@@ -71,7 +71,8 @@ export const sendWithinSilence = (
       Effect.flatMap((response) =>
         Effect.tryPromise({
           try: async () => {
-            if (!response.body) return response
+            // A 304 may come with an empty body, and no `Response` can be built with both.
+            if (!response.body || response.status === 304) return response
             const reader = response.body.getReader()
             const chunks: Uint8Array<ArrayBuffer>[] = []
             for (;;) {
