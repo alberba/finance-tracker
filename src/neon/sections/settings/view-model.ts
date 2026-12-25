@@ -63,6 +63,14 @@ export const SETTINGS_PARTS = [
 
 export type SettingsPartId = (typeof SETTINGS_PARTS)[number]['id']
 
+/** The lists of Categorías, in the order of the page. */
+export const CATEGORY_KINDS = [
+  { kind: 'income', tagsKey: 'incomeCategories', label: 'Ingresos', noun: 'de ingresos' },
+  { kind: 'expense', tagsKey: 'expenseCategories', label: 'Gastos', noun: 'de gastos' },
+  { kind: 'saving', tagsKey: 'savingCategories', label: 'Ahorro', noun: 'de ahorro' },
+  { kind: 'investment', tagsKey: 'investmentCategories', label: 'Inversión', noun: 'de inversión' },
+] as const
+
 /** An amount typed in a field, as euros; null when it is not a number. */
 export function parseAmount(text: string): number | null {
   const value = parseMoneyInput(text)

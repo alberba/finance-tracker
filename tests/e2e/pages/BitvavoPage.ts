@@ -11,7 +11,7 @@ export class BitvavoPage {
     return this.page.getByRole('dialog', { name: 'Bitvavo', exact: true })
   }
   async open() {
-    await this.tracker.openSettings()
+    await this.tracker.openSettings('Conexiones')
     await this.page
       .locator('#settings')
       .getByRole('button', { name: 'Bitvavo', exact: true })
@@ -68,7 +68,7 @@ export class BitvavoPage {
     skipped?: number
   }) {
     await expect(this.notice).toContainText('Sincronización completada')
-    const counters = this.panel.getByLabel('En la última sincronización')
+    const counters = this.panel.getByLabel('Último recuento de sincronización')
     if (!(await counters.isVisible()))
       await this.panel.getByText('Detalles', { exact: true }).click()
     const labels = {

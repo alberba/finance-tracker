@@ -91,12 +91,12 @@ function totalOf(positions: readonly AccountPosition[], currency: string): Instr
 
 /** The buys and sells of an instrument, whichever account they landed in. */
 function instrumentOperations(state: State, instrumentId: string): Transaction[] {
-  return state.transactions
-    .filter(
-      (tx): tx is Transaction =>
+  return newestFirst(
+    state.transactions.filter(
+      (tx) =>
         isTrade(tx.type) && isOperation(tx) && instrumentOfMovement(state, tx)?.id === instrumentId,
-    )
-    .sort(newestFirst)
+    ),
+  )
 }
 
 /** What an instrument's detail shows. Null when the instrument does not exist. */

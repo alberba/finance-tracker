@@ -9,6 +9,7 @@ import { accountValuesAt } from '../investment/calculations'
 import type { InvestmentToday } from '../investment/investment-today'
 import { hasTypeRestriction, registryMatcher, type RegistryFilters } from '../transactions/registry'
 import { MOVEMENT_TYPES, isTransfer, type MovementTypeTraits } from '../transactions/movement-types'
+import { latestFirst } from '../transactions/order'
 import type { MonthlyReportPeriod } from './period'
 
 /** What a report reads: movements, account names and what the position is built from. */
@@ -190,22 +191,21 @@ export function buildMonthlyReportViewModel(input: {
 
   const income = total(inPeriod, 'income')
   const expense = total(inPeriod, 'expense')
-  const sorted = inPeriod.toSorted(
-    (a, b) => datePart(b).localeCompare(datePart(a)) || b.id.localeCompare(a.id),
-  )
-  const movements = sorted.slice(0, REPORT_MOVEMENT_LIMIT).map<MonthlyReportMovementRow>((tx) => ({
-    id: tx.id,
-    date: datePart(tx),
-    description: tx.description,
-    category: categoryNameOf(state.categories, tx.categoryId),
-    account:
-      isTransfer(tx.type) && tx.destinationAccountId
-        ? `${accountName(tx.accountId)} → ${accountName(tx.destinationAccountId)}`
-        : accountName(tx.accountId),
-    type: tx.type,
-    amount: Number(tx.amount || 0),
-    direction: DIRECTION[MOVEMENT_TYPES[tx.type].flow],
-  }))
+  const movements = latestFirst(inPeriod)
+    .slice(0, REPORT_MOVEMENT_LIMIT)
+    .map<MonthlyReportMovementRow>((tx) => ({
+      id: tx.id,
+      date: datePart(tx),
+      description: tx.description,
+      category: categoryNameOf(state.categories, tx.categoryId),
+      account:
+        isTransfer(tx.type) && tx.destinationAccountId
+          ? `${accountName(tx.accountId)} → ${accountName(tx.destinationAccountId)}`
+          : accountName(tx.accountId),
+      type: tx.type,
+      amount: Number(tx.amount || 0),
+      direction: DIRECTION[MOVEMENT_TYPES[tx.type].flow],
+    }))
 
   const month = asMonth(Number(today.slice(5, 7))) ?? 12
   // The position is today's, whatever year the app has open.

@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, useTemplateRef } from 'vue'
 
 import { categoryNameOf } from '../../../lib/categories'
+import { recoverFocus } from '../../../lib/client/focus'
 import { formatDayMonth } from '../../../lib/format'
 import { useFinancialStateStore } from '../../../stores/financial-state'
 import NeonButton from '../../ui/NeonButton.vue'
@@ -44,9 +45,16 @@ const anyFilter = computed(() =>
   Boolean(filters.search.trim() || type.value || account.value || hasExtraFilters(extra.value)),
 )
 
-function clearExtra(keys: Array<keyof ExtraFilters>, close: (returnFocus?: boolean) => void): void {
+const search = useTemplateRef<HTMLInputElement>('search')
+
+/** «Categoría» and «Solo» leave with their filter: then the focus goes to the search. */
+async function clearExtra(
+  keys: Array<keyof ExtraFilters>,
+  close: (returnFocus?: boolean) => void,
+): Promise<void> {
   close(true)
-  clearKeys(keys)
+  await clearKeys(keys)
+  recoverFocus(search.value)
 }
 
 const fieldClass =
@@ -75,6 +83,7 @@ const fieldClass =
       </svg>
       <span class="sr-only">Buscar movimientos</span>
       <input
+        ref="search"
         v-model="filters.search"
         type="search"
         name="txSearch"

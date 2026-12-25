@@ -32,6 +32,7 @@ import NeonSubscriptions from '../../../../src/neon/sections/transactions/NeonSu
 import { movementDetail } from '../../../../src/neon/sections/transactions/registry-view-model'
 import type { State } from '../../../../src/scripts/types'
 import { useFinancialStateStore } from '../../../../src/stores/financial-state'
+import { useMovementsStore } from '../../../../src/stores/movements'
 import { useSettingsStore } from '../../../../src/stores/settings'
 import { startRoundTrip, type RoundTrip } from './harness'
 
@@ -380,6 +381,80 @@ describe('round trip: llega un cambio de otro dispositivo con el formulario abie
       await wrapper!.get('[name="frequency"]').setValue('yearly')
 
       expect(await save()).toMatchObject({ frequency: 'yearly', nextChargeDate: '2026-08-01' })
+    })
+
+    describe('si su cobro se hace solo con el formulario abierto', () => {
+      const charges = () =>
+        useFinancialStateStore()
+          .transactions.filter(({ subscriptionId }) => subscriptionId === 'cuota')
+          .map(({ date }) => date)
+
+      async function chargedOn(day: string): Promise<void> {
+        vi.setSystemTime(new Date(`${day}T10:00:00`))
+        await trip.syncStore.syncNow()
+        await flushPromises()
+      }
+
+      it('la frecuencia nueva cuenta desde ese cobro, que no se repite aunque se haya borrado', async () => {
+        await edit()
+        await chargedOn('2026-08-01')
+        expect(charges()).toEqual(['2026-08-01'])
+        const [charge] = useFinancialStateStore().transactions.filter(
+          ({ subscriptionId }) => subscriptionId === 'cuota',
+        )
+        await useMovementsStore().deleteTransaction(charge.id)
+        await wrapper!.get('[name="frequency"]').setValue('yearly')
+
+        expect(await save()).toMatchObject({ frequency: 'yearly', nextChargeDate: '2027-08-01' })
+        expect(charges()).toEqual([])
+      })
+
+      it('la frecuencia nueva conserva el día 31 en que se cobra', async () => {
+        const schedule = { startDate: '2026-07-31', nextChargeDate: '2026-09-30' }
+        await arrives('subscription', 'cuota', schedule)
+        await edit()
+        await chargedOn('2026-10-01')
+        await wrapper!.get('[name="frequency"]').setValue('quarterly')
+
+        expect(await save()).toMatchObject({
+          frequency: 'quarterly',
+          startDate: '2026-07-31',
+          nextChargeDate: '2026-12-31',
+        })
+        expect(charges()).toEqual(['2026-09-30'])
+      })
+
+      it.each([
+        ['la frecuencia', { frequency: 'yearly', nextChargeDate: '2027-08-01' }],
+        ['el día', { startDate: '2026-08-20', nextChargeDate: '2026-08-20' }],
+      ])('si el otro cambia después %s, vale el calendario de aquí', async (_, schedule) => {
+        await edit()
+        await chargedOn('2026-08-02')
+        await arrives('subscription', 'cuota', schedule, 2)
+        await wrapper!.get('[name="frequency"]').setValue('quarterly')
+
+        expect(await save()).toMatchObject({
+          frequency: 'quarterly',
+          startDate: '2026-08-01',
+          nextChargeDate: '2026-11-01',
+        })
+      })
+
+      it('cambiar solo el nombre con otro cobro ya vencido conserva el día 31', async () => {
+        const schedule = { startDate: '2026-07-31', nextChargeDate: '2026-08-31' }
+        await arrives('subscription', 'cuota', schedule)
+        await edit()
+        await chargedOn('2026-09-01')
+        vi.setSystemTime(new Date('2026-10-01T10:00:00'))
+        await wrapper!.get('[name="name"]').setValue('Radio')
+
+        expect(await save()).toMatchObject({
+          name: 'Radio',
+          startDate: '2026-07-31',
+          nextChargeDate: '2026-10-31',
+        })
+        expect(charges()).toEqual(['2026-08-31', '2026-09-30'])
+      })
     })
   })
 

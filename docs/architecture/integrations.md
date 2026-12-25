@@ -36,6 +36,10 @@ contienen nombres ni tipos de proveedores concretos; las pruebas de frontera
   resuelve ids registrados.
 - **Motor común** (`src/lib/server/integrations/engine.ts`): conexión, credenciales cifradas,
   reserva por conexión, cursor, vista previa, confirmación, sync incremental y desconexión.
+- **Sincronización automática** (`src/lib/server/integrations/automatic-sync.ts`): planificador del
+  proceso y pasada por todas las conexiones, siempre a través del motor.
+  `src/lib/server/provider-adapters.ts` importa los adaptadores para que estén registrados sin que
+  nadie abra la ruta de un proveedor.
 - **Persistencia** (`src/db/schema/integrations.ts`,
   `src/db/repositories/integrations.ts`, `src/db/repositories/integration-credentials.ts`):
   conexiones, vistas previas, registros externos, vínculos de procedencia y auditoría.
@@ -78,6 +82,8 @@ contienen nombres ni tipos de proveedores concretos; las pruebas de frontera
   resolución idempotente (`resolve-occurrence.ts`) devuelve los ids canónicos también en caso de
   conflicto, y el cliente adopta esos ids en su cola durable, retira el Movimiento optimista
   duplicado y conserva las ediciones locales permitidas (#657, #658).
+  Una regla que el repositorio rechaza (una inversión guardada antes de exigir cuenta destino) no se
+  materializa ni avanza su calendario, y no detiene la vista previa ni el sync.
 - Una **vista previa** (`integration_previews`) tiene identidad propia, versión de la conexión,
   rango, instantánea de operaciones y resoluciones canónicas guardadas. Si dos escrituras chocan
   con una restricción única, la transacción de conciliación se reintenta una vez y converge a la
@@ -98,6 +104,8 @@ vida y renovación entre operaciones: impide confirmar, sincronizar o desconecta
 otra pestaña o instancia. Configurar no toma la reserva, pero una configuración nueva cambia la
 versión de la conexión, deja inválida cualquier vista previa anterior e impide que un sync o una
 confirmación en curso escriba el cursor: el siguiente sync relee desde el que dejó la configuración.
+Un intento que leyó la versión anterior tampoco anota su fallo en la conexión, para que el rechazo de la
+clave vieja no detenga la nueva; si acaba bien, no da por probada una clave recién reemplazada.
 
 - **Vista previa inicial**: lee del `initialFrom` del adaptador hasta ahora, con cursor nulo;
   materializa las ocurrencias vencidas antes de emparejar; pide al servicio común una propuesta
@@ -118,6 +126,22 @@ confirmación en curso escriba el cursor: el siguiente sync relee desde el que d
   `(connection_id, external_id)`; al cerrar el rango avanza el cursor al mayor instante entre el
   cursor actual, los registros y el `nextCursor` opcional del adaptador. Un fallo registra el
   intento con un mensaje saneado y no mueve el cursor; el reintento no duplica nada.
+- **Sync automático**: el servidor hace una pasada un minuto después de su primera petición (la del
+  healthcheck basta) y otra cada 15 minutos (`src/config/automatic-sync.ts`), aunque nadie tenga la app
+  abierta. Recorre en secuencia las conexiones con la primera importación completada, cuenta vinculada sin
+  archivar, credencial guardada, proveedor registrado y sin `needsAttention`; una conexión restaurada desde una
+  exportación no tiene credencial y se salta. El fallo de una no detiene las demás y se reintenta en la
+  pasada siguiente; con la clave rechazada no se reintenta hasta que la persona la reemplace. Si la
+  reserva está ocupada, la salta sin anotar un intento, y dos pasadas del mismo proceso no se solapan.
+  `listAutomaticSyncConnections` es la única lista: de ella sale también `syncsAutomatically`, el dato
+  con el que el panel anuncia que la conexión se sincroniza sola. No corre en mantenimiento, con `TEST_AUTH_ENABLED=true` ni en `astro dev`.
+- **Rastro del sync automático**: si no crea, actualiza ni omite nada nuevo y el estado es el mismo,
+  solo actualiza la fila de la conexión (instantes y cursor; conserva los contadores), sin cambio de sync ni
+  auditoría, porque `sync_changes` no se poda. Un fallo idéntico al último anotado tampoco se vuelve a
+  auditar, salvo que antes de fallar importara algo. Con novedades publica y audita como el manual, con `automatic: true` en el detalle. Los
+  fallos inesperados van a Sentry con `reportBackgroundFailure`, con su causa y sin datos de la
+  conexión: uno por conexión hasta que cambie o se recupere. La causa no llega a `last_error`, a la
+  auditoría ni a la respuesta HTTP.
 - **Estados y contadores**: `success`, `warning`, `failed` y `attention`; los contadores públicos
   son creadas, actualizadas, sin cambios y omitidas. El estado es `warning` si a la conexión le
   queda alguna operación omitida (incompatible y sin vínculo). Un error de credencial deja `needsAttention` y la interfaz
@@ -140,7 +164,10 @@ decimal no es válido, falta la cuenta local de la conexión, falta el Instrumen
 no hay cuenta de inversión disponible; un símbolo ambiguo o un `pending_review` del adaptador
 queda en revisión.
 
-La resolución del Instrumento ocurre antes del emparejamiento: primero el `resolve` opcional del
+Un registro ya leído y sin cambios conserva su Instrumento guardado y no vuelve a llamar a `resolve`,
+salvo que vaya a convertirse ahora en Movimiento: así no reaparece un Instrumento que la persona quitó.
+Si el registro trae su propio Instrumento, manda el del proveedor.
+En los demás, la resolución del Instrumento ocurre antes del emparejamiento: primero el `resolve` opcional del
 adaptador (puede devolver un Instrumento o mapeos); si no, el servicio busca el símbolo normalizado
 en el catálogo por símbolo visible o ticker de cotización. Un único Instrumento se acepta; varios
 dejan el registro en revisión; si no hay ninguno queda incompatible salvo que el adaptador lo
@@ -249,8 +276,8 @@ proveedor y la conciliación es común. Los pasos son:
    normalizados con `externalId` estable, `executedAt` ISO UTC, zona IANA, lado `buy`/`sell`,
    símbolo, decimales canónicos, divisa y compatibilidad por registro; un incompatible solo lleva
    identidad, instante si existe y motivo. Registra el adaptador con `registerProviderAdapter`
-   desde su propio módulo y asegúrate de que la ruta o fachada del proveedor lo importa para que
-   esté registrado en el servidor.
+   desde su propio módulo e impórtalo en `src/lib/server/provider-adapters.ts`: así está registrado
+   en cuanto arranca el servidor y entra en la sincronización automática.
 2. **Apoyarse en el motor**. Configura y sincroniza con `configureIntegration`,
    `previewIntegration`, `confirmIntegrationPreview`, `syncIntegration` y
    `disconnectIntegration` de `src/lib/server/integrations/engine.ts`. No copies la reserva, el
@@ -283,6 +310,7 @@ proveedor y la conciliación es común. Los pasos son:
 bunx vitest run tests/integration/server/integrations-contract.test.ts
 bunx vitest run tests/integration/server/integrations-engine.test.ts
 bunx vitest run tests/integration/server/fake-provider-flow.test.ts
+bunx vitest run tests/integration/server/automatic-sync.test.ts tests/integration/server/automatic-sync-startup.test.ts
 
 # Conciliación: dominio puro, servicio y API genérica
 bunx vitest run tests/unit/reconciliation-matcher.test.ts

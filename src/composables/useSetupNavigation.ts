@@ -8,7 +8,7 @@ export function useSetupNavigation() {
 
   function editCategories(): void {
     uiStore.settingsTab = 'categories'
-    navigateTo('settings')
+    navigateTo('settings', '#categorias')
   }
 
   return { editCategories }

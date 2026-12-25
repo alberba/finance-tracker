@@ -43,6 +43,25 @@ export const fetchBackup = (): Effect.Effect<BackupResult<string>, never, Client
     return { ok: true, value: JSON.stringify(body, null, 2) }
   })
 
+/**
+ * The text of a backup file: UTF-8, or UTF-16 with its byte order mark. Null when the bytes are
+ * something else: reading them anyway would turn every accent into «�» and save it so.
+ */
+export function decodeBackup(content: ArrayBuffer): string | null {
+  const [first, second] = new Uint8Array(content)
+  const encoding =
+    first === 0xff && second === 0xfe
+      ? 'utf-16le'
+      : first === 0xfe && second === 0xff
+        ? 'utf-16be'
+        : 'utf-8'
+  try {
+    return new TextDecoder(encoding, { fatal: true }).decode(content)
+  } catch {
+    return null
+  }
+}
+
 export const restoreBackup = (
   content: string,
 ): Effect.Effect<BackupResult<{ skipped: number }>, never, ClientHttp> =>
