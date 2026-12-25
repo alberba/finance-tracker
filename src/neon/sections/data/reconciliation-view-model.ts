@@ -42,8 +42,10 @@ export interface ReconciliationReviewView {
   dateLabel: string
   /** Why it waits; null when it was a match and no candidate is left. */
   reason: string | null
+  /** «0,01 BTC por 501,25 €». */
+  figures: string
+  /** What waits behind «Detalle». */
   fields: ReconciliationFieldView[]
-  externalId: string
   candidates: ReconciliationCandidateView[]
   createDecision: ReconciliationReviewDecision
   /** Set when the operation already has its Movement: it can only be kept. */
@@ -146,33 +148,26 @@ function operationDateLabel(operation: ProviderOperation): string {
 
 function operationFields(
   operation: ProviderOperation,
-  state: Pick<State, 'instruments' | 'currency'>,
+  currency: string,
 ): ReconciliationFieldView[] {
-  const currency = operation.currency || state.currency || 'EUR'
-  const instrument = operation.instrumentId
-    ? state.instruments.find((item) => item.id === operation.instrumentId)
-    : undefined
-  const symbol = operation.symbol || instrument?.symbol || '—'
-  const fields: ReconciliationFieldView[] = [
-    { label: 'Operación', value: symbol },
-    {
-      label: 'Lado',
-      value: operation.side === 'buy' ? 'Compra' : operation.side === 'sell' ? 'Venta' : '—',
-    },
-  ]
-  if (operation.quantity != null) {
-    fields.push({ label: 'Cantidad', value: formatDecimal(operation.quantity) })
-  }
+  const fields: ReconciliationFieldView[] = []
   if (operation.unitPrice != null) {
     fields.push({ label: 'Precio unitario', value: formatUnitPrice(operation.unitPrice, currency) })
   }
   if (operation.fee != null) {
     fields.push({ label: 'Comisión', value: formatMoney(operation.fee, currency) })
   }
-  if (operation.amount != null) {
-    fields.push({ label: 'Importe', value: formatMoney(operation.amount, currency) })
-  }
+  if (operation.externalId) fields.push({ label: 'Identificador', value: operation.externalId })
   return fields
+}
+
+function operationFigures(operation: ProviderOperation, symbol: string, currency: string): string {
+  return [
+    operation.quantity == null ? '' : `${formatDecimal(operation.quantity)} ${symbol}`.trim(),
+    operation.amount == null ? '' : formatMoney(operation.amount, currency),
+  ]
+    .filter(Boolean)
+    .join(' por ')
 }
 
 const MATCH_REASONS: readonly string[] = Object.values(RECONCILIATION_REASONS)
@@ -243,18 +238,19 @@ export function reconciliationReviewViews(
     const instrument = operation.instrumentId
       ? state.instruments.find((item) => item.id === operation.instrumentId)
       : undefined
-    const symbol = operation.symbol || instrument?.symbol || 'Operación'
+    const symbol = operation.symbol || instrument?.symbol || ''
+    const currency = operation.currency || state.currency || 'EUR'
     const side =
       operation.side === 'buy' ? 'Compra' : operation.side === 'sell' ? 'Venta' : 'Operación'
     return {
       id: operation.id,
       providerId: operation.provider,
       providerName: providerDisplayName(operation.provider),
-      title: `${side} ${symbol}`,
+      title: `${side} ${symbol}`.trim(),
       dateLabel: operationDateLabel(operation),
       reason: reviewReason(review),
-      fields: operationFields(operation, state),
-      externalId: operation.externalId,
+      figures: operationFigures(operation, symbol, currency),
+      fields: operationFields(operation, currency),
       candidates: review.proposals.map((proposal) => candidateView(proposal, operation, state)),
       createDecision: { kind: 'create' },
       linked: review.linkedMovement ? linkedView(review.linkedMovement) : null,

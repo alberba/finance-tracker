@@ -101,9 +101,6 @@ function keepBoth(event: MouseEvent, movementId: string): Promise<void> {
         {{ views.length + twins.length }}
       </span>
     </template>
-    <p v-if="views.length" class="text-muted text-note -mt-item">
-      Vincula cada operación o crea un movimiento nuevo.
-    </p>
     <p v-if="message" role="alert" class="text-loss text-note" data-reconciliation-error>
       {{ message }}
     </p>
@@ -173,6 +170,7 @@ function keepBoth(event: MouseEvent, movementId: string): Promise<void> {
               {{ review.providerName }}
             </span>
             <h3 class="text-[17px] font-extrabold" data-reconciliation-title>{{ review.title }}</h3>
+            <p v-if="review.figures" class="text-[15px] font-bold">{{ review.figures }}</p>
           </div>
           <span class="text-muted text-meta font-bold" data-reconciliation-date>{{
             review.dateLabel
@@ -181,14 +179,14 @@ function keepBoth(event: MouseEvent, movementId: string): Promise<void> {
         <p v-if="review.reason" class="text-loss text-note font-bold" data-reconciliation-reason>
           {{ review.reason }}
         </p>
-        <dl class="text-note gap-x-group gap-y-bond grid grid-cols-[auto_minmax(0,1fr)]">
-          <template v-for="field in review.fields" :key="field.label">
-            <dt class="text-muted">{{ field.label }}</dt>
-            <dd class="text-end font-bold break-words">{{ field.value }}</dd>
-          </template>
-        </dl>
-        <NeonDisclosure v-if="review.externalId" label="Identificador">
-          <p class="text-muted text-note font-mono break-all">{{ review.externalId }}</p>
+        <p v-else-if="!review.linked" class="text-muted text-note">Sin candidatos.</p>
+        <NeonDisclosure v-if="review.fields.length" label="Detalle">
+          <dl class="text-note gap-x-group gap-y-bond grid grid-cols-[auto_minmax(0,1fr)]">
+            <template v-for="field in review.fields" :key="field.label">
+              <dt class="text-muted">{{ field.label }}</dt>
+              <dd class="text-end font-bold break-all">{{ field.value }}</dd>
+            </template>
+          </dl>
         </NeonDisclosure>
         <section
           v-if="review.linked"
@@ -217,7 +215,6 @@ function keepBoth(event: MouseEvent, movementId: string): Promise<void> {
           </div>
         </section>
         <section v-else class="gap-item grid" aria-label="Candidatos para conciliar">
-          <h4 class="text-muted text-label tracking-label font-extrabold uppercase">Candidatos</h4>
           <ul
             v-if="review.candidates.length"
             class="gap-item grid list-none"
@@ -244,9 +241,6 @@ function keepBoth(event: MouseEvent, movementId: string): Promise<void> {
               </NeonButton>
             </li>
           </ul>
-          <p v-else class="text-muted text-note">
-            Sin candidatos: puedes importarla como movimiento nuevo.
-          </p>
           <NeonButton
             class="justify-self-start"
             :disabled="busy"
