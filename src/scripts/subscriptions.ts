@@ -1,5 +1,6 @@
 import type { State, Subscription, SubscriptionFrequency } from './types'
-import { monthFromISO, parseISODate, round2, uid } from './utils'
+import { roundMoney } from '../lib/money'
+import { monthFromISO, parseISODate, uid } from './utils'
 
 export interface DueSubscriptionsResult {
   generatedCount: number
@@ -139,7 +140,7 @@ export function materializeDueSubscriptions(
           accountId: subscription.accountId,
           categoryId: subscription.categoryId,
           description: subscription.name,
-          amount: round2(subscription.amount),
+          amount: roundMoney(subscription.amount, state.currency || 'EUR'),
           subscriptionId: subscription.id,
           subscriptionChargeDate: chargeDate,
         })

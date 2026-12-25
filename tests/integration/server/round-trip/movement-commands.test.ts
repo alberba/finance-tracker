@@ -306,6 +306,55 @@ describe('round trip: shared movement commands (#263)', () => {
     })
   })
 
+  it('cambiar solo la descripción de una compra no recalcula su importe guardado', async () => {
+    const operation = { unitPrice: '41.05', units: '0.1', fee: '0', currency: 'EUR' }
+    await useInvestmentStore().addMovement({ ...investmentInput, ...operation })
+    const { id, version } = (await trip.reload()).transactions[0]
+    // Saved by a version that rounded 4,105 down.
+    await trip.asOtherDevice([
+      {
+        commandId: 'saved-a-cent-below',
+        action: 'update',
+        entityType: 'transaction',
+        entityId: id,
+        baseVersion: version,
+        patch: { amount: 4.1 },
+      },
+    ])
+    expect((await trip.reload()).transactions[0].amount).toBe(4.1)
+
+    await useMovementsStore().saveEdit(id, {
+      date: '2026-09-12',
+      accountId,
+      destinationAccountId: investmentAccountId,
+      type: 'investment',
+      categoryId: categoryIds.Acciones,
+      description: 'Compra revisada',
+      amount: '4.1',
+      operation: { side: 'buy', ...operation },
+    })
+
+    const [reloaded] = (await trip.reload()).transactions
+    expect(reloaded).toMatchObject({ description: 'Compra revisada', amount: 4.1 })
+  })
+
+  it('en yenes, el importe apuntado es el que queda al sincronizar', async () => {
+    await useSettingsStore().saveCurrency('JPY')
+    await useMovementsStore().addTransaction({
+      date: '2026-09-12',
+      month: 9,
+      type: 'expense',
+      accountId,
+      categoryId: categoryIds.Ocio,
+      description: 'Té',
+      amount: 10.5,
+    })
+    const [shown] = useFinancialStateStore().transactions
+
+    expect(shown.amount).toBe(11)
+    expect((await trip.reload()).transactions[0].amount).toBe(11)
+  })
+
   describe('una compra en dólares (#694)', () => {
     const DOLLARS = { ...investmentInput, unitPrice: '200', units: '10', fee: '0' }
     const input = (changes: Partial<typeof DOLLARS> & { shownIn?: 'base' | 'operation' } = {}) => ({

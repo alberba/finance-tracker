@@ -116,16 +116,22 @@ export function useOperationMoney(form: OperationMoneyForm) {
       fee: opening ? 0 : parseMoneyInput(form.fee) || 0,
     }
     const exchangeRate = foreign.value ? typedRate.value : 1
-    const compute = (side: InvestmentSide, by: number) =>
-      computeInvestmentMovement({ ...operation, side, exchangeRate: by })
-    const totalOf = (side: InvestmentSide, by: number) => Math.abs(compute(side, by).signedAmount)
+    const compute = (side: InvestmentSide, by: number, amountCurrency = form.currency) =>
+      computeInvestmentMovement({
+        ...operation,
+        side,
+        exchangeRate: by,
+        amountCurrency,
+      })
+    const totalOf = (side: InvestmentSide, by: number, amountCurrency?: string) =>
+      Math.abs(compute(side, by, amountCurrency).signedAmount)
     return {
       ...operation,
       fee: compute(form.side, 1).normalizedFee,
       // An opening moves no money: what it cost is only shown.
       own: totalOf(opening ? 'buy' : form.side, 1),
-      converted: exchangeRate > 0 ? totalOf(form.side, exchangeRate) : null,
-      cost: exchangeRate > 0 ? totalOf('buy', exchangeRate) : null,
+      converted: exchangeRate > 0 ? totalOf(form.side, exchangeRate, base.value) : null,
+      cost: exchangeRate > 0 ? totalOf('buy', exchangeRate, base.value) : null,
     }
   })
 

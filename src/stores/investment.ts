@@ -173,6 +173,7 @@ export const useInvestmentStore = defineStore('investment', () => {
       fee: Number(input.fee) || 0,
       currency: exchange?.currency ?? movementCurrency,
       exchangeRate: exchange?.rate,
+      amountCurrency: movementCurrency,
     })
     // Apertura: títulos y precio de coste; el resto exige precio e importe.
     const invalidOperation =

@@ -32,7 +32,7 @@ import { nothingToSend } from '../lib/client/unsaved-rows'
 import { accountsOfKind } from '../lib/accounts'
 import { categoriesOfKind } from '../lib/categories'
 import type { Account, AccountKind, BudgetType, Category, State } from '../scripts/types'
-import { parseFloatSafe, round2, slug } from '../scripts/utils'
+import { parseFloatSafe, slug } from '../scripts/utils'
 import { confirmSaved, refuseDeleted } from './confirm-saved'
 import { useFinancialStateStore } from './financial-state'
 import { useSyncStore } from './sync'
@@ -237,7 +237,7 @@ export const useSettingsStore = defineStore('settings', () => {
       id: newId(),
       kind,
       name: trimmedName,
-      openingBalance: round2(parseFloatSafe(openingBalance, 0)),
+      openingBalance: financialStateStore.roundAmount(parseFloatSafe(openingBalance, 0)),
     }
 
     let createdCategories: Category[] = []
@@ -268,7 +268,10 @@ export const useSettingsStore = defineStore('settings', () => {
       if (field === 'name') {
         item.name = value
       } else {
-        item.openingBalance = round2(parseFloatSafe(value, 0))
+        item.openingBalance = financialStateStore.roundAmount(
+          parseFloatSafe(value, 0),
+          item.openingBalance,
+        )
       }
 
       if (item.kind === 'investment') {
@@ -294,7 +297,10 @@ export const useSettingsStore = defineStore('settings', () => {
       const item = draft.accounts.find((entry) => entry.id === id)
       if (!item) return
       item.name = trimmedName
-      item.openingBalance = round2(Number.isFinite(openingBalance) ? openingBalance : 0)
+      item.openingBalance = financialStateStore.roundAmount(
+        Number.isFinite(openingBalance) ? openingBalance : 0,
+        item.openingBalance,
+      )
       if (item.kind === 'investment') {
         createdCategories = syncInvestmentCategoriesWithAssets(draft)
       }

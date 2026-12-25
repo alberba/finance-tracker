@@ -8,7 +8,8 @@ import type {
   TransactionType,
 } from '../../scripts/types'
 import { asMonth, type Month } from '../../lib/month'
-import { monthFromISO, round2, uid } from '../../scripts/utils'
+import { roundMoney } from '../../lib/money'
+import { monthFromISO, uid } from '../../scripts/utils'
 import {
   buildOccurrenceKey,
   getDueOccurrences,
@@ -230,6 +231,7 @@ export interface ResolvedPendingEdit {
 export function resolvePendingEdit(
   pending: PendingMovement,
   edit: Partial<PendingMovementEdit>,
+  currency: string,
 ): ResolvedPendingEdit | null {
   const type = edit.type ?? pending.type
   const investment = isTrade(type)
@@ -239,11 +241,12 @@ export function resolvePendingEdit(
         units: edit.units ?? pending.units ?? 0,
         unitPrice: edit.unitPrice ?? pending.unitPrice ?? 0,
         fee: edit.fee ?? pending.fee ?? 0,
+        currency,
       })
     : null
   const amount = investment
     ? Math.abs(investment.signedAmount)
-    : round2(edit.amount ?? pending.amount)
+    : roundMoney(edit.amount ?? pending.amount, currency)
   const occurrenceDate = edit.date ?? pending.occurrenceDate
   const accountingMonthCandidate =
     edit.accountingMonth === undefined ? pending.accountingMonth : edit.accountingMonth

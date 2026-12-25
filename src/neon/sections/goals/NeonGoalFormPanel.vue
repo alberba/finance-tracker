@@ -4,6 +4,7 @@ import { computed, reactive, ref, watch } from 'vue'
 import { useMoneyFormatter } from '../../../composables/useMoneyFormatter'
 import { formatNumber, formatWholeMoney } from '../../../lib/format'
 import { keepUntouched } from '../../../lib/changed-fields'
+import { roundMoney } from '../../../lib/money'
 import { parseMoneyInput, round2 } from '../../../lib/number'
 
 import type { Category, Goal } from '../../../scripts/types'
@@ -135,7 +136,7 @@ const valid = computed(
   () =>
     Boolean(name.value) &&
     Number.isFinite(target.value) &&
-    target.value > 0 &&
+    roundMoney(target.value, currency.value) > 0 &&
     target.value <= MAX_TARGET &&
     (!props.goal || (monthly.value >= 0 && monthly.value <= MAX_MONTHLY)),
 )

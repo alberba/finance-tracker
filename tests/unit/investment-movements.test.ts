@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { round2 } from '../../src/lib/number'
 import { computeInvestmentMovement } from '../../src/scripts/investment-movements'
 
 describe('investment-movements helpers', () => {
@@ -40,6 +41,14 @@ describe('investment-movements helpers', () => {
     expect(computed.signedAmount).toBe(amount)
     // El precio y la comisión siguen en su moneda.
     expect(computed).toMatchObject({ normalizedUnitPrice: 200, normalizedFee: 1 })
+  })
+
+  it('el medio céntimo de títulos × precio sube, como en el bróker', () => {
+    const operation = { side: 'buy', symbol: 'VWCE', units: 0.1, unitPrice: 41.05, fee: 0 } as const
+
+    expect(computeInvestmentMovement(operation).signedAmount).toBe(4.11)
+    // The position, at that same price, is worth what was paid.
+    expect(round2(0.1 * 41.05)).toBe(4.11)
   })
 
   it('conserva un precio unitario de 0,00001234 y calcula el importe en céntimos', () => {

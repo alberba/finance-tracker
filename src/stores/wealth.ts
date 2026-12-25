@@ -45,7 +45,7 @@ export const useWealthStore = defineStore('wealth', () => {
    * not saved.
    */
   function saveSnapshot(
-    edits: SnapshotCommitEdit[],
+    written: SnapshotCommitEdit[],
     { saved, year, month }: { saved?: string; year?: number; month?: Month } = {},
   ): Promise<boolean> {
     const targetMonth = month ?? ui.snapshotMonth
@@ -56,6 +56,13 @@ export const useWealthStore = defineStore('wealth', () => {
       targetYear,
       targetMonth,
     )
+    const edits = written.map((edit) => ({
+      ...edit,
+      value:
+        edit.value === null
+          ? null
+          : financialStateStore.roundAmount(edit.value, known?.balances[edit.id]),
+    }))
     const changes = edits.filter(({ id, value }) => value !== (known?.balances[id] ?? null))
     let snapshotId = ''
     financialStateStore.commitState((draft) => {
