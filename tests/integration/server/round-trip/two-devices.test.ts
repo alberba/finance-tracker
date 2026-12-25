@@ -17,7 +17,9 @@ import { useFinancialStateStore } from '../../../../src/stores/financial-state'
 import { useGoalsStore } from '../../../../src/stores/goals'
 import { useMovementsStore, type EditedTransactionInput } from '../../../../src/stores/movements'
 import { useSettingsStore } from '../../../../src/stores/settings'
+import { useSyncStore } from '../../../../src/stores/sync'
 import { useWealthStore } from '../../../../src/stores/wealth'
+import { createTestPinia } from '../../../helpers/pinia'
 import { startRoundTrip, type RoundTrip } from './harness'
 
 const YEAR = 2026
@@ -146,6 +148,19 @@ describe('round trip: dos dispositivos cambian lo mismo', () => {
     return trip.reload()
   }
 
+  /** Reconnects, but only the first send gets through. */
+  async function onlyFirstSend(): Promise<void> {
+    const network = vi.mocked(fetch).getMockImplementation()!
+    let sent = 0
+    vi.mocked(fetch).mockImplementation(async (url, init) => {
+      if (url === '/api/sync' && (sent += 1) > 1) throw new TypeError('Failed to fetch')
+      return network(url, init)
+    })
+    trip.setOffline(false)
+    await trip.syncStore.syncNow()
+    vi.mocked(fetch).mockImplementation(network)
+  }
+
   function editMovement(id: string, change: Partial<EditedTransactionInput>): void {
     const movement = useFinancialStateStore().transactions.find((item) => item.id === id)!
     useMovementsStore().saveEdit(id, { ...movement, amount: String(movement.amount), ...change })
@@ -231,6 +246,47 @@ describe('round trip: dos dispositivos cambian lo mismo', () => {
     expect(toast.textContent).not.toContain('una versión más reciente')
   })
 
+  describe('el aviso de un cambio que otro dispositivo pisó espera al reintento', () => {
+    const APPLIED = 'Tu cambio se ha aplicado sobre una versión más reciente.'
+    let notices: string[]
+    let observer: MutationObserver
+
+    beforeEach(async () => {
+      notices = []
+      observer = new MutationObserver(() => notices.push(toast.textContent))
+      observer.observe(toast, { childList: true })
+      await offline(() => editMovement('gasto', { amount: '80' }))
+      await otherDevice('transaction', 'gasto', { amount: 75 })
+    })
+    afterEach(() => observer.disconnect())
+
+    /** The first send meets the conflict; the one that repeats the change does not get through. */
+    async function conflictOnly(): Promise<void> {
+      await onlyFirstSend()
+      expect(await trip.pending()).toHaveLength(1)
+      expect(notices).not.toContain(APPLIED)
+    }
+
+    it('y sale aunque lo envíe la página ya recargada', async () => {
+      await conflictOnly()
+      await trip.reboot()
+
+      expect(await trip.pending()).toEqual([])
+      expect(notices.filter((notice) => notice === APPLIED)).toHaveLength(1)
+    })
+
+    it('y sale una vez aunque lo envíe otra pestaña', async () => {
+      await conflictOnly()
+      const otherTab = useSyncStore(createTestPinia())
+      await otherTab.init(trip.userId)
+      expect(await trip.pending()).toEqual([])
+      await trip.syncStore.syncNow()
+      await otherTab.dispose()
+
+      expect(notices.filter((notice) => notice === APPLIED)).toHaveLength(1)
+    })
+  })
+
   describe('la categoría de un movimiento y su tipo', () => {
     const movement = async () =>
       (await reconnect()).transactions.find((item) => item.id === 'gasto')
@@ -250,33 +306,66 @@ describe('round trip: dos dispositivos cambian lo mismo', () => {
     })
   })
 
-  it('el aviso no dice que se ha combinado si uno de los cambios del envío pisó al otro', async () => {
-    await offline(() =>
-      useWealthStore().saveSnapshot([{ id: 'banco', value: 800 }], {
-        year: YEAR,
-        month: 6,
-      }),
-    )
-    await offline(() => editMovement('gasto', { description: 'Super del barrio' }), 2)
-    await trip.asOtherDevice([
-      {
-        commandId: 'otro-cierre',
-        action: 'create',
-        entityType: 'wealthSnapshot',
-        data: {
-          id: 'otro',
-          snapshotDate: '2026-06-01',
+  describe('si uno de los cambios del envío pisó al otro y el siguiente se repite', () => {
+    const APPLIED = 'se ha aplicado sobre una versión más reciente'
+
+    beforeEach(async () => {
+      await offline(() =>
+        useWealthStore().saveSnapshot([{ id: 'banco', value: 800 }], {
           year: YEAR,
           month: 6,
-          balances: [{ accountId: 'banco', balance: 1000, currency: 'EUR' }],
+        }),
+      )
+      await offline(() => editMovement('gasto', { description: 'Super del barrio' }), 2)
+      await trip.asOtherDevice([
+        {
+          commandId: 'otro-cierre',
+          action: 'create',
+          entityType: 'wealthSnapshot',
+          data: {
+            id: 'otro',
+            snapshotDate: '2026-06-01',
+            year: YEAR,
+            month: 6,
+            balances: [{ accountId: 'banco', balance: 1000, currency: 'EUR' }],
+          },
         },
-      },
-    ])
-    await otherDevice('transaction', 'gasto', { amount: 75 })
+      ])
+      await otherDevice('transaction', 'gasto', { amount: 75 })
+    })
 
-    await reconnect()
-    expect(trip.commandBatches()[0]).toHaveLength(2)
-    expect(toast.textContent).toContain('se ha aplicado sobre una versión más reciente')
+    it('el aviso no dice que se ha combinado', async () => {
+      await reconnect()
+      expect(trip.commandBatches()[0]).toHaveLength(2)
+      expect(toast.textContent).toContain(APPLIED)
+    })
+
+    it('avisa del primero aunque el repetido no llegue a salir', async () => {
+      await onlyFirstSend()
+      expect(await trip.pending()).toHaveLength(1)
+      expect(toast.textContent).toContain(APPLIED)
+    })
+
+    it('avisa del primero aunque el repetido lo envíe otra pestaña', async () => {
+      const notices: Array<string | null> = []
+      const observer = new MutationObserver(() => notices.push(toast.textContent))
+      observer.observe(toast, { childList: true })
+      const otherTab = useSyncStore(createTestPinia())
+      await otherTab.init(trip.userId)
+      const gate = trip.holdSync()
+      trip.setOffline(false)
+      const first = trip.syncStore.syncNow()
+      await gate.entered
+      const second = otherTab.flush()
+      gate.release()
+      await Promise.all([first, second])
+      await otherTab.dispose()
+      observer.disconnect()
+
+      expect(await trip.pending()).toEqual([])
+      expect(notices.filter((notice) => notice?.includes(APPLIED))).toHaveLength(1)
+      expect(notices.filter((notice) => notice?.includes(COMBINED))).toHaveLength(1)
+    })
   })
 
   it('una cuenta conserva el saldo inicial del otro al cambiar aquí el nombre', async () => {
