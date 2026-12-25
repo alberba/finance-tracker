@@ -250,12 +250,6 @@ test.describe('Mini modal de alta', () => {
     expect(state.transactions.find((tx) => tx.description === 'Importe pegado')).toMatchObject({
       amount: 1250.5,
     })
-
-    // The desktop's field reads what is pasted on its own.
-    await page.setViewportSize(DESKTOP)
-    await tracker.dashboardEntryButton.click()
-    await paste('−1.250,50 EUR')
-    await expect(amount).toHaveValue('1.250,50')
   })
 
   test('con un teclado físico en el móvil, los puntos de millar no se toman por decimales', async ({

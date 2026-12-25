@@ -455,10 +455,12 @@ export function useEntryForm(hooks: EntryFormHooks) {
 
   /**
    * An amount copied from elsewhere without its currency or sign: the type of the movement says
-   * which way it goes. A sign with no figure after it stays: it is the key of the sum.
+   * which way it goes. The sign stays when it would join the figure `before` it or a sum, and
+   * when no figure follows it: it is then the key of the sum.
    */
-  function bareAmount(text: string): string {
-    return text.replace(/[\s€]|EUR/gi, '').replace(/^[-−+](?=\d)/, '')
+  function bareAmount(text: string, before = ''): string {
+    const amount = text.replace(/[\s€]|EUR/gi, '')
+    return before || calcTerms.value.length ? amount : amount.replace(/^[-−+](?=\d)/, '')
   }
 
   /** The amount as the store keeps it (no thousands dots) from a whole one, typed or pasted. */

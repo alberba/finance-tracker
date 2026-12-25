@@ -236,7 +236,7 @@ function editAmount(input: HTMLInputElement, event: InputEvent): boolean {
   if (!input.value.slice(0, caret).endsWith(added)) return false
   const before = input.value.slice(0, caret - added.length).replaceAll('.', '')
   const after = input.value.slice(caret).replaceAll('.', '')
-  const typed = fromShown(bareAmount(added))
+  const typed = fromShown(bareAmount(added, before))
   const amount = `${before}${typed}${after}`
   // Only a deletion takes digits away: a lone «€» over the figure leaves it as it was.
   if ((typed || !added) && /^\d*(?:,\d*)?$/.test(amount))
