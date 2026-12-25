@@ -256,24 +256,52 @@ test.describe('Configuración', () => {
     await expect(remove).toHaveCount(1)
   })
 
-  test('sin poder abrir el almacenamiento, la cuenta nueva no se queda en pantalla', async ({
+  test('sin poder abrir el almacenamiento lo dice en español y «Reintentar» enseña los datos sin recargar', async ({
     page,
+    tracker,
   }) => {
     await page.addInitScript(() => {
+      const { open } = IDBFactory.prototype
       IDBFactory.prototype.open = () => {
-        throw new DOMException('Sin acceso', 'SecurityError')
+        throw new DOMException('The operation is insecure.', 'SecurityError')
       }
+      Object.assign(window, { restoreStorage: () => (IDBFactory.prototype.open = open) })
     })
     await page.goto('/configuracion')
-    await section(page).getByRole('button', { name: 'Añadir cuenta' }).click()
-    const panel = page.getByRole('dialog', { name: 'Nueva cuenta' })
-    await panel.getByLabel('Nombre').fill('Cuenta Vacaciones')
-    await panel.getByRole('button', { name: 'Añadir' }).click()
+    const failure = tracker.loadError('No se han podido cargar tus datos.')
+    await expect(failure).toBeVisible()
+    await expect(section(page)).toHaveCount(0)
+    await expect(tracker.toast).toHaveText(/^No se pudo abrir/)
 
-    await expect(page.locator('#toast')).toHaveText('No se pudo guardar. Inténtalo de nuevo.')
-    await expect(panel.getByLabel('Nombre')).toHaveValue('Cuenta Vacaciones')
-    await panel.getByRole('button', { name: 'Cancelar' }).click()
-    await expect(section(page).locator('[data-account-id]')).toHaveCount(0)
+    await page.evaluate(() => {
+      ;(window as unknown as { restoreStorage: () => void }).restoreStorage()
+    })
+    await failure.getByRole('button', { name: 'Reintentar' }).click()
+    await expect(section(page).locator('[data-account-id]').first()).toBeVisible()
+    await expect(failure).toHaveCount(0)
+  })
+
+  test('sin conexión, «Cerrar sesión» avisa sin ofrecer descartar lo que falta por enviar', async ({
+    page,
+    context,
+    tracker,
+  }) => {
+    await context.setOffline(true)
+    await tracker.openEntrySheet()
+    await tracker.entryAmount.fill('12,5')
+    await tracker.entrySaveButton.click()
+    await expect(tracker.syncStatus).toContainText('(1 pendiente)')
+
+    const questions: string[] = []
+    page.on('dialog', (dialog) => {
+      questions.push(dialog.message())
+      void dialog.accept()
+    })
+    await page.getByRole('button', { name: 'Abrir menú de usuario' }).click()
+    await page.getByRole('button', { name: /^Cerrar sesión/ }).click()
+    await expect(tracker.toast).toHaveText('No se puede cerrar sesión sin conexión.')
+    expect(questions).toEqual([])
+    await expect(tracker.syncStatus).toContainText('(1 pendiente)')
   })
 
   test('crea una regla recurrente, la pausa y la elimina desde su historial', async ({

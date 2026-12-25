@@ -239,6 +239,8 @@ Está en todas las secciones. Una pantalla que acopla su propia barra de acción
 
 Cápsula flotante de 64px de alto, a 12px de los lados y 16px del borde inferior, con fondo `--color-panel`, borde `--color-line`, radio completo y sombra `0 10px 24px oklch(0% 0 none / 0.35)`. Lleva las cuatro entradas (tres secciones y «Más») como iconos de 22px dentro de una píldora de 52×40px, repartidos a partes iguales; el nombre de cada sección va solo para lectores de pantalla. En reposo, icono `--color-muted`; el activo va en `--color-text` con `aria-current="page"` y su píldora se pinta con `color-mix(in oklch, var(--color-accent) 24%, transparent)`. Esa píldora es una sola marca que se desliza al ítem activo al cambiar de sección (`translate` en 420ms, `cubic-bezier(0.32, 0.72, 0, 1)`), mientras el icono pasa a `--color-text`; sin ítem activo (Mis reportes) se desvanece, y sin movimiento cambia de sitio en el acto. Los ítems se pulsan con `scale(0.97)`. La cápsula deja a su derecha el hueco del FAB; cuando el FAB se oculta, ocupa todo el ancho.
 
+La hoja «Más» dice el estado de la sincronización bajo su título solo si queda algo sin enviar o si ha fallado; en escritorio va siempre bajo el correo, con las mismas palabras (`src/lib/sync-status.ts`).
+
 ### Barra superior móvil
 
 **Role:** marca y acciones; cede el sitio a la cifra al desplazar
@@ -404,6 +406,10 @@ Línea `stroke-width: 2; stroke-linecap: round; stroke-linejoin: round` con `vec
 **Role:** bloque sin datos
 
 `border: 1px dashed --color-line; border-radius: 22px; padding: 24px`, una nota en 14px muted y, si aplica, un botón secundario.
+
+### Error de carga
+
+Ocupa el sitio de la sección cuando sus datos o su código no llegan: tarjeta `--color-panel` con triángulo de aviso, una frase («No se han podido cargar tus datos. No se ha borrado nada.») y «Reintentar» como botón primario (`NeonLoadError.vue`). Se va solo al volver la conexión.
 
 ## Do's and Don'ts
 

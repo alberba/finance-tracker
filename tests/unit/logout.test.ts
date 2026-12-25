@@ -13,7 +13,7 @@ vi.mock('../../src/lib/client/authentication', () => ({
 }))
 
 import { requireAuthenticationResult } from '../../src/lib/client/authentication'
-import { logOut } from '../../src/scripts/app/logout'
+import { logOut, logoutErrorMessage } from '../../src/scripts/app/logout'
 import { DEMO_USER_ID } from '../../src/lib/client/demo-source'
 import { pinia } from '../../src/stores/pinia'
 import { useFinancialStateStore } from '../../src/stores/financial-state'
@@ -117,7 +117,10 @@ describe('cierre de sesión con los datos del dispositivo', () => {
     // The store is the page's own, shared with the demo case above.
     useSyncStore(pinia).userId = null
   })
-  afterEach(() => vi.unstubAllGlobals())
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+  })
 
   it('llega a /login aunque una base local no se pueda borrar', async () => {
     const userId = 'logout-blocked'
@@ -135,6 +138,39 @@ describe('cierre de sesión con los datos del dispositivo', () => {
     } finally {
       blocker.close()
     }
+  })
+
+  it('con el servidor colgado lo dice sin preguntar si se descartan los cambios', async () => {
+    vi.useFakeTimers()
+    const confirm = vi.fn(() => true)
+    vi.stubGlobal('window', { location: { href: '' }, confirm })
+    vi.stubGlobal('fetch', () => new Promise(() => {}))
+    useSyncStore(pinia).userId = 'logout-hung'
+
+    const failure = logOut(null).then(() => '', logoutErrorMessage)
+    await vi.advanceTimersByTimeAsync(10_000)
+
+    expect(await failure).toBe('No se ha podido cerrar sesión: el servidor no responde.')
+    expect(confirm).not.toHaveBeenCalled()
+    expect(window.location.href).toBe('')
+  })
+
+  it('con un envío lento en marcha pide esperar, sin preguntar si se descartan los cambios', async () => {
+    vi.useFakeTimers()
+    const confirm = vi.fn(() => true)
+    vi.stubGlobal('window', { location: { href: '' }, confirm })
+    vi.stubGlobal('fetch', async () => new Response('{}'))
+    const syncStore = useSyncStore(pinia)
+    syncStore.userId = 'logout-slow'
+    vi.spyOn(syncStore, 'recountPending').mockResolvedValue(3)
+    vi.spyOn(syncStore, 'prepareLogout').mockReturnValue(new Promise(() => {}))
+
+    const failure = logOut(null).then(() => '', logoutErrorMessage)
+    await vi.advanceTimersByTimeAsync(10_000)
+
+    expect(await failure).toBe('Tus cambios aún se están enviando. Inténtalo en un momento.')
+    expect(confirm).not.toHaveBeenCalled()
+    vi.restoreAllMocks()
   })
 
   it('si la sesión remota no se cierra, no sale ni borra nada', async () => {
