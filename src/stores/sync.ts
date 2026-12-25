@@ -33,6 +33,7 @@ import {
   type EditContext,
   type OutboxEntry,
   type PendingCreateMatch,
+  type RebaseTarget,
 } from '../lib/client/outbox'
 import {
   acceptDurableIntent as acceptDurableIntentPrimitive,
@@ -122,7 +123,7 @@ import { todayISO } from '../scripts/utils'
 import { projectSyncState, type SyncBootstrap } from '../lib/client/state-projection'
 import { noteBootstrapEtag, takeEarlyBootstrap } from '../lib/client/early-bootstrap'
 import { forgetMarket, recallQuotes, type RememberedQuote } from '../lib/client/market-memory'
-import { wipeAllClientData } from '../lib/client/wipe'
+import { closeLocalNotes, wipeAllClientData } from '../lib/client/wipe'
 import { budgetCellKey } from '../lib/budget-cells'
 import { snapshotMonthKey } from '../lib/wealth-snapshots'
 import { UnsavedRows } from '../lib/client/unsaved-rows'
@@ -375,6 +376,20 @@ export const useSyncStore = defineStore('sync', () => {
   }
   /** Intent steps the server refused for their version, and how many times over the same one. */
   const refusedVersions = new Map<string, { baseVersion: number; times: number }>()
+  /** What to say of the changes that met another device's: that one was replaced, or combined. */
+  let versionNotice: OutboxEntry['reapplied'] | null = null
+  function noteVersion(outcome: NonNullable<OutboxEntry['reapplied']>): void {
+    if (versionNotice !== 'replaced') versionNotice = outcome
+  }
+  function sayVersionNotice(): void {
+    if (!versionNotice) return
+    showToast(
+      versionNotice === 'replaced'
+        ? 'Tu cambio se ha aplicado sobre una versión más reciente.'
+        : 'Tu cambio se ha combinado con una versión más reciente.',
+    )
+    versionNotice = null
+  }
   let retryAttempt = 0
   let retryTimer: ReturnType<typeof setTimeout> | null = null
   let initialized = false
@@ -1001,6 +1016,7 @@ export const useSyncStore = defineStore('sync', () => {
     resetLinkTargets()
     unqueuedRows.clear()
     adoptedIds.clear()
+    versionNotice = null
     showsQueued = false
     readModel = null
     readModelEtag = null
@@ -1019,6 +1035,7 @@ export const useSyncStore = defineStore('sync', () => {
       try {
         runtime = await createClientRuntime(nextUserId, () => {
           stop()
+          closeLocalNotes(nextUserId)
           reloadPage()
         })
       } catch (error) {
@@ -1897,7 +1914,11 @@ export const useSyncStore = defineStore('sync', () => {
       // the entry that caused it, not to whichever command led the batch.
       const [head] = yield* peekBatch(1)
       const peeked = beforeDependentChange(head && head.attempts > 0 ? [head] : yield* peekBatch(5))
-      if (peeked.length === 0) return
+      if (peeked.length === 0) {
+        // Another tab sent what this one was waiting for.
+        sayVersionNotice()
+        return
+      }
       if (userId.value !== sendingUserId || runtime !== sendingRuntime) return
 
       // Transactional claim: two tabs (also without Web Locks) cannot both
@@ -1960,12 +1981,7 @@ export const useSyncStore = defineStore('sync', () => {
       // reapplied over the server's current version and the queue keeps
       // moving, instead of parking the command and freezing everything
       // behind it (audit §2.4).
-      const retries: Array<{ seq: number; baseVersion: number | undefined }> = []
-      // Whether a retry deserves the notice: any of them but a settings
-      // change that only collided with this device's own.
-      let noticed = false
-      // Some of them took the place of what another device did, instead of leaving it as it was.
-      let replaced = false
+      const retries: RebaseTarget[] = []
       // A link-owned command from a build without intents (#489 queue) is not
       // blindly rebased: the old recovery path re-reads the movement.
       const linkConflicts: Array<{
@@ -2003,6 +2019,7 @@ export const useSyncStore = defineStore('sync', () => {
           result.status === 'conflict' && resolution !== undefined && resolution.transactionId
         if (result.status === 'applied' || result.status === 'noop' || resolvedConflict) {
           const command = entry.command
+          if (entry.reapplied) noteVersion(entry.reapplied)
           if (result.status === 'applied') {
             confirmed.push(confirmedChange(command, result.entity))
             if ('entityType' in command && command.entityType === 'userInstrument')
@@ -2046,8 +2063,9 @@ export const useSyncStore = defineStore('sync', () => {
           ) {
             // Another device had put its own there first: ours replaced it, and it is said.
             if (result.status === 'applied') {
-              noticed = true
-              replaced ||= !keepsOthersBalances(command.data, result.entity)
+              noteVersion(
+                keepsOthersBalances(command.data, result.entity) ? 'combined' : 'replaced',
+              )
             }
             adoptedIds.set(String(command.data.id), result.entityId)
             replacedRows.set(String(command.data.id), {
@@ -2141,12 +2159,14 @@ export const useSyncStore = defineStore('sync', () => {
             plainAcked.push(entry.seq)
             dropAdvance(entry, result.currentVersion)
           } else if (command.action === 'update' || command.action === 'remove') {
-            noticed = true
-            replaced ||=
-              entry.seen === undefined || !stillHolds(command.entityType, result.entity, entry.seen)
+            const combined =
+              entry.reapplied !== 'replaced' &&
+              entry.seen !== undefined &&
+              stillHolds(command.entityType, result.entity, entry.seen)
             retries.push({
               seq: entry.seq,
               baseVersion: result.currentVersion ?? command.baseVersion,
+              reapplied: combined ? 'combined' : 'replaced',
             })
           } else if (command.action === 'settingsUpdate') {
             // ADR 0003 for the settings singleton: rebase over the server's
@@ -2158,13 +2178,12 @@ export const useSyncStore = defineStore('sync', () => {
             // the server is at the version this device already holds,
             // nobody else touched the settings: reapply without the notice.
             const cached = yield* getCachedSettings<{ version?: unknown } | null>()
-            if (result.currentVersion === undefined || cached?.version !== result.currentVersion) {
-              noticed = true
-              replaced = true
-            }
+            const others =
+              result.currentVersion === undefined || cached?.version !== result.currentVersion
             retries.push({
               seq: entry.seq,
               baseVersion: result.currentVersion ?? command.baseVersion,
+              reapplied: others ? 'replaced' : entry.reapplied,
             })
           }
         } else {
@@ -2254,13 +2273,8 @@ export const useSyncStore = defineStore('sync', () => {
       lastError.value = lastDropMessage
       syncStatus.value = lastDropMessage ? 'error' : 'idle'
 
-      if (noticed) {
-        showToast(
-          replaced
-            ? 'Tu cambio se ha aplicado sobre una versión más reciente.'
-            : 'Tu cambio se ha combinado con una versión más reciente.',
-        )
-      }
+      // What goes again right away is waited for, to say it all at once; a failed send does not wait.
+      if (retries.length === 0) sayVersionNotice()
       if (linkConflicts.length > 0) {
         // Fire-and-forget on purpose: the recovery must wait for this sync
         // cycle (and its lock) to finish before pulling and republishing.
@@ -2294,6 +2308,7 @@ export const useSyncStore = defineStore('sync', () => {
     reachedServer = false,
   ): SyncEffect<void> {
     return Effect.gen(function* () {
+      sayVersionNotice()
       syncStatus.value = 'error'
       lastError.value = message
       // A transient server failure cannot invalidate an accepted local edit.

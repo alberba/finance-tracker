@@ -647,7 +647,8 @@ export interface AccountRow extends HoldingFigures {
   changeTone: Tone
   sparkLabel: string
   openLabel: string
-  changeValue: number
+  /** Null when there is no percentage: nothing was put in. */
+  changeValue: number | null
 }
 
 export const TONE_STROKE: Record<Tone, string> = {
@@ -684,9 +685,9 @@ export function accountRows(vm: InvestmentDashboardViewModel): AccountRow[] {
     const last = values.length - 1
     const flows = invested[last] - invested[0]
     const base = values[0] + Math.max(0, flows)
-    const changeValue = base > 0 ? ((values[last] - values[0] - flows) / base) * 100 : 0
+    const changeValue = base > 0 ? ((values[last] - values[0] - flows) / base) * 100 : null
     const count = vm.positions.filter((held) => held.accountId === account.id).length
-    const change = returnText(changeValue, base)
+    const change = returnText(changeValue ?? 0, base)
     return {
       id: account.id,
       name: account.name,
@@ -697,7 +698,7 @@ export function accountRows(vm: InvestmentDashboardViewModel): AccountRow[] {
       ...resultFigures(account),
       spark: sparkPath(values.map((value, index) => value - invested[index])),
       change,
-      changeTone: toneOf(changeValue),
+      changeTone: toneOf(changeValue ?? 0),
       sparkLabel: `${account.name}: ${base > 0 ? change : 'sin porcentaje'} en el periodo`,
       openLabel: `Ver ${account.name}`,
       gainValue: account.gain,
@@ -743,9 +744,14 @@ export function sortKeyFor(grouping: InvestmentGrouping, key: SortKey): SortKey 
   return key === 'change' && !hasPeriodChange(grouping) ? 'weight' : key
 }
 
-type Measured = Pick<HoldingFigures, 'weightPct' | 'gainValue'> & { changeValue?: number }
+type Measured = Pick<HoldingFigures, 'weightPct' | 'gainValue'> & {
+  changeValue?: number | null
+}
 
-/** Sorts rows, sections or anything measured by weight, gain or (accounts) period change. */
+/**
+ * Sorts rows, sections or anything measured by weight, gain or (accounts) period change.
+ * What has no measure goes last in both directions.
+ */
 export function sortByKey<T>(
   items: readonly T[],
   key: SortKey,
@@ -758,10 +764,14 @@ export function sortByKey<T>(
     return key === 'gain'
       ? figures.gainValue
       : key === 'change'
-        ? (figures.changeValue ?? 0)
+        ? (figures.changeValue ?? null)
         : figures.weightPct
   }
-  return items.toSorted((a, b) => sign * (measure(a) - measure(b)))
+  return items.toSorted((a, b) => {
+    const [left, right] = [measure(a), measure(b)]
+    if (left === null || right === null) return Number(left === null) - Number(right === null)
+    return sign * (left - right)
+  })
 }
 
 /**

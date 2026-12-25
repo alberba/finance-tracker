@@ -90,7 +90,7 @@ export const useDataStore = defineStore('data', () => {
     downloadBlob(
       buildTransactionsCsv(state),
       'text/csv;charset=utf-8',
-      `movimientos-${state.year}.csv`,
+      `movimientos-${todayISO()}.csv`,
     )
     showToast('CSV exportado.')
   }

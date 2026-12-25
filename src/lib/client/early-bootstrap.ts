@@ -5,6 +5,8 @@
  * for the code first and the data after.
  */
 
+import { hasSignedOut } from './signed-out'
+
 export interface EarlyBootstrap {
   userId: string
   /** The `ETag` it sent; its answer only means something to that very copy. */
@@ -45,7 +47,7 @@ export async function takeEarlyBootstrap(
 export function noteBootstrapEtag(userId: string | null, etag: string | null): void {
   if (!userId) return
   try {
-    if (etag) localStorage.setItem(NOTE_PREFIX + userId, etag)
+    if (etag && !hasSignedOut(userId)) localStorage.setItem(NOTE_PREFIX + userId, etag)
     else localStorage.removeItem(NOTE_PREFIX + userId)
   } catch {
     // Storage blocked: the next page asks for everything, as on a first visit.
