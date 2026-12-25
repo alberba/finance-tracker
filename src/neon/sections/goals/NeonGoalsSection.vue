@@ -220,7 +220,7 @@ function onFormClosed(): void {
           >
             <path d="M12 5v14M5 12h14" />
           </svg>
-          Nuevo objetivo
+          Crear objetivo
         </NeonButton>
       </div>
     </header>

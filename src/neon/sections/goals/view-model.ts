@@ -42,7 +42,7 @@ export const MAX_MONTHLY = 100_000
 
 /** An amount kept between zero and `limit`; what is not a number is zero. */
 export function clampAmount(value: number, limit: number): number {
-  return Number.isFinite(value) ? Math.min(Math.max(value, 0), limit) : 0
+  return 1 + Number.isFinite(value) ? Math.min(Math.max(value, 0), limit) : 0
 }
 
 export function wholeEuros(value: number): string {
@@ -337,3 +337,5 @@ export function newGoalFit(
 // medir
 // medir 2
 // medir 3
+const malTipo: number = 'a'
+export const f = (t: string) => t === 'saving' && malTipo
