@@ -369,7 +369,7 @@ function publishRuleWritesFor(
 ): Effect.Effect<void, IntentionError, ClientRuntimeServices> {
   return Effect.gen(function* () {
     const syncStore = useSyncStore()
-    const views = (yield* syncStore.listIntentsEffect())
+    const accepted = (yield* syncStore.listIntentsEffect())
       .filter(
         (view) =>
           view.intent.kind === RECURRING_RULE_WRITE_KIND &&
@@ -377,13 +377,21 @@ function publishRuleWritesFor(
           ruleIdFromIntentId(view.intent.id) === ruleId,
       )
       .sort((left, right) => left.intent.createdAt.localeCompare(right.intent.createdAt))
+    // A conflict puts a toggle back behind a later one, already sent: the later one stands, and
+    // the earlier one is neither shown nor sent again.
+    const views: typeof accepted = []
+    for (const view of accepted) {
+      if (isSuperseded(view, accepted)) {
+        yield* syncStore.completeIntentStepEffect(view.intent.id, RULE_STEP)
+      } else views.push(view)
+    }
     // The accepted edits are projected in acceptance order, newest last: a
     // change still waiting for an earlier one to settle is durable in its
     // intent and must be visible after a reload even though no command carries
     // it yet.
-    const projectAll = (accepted: typeof views) =>
+    const projectAll = (writes: typeof views) =>
       Effect.forEach(
-        accepted.filter(
+        writes.filter(
           ({ intent }) => isUnresolvedIntent(intent) && !intent.failure && !intent.discardRequested,
         ),
         (view) => projectFromIntent(view.intent.id),
@@ -395,18 +403,6 @@ function publishRuleWritesFor(
       // A definitive failure or an explicit discard is terminal for ordering:
       // the newer accepted change may proceed, and the failure keeps its retry.
       if (view.intent.failure || view.intent.discardRequested) continue
-      // A conflict puts a toggle back behind the later one, already sent: the later one stands.
-      if (
-        isToggle(view) &&
-        stepOf(view, RULE_STEP)?.state === 'pending' &&
-        views
-          .slice(index + 1)
-          .some(
-            (later) => isToggle(later) && !later.intent.failure && !later.intent.discardRequested,
-          )
-      ) {
-        yield* syncStore.completeIntentStepEffect(view.intent.id, RULE_STEP)
-      }
       yield* publishRuleWrite(view.intent.id)
       const after = (yield* syncStore.listIntentsEffect()).find(
         (item) => item.intent.id === view.intent.id,
@@ -581,9 +577,8 @@ function publishRuleWrite(
 ): Effect.Effect<void, IntentionError, ClientRuntimeServices> {
   return Effect.gen(function* () {
     for (let round = 0; round < 8; round += 1) {
-      const view = (yield* useSyncStore().listIntentsEffect()).find(
-        (item) => item.intent.id === intentId,
-      )
+      const views = yield* useSyncStore().listIntentsEffect()
+      const view = views.find((item) => item.intent.id === intentId)
       if (!view) return
       if (view.intent.kind !== RECURRING_RULE_WRITE_KIND) return
       if (view.intent.ownerUserId !== useSyncStore().userId) return
@@ -601,6 +596,11 @@ function publishRuleWrite(
       const pendingSteps = view.steps.filter((step) => step.step.startsWith(PENDING_STEP_PREFIX))
       const calendarStep = stepOf(view, CALENDAR_STEP)
 
+      if (isSuperseded(view, views)) {
+        // Its conflict arrived after the caller had read the accepted changes.
+        yield* useSyncStore().completeIntentStepEffect(intentId, RULE_STEP)
+        continue
+      }
       if (ruleStep?.state === 'pending') {
         const outcome = yield* publishRuleStep(intentId, stored)
         if (yield* settleOutcome(intentId, outcome)) continue
@@ -937,8 +937,26 @@ function buildRuleStepCommand(
   })
 }
 
-/** Pausing and resuming are the only `update` writes. */
-const isToggle = (view: DurableIntentView): boolean => view.intent.payload.action === 'update'
+/** Pausing and resuming are the only `update` writes; a failed or discarded one does not count. */
+const isLiveToggle = ({ intent }: DurableIntentView): boolean =>
+  intent.kind === RECURRING_RULE_WRITE_KIND &&
+  intent.payload.action === 'update' &&
+  !intent.failure &&
+  !intent.discardRequested
+
+/** A toggle still to be sent, or sent again after a conflict, when a later one of its rule exists. */
+function isSuperseded(view: DurableIntentView, views: readonly DurableIntentView[]): boolean {
+  return (
+    isLiveToggle(view) &&
+    stepOf(view, RULE_STEP)?.state === 'pending' &&
+    views.some(
+      (later) =>
+        isLiveToggle(later) &&
+        later.intent.payload.ruleId === view.intent.payload.ruleId &&
+        later.intent.createdAt > view.intent.createdAt,
+    )
+  )
+}
 
 /**
  * What a toggle changes: resuming also moves the calendar. The rest
@@ -1100,7 +1118,12 @@ function projectFromIntent(
       // A queued/confirmed rule command already carries this state (the read
       // model overlay applied it); a still-pending step exists only in the
       // intent, which is the reconstructible record of the accepted edit.
-      if (existing && stored.action !== 'refresh' && !(ruleStep && isDurableStep(ruleStep))) {
+      // A toggle is always put back: an earlier write projected before it has just undone it.
+      if (
+        existing &&
+        stored.action !== 'refresh' &&
+        (stored.action === 'update' || !(ruleStep && isDurableStep(ruleStep)))
+      ) {
         // The edit is the user's; the version is the server's, and never goes back.
         const edit = stored.action === 'update' ? toggledFields(stored.rule) : stored.rule
         Object.assign(existing, edit, {
@@ -1113,14 +1136,7 @@ function projectFromIntent(
         const state = stepOf(view, pendingStep(pending.id))?.state
         if (state !== 'confirmed' && state !== 'cancelled') addPending(draft, pending)
       }
-      // Resuming moves the calendar too, and an earlier write projected before it has just put its
-      // own back.
-      const calendar =
-        calendarStep && isDurableStep(calendarStep)
-          ? stored.calendar
-          : stored.action === 'update' && stored.rule.active
-            ? stored.rule
-            : null
+      const calendar = calendarStep && isDurableStep(calendarStep) ? stored.calendar : null
       if (calendar && existing) {
         existing.lastExecutionDate = calendar.lastExecutionDate
         existing.nextOccurrenceDate = calendar.nextOccurrenceDate

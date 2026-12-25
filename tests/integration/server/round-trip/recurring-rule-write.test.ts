@@ -680,7 +680,11 @@ describe('regla recurrente durable (#493)', () => {
         return false
       })
       trip.setOffline(false)
-      await trip.reload()
+      await vi.waitFor(async () => {
+        await trip.syncStore.syncNow()
+        expect(await trip.pending()).toEqual([])
+      })
+      expect(useRecurringStore().rules).toMatchObject([expected])
       const synced = await trip.reload()
       expect(synced.recurringRules).toMatchObject([expected])
       expect(shown.length).toBeGreaterThan(0)
@@ -688,6 +692,47 @@ describe('regla recurrente durable (#493)', () => {
       expect(await trip.pending()).toEqual([])
     },
   )
+
+  it('una regla en pausa que se reanuda y se vuelve a pausar no crea vencimientos aunque otro dispositivo la edite', async () => {
+    setToday('2026-06-05')
+    await useRecurringStore().addRule({
+      type: 'expense',
+      accountId: seeded.accountId,
+      categoryId: seeded.viviendaId,
+      description: 'Limpieza',
+      amount: 40,
+      frequency: 'weekly',
+      interval: 1,
+      startDate: '2026-06-05',
+    })
+    await useRecurringStore().toggleRule(useRecurringStore().rules[0].id, false)
+    await trip.reload()
+    const [rule] = useRecurringStore().rules
+    trip.setOffline(true)
+    await useRecurringStore().toggleRule(rule.id, true)
+    await trip.asOtherDevice([
+      {
+        commandId: 'other-device-edit',
+        action: 'update',
+        entityType: 'recurringRule',
+        entityId: rule.id,
+        baseVersion: rule.version,
+        patch: { amount: 41 },
+      },
+    ])
+    await useRecurringStore().toggleRule(rule.id, false)
+
+    trip.setOffline(false)
+    await vi.waitFor(async () => {
+      await trip.syncStore.syncNow()
+      expect(await trip.pending()).toEqual([])
+    })
+    expect(useRecurringStore().rules).toMatchObject([{ active: false, amount: 41 }])
+    setToday('2026-06-13')
+    await useRecurringStore().refreshPending()
+    const synced = await trip.reload()
+    expect(synced.pendingMovements.map((item) => item.occurrenceDate)).toEqual(['2026-06-05'])
+  })
 
   it('elimina una regla sin conexión sin encolar pendientes condenados por la cascada', async () => {
     const recurring = useRecurringStore()
