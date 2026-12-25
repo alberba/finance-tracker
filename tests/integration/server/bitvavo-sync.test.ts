@@ -690,6 +690,54 @@ describe('settings after the first import', () => {
     // A sync afterwards finds nothing to correct.
     expect((await run(syncBitvavo(user.id, env))).counts).toMatchObject({ updated: 0 })
   })
+
+  it('leaves in review, without importing it, an operation whose local day changes with the zone', async () => {
+    const { user, account, investment } = await importedUser()
+    const [instrument] = await db(market.listInstruments())
+    // 23:30Z on the 2nd: the 3rd in Madrid, the day it was written down by hand.
+    await db(
+      transactions.create(user.id, {
+        accountId: account.id,
+        destinationAccountId: investment.id,
+        categoryId: null,
+        type: 'investment',
+        date: '2020-01-03',
+        description: 'A mano',
+        amount: 501,
+        currency: 'EUR',
+        operation: {
+          instrumentId: instrument.id,
+          side: 'buy',
+          units: 0.01,
+          unitPrice: 50000,
+          fee: 1,
+        },
+      }),
+    )
+    remote = [
+      purchase,
+      sale,
+      {
+        ...purchase,
+        transactionId: 'example-3',
+        executedAt: '2020-01-02T23:30:00.000Z',
+        priceAmount: '50000',
+        sentAmount: '500',
+        receivedAmount: '0.01',
+        feesAmount: '1',
+      },
+    ]
+    await run(syncBitvavo(user.id, env))
+    expect(await db(listPendingReconciliationReviews(user.id))).toHaveLength(1)
+
+    await configure(user.id, account.id, { timeZone: 'UTC' })
+    await run(syncBitvavo(user.id, env))
+
+    expect(await movements(user.id)).toHaveLength(3)
+    expect(await db(listPendingReconciliationReviews(user.id))).toMatchObject([
+      { operation: { externalId: 'example-3', timeZone: 'UTC' } },
+    ])
+  })
 })
 
 describe('disconnect', () => {

@@ -118,6 +118,7 @@ import {
   withSyncLock,
 } from '../lib/client/sync-connection'
 import type { State } from '../scripts/types'
+import { todayISO } from '../scripts/utils'
 import { projectSyncState, type SyncBootstrap } from '../lib/client/state-projection'
 import { noteBootstrapEtag, takeEarlyBootstrap } from '../lib/client/early-bootstrap'
 import { forgetMarket, recallQuotes, type RememberedQuote } from '../lib/client/market-memory'
@@ -406,6 +407,8 @@ export const useSyncStore = defineStore('sync', () => {
   let droppedAdvances: Array<DroppedAdvance & { version: number | undefined }> = []
   /** Some are still to be worked out again, once the other device's changes are in. */
   let advancesDue = false
+  /** The day whose due charges are already made: with the app open, the next one brings its own. */
+  let chargedOn = ''
   let stopConnection: (() => void) | null = null
   let recheckingSession = false
 
@@ -947,7 +950,8 @@ export const useSyncStore = defineStore('sync', () => {
       if ((syncStatus.value as SyncStatus) === 'error') return
       if (!bootstrapped || postedBatches !== postedBefore) yield* pullUnlocked()
       yield* resumeIntents({ downloaded: downloaded() })
-      if (advancesDue && readModel) {
+      // After the pull: a charge another device made, and maybe deleted, is not made again.
+      if (readModel && (advancesDue || chargedOn !== todayISO())) {
         advancesDue = false
         yield* refreshLoadedSubscriptions(readModel)
       }
@@ -1160,10 +1164,14 @@ export const useSyncStore = defineStore('sync', () => {
     })
   }
 
-  /** Charges what fell due since the last visit, once the server's rows are in. */
+  /** Charges what fell due since the last time, once the server's rows are in. */
   function refreshLoadedSubscriptions(model: SyncBootstrap): SyncEffect<void> {
     return Effect.gen(function* () {
-      if (!model.subscriptions.length) return
+      const day = todayISO()
+      if (!model.subscriptions.length) {
+        chargedOn = day
+        return
+      }
       const recoveredSubscriptionIds = model.subscriptions
         .filter((subscription) => !subscription.startDate || !subscription.nextChargeDate)
         .map((subscription) => String(subscription.id))
@@ -1171,6 +1179,7 @@ export const useSyncStore = defineStore('sync', () => {
       yield* Effect.promise(() =>
         useMovementsStore(ownPinia).refreshSubscriptions(recoveredSubscriptionIds, droppedAdvances),
       )
+      chargedOn = day
     })
   }
 

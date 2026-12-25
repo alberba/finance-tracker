@@ -69,6 +69,7 @@ function downloadCsv(): void {
     transactions: financialState.state.transactions,
     period,
     filters: ui.txFilters,
+    categories: financialState.state.categories,
   })
   downloadBlob(
     transactionsToCsv(rows, financialState.state),

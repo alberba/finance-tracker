@@ -1,6 +1,7 @@
+import { randomUUID } from 'node:crypto'
 import type { Page } from '@playwright/test'
 import { test, expect } from './fixtures'
-import { editScenarioState, readScenarioState } from './seed-sync'
+import { editScenarioState, readScenarioState, syncTestHeaders } from './seed-sync'
 import { breakLocalWrites, expectSyncCommand } from './pages/sync'
 import { typeOnKeypad } from './entry-keypad'
 
@@ -127,6 +128,70 @@ test.describe('Mini modal de alta', () => {
     for (const { description } of TYPES) {
       await expect(tracker.transactionsSection.getByText(description).first()).toBeVisible()
     }
+  })
+
+  test('una compra descuenta el efectivo en Stock Events sin haber abierto Configuración', async ({
+    page,
+    tracker,
+    testUserEmail,
+  }) => {
+    // Never the real service: both answers come from here.
+    await page.route('**/api/integrations/stockevents', (route) =>
+      route.fulfill({ json: { configured: true } }),
+    )
+    await page.route('**/api/stockevents/transactions', (route) =>
+      route.fulfill({
+        status: 201,
+        json: { transaction: { id: 'se-1', watchlistId: 'lista', symbol: 'VWCE' } },
+      }),
+    )
+    const seeded = await page.request.post('/api/sync', {
+      headers: await syncTestHeaders(page.request, testUserEmail),
+      data: {
+        commands: [
+          {
+            commandId: randomUUID(),
+            action: 'settingsUpdate',
+            patch: { stockeventsEnabled: true, stockeventsTradesToCash: true },
+          },
+          {
+            commandId: randomUUID(),
+            action: 'create',
+            entityType: 'stockeventsMapping',
+            data: {
+              id: randomUUID(),
+              stockeventsSymbol: 'VWCE',
+              sync: true,
+              watchlistId: 'lista',
+              hidden: false,
+            },
+          },
+        ],
+      },
+    })
+    expect((await seeded.json()).results).toMatchObject([
+      { status: 'applied' },
+      { status: 'applied' },
+    ])
+    await page.setViewportSize(DESKTOP)
+    await tracker.reload()
+
+    await tracker.dashboardEntryButton.click()
+    await tracker.pickEntryType('Inversión')
+    const purchase = page.getByRole('dialog', { name: 'Nueva inversión' })
+    await purchase.getByLabel('Símbolo').fill('VWCE')
+    await purchase.getByLabel('Títulos').fill('2')
+    await purchase.getByLabel('Precio', { exact: true }).fill('100')
+    await expect(
+      purchase.getByRole('switch', { name: 'Descontar del efectivo en Stock Events' }),
+    ).toBeChecked()
+    const sent = page.waitForRequest('**/api/stockevents/transactions')
+    await tracker.entrySaveButton.click()
+    expect((await sent).postDataJSON().transaction).toMatchObject({
+      symbol: 'VWCE',
+      change: 2,
+      toCash: true,
+    })
   })
 
   test('guarda un gasto y su mes contable desde la cabecera del Dashboard', async ({

@@ -74,6 +74,40 @@ test('sync guarda el cobro vencido al arrancar y no lo duplica al recargar', asy
   await expect(charges).toHaveCount(1)
 })
 
+test('dos pestañas abiertas al llegar el día apuntan el gasto sin recargar, una sola vez', async ({
+  page,
+  context,
+}) => {
+  await seedDueSubscription(page)
+  const tabs = [page, await context.newPage()].map((tab) => ({
+    tab,
+    tracker: new FinanceTrackerPage(tab),
+  }))
+  for (const { tab, tracker } of tabs) {
+    await tab.clock.setFixedTime(new Date('2026-09-11T10:00:00Z'))
+    await tracker.goto()
+    await tracker.openTransactions()
+  }
+  expect(await storedCharges(page)).toBe(0)
+
+  await Promise.all(
+    tabs.map(async ({ tab }) => {
+      await tab.clock.setFixedTime(new Date('2026-09-13T10:00:00Z'))
+      await tab.evaluate(() => window.dispatchEvent(new Event('focus')))
+    }),
+  )
+  for (const { tracker } of tabs) {
+    await expect(tracker.transactionRows.filter({ hasText: 'Todoist' })).toHaveCount(1)
+  }
+  await expect.poll(() => storedCharges(page)).toBe(1)
+  for (const { tracker } of tabs) {
+    await tracker.reload()
+    await tracker.openTransactions()
+    await expect(tracker.transactionRows.filter({ hasText: 'Todoist' })).toHaveCount(1)
+  }
+  expect(await storedCharges(page)).toBe(1)
+})
+
 test('dos pestañas abiertas a la vez cobran una sola vez la suscripción vencida', async ({
   page,
   context,

@@ -122,10 +122,18 @@ const brokerCategoryName = computed(
     providerAccountRuleFor(financialStateStore.state.accounts, form.accountId)?.categoryName ??
     null,
 )
+// Whether there is a key is only known by asking: until then the switch is not offered, and
+// the operation goes with what Configuración says.
+if (stockEventsStore.settings.enabled) void stockEventsStore.initializeCredential()
 // An opening takes no money out: there is no cash to move in Stock Events.
 const movesCash = computed(
   () => form.side !== 'opening' && stockEventsStore.canSyncSymbol(form.symbol),
 )
+/** What the switch says; without one, undefined leaves it to the saved setting. */
+function chosenToCash(): boolean | undefined {
+  if (form.side === 'opening') return false
+  return movesCash.value ? form.toCash : undefined
+}
 
 const brokerOptions = computed(() =>
   financialStateStore.cashAccounts.map((account) => ({ value: account.id, label: account.name })),
@@ -278,7 +286,7 @@ async function add(askIfShort?: (found: UnitShortfall) => void): Promise<boolean
       accountId: form.accountId,
       destinationAccountId: form.investmentAccountId || undefined,
       declared: form.declared,
-      toCash: movesCash.value && form.toCash,
+      toCash: chosenToCash(),
     },
     { askIfShort },
   )
