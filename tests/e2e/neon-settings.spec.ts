@@ -52,7 +52,7 @@ test.describe('Configuración', () => {
     page,
     tracker,
   }) => {
-    await tracker.openSettings()
+    await tracker.openSettings('Preferencias')
     const currency = section(page).getByLabel('Moneda')
     const dialog = page.getByRole('alertdialog', { name: '¿Cambiar a US$?' })
     const cancel = dialog.getByRole('button', { name: 'Cancelar' })
@@ -77,7 +77,7 @@ test.describe('Configuración', () => {
     await expect(currency).toBeFocused()
 
     await tracker.reload()
-    await tracker.openSettings()
+    await tracker.openSettings('Preferencias')
     await expect(currency).toHaveValue('EUR')
   })
 
@@ -85,7 +85,7 @@ test.describe('Configuración', () => {
     page,
     tracker,
   }) => {
-    await tracker.openSettings()
+    await tracker.openSettings('Preferencias')
     const currency = section(page).getByLabel('Moneda')
     await section(page).getByRole('button', { name: 'Puesta en marcha' }).click()
     const setup = page.locator('[data-setup]')
@@ -103,13 +103,22 @@ test.describe('Configuración', () => {
     page,
     tracker,
   }) => {
-    await tracker.openSettings()
+    await tracker.openSettings('Preferencias')
     const currency = section(page).getByLabel('Moneda')
     await currency.fill('usd')
+    // «Atrás» to another apartado asks, with the field still on screen.
     await page.goBack()
+    const dialog = page.getByRole('alertdialog', { name: '¿Cambiar a US$?' })
+    await dialog.getByRole('button', { name: 'Cancelar' }).click()
+    await expect(section(page).getByRole('heading', { name: 'Cuentas', level: 2 })).toBeFocused()
+
+    await tracker.openSettings('Preferencias')
+    await currency.fill('usd')
+    // Out of Configuración: past the entry of the first apartado.
+    await page.evaluate(() => history.go(-2))
     await expect(page.locator('#toast')).toHaveText('No se ha cambiado la moneda.')
 
-    await tracker.openSettings()
+    await tracker.openSettings('Preferencias')
     await expect(currency).toHaveValue('EUR')
   })
 
