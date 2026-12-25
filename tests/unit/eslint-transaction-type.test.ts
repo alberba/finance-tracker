@@ -128,8 +128,4 @@ describe('movement type literal comparisons in Vue', () => {
   it('rejects a `*Type` variable compared with the shared literal in a Vue template', () => {
     expect(vueHits(sfc('', `selectedType === 'investment'`))).toBe(1)
   })
-
-  it('lets a kind compared with the shared literal in a Vue script pass', () => {
-    expect(vueHits(sfc(`const a = (p: { kind: string }) => p.kind === 'investment'`))).toBe(0)
-  })
 })

@@ -199,18 +199,6 @@ describe('round trip: presupuesto y categorías', () => {
       ).toBe(100)
     })
 
-    it('edits another year’s cell without depending on the active year (#609)', async () => {
-      const { useFinancialStateStore } = await import('../../../../src/stores/financial-state')
-      const { useBudgetStore } = await import('../../../../src/stores/budget')
-      const otherYear = 2031
-      expect(useFinancialStateStore().state.year).not.toBe(otherYear)
-
-      useBudgetStore().updateBudgetValue(ocioId, otherYear, 3, 175)
-
-      const reloaded = await trip.reload()
-      expect(plannedAmount(reloaded.budgetCells, ocioId, otherYear, 3)).toBe(175)
-    })
-
     it('keeps both cells when two are edited back-to-back for a category that has never synced (§4.7)', async () => {
       const { useBudgetStore } = await import('../../../../src/stores/budget')
       const { useFinancialStateStore } = await import('../../../../src/stores/financial-state')

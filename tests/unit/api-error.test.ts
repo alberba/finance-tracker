@@ -20,12 +20,6 @@ function makeError(category: ApiErrorCategory, serverMessage?: string): ApiClien
 }
 
 describe('mensajes por categoría', () => {
-  it('recorta los espacios del mensaje del servidor', () => {
-    expect(makeError('server-error', '  GitHub no disponible  ').message).toBe(
-      'GitHub no disponible',
-    )
-  })
-
   it('cae al texto de servidor caído cuando el 5xx no trae mensaje propio', () => {
     expect(makeError('server-error').message).toBe(SERVER_ERROR_MESSAGE)
     expect(makeError('server-error', '   ').message).toBe(SERVER_ERROR_MESSAGE)

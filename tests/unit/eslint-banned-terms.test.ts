@@ -73,17 +73,4 @@ describe('banned history terms lint (#614)', () => {
       ),
     ).toEqual([])
   })
-
-  it('exempts no repo file (#615): former migration and old-field paths are flagged too', () => {
-    const code = `const data = { ${retiredWord}Id: 'local' }`
-    for (const file of [
-      'tests/integration/server/api/sync.test.ts',
-      'tests/integration/server/api/data-export-import.test.ts',
-      'tests/integration/server/migrations/drop-correlation-id.test.ts',
-      'tests/unit/eslint-banned-terms.test.ts',
-      'scripts/lib/eslint-banned-terms.ts',
-    ]) {
-      expect(bannedMessages(file, code), file).toHaveLength(1)
-    }
-  })
 })

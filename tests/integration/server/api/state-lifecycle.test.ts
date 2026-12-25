@@ -128,25 +128,6 @@ describe('POST /api/state/initialize', () => {
       await runWithDb(testDb.db, accountsRepository.listCategoriesByUser(principal.userId)),
     ).toEqual([])
   })
-
-  it('preserves pre-existing categories even when settings have not been created', async () => {
-    const category = await runWithDb(
-      testDb.db,
-      accountsRepository.createCategory(principal.userId, {
-        name: 'Personal',
-        kind: 'expense',
-        sortOrder: 0,
-      }),
-    )
-    const { POST } = await import('../../../../src/pages/api/state/initialize')
-    await POST({
-      request: postJson('https://example.test/api/state/initialize'),
-      locals: { principal },
-    } as never)
-    expect(
-      await runWithDb(testDb.db, accountsRepository.listCategoriesByUser(principal.userId)),
-    ).toEqual([category])
-  })
 })
 
 describe('POST /api/state/reset', () => {

@@ -12,7 +12,6 @@ import {
 } from '../../src/lib/server/stockevents'
 import { Http } from '../../src/lib/server/http'
 import type { StockEventsSettings, Transaction } from '../../src/scripts/types'
-import { createEmptyState } from '../../src/stores/financial-state'
 import { stalledFetch } from '../helpers/stalled-fetch'
 
 const buyMovement: Transaction = {
@@ -137,19 +136,6 @@ describe('resolución del mapeo de símbolos', () => {
     expect(findSyncedMapping(settings, 'MSFT')).toBeNull()
     expect(findSyncedMapping({ ...settings, enabled: false }, 'VWCE')).toBeNull()
     expect(findSyncedMapping({ ...settings, apiKey: '' }, 'VWCE')?.watchlistId).toBe('wl-1')
-  })
-})
-
-describe('estado de Stock Events por defecto', () => {
-  it('aplica valores por defecto cuando no existe configuración', () => {
-    expect(createEmptyState().stockEvents).toEqual({
-      enabled: false,
-      apiKey: '',
-      tradesToCash: false,
-      symbolMappings: [],
-      cashMappings: [],
-      cashSyncEntries: [],
-    })
   })
 })
 

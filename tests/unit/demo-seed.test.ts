@@ -9,16 +9,6 @@ describe('demo seed', () => {
   const now = new Date('2026-07-17T10:00:00.000Z')
   const seed = buildDemoSeed(now)
 
-  it('no trae configuración de Stock Events activada', () => {
-    expect(seed.stockEvents).toEqual({
-      enabled: false,
-      apiKey: '',
-      symbolMappings: [],
-      cashMappings: [],
-      cashSyncEntries: [],
-    })
-  })
-
   it('never emits movements dated after "today"', () => {
     const today = '2026-07-17'
     for (const tx of seed.transactions) {

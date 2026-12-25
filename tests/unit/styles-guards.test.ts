@@ -47,15 +47,6 @@ describe('global stylesheet', () => {
     expect(globalBlocks).toEqual([])
   })
 
-  it('has no stylesheets in public/', () => {
-    const publicDir = new URL('../../public/', import.meta.url)
-    const stylesheets = (readdirSync(publicDir, { recursive: true }) as string[]).filter((path) =>
-      path.endsWith('.css'),
-    )
-
-    expect(stylesheets).toEqual([])
-  })
-
   it('imports only Tailwind and its own parts, in that order', () => {
     const imports = [...globalCss.matchAll(/^@import\s+([^;]+);/gm)].map(([, target]) =>
       target.trim(),

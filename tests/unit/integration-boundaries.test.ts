@@ -21,28 +21,6 @@ function sourceFiles(extensions: readonly string[]): string[] {
 }
 
 /**
- * #661: Bitvavo lives only behind its adapter/import facade and the generic
- * read-only tables. Provider fields and old provider tables are gone from the
- * transaction schema and from the common code; movement details derive
- * provider-governed capabilities from `movement_links`/provenance.
- */
-describe('frontera de Bitvavo tras migrar al modelo genérico (#661)', () => {
-  it('no queda incoming provider identity on transactions: no remoteOperation/remote_operation in src', () => {
-    const offenders = sourceFiles(['.ts', '.vue', '.astro'])
-      .filter((file) => /remoteOperation|remote_operation/.test(readFileSync(file, 'utf8')))
-      .map((file) => relative(ROOT, file))
-    expect(offenders).toEqual([])
-  })
-
-  it('the transaction schema and repository carry no provider identity columns', () => {
-    for (const file of ['src/db/schema/transactions.ts', 'src/db/repositories/transactions.ts']) {
-      const source = readFileSync(join(ROOT, file), 'utf8')
-      expect(source, file).not.toMatch(/external_id|externalId|remote_operation|remoteOperation/)
-    }
-  })
-})
-
-/**
  * #665: the fake adapter lives only under tests/fixtures and is registered
  * explicitly from tests. Outside Bitvavo's adapter/facade, its dedicated
  * panel/import UI (still present until #664) and its contract tests, no

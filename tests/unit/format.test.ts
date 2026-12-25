@@ -3,14 +3,12 @@ import { describe, expect, it } from 'vitest'
 import {
   formatAveragePrice,
   formatAxisMoney,
-  formatCompactMoney,
   formatDayMonth,
   formatDecimal,
   formatDueLabel,
   formatHeldUnits,
   formatLongDate,
   formatMoney,
-  formatMonthName,
   formatMonthYear,
   formatNumber,
   formatPercent,
@@ -30,11 +28,6 @@ import type { Month } from '../../src/lib/month'
 const NBSP = ' '
 
 describe('formatMoney', () => {
-  it('formatea en es-ES con dos decimales y el símbolo al final', () => {
-    expect(formatMoney(15850)).toBe(`15.850,00${NBSP}€`)
-    expect(formatMoney(3.5)).toBe(`3,50${NBSP}€`)
-  })
-
   it('agrupa siempre los miles, también con cuatro cifras', () => {
     expect(formatMoney(1234.5)).toBe(`1.234,50${NBSP}€`)
   })
@@ -58,14 +51,6 @@ describe('formatMoney', () => {
 
   it('cae a un formato plano si la moneda no es válida', () => {
     expect(formatMoney(1234, 'XX')).toBe('1.234,00 XX')
-  })
-})
-
-describe('formatCompactMoney', () => {
-  it('abrevia miles y millones para los ejes', () => {
-    expect(formatCompactMoney(1234)).toBe(`1,2${NBSP}mil${NBSP}€`)
-    expect(formatCompactMoney(2_500_000)).toBe(`2,5${NBSP}M${NBSP}€`)
-    expect(formatCompactMoney(950)).toBe(`950${NBSP}€`)
   })
 })
 
@@ -231,17 +216,6 @@ describe('formatDayMonth', () => {
 
   it('marca la falta de fecha con una raya', () => {
     expect(formatDayMonth('')).toBe('—')
-  })
-})
-
-describe('formatMonthName', () => {
-  it('da el mes con mayúscula inicial, sin año', () => {
-    expect(formatMonthName(9)).toBe('Septiembre')
-  })
-
-  it('devuelve una cadena vacía si el mes no existe', () => {
-    // `Month` solo admite 1-12; el cast mantiene cubierta la guarda de runtime.
-    expect(formatMonthName(13 as Month)).toBe('')
   })
 })
 

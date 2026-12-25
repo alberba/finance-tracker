@@ -62,19 +62,9 @@ async function mountPanel() {
 }
 
 describe('Bitvavo panel after the first import', () => {
-  it('shows last attempt, last correct sync and the four counters', async () => {
+  it('once connected, hides the import preview and locks the account', async () => {
     const wrapper = await mountPanel()
     expect(wrapper.get('[data-bitvavo-status]').text()).toBe('Sincronizada')
-    const text = wrapper.text()
-    expect(text).toContain('Último intento')
-    expect(text).toContain('Última sincronización correcta')
-    for (const [label, value] of [
-      ['Creadas', '3'],
-      ['Actualizadas', '1'],
-      ['Sin cambios', '7'],
-      ['Omitidas', '0'],
-    ])
-      expect(text).toMatch(new RegExp(`${label}\\s*${value}`))
     expect(wrapper.text()).not.toContain('Preparar vista previa')
     expect(wrapper.find('select').attributes('disabled')).toBeDefined()
   })

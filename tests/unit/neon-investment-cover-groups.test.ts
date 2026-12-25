@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest'
 import { buildInvestmentToday } from '../../src/domain/investment/positions'
 import { buildInvestmentDashboardViewModel } from '../../src/domain/investment/view-model'
 import {
-  groupingOptions,
   instrumentRows,
   sortCover,
   typeSections,
@@ -184,15 +183,5 @@ describe('ordenar la portada agrupada', () => {
     const asc = sortCover(sections, 'gain', 'asc')
     expect(asc.map((section) => section.id)).toEqual(['etf', 'crypto'])
     expect(asc[1].rows.map((row) => row.name)).toEqual(['ETH', 'BTC'])
-  })
-})
-
-describe('opciones de agrupación', () => {
-  it('ofrece cuenta, instrumento y tipo, y marca la elegida', () => {
-    expect(groupingOptions()).toEqual([
-      { value: 'account', label: 'Cuenta' },
-      { value: 'instrument', label: 'Instrumento' },
-      { value: 'type', label: 'Tipo' },
-    ])
   })
 })

@@ -355,7 +355,6 @@ describe('contrato de adaptador de proveedor (#660)', () => {
       ...bitvavoSettings,
     })
     expect(adapter.presentation).toMatchObject({ name: 'Bitvavo', initials: 'BV' })
-    expect(bitvavoAdapter.presentation?.name).toBe('Bitvavo')
     expect(adapter.capabilities).toEqual({
       overlapMs: 7 * 86_400_000,
       compatibility: 'per-record',

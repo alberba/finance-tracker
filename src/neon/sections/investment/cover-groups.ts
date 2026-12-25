@@ -54,7 +54,7 @@ const GROUPING_LABEL: Record<InvestmentGrouping, string> = {
 }
 
 /** What the grouping menu offers, in order. */
-export function groupingOptions(): { value: InvestmentGrouping; label: string }[] {
+function groupingOptions(): { value: InvestmentGrouping; label: string }[] {
   return (Object.keys(GROUPING_LABEL) as InvestmentGrouping[]).map((value) => ({
     value,
     label: GROUPING_LABEL[value],

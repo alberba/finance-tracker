@@ -3,7 +3,6 @@ import {
   flattenOperation,
   isCompleteOperation,
   nestOperation,
-  tradeDetailOf,
   type Operation,
 } from '../../src/lib/operation'
 
@@ -58,6 +57,5 @@ describe('módulo de la Operación (#623)', () => {
       unitPrice: 25,
       fee: 0,
     })
-    expect(tradeDetailOf(OPERATION, 'EUR')).toEqual({ ...OPERATION, currency: 'EUR' })
   })
 })

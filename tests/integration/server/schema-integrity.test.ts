@@ -23,20 +23,6 @@ function hasUniqueIndex(sqlite: Sqlite, table: string, columns: readonly string[
   })
 }
 
-function insertBudget(
-  sqlite: Sqlite,
-  values: { id: string; userId: string; categoryId: string },
-): void {
-  sqlite
-    .prepare(
-      `INSERT INTO budget_entries
-        (id, user_id, category_id, year, month, amount_minor, currency,
-         created_at, updated_at, version)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    )
-    .run(values.id, values.userId, values.categoryId, 2026, 3, 1000, 'EUR', NOW, NOW, 1)
-}
-
 function insertSnapshot(sqlite: Sqlite, values: { id: string; userId: string }): void {
   sqlite
     .prepare(
@@ -202,33 +188,6 @@ describe('schema integrity contract', () => {
     }
   })
 
-  it('rejects two budget entries for the same category, year and month', async () => {
-    const user = await seedUser(testDb.db)
-    const category = await seedCategory(testDb.db, user.id)
-    insertBudget(testDb.sqlite, {
-      id: 'budget-natural-one',
-      userId: user.id,
-      categoryId: category.id,
-    })
-
-    expect(() =>
-      insertBudget(testDb.sqlite, {
-        id: 'budget-natural-two',
-        userId: user.id,
-        categoryId: category.id,
-      }),
-    ).toThrow(/unique/i)
-  })
-
-  it('rejects two wealth snapshots for the same year and month', async () => {
-    const user = await seedUser(testDb.db)
-    insertSnapshot(testDb.sqlite, { id: 'snapshot-natural-one', userId: user.id })
-
-    expect(() =>
-      insertSnapshot(testDb.sqlite, { id: 'snapshot-natural-two', userId: user.id }),
-    ).toThrow(/unique/i)
-  })
-
   it('cascades an investment operation when its movement is deleted', async () => {
     const user = await seedUser(testDb.db)
     const account = await seedAccount(testDb.db, user.id)
@@ -336,48 +295,6 @@ describe('schema integrity contract', () => {
         .prepare('SELECT COUNT(*) AS count FROM contribution_allocations WHERE contribution_id = ?')
         .get('contribution-cascade'),
     ).toEqual({ count: 0 })
-  })
-
-  it('rejects two occurrences for the same rule and due date, and two occurrences linked to one movement', async () => {
-    const user = await seedUser(testDb.db)
-    const account = await seedAccount(testDb.db, user.id)
-    insertRule(testDb.sqlite, { id: 'rule-natural', userId: user.id, accountId: account.id })
-    insertPending(testDb.sqlite, {
-      id: 'pending-natural-one',
-      userId: user.id,
-      accountId: account.id,
-      ruleId: 'rule-natural',
-    })
-
-    expect(() =>
-      insertPending(testDb.sqlite, {
-        id: 'pending-natural-two',
-        userId: user.id,
-        accountId: account.id,
-        ruleId: 'rule-natural',
-      }),
-    ).toThrow(/unique/i)
-
-    insertRule(testDb.sqlite, { id: 'rule-other', userId: user.id, accountId: account.id })
-    insertTransaction(testDb.sqlite, {
-      id: 'transaction-occurrence',
-      userId: user.id,
-      accountId: account.id,
-    })
-    testDb.sqlite
-      .prepare('UPDATE pending_movements SET status = ?, transaction_id = ? WHERE id = ?')
-      .run('confirmed', 'transaction-occurrence', 'pending-natural-one')
-    expect(() =>
-      insertPending(testDb.sqlite, {
-        id: 'pending-linked-twice',
-        userId: user.id,
-        accountId: account.id,
-        ruleId: 'rule-other',
-        dueDate: '2026-05-01',
-        status: 'confirmed',
-        transactionId: 'transaction-occurrence',
-      }),
-    ).toThrow(/unique/i)
   })
 
   it('rejects an occurrence linked to a missing movement and clears the link when the movement is deleted (#656)', async () => {

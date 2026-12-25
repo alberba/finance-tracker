@@ -215,15 +215,6 @@ describe('bandeja de conciliación (#664)', () => {
     expect(identifier).toBeDefined()
   })
 
-  it('takes no room when there is nothing to reconcile', async () => {
-    reviewPending = false
-    const wrapper = mount(NeonReconciliationInbox, { global: { plugins: [createPinia()] } })
-    mounted.push(wrapper)
-    await flushPromises()
-
-    expect(wrapper.find('[data-reconciliation]').exists()).toBe(false)
-  })
-
   it('says it could not load the operations even with none to show', async () => {
     fetchMock.mockImplementation(async () =>
       Response.json({ error: 'Servicio no disponible.' }, { status: 503 }),

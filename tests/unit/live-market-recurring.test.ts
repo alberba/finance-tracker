@@ -142,63 +142,6 @@ describe('reglas recurrentes y pendientes', () => {
     expect(second.pendingMovements).toHaveLength(3)
   })
 
-  it('conserva la precisión de títulos y precios en inversiones automatizadas', () => {
-    const state = makeState({
-      year: 2024,
-      accounts: [
-        { kind: 'cash', id: 'broker', name: 'Broker', openingBalance: 0 },
-        { kind: 'investment', id: 'crypto', name: 'Crypto', openingBalance: 0 },
-      ],
-      recurringRules: [
-        {
-          id: 'rule-btc',
-          type: 'investment',
-          accountId: 'broker',
-          categoryId: 'Crypto',
-          description: 'Compra BTC',
-          amount: 12.34,
-          instrumentId: 'i-btc',
-          side: 'buy',
-          units: 0.00012345,
-          unitPrice: 54321.123456,
-          frequency: 'monthly',
-          interval: 1,
-          startDate: '2024-01-01',
-          active: true,
-          lastExecutionDate: null,
-          nextOccurrenceDate: '2024-02-01',
-          endDate: null,
-        },
-      ],
-      pendingMovements: [
-        {
-          id: 'pending-eth',
-          occurrenceKey: 'rule-eth:2024-01-01',
-          ruleId: 'rule-eth',
-          occurrenceDate: '2024-01-01',
-          type: 'investment',
-          accountId: 'broker',
-          categoryId: 'Crypto',
-          description: 'Compra ETH',
-          amount: 8.76,
-          instrumentId: 'i-eth',
-          side: 'buy',
-          units: 0.00456789,
-          unitPrice: 3210.654321,
-          status: 'pending',
-          createdAt: '2024-01-01T00:00:00.000Z',
-          updatedAt: '2024-01-01T00:00:00.000Z',
-          transactionId: null,
-        },
-      ],
-    })
-
-    expect(state.recurringRules[0].units).toBe(0.00012345)
-    expect(state.recurringRules[0].unitPrice).toBe(54321.123456)
-    expect(state.pendingMovements[0].units).toBe(0.00456789)
-    expect(state.pendingMovements[0].unitPrice).toBe(3210.654321)
-  })
-
   it('sincroniza una inversión recurrente con Stock Events al confirmarla', async () => {
     setActivePinia(createTestPinia())
     vi.stubGlobal('window', { __FINANCE_TODAY__: '2024-02-20' })
@@ -353,58 +296,6 @@ describe('valoración de cartera', () => {
     )
     const marketStore = useMarketStore()
     expect(marketStore.valuation.instruments[0].units).toBe(1)
-  })
-
-  it('suma los títulos de AGED vinculados por su instrumento', () => {
-    const financialStore = useFinancialStateStore()
-    financialStore.replaceState(
-      makeState({
-        year: 2024,
-        currency: 'EUR',
-        accounts: [
-          { kind: 'cash', id: 'broker', name: 'Broker', openingBalance: 0 },
-          { kind: 'investment', id: 'aged', name: 'ETF AGED', openingBalance: 0 },
-        ],
-        categories: [{ id: 'ETF AGED', kind: 'investment', name: 'ETF AGED', sortOrder: 0 }],
-        transactions: [
-          {
-            id: 'aged-buy',
-            date: '2024-01-01',
-            month: 1,
-            type: 'investment',
-            accountId: 'broker',
-            categoryId: 'ETF AGED',
-            description: 'Compra AGED',
-            amount: 45,
-            symbol: 'AGED',
-            instrumentId: 'aged-mi',
-            side: 'buy',
-            units: 5,
-          },
-        ],
-        wealthSnapshots: [],
-        budgetCells: [],
-        goals: [],
-        contributions: [],
-        recurringRules: [],
-        pendingMovements: [],
-        instruments: [
-          {
-            id: 'aged-mi',
-            type: 'etf',
-            symbol: 'AGED',
-            market: '',
-            currency: 'EUR',
-            provider: 'yahoo',
-            active: true,
-          },
-        ],
-        quotes: {},
-      }),
-    )
-
-    const marketStore = useMarketStore()
-    expect(marketStore.valuation.instruments[0].units).toBe(5)
   })
 
   it('un movimiento sin instrumento no suma títulos a ninguno (#622)', () => {

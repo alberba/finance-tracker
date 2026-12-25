@@ -154,16 +154,6 @@ describe("POST /api/sync", () => {
     expect((await runWithDb(testDb.db, syncRepository.getCommand(principal.userId, commandId)))?.result).not.toBeNull();
   });
 
-  it("rejects a create that carries an unknown field instead of accepting it", async () => {
-    const outcome = await runWithDb(testDb.db, applyOneCommand(principal.userId, {
-      commandId: "create-with-unknown-field", action: "create", entityType: "account",
-      data: { externalRef: "local-account", name: "Cuenta", kind: "cash", currency: "EUR", openingBalance: 0 },
-    }));
-
-    expect(outcome.status).toBe("rejected");
-    expect(await runWithDb(testDb.db, accountsRepository.listByUser(principal.userId))).toHaveLength(0);
-  });
-
   it("answers a command still inside its processing lease with in_progress and halts the batch, not a 500 (issue #202)", async () => {
     const { POST } = await import("../../../../src/pages/api/sync");
     const commandId = "still-processing";

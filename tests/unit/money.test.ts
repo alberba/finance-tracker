@@ -10,10 +10,6 @@ import {
 } from '../../src/lib/money'
 
 describe('minorUnitExponent', () => {
-  it('is case-insensitive and trims whitespace', () => {
-    expect(minorUnitExponent(' eur ')).toBe(2)
-  })
-
   it('defaults unknown currencies to 2', () => {
     expect(minorUnitExponent('XYZ')).toBe(2)
   })

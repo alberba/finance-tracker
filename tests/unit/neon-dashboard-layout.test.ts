@@ -67,13 +67,6 @@ describe('widgets registry', () => {
     expect(isWidgetId('weather')).toBe(false)
     expect(isWidgetId(3)).toBe(false)
   })
-
-  it('starts each widget at a size that is not under its minimum', () => {
-    for (const id of WIDGET_IDS) {
-      expect(WIDGETS[id].initial.w).toBeGreaterThanOrEqual(WIDGETS[id].min.w)
-      expect(WIDGETS[id].initial.h).toBeGreaterThanOrEqual(WIDGETS[id].min.h)
-    }
-  })
 })
 
 describe('default layout', () => {

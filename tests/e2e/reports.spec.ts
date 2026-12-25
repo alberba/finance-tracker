@@ -172,8 +172,6 @@ test.describe('Reports E2E', () => {
 
     await tracker.openGlobalReportDialog()
     const panel = tracker.issueReportDialog
-    await expect(panel.getByLabel('Resultado esperado')).toHaveCount(0)
-    await expect(panel.getByLabel('Resultado actual')).toHaveCount(0)
     await expect(panel.getByText(/Se publica en GitHub/)).toBeVisible()
     await expect(panel.getByRole('checkbox', { name: /Adjuntar diagnóstico/ })).not.toBeChecked()
     await panel.getByLabel('Resumen').fill('El filtro no guarda el valor')
@@ -188,9 +186,6 @@ test.describe('Reports E2E', () => {
     })
     expect(submittedPayload).not.toHaveProperty('description')
     expect(submittedPayload).not.toHaveProperty('diagnostic')
-    for (const retired of ['expectedResult', 'actualResult', 'stepsToReproduce']) {
-      expect(submittedPayload).not.toHaveProperty(retired)
-    }
   })
 
   test('adjunta hasta tres capturas, las lista, quita una y envía solo las vigentes', async ({

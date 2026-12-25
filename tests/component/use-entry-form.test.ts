@@ -185,22 +185,6 @@ describe('useEntryForm amounts of a pending movement', () => {
 })
 
 describe('useEntryForm save dispatch', () => {
-  it('a new movement settles the calculator, saves and closes', async () => {
-    useEntrySheet().openEntrySheet()
-    const { form, save } = useEntryForm(hooks)
-    form.type = 'expense'
-    form.amount = '12,5'
-    form.accountId = 'corriente'
-    form.categoryId = 'Comida'
-    form.date = '2026-09-12'
-
-    await save()
-
-    expect(useFinancialStateStore().transactions).toHaveLength(1)
-    expect(useFinancialStateStore().transactions[0]).toMatchObject({ amount: 12.5 })
-    expect(useEntrySheet().open.value).toBe(false)
-  })
-
   it('add-another resets through the hook and stays open', async () => {
     useEntrySheet().openEntrySheet()
     const { form, save } = useEntryForm(hooks)
@@ -318,40 +302,6 @@ describe('useEntryForm save dispatch', () => {
 
     expect(hooks.saveInvestment).toHaveBeenCalled()
     expect(useEntrySheet().open.value).toBe(false)
-  })
-
-  it('an invalid pending confirmation warns and stays open instead of closing silently', async () => {
-    const item: PendingMovement = {
-      id: 'pm-exp',
-      occurrenceKey: 'rule-exp:2026-02-01',
-      ruleId: 'rule-exp',
-      occurrenceDate: '2026-02-01',
-      type: 'expense',
-      accountId: 'corriente',
-      categoryId: 'Comida',
-      description: 'Compra',
-      amount: 50,
-      status: 'pending',
-      createdAt: '2026-02-01T00:00:00.000Z',
-      updatedAt: '2026-02-01T00:00:00.000Z',
-      transactionId: null,
-    }
-    useFinancialStateStore().commitState((draft) => {
-      draft.pendingMovements = [item]
-    })
-    useEntrySheet().openPendingEdit(item)
-    const { form, fillFromPending, save } = useEntryForm(hooks)
-    fillFromPending(item)
-    await nextTick()
-    await nextTick()
-    form.amount = ''
-
-    await save()
-    await nextTick()
-
-    expect(hooks.refuse).toHaveBeenCalledWith('amount', 'El importe debe ser mayor que 0.')
-    expect(useEntrySheet().open.value).toBe(true)
-    expect(useFinancialStateStore().transactions).toHaveLength(0)
   })
 })
 

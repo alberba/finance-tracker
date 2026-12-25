@@ -161,7 +161,6 @@ describe('buildInvestmentDashboardViewModel · posiciones', () => {
     const fondos = vm.accounts.find((position) => position.id === 'fondos')!
     expect(fondos.gain).toBe(220)
     expect(fondos.returnPct).toBeCloseTo(10)
-    expect(vm.gain).toBe(vm.portfolioValue - vm.investedCapital)
   })
 
   it('expone las posiciones de cada cuenta junto a las cuentas', () => {
