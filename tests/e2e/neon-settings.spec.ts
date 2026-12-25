@@ -38,6 +38,10 @@ test.describe('Configuración', () => {
       )
       await section(page).getByLabel('Moneda').fill('usd')
       await section(page).getByLabel('Moneda').press('Tab')
+      await page
+        .getByRole('alertdialog', { name: '¿Cambiar a US$?' })
+        .getByRole('button', { name: 'Cambiar moneda' })
+        .click()
       await saved
 
       await tracker.reload()
@@ -45,6 +49,39 @@ test.describe('Configuración', () => {
       await expect(section(page).getByLabel('Moneda')).toHaveValue('USD')
     },
   )
+
+  test('con importes guardados pregunta antes de cambiar la moneda, y al cancelar no cambia', async ({
+    page,
+    tracker,
+  }) => {
+    await tracker.openSettings()
+    const currency = section(page).getByLabel('Moneda')
+    const dialog = page.getByRole('alertdialog', { name: '¿Cambiar a US$?' })
+    const cancel = dialog.getByRole('button', { name: 'Cancelar' })
+
+    await currency.fill('usd')
+    await currency.press('Enter')
+    await expect(dialog).toContainText(
+      /Tus importes no se convierten: 1\.000\s€ pasan a ser 1\.000\sUS\$\./,
+    )
+    await expect(cancel).toBeFocused()
+    await page.keyboard.press('Escape')
+    await expect(dialog).toBeHidden()
+    await expect(currency).toHaveValue('EUR')
+    await expect(currency).toBeFocused()
+
+    await currency.fill('usd')
+    await currency.press('Tab')
+    await expect(cancel).toBeFocused()
+    await page.keyboard.press('Enter')
+    await expect(dialog).toBeHidden()
+    await expect(currency).toHaveValue('EUR')
+    await expect(currency).toBeFocused()
+
+    await tracker.reload()
+    await tracker.openSettings()
+    await expect(currency).toHaveValue('EUR')
+  })
 
   test('edita una cuenta en su fila y ve el total al recargar', async ({ page, tracker }) => {
     await tracker.openSettings()
