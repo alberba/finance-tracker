@@ -2,8 +2,8 @@
  * Server-side recurring occurrence materialization (#656).
  *
  * The pure calendar lives in `src/domain/recurring/` and is shared with the
- * client. This module turns a stored rule plus a due date (or a cut-off date
- * for all its due occurrences) into occurrences through the idempotent
+ * client. This module turns a stored rule plus a cut-off date (all its due
+ * occurrences) into occurrences through the idempotent
  * repository `ensure`, then records the resulting `recurringRule` /
  * `pendingMovement` sync changes in one transaction so clients receive them
  * through bootstrap and `/api/changes` without waiting for the app to open.
@@ -12,10 +12,7 @@
 import { Effect } from 'effect'
 import { transaction, type Database, type DatabaseError } from '../../../db/database'
 import * as pendingMovementsRepository from '../../../db/repositories/pending-movements'
-import type {
-  CreatePendingMovementInput,
-  PendingMovementRow,
-} from '../../../db/repositories/pending-movements'
+import type { CreatePendingMovementInput } from '../../../db/repositories/pending-movements'
 import * as recurringRulesRepository from '../../../db/repositories/recurring-rules'
 import type { RecurringRuleRow } from '../../../db/repositories/recurring-rules'
 import { advanceRecurringRule, occurrenceTemplateFromRule } from '../../../domain/recurring/pending'
@@ -37,30 +34,14 @@ export { resolveOccurrence } from './resolve-occurrence'
 export function materializeDueOccurrences(
   userId: string,
   throughDate: string = todayUTC(),
-): Effect.Effect<MaterializeOccurrencesResult[], DatabaseError | RejectedCommandError, Database> {
+): Effect.Effect<void, DatabaseError | RejectedCommandError, Database> {
   return Effect.gen(function* () {
     const rules = yield* recurringRulesRepository.listByUser(userId)
-    const results: MaterializeOccurrencesResult[] = []
     for (const rule of rules) {
       if (rule.status !== 'active') continue
-      const result = yield* materializeOccurrencesForRule(userId, rule.id, throughDate)
-      if (result) results.push(result)
+      yield* materializeOccurrencesForRule(userId, rule.id, throughDate)
     }
-    return results
   })
-}
-
-export interface MaterializedOccurrence {
-  occurrence: PendingMovementRow
-  created: boolean
-}
-
-export interface MaterializeOccurrencesResult {
-  rule: RecurringRuleRow
-  /** Every occurrence of the rule after materialization, canonical history included. */
-  occurrences: PendingMovementRow[]
-  /** Only the occurrences this call inserted. */
-  created: PendingMovementRow[]
 }
 
 function occurrenceInputFromRule(
@@ -75,54 +56,6 @@ function occurrenceInputFromRule(
   }
 }
 
-function ensureForRuleEffect(
-  userId: string,
-  ruleId: string,
-  dueDate: string,
-): Effect.Effect<MaterializedOccurrence | undefined, DatabaseError, Database> {
-  return Effect.gen(function* () {
-    const rule = yield* recurringRulesRepository.get(userId, ruleId)
-    if (!rule) return undefined
-    const input = occurrenceInputFromRule(domainRuleOf(rule), rule, dueDate)
-    return yield* pendingMovementsRepository.ensure(userId, input)
-  })
-}
-
-/**
- * Ensures the occurrence of one rule for one exact due date, idempotently:
- * the same natural key resolves to the canonical occurrence and never inserts
- * a duplicate. The created occurrence is published as a sync change.
- */
-export function ensureOccurrenceForDate(
-  userId: string,
-  ruleId: string,
-  dueDate: string,
-): Effect.Effect<
-  MaterializedOccurrence | undefined,
-  DatabaseError | RejectedCommandError,
-  Database
-> {
-  return transaction(
-    Effect.gen(function* () {
-      if (!isValidISODate(dueDate)) {
-        return yield* Effect.fail(new RejectedCommandError('Fecha de vencimiento inválida.'))
-      }
-      const result = yield* ensureForRuleEffect(userId, ruleId, dueDate)
-      if (!result) return undefined
-      if (result.created) {
-        yield* recordSyncChange(userId, {
-          entityType: 'pendingMovement',
-          entityId: result.occurrence.id,
-          changeType: 'create',
-          payload: result.occurrence,
-          audit: true,
-        })
-      }
-      return result
-    }),
-  )
-}
-
 /**
  * Materializes every due occurrence of a rule up to `throughDate` (today by
  * default), advancing its calendar once and publishing the created
@@ -133,31 +66,25 @@ export function materializeOccurrencesForRule(
   userId: string,
   ruleId: string,
   throughDate: string = todayUTC(),
-): Effect.Effect<
-  MaterializeOccurrencesResult | undefined,
-  DatabaseError | RejectedCommandError,
-  Database
-> {
+): Effect.Effect<void, DatabaseError | RejectedCommandError, Database> {
   return transaction(
     Effect.gen(function* () {
       if (!isValidISODate(throughDate)) {
         return yield* Effect.fail(new RejectedCommandError('Fecha de materialización inválida.'))
       }
       const initialRule = yield* recurringRulesRepository.get(userId, ruleId)
-      if (!initialRule) return undefined
+      if (!initialRule) return
       const domainRule = domainRuleOf(initialRule)
       const { dueOccurrences, recurringRule: advanced } = advanceRecurringRule(
         domainRule,
         throughDate,
       )
-      const created: PendingMovementRow[] = []
       for (const dueDate of dueOccurrences) {
         const result = yield* pendingMovementsRepository.ensure(
           userId,
           occurrenceInputFromRule(domainRule, initialRule, dueDate),
         )
         if (result.created) {
-          created.push(result.occurrence)
           yield* recordSyncChange(userId, {
             entityType: 'pendingMovement',
             entityId: result.occurrence.id,
@@ -168,7 +95,6 @@ export function materializeOccurrencesForRule(
         }
       }
 
-      let rule = initialRule
       const calendarChanged =
         advanced.lastExecutionDate !== initialRule.lastExecutionDate ||
         advanced.nextOccurrenceDate !== initialRule.nextRunDate
@@ -183,21 +109,14 @@ export function materializeOccurrencesForRule(
           initialRule.version,
         )
         if (updated) {
-          rule = updated
           yield* recordSyncChange(userId, {
             entityType: 'recurringRule',
             entityId: ruleId,
             changeType: 'update',
-            payload: rule,
+            payload: updated,
             audit: true,
           })
         }
-      }
-
-      return {
-        rule,
-        occurrences: yield* pendingMovementsRepository.listByRule(userId, ruleId),
-        created,
       }
     }),
   )
