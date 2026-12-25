@@ -5,6 +5,7 @@ import {
 } from '../../scripts/contribution-workflow'
 import { getFirstUpcomingChargeDate } from '../../scripts/subscriptions'
 import { carriesDestination } from '../../domain/transactions/movement-types'
+import { oldestFirst } from '../../domain/transactions/order'
 import {
   isInstrumentType,
   isSubscriptionFrequency,
@@ -569,7 +570,7 @@ export function projectSyncState(bootstrap: SyncBootstrap, year = new Date().get
     }),
   )
 
-  projected.transactions.sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id))
+  projected.transactions.sort(oldestFirst)
   projected.contributions.sort(
     (a, b) =>
       (a.portfolioDate || a.date).localeCompare(String(b.portfolioDate || b.date)) ||

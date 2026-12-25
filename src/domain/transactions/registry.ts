@@ -1,8 +1,10 @@
 import type { Month } from '../../lib/month'
 import { round2 } from '../../lib/number'
+import { foldText } from '../../lib/text'
 import type { TransactionSort } from '../../scripts/transactions'
 import { TRANSACTION_TYPES, type Transaction } from '../../scripts/types'
 import { isSpending, netSign } from './movement-types'
+import { latestFirst, oldestFirst } from './order'
 
 type Dated = Pick<Transaction, 'date' | 'month'>
 
@@ -117,7 +119,7 @@ export function registryMatcher(
   filters: RegistryFilters,
   categoryNameOf?: (tx: Transaction) => string,
 ): (tx: Transaction) => boolean {
-  const search = filters.search.trim().toLowerCase()
+  const search = foldText(filters.search.trim())
   return (tx) => {
     if (filters.types.length && !filters.types.includes(tx.type)) return false
     if (
@@ -128,19 +130,17 @@ export function registryMatcher(
       return false
     if (!search) return true
     return [tx.description, categoryNameOf?.(tx) ?? ''].some((text) =>
-      String(text || '')
-        .toLowerCase()
-        .includes(search),
+      foldText(String(text || '')).includes(search),
     )
   }
 }
 
-function comparator(sort: TransactionSort): (a: Transaction, b: Transaction) => number {
-  const direction = sort.direction === 'asc' ? 1 : -1
+function sorted(rows: Transaction[], sort: TransactionSort): Transaction[] {
   if (sort.column === 'amount') {
-    return (a, b) => (Number(a.amount || 0) - Number(b.amount || 0)) * direction
+    const direction = sort.direction === 'asc' ? 1 : -1
+    return rows.sort((a, b) => (Number(a.amount || 0) - Number(b.amount || 0)) * direction)
   }
-  return (a, b) => String(a.date).localeCompare(String(b.date)) * direction
+  return sort.direction === 'asc' ? rows.sort(oldestFirst) : latestFirst(rows)
 }
 
 export interface MonthFold {
@@ -192,7 +192,7 @@ export function buildMonthGroups(
     month,
     count: rows.length,
     net: round2(rows.reduce((sum, tx) => sum + signedAmount(tx), 0)),
-    rows: rows.sort(comparator(sort)),
+    rows: sorted(rows, sort),
   })).sort((a, b) => b.month - a.month)
 }
 
