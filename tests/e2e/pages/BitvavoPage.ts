@@ -57,6 +57,10 @@ export class BitvavoPage {
   get status() {
     return this.panel.locator('[data-bitvavo-status]')
   }
+  /** The promise that the server syncs the connection without being asked. */
+  get automaticSync() {
+    return this.panel.getByText('Se sincroniza sola cada 15 minutos.', { exact: true })
+  }
   async syncNow() {
     await this.panel.getByRole('button', { name: 'Sincronizar ahora' }).click()
   }

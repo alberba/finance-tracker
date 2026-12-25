@@ -64,6 +64,13 @@ describe('estado genérico de conexión (#664)', () => {
     expect(wrapper.emitted('retrySkipped')).toHaveLength(1)
   })
 
+  it('says it syncs by itself, except while the key is waiting to be replaced', () => {
+    const text = (needsAttention: boolean) =>
+      mount(NeonConnectionState, { props: { connection: { ...base, needsAttention } } }).text()
+    expect(text(false)).toContain('Se sincroniza sola cada 15 minutos.')
+    expect(text(true)).not.toContain('Se sincroniza sola')
+  })
+
   it('disables syncing while attention is required and passes attributes to the status', () => {
     const wrapper = mount(NeonConnectionState, {
       props: {

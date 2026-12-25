@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
+import { AUTOMATIC_SYNC_MINUTES } from '../../../config/automatic-sync'
 import type { IntegrationConnectionState } from '../../../lib/integration-types'
 import NeonButton from '../../ui/NeonButton.vue'
 import NeonDisclosure from '../../ui/NeonDisclosure.vue'
@@ -66,6 +67,9 @@ const timeZone = computed(() => connectionTimeZone(props.connection))
         <dd class="font-display text-end">{{ connectionStamp(connection.lastAttemptAt) }}</dd>
       </template>
     </dl>
+    <p v-if="!connection.needsAttention" class="text-muted text-note">
+      Se sincroniza sola cada {{ AUTOMATIC_SYNC_MINUTES }} minutos.
+    </p>
     <NeonButton
       variant="primary"
       class="justify-self-start"
