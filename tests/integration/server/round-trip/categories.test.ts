@@ -140,6 +140,24 @@ describe('round trip: categorías por id', () => {
     ).toEqual([id])
   })
 
+  it.each([
+    ['旅行 2027', '結婚 2027'],
+    ['Boda 🎂', 'Boda 💍'],
+    ['Tú', 'Té'],
+    ['Bonos $', 'Bonos €'],
+    ['Ocio +', 'Ocio'],
+  ])('un objetivo «%s» no acaba en la categoría «%s»', async (name, existing) => {
+    const { useSettingsStore } = await import('../../../../src/stores/settings')
+    const { useGoalsStore } = await import('../../../../src/stores/goals')
+    await useSettingsStore().addCategory('saving', existing)
+
+    const goal = { name, categoryId: null, targetAmount: 1200 }
+    await useGoalsStore().addSavingGoal({ ...goal, newCategoryName: name })
+
+    const { categories, goals } = await trip.reload()
+    expect(categories.find(({ id }) => id === goals[0].categoryId)?.name).toBe(name)
+  })
+
   it('dos categorías que ya se repetían se pueden cambiar y eliminar', async () => {
     for (const name of ['Viaje', 'viaje']) {
       await runWithDb(

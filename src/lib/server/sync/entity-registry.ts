@@ -857,7 +857,9 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
             categoryId,
             amount: numberOr(row.amount, 0),
             currency: stringOr(row.currency, 'EUR'),
-            startDate: optionalString(row.startDate),
+            // Older backups leave it out, and the day it was created stands for it.
+            startDate:
+              optionalString(row.startDate) || (pastInstant(row.createdAt)?.slice(0, 10) ?? null),
             nextChargeDate: optionalString(row.nextChargeDate),
             frequency: stringOr(row.frequency, 'monthly'),
             isActive: row.isActive === undefined ? true : Boolean(row.isActive),

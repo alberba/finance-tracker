@@ -7,19 +7,10 @@ export function uid(prefix: string): string {
   return `${prefix}-${Math.random().toString(36).slice(2, 9)}-${Date.now().toString(36)}`
 }
 
-export function slug(value: unknown): string {
-  return (
-    String(value || '')
-      .toLowerCase()
-      .trim()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-+|-+$/g, '') || uid('item')
-  )
-}
-
-/** Whether two names say the same: neither case, spaces nor signs tell them apart. */
+/** Whether two names say the same: only case and spaces do not tell them apart. */
 export function isSameName(a: string, b: string): boolean {
-  return a.trim() === b.trim() || slug(a) === slug(b)
+  const written = (name: string) => name.normalize('NFC').trim().replace(/\s+/g, ' ').toLowerCase()
+  return written(a) === written(b)
 }
 
 export function parseFloatSafe(value: unknown, fallback: number): number {
