@@ -184,11 +184,12 @@ export const useRecurringStore = defineStore('recurring', () => {
   }
 
   async function addRule(input: NewRecurringRuleInput): Promise<boolean> {
+    const amount = financialStateStore.roundAmount(input.amount)
     if (
       !input.accountId ||
       !(input.categoryId || input.newCategoryName?.trim()) ||
       !input.description.trim() ||
-      input.amount <= 0 ||
+      amount <= 0 ||
       !input.startDate ||
       !isValidSaving(input)
     )
@@ -212,7 +213,7 @@ export const useRecurringStore = defineStore('recurring', () => {
         : {}),
       categoryId,
       description: input.description.trim(),
-      amount: financialStateStore.roundAmount(input.amount),
+      amount,
       ...(investment && input.instrumentId ? { instrumentId: input.instrumentId.trim() } : {}),
       ...(input.side ? { side: input.side } : {}),
       ...(input.units !== undefined ? { units: input.units } : {}),

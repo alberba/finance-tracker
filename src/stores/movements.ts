@@ -406,7 +406,8 @@ export const useMovementsStore = defineStore('movements', () => {
 
   /** False when it was not saved. */
   async function addTransaction(input: NewTransactionInput): Promise<boolean> {
-    if (input.amount <= 0) {
+    const amount = financialStateStore.roundAmount(input.amount)
+    if (amount <= 0) {
       showToast('El importe debe ser mayor que 0.')
       return false
     }
@@ -429,7 +430,7 @@ export const useMovementsStore = defineStore('movements', () => {
       ...(isTransfer(input.type) ? { destinationAccountId: input.destinationAccountId } : {}),
       categoryId: input.categoryId || null,
       description: input.description.trim(),
-      amount: financialStateStore.roundAmount(input.amount),
+      amount,
     }
     financialStateStore.commitState((draft) => {
       draft.transactions.push(transaction)
@@ -551,7 +552,9 @@ export const useMovementsStore = defineStore('movements', () => {
       showToast('Precio, títulos y gasto deben ser válidos.')
       return false
     }
-    const amount = operation ? operation.amount : parseFloatSafe(fields.amount, 0)
+    const amount = operation
+      ? operation.amount
+      : roundMoney(parseFloatSafe(fields.amount, 0), existing.movementCurrency ?? baseCurrency)
 
     const requiresPositiveAmount = !trade
     const opening = operation ? operation.side === 'opening' : existing.side === 'opening'
@@ -630,7 +633,7 @@ export const useMovementsStore = defineStore('movements', () => {
             : description
       } else {
         tx.description = description
-        tx.amount = roundMoney(amount, tx.movementCurrency ?? baseCurrency)
+        tx.amount = amount
       }
     })
     const after = financialStateStore.transactions.find((item) => item.id === id)
@@ -919,13 +922,8 @@ export const useMovementsStore = defineStore('movements', () => {
   /** False when it was not saved. */
   async function addSubscription(input: NewSubscriptionInput): Promise<boolean> {
     const name = input.name.trim()
-    if (
-      !name ||
-      input.amount <= 0 ||
-      !input.accountId ||
-      !input.categoryId ||
-      !input.firstChargeDate
-    ) {
+    const amount = financialStateStore.roundAmount(input.amount)
+    if (!name || amount <= 0 || !input.accountId || !input.categoryId || !input.firstChargeDate) {
       showToast('Completa nombre, cuenta, categoría, fecha e importe válido.')
       return false
     }
@@ -933,7 +931,7 @@ export const useMovementsStore = defineStore('movements', () => {
     const subscription: Subscription = {
       id: newId(),
       name,
-      amount: financialStateStore.roundAmount(input.amount),
+      amount,
       accountId: input.accountId,
       categoryId: input.categoryId,
       frequency: input.frequency,
@@ -983,9 +981,10 @@ export const useMovementsStore = defineStore('movements', () => {
     const seen = financialStateStore.subscriptions.find((item) => item.id === id)
     if (!seen) return refuseDeleted()
     const name = input.name.trim()
+    const amount = financialStateStore.roundAmount(input.amount)
     if (
       !name ||
-      input.amount <= 0 ||
+      amount <= 0 ||
       !input.accountId ||
       !input.categoryId ||
       !isValidISODate(input.nextChargeDate)
@@ -1007,7 +1006,7 @@ export const useMovementsStore = defineStore('movements', () => {
         return
       }
       subscription.name = name
-      subscription.amount = financialStateStore.roundAmount(input.amount)
+      subscription.amount = amount
       subscription.accountId = input.accountId
       subscription.categoryId = input.categoryId
       subscription.frequency = input.frequency

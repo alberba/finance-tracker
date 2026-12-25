@@ -213,6 +213,18 @@ describe('useEntryForm save dispatch', () => {
     expect(form.amount).toBe('0,23')
   })
 
+  it('un importe que se guardaría como 0 se rechaza como uno vacío', async () => {
+    const { form, save } = typeDinner()
+    form.amount = '0,001'
+    await save()
+
+    expect(hooks.refuse).toHaveBeenCalledExactlyOnceWith(
+      'amount',
+      'El importe debe ser mayor que 0.',
+    )
+    expect(useFinancialStateStore().transactions).toHaveLength(0)
+  })
+
   it('«Guardar y añadir otro» vacía al pulsar y, si no se guarda, devuelve lo escrito', async () => {
     const { form, save } = typeDinner()
     form.type = 'saving'

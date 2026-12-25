@@ -470,12 +470,15 @@ export function useEntryForm(hooks: EntryFormHooks) {
       : shown.replace('.', ',')
   }
 
+  /** The amount as it would be saved: «0,001» is already 0. */
+  const typedAmount = () => financialStateStore.roundAmount(parseMoneyInput(form.amount))
+
   /** The movement as typed, or null when a field had to be refused. */
   function readTyped(): NewTransactionInput | null {
     settleCalc()
     if (!hooks.validateDate()) return null
-    const amount = parseMoneyInput(form.amount)
-    if (!(amount > 0)) {
+    const amount = typedAmount()
+    if (amount <= 0) {
       hooks.refuse('amount', NO_AMOUNT)
       return null
     }
@@ -532,7 +535,7 @@ export function useEntryForm(hooks: EntryFormHooks) {
   /** The first field a pending movement cannot be confirmed with, and why. */
   function refusedField(): [EntryRefusedField, string] | null {
     if (!form.description.trim()) return ['description', 'Escribe una descripción.']
-    if (!isTradeType.value) return parseMoneyInput(form.amount) > 0 ? null : ['amount', NO_AMOUNT]
+    if (!isTradeType.value) return typedAmount() > 0 ? null : ['amount', NO_AMOUNT]
     if (!(parseDecimal(form.units) > 0)) return ['units', 'Indica los títulos.']
     if (!(parseUnitPrice(form.unitPrice) > 0)) return ['unitPrice', 'Indica el precio.']
     return null
