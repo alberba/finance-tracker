@@ -947,6 +947,14 @@ describe('reconciliation service (#662)', () => {
       expect(await scenario.movements()).toMatchObject([{ id: byHand.id, description: 'Mi nota' }])
     })
 
+    it('keeps a note that only looks like the automatic description', async () => {
+      const scenario = await setup()
+      const { operation } = await scenario.reconcile()
+      const byHand = await writtenAfter(scenario, 'Compra 3 acciones')
+      await merge(scenario.user.id, operation!.id, byHand.id)
+      expect(await scenario.movements()).toMatchObject([{ description: 'Compra 3 acciones' }])
+    })
+
     it('is not merged once it no longer matches', async () => {
       const scenario = await setup()
       const { operation } = await scenario.reconcile()

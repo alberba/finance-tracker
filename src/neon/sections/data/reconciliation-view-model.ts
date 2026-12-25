@@ -85,7 +85,7 @@ export function possibleTwinViews(
           `${formatDecimal(of.units ?? 0)} ${of.symbol ?? ''}`.trim(),
           formatMoney(Math.abs(of.amount), of.movementCurrency || state.currency),
         ].join(' por ')
-      const { kept, lost } = mergedDescription(movement, imported)
+      const { kept, lost } = mergedDescription(movement, imported, imported.symbol ?? '')
       const [written, brought] = [figures(movement), figures(imported)]
       return [
         {

@@ -1702,7 +1702,7 @@ export function mergeImportedTwin(
       })
     }
     const own = {
-      description: mergedDescription(movement, imported).kept,
+      description: mergedDescription(movement, imported, brought.symbol ?? '').kept,
       categoryId: movement.categoryId ?? imported.categoryId,
       declared: movement.declared || imported.declared,
       accountingMonth: movement.accountingMonth ?? imported.accountingMonth,

@@ -34,16 +34,19 @@ export interface PossibleTwin {
 }
 
 /** What the app writes when nobody describes a trade: «Compra 0.01 BTC». */
-const AUTOMATIC_DESCRIPTION = /^(Compra|Venta) [\d.,e-]+( \S+)?$/
+const isAutomatic = (text: string, symbol: string) =>
+  text.endsWith(` ${symbol}`) &&
+  /^(Compra|Venta) \d[\d.,e-]*$/.test(text.slice(0, -symbol.length - 1))
 
 /** The description «Es la misma» keeps, the person's before an automatic one, and any note it loses. */
 export function mergedDescription(
   movement: { description: string | null },
   imported: { description: string | null },
+  symbol: string,
 ): { kept: string; lost: string | null } {
   const notes = [movement, imported]
     .map(({ description }) => description?.trim())
-    .filter((text): text is string => !!text && !AUTOMATIC_DESCRIPTION.test(text))
+    .filter((text): text is string => !!text && !isAutomatic(text, symbol))
   const [kept, lost = null] = new Set(notes)
   // With no note, the automatic one of the import, which tells the figures that stay.
   return { kept: kept ?? (imported.description || movement.description || ''), lost }
