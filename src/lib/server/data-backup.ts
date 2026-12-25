@@ -153,6 +153,18 @@ const BACKUP_COLLECTIONS: readonly string[] = [
 /** The backup cannot be restored as it is; the caller's transaction must not keep anything of it. */
 export class InvalidBackupError extends Error {}
 
+/** Names the row at fault, when it is known which one is. */
+function invalidRow(entityType: ReadModelEntityType, row: Row | null, reason: string) {
+  const name = row
+    ? [row.description ?? row.name, row.date ?? row.dueDate ?? row.snapshotDate]
+        .filter((part) => typeof part === 'string' && part)
+        .join(', ')
+    : ''
+  return new InvalidBackupError(
+    `La copia tiene una fila no válida en ${COLLECTION_LABEL[entityType]}${name && ` (${name})`}: ${reason}`,
+  )
+}
+
 /** Restores rows of one collection, naming the one that breaks a rule. */
 async function restoreRows<A>(
   entityType: ReadModelEntityType,
@@ -168,14 +180,7 @@ async function restoreRows<A>(
     if (reason === null) throw error
     const row = error instanceof RejectedRowError ? rows[error.index] : rows[0]
     const known = error instanceof RejectedRowError || rows.length === 1
-    const name = known
-      ? [row.description ?? row.name, row.date ?? row.dueDate ?? row.snapshotDate]
-          .filter((part) => typeof part === 'string' && part)
-          .join(', ')
-      : ''
-    throw new InvalidBackupError(
-      `La copia tiene una fila no válida en ${COLLECTION_LABEL[entityType]}${name && ` (${name})`}: ${reason}`,
-    )
+    throw invalidRow(entityType, known ? row : null, reason)
   }
 }
 
@@ -197,7 +202,8 @@ async function restoreRows<A>(
  * `skipped`, rather than failing the whole import, and so is a row the
  * bootstrap could not read back (an unknown `kind`, month 13) or whose figures
  * or dates are not such (`hasUsableValues`); a fulfilled occurrence survives
- * even when its rule was already deleted (#656).
+ * even when its rule was already deleted (#656). An account in that state
+ * refuses the whole import instead: skipping it would take its movements along.
  *
  * A readable row that breaks a rule of its repository (a saving into an
  * account that is now an investment one) is not skipped: the whole import is
@@ -348,6 +354,9 @@ export async function restoreBackup(
     for (const row of asRows(body[collection])) {
       const input = hasUsableValues(row) ? await runServer(tx, backup.decode(row, refs)) : null
       if (!input || !isReadableRow(entityType, input)) {
+        if (entityType === 'account') {
+          throw invalidRow(entityType, row, 'Le falta un dato o no es del tipo esperado.')
+        }
         skip(collection, row)
       } else if (backup.restoreMany) {
         pending.push({ row, input: input as never })

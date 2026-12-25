@@ -806,7 +806,6 @@ describe('GET /api/data/export + POST /api/data/import', () => {
   })
 
   it.each([
-    ['accounts', { kind: undefined }],
     ['categories', { kind: undefined }],
     ['transactions', { type: 'transfer' }],
     ['recurringRules', { type: 'transfer' }],
@@ -1426,6 +1425,14 @@ describe('GET /api/data/export + POST /api/data/import', () => {
       },
       'La copia tiene una fila no válida en patrimonio (2026-03-31): Está repetida o le falta un dato obligatorio. No se ha importado nada.',
     ],
+    ...[{ openingBalance: '40' }, { kind: undefined }].map(
+      (invalid) =>
+        [
+          `una cuenta con ${Object.keys(invalid)[0]} no válido`,
+          { accounts: [{ id: 'a', name: 'Banco', kind: 'cash', currency: 'EUR', ...invalid }] },
+          'La copia tiene una fila no válida en cuentas (Banco): Le falta un dato o no es del tipo esperado. No se ha importado nada.',
+        ] as const,
+    ),
     [
       'movimientos que no son una lista',
       { transactions: { a: 1 } },
