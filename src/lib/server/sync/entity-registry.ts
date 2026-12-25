@@ -117,6 +117,7 @@ import {
   numberOr,
   optionalNumber,
   optionalString,
+  pastInstant,
   stringOr,
   type AllFields,
   type BackupRefs,
@@ -1539,9 +1540,21 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
             monthlyAmount: optionalNumber(row.monthlyAmount),
             targetAmount: numberOr(row.targetAmount, 0),
             currency: stringOr(row.currency, 'EUR'),
+            createdAt: pastInstant(row.createdAt),
           }
         }),
-      restore: (userId, input) => goalsRepository.create(userId, input),
+      restore: (userId, input) =>
+        Effect.gen(function* () {
+          // Older backups leave it out: the goal was there by its first contribution.
+          const first =
+            input.createdAt || !input.categoryId
+              ? null
+              : yield* transactionsRepository.firstDateOfCategory(userId, input.categoryId)
+          return yield* goalsRepository.create(userId, {
+            ...input,
+            createdAt: input.createdAt ?? pastInstant(first && `${first}T12:00:00.000Z`),
+          })
+        }),
     },
   } satisfies EntityEntry<
     EntityCreatePayload<'goal'>,

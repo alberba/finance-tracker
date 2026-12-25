@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { AuthPrincipal } from '../../../../src/lib/server/auth/principal'
 import * as accountsRepository from '../../../../src/db/repositories/accounts'
 import * as transactionsRepository from '../../../../src/db/repositories/transactions'
@@ -34,6 +34,8 @@ vi.mock('../../../../src/db/client', () => ({
 }))
 
 type Row = Record<string, unknown>
+
+const NOW = '2026-04-03T10:00:00.000Z'
 
 const VOLATILE_KEYS = new Set(['id', 'userId', 'createdAt', 'updatedAt', 'version', 'exportedAt'])
 
@@ -992,6 +994,51 @@ describe('GET /api/data/export + POST /api/data/import', () => {
     await expect(assertBackupRestorable(testDb.db, principal.userId)).rejects.toThrow(
       /Faltaría: suscripciones \(1\), patrimonio \(\d+\)\./,
     )
+  })
+
+  it.each([
+    ['la de la copia', '2026-01-02T10:00:00.000Z', '2026-02-05', '2026-01-02T10:00:00.000Z'],
+    ['sin ella, la de su primera aportación', undefined, '2026-02-05', '2026-02-05T12:00:00.000Z'],
+    ['sin ella ni aportación anterior, la de hoy', undefined, '2026-04-03', NOW],
+    ['si no es una fecha, como si faltara', '2026-13-45', '2026-02-05', '2026-02-05T12:00:00.000Z'],
+    [
+      'si aún no ha llegado, como si faltara',
+      '2026-04-04',
+      '2026-02-05',
+      '2026-02-05T12:00:00.000Z',
+    ],
+  ])('fecha de creación de un objetivo restaurado: %s', async (_, createdAt, saved, expected) => {
+    vi.useFakeTimers({ now: new Date(NOW), toFake: ['Date'] })
+    onTestFinished(() => void vi.useRealTimers())
+    const { POST } = await import('../../../../src/pages/api/data/import')
+    const url = new URL('https://example.test/api/data/import')
+    const saving = {
+      type: 'saving',
+      accountId: 'banco',
+      destinationAccountId: 'hucha',
+      amount: 200,
+    }
+    await POST({
+      request: postJson(url.href, {
+        accounts: [
+          { id: 'banco', name: 'Banco', kind: 'cash' },
+          { id: 'hucha', name: 'Hucha', kind: 'cash' },
+        ],
+        categories: [{ id: 'viaje', name: 'Viaje', kind: 'saving' }],
+        transactions: [
+          { ...saving, categoryId: 'viaje', date: '2026-04-03' },
+          { ...saving, categoryId: 'viaje', date: saved },
+        ],
+        goals: [
+          { key: 'saving:1', name: 'Viaje', categoryId: 'viaje', targetAmount: 1200, createdAt },
+        ],
+      }),
+      locals: { principal },
+      url,
+    } as never)
+
+    const { goals } = await loadBootstrap(testDb.db, principal.userId)
+    expect(goals.map((goal) => goal.createdAt)).toEqual([expected])
   })
 
   it('un instrumento de la copia sin moneda entra en euros, no con una moneda vacía ilegible', async () => {
