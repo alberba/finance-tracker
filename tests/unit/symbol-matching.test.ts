@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
 
-import { symbolsMatchInstrument } from '../../src/domain/investment/symbol-matching'
+import {
+  inferInstrumentType,
+  symbolsMatchInstrument,
+} from '../../src/domain/investment/symbol-matching'
 import type { Instrument } from '../../src/scripts/types'
 
 const bitcoin: Instrument = {
@@ -15,6 +18,17 @@ const bitcoin: Instrument = {
 }
 
 describe('símbolos de cripto y pares de cotización Yahoo', () => {
+  it.each([
+    ['BTC-CAD', 'crypto'],
+    ['BTC-EUR', 'crypto'],
+    ['BTC-USDT', 'crypto'],
+    ['BRK-B', 'etf'],
+    ['BAC-PL', 'etf'],
+    ['NOVO-B.CO', 'etf'],
+  ])('guarda %s como %s', (ticker, type) => {
+    expect(inferInstrumentType(ticker)).toBe(type)
+  })
+
   it('reconoce los movimientos BTC al cotizar BTC-EUR', () => {
     expect(symbolsMatchInstrument('BTC', bitcoin)).toBe(true)
     expect(symbolsMatchInstrument('ETH', bitcoin)).toBe(false)

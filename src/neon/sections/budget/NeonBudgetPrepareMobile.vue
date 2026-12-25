@@ -3,6 +3,7 @@ import { computed, ref, useTemplateRef } from 'vue'
 
 import { useMoneyFormatter } from '../../../composables/useMoneyFormatter'
 import { useInView } from '../../../composables/useInView'
+import { currencyName } from '../../../lib/format'
 import { formatDecimalInput } from '../../../lib/number'
 import NeonButton from '../../ui/NeonButton.vue'
 import NeonDetailPanel from '../../ui/NeonDetailPanel.vue'
@@ -352,7 +353,9 @@ const iconButton =
             </svg>
           </button>
           <label class="gap-item flex min-w-0 flex-1 items-center justify-center">
-            <span class="sr-only">{{ row.category }} en {{ targetName }}, en euros</span>
+            <span class="sr-only"
+              >{{ row.category }} en {{ targetName }}, en {{ currencyName(currency) }}</span
+            >
             <input
               type="text"
               inputmode="decimal"
