@@ -158,7 +158,7 @@ const iconButton =
               </svg>
             </button>
             <span
-              class="border-ctrl-line bg-panel rounded-field gap-bond px-item flex min-h-11 w-32 items-center border"
+              class="border-ctrl-line bg-panel rounded-field gap-bond px-item flex min-h-11 w-29 items-center border"
             >
               <input
                 :value="shareText(row.id)"
