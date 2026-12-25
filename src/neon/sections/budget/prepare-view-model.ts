@@ -211,11 +211,21 @@ export function rowNote(
   if (row.average !== null && !showUseAverage(row, value)) {
     parts.push(`Media ${formatMoney(row.average, currency)}`)
   }
-  if (Math.abs(row.current - value) >= 0.005) {
-    parts.push(`${currentName.toLowerCase()}: ${formatMoney(row.current, currency)}`)
-  }
-  const note = parts.join(' · ')
-  return `${note.charAt(0).toUpperCase()}${note.slice(1)}`
+  const name = parts.length ? currentName.toLowerCase() : currentName
+  const current = currentNote(row, value, name, currency)
+  if (current) parts.push(current)
+  return parts.join(' · ')
+}
+
+/** «Octubre: 1.100,00 €»: the plan of the month in progress, only when the value differs. */
+export function currentNote(
+  row: PrepareRow,
+  value: number,
+  currentName: string,
+  currency: string,
+): string {
+  if (Math.abs(row.current - value) < 0.005) return ''
+  return `${currentName}: ${formatMoney(row.current, currency)}`
 }
 
 /** «Usar media» is offered while the value differs from the average. */
