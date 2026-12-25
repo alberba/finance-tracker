@@ -1,11 +1,14 @@
 import { observeReportOutcome } from '../../../lib/client/report-observations'
-import { inferInstrumentType } from '../../../domain/investment/symbol-matching'
+import {
+  inferInstrumentType,
+  isUnlinkedMovementForInstrument,
+} from '../../../domain/investment/symbol-matching'
 import { useFinancialStateStore } from '../../../stores/financial-state'
 import { useMarketStore } from '../../../stores/market'
-import type { AccountKind } from '../../../scripts/types'
+import type { AccountKind, Instrument } from '../../../scripts/types'
 import { useSettingsStore } from '../../../stores/settings'
 import { blockedDeletion, type PendingDeletion } from './deletion'
-import { openingBalanceText, parseAmount } from './view-model'
+import { movementCount, openingBalanceText, parseAmount, type AssetRow } from './view-model'
 
 // What Cuentas, Activos and Pasivos do with one of their rows, the same from
 // the desktop table (edited in place) as from the mobile sheet.
@@ -132,6 +135,28 @@ export function useEntityActions(kind: EntityKind) {
     })
   }
 
+  /**
+   * The confirmation that moves onto one instrument the movements another one with
+   * a matching symbol holds. The same symbol can be two different assets, so it names both.
+   */
+  function linking({ instrumentId }: NonNullable<AssetRow['link']>): PendingDeletion | null {
+    const { instruments, transactions } = financialStateStore
+    const instrument = instruments.find(({ id }) => id === instrumentId)
+    if (!instrument) return null
+    const movements = transactions.filter((tx) => isUnlinkedMovementForInstrument(tx, instrument))
+    const nameOf = ({ symbol, quoteSymbol }: Pick<Instrument, 'symbol' | 'quoteSymbol'>) =>
+      quoteSymbol && quoteSymbol !== symbol ? `${symbol} (${quoteSymbol})` : symbol
+    const holders = instruments.filter(({ id }) => movements.some((tx) => tx.instrumentId === id))
+    const from = [...new Set(holders.map(nameOf))].join(' y ')
+    return {
+      title: `¿Vincular ${movementCount(movements.length)} a ${nameOf(instrument)}?`,
+      confirmLabel: 'Vincular',
+      message: `${from ? `Cotización actual: ${from}. ` : ''}Vincular los une en un solo activo: hazlo solo si son el mismo.`,
+      run: () => void marketStore.linkExistingMovements(instrumentId),
+      safe: true,
+    }
+  }
+
   /** The confirmation that removes it, or why it cannot be removed. */
   function deletion(row: EntityRef): PendingDeletion {
     const block = settingsStore.entityBlock(row.id)
@@ -144,5 +169,5 @@ export function useEntityActions(kind: EntityKind) {
     }
   }
 
-  return { words, nameProblem, balanceProblem, save, add, setTicker, deletion }
+  return { words, nameProblem, balanceProblem, save, add, setTicker, linking, deletion }
 }

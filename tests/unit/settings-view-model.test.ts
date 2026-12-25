@@ -96,10 +96,9 @@ describe('buildAssetsViewModel', () => {
     expect(fund.instruments).toEqual([
       expect.objectContaining({ id: 'vwce', symbol: 'VWCE', linked: 2, pending: 1 }),
     ])
-    expect(fund).toMatchObject({ pending: 1, symbols: ['VWCE'] })
+    expect(fund).toMatchObject({ symbols: ['VWCE'] })
     expect(vm.assets.find((asset) => asset.id === 'gold')).toMatchObject({
       instruments: [],
-      pending: 0,
       symbols: [],
     })
   })
