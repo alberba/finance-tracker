@@ -211,7 +211,11 @@ describe('sincronización automática de integraciones', () => {
 
   it.each<{
     title: string
-    arrange: (owner: { userId: string; connectionId: string }) => Promise<unknown>
+    arrange: (owner: {
+      userId: string
+      accountId: string
+      connectionId: string
+    }) => Promise<unknown>
   }>([
     {
       title: 'sin la primera importación',
@@ -227,6 +231,11 @@ describe('sincronización automática de integraciones', () => {
       title: 'sin cuenta vinculada',
       arrange: ({ userId, connectionId }) =>
         db(integrations.updateConnection(userId, connectionId, { accountId: null })),
+    },
+    {
+      title: 'con la cuenta archivada',
+      arrange: ({ userId, accountId }) =>
+        db(accounts.update(userId, accountId, { isArchived: true })),
     },
     {
       title: 'restaurada sin credencial',
@@ -278,6 +287,26 @@ describe('sincronización automática de integraciones', () => {
     expect(await movements(third.userId)).toBe(2)
     // Only the unexpected one is reported: the provider being down is not a bug.
     expect(log).toHaveBeenCalledTimes(1)
+  })
+
+  it('no intenta una conexión que deja de poder sincronizarse mientras espera su turno', async () => {
+    const first = broker('auto-first')
+    const second = broker('auto-second')
+    await imported(first, 'first@example.com')
+    // The older connection goes first.
+    vi.setSystemTime(Date.now() + 1000)
+    const waiting = await imported(second, 'second@example.com')
+    registerProviderAdapter({
+      ...first.adapter,
+      fetchRange: (input) =>
+        Effect.promise(() => db(credentials.removeByUser(waiting.userId))).pipe(
+          Effect.flatMap(() => first.adapter.fetchRange(input)),
+        ),
+    })
+
+    await nextPass()
+
+    expect(await stored(waiting)).toMatchObject({ lastAttemptStatus: 'success', lastError: null })
   })
 
   it('con la reserva ocupada se salta la conexión sin anotar un intento fallido', async () => {

@@ -9,6 +9,7 @@
 import { and, eq, getTableColumns, isNotNull, isNull, lte, or, sql } from 'drizzle-orm'
 import { lift } from '../database'
 import {
+  accounts,
   integrationAuditEvents,
   integrationConnections,
   integrationCredentials,
@@ -109,7 +110,7 @@ export type AutomaticSyncConnection = Pick<IntegrationConnectionRow, 'id' | 'use
 
 /**
  * Connections of every user that can sync unattended: first import complete,
- * linked account, stored credential and no key waiting to be replaced.
+ * linked account in use, stored credential and no key waiting to be replaced.
  */
 async function listAutomaticSyncConnectionsSql(db: Db): Promise<AutomaticSyncConnection[]> {
   return db
@@ -120,6 +121,10 @@ async function listAutomaticSyncConnectionsSql(db: Db): Promise<AutomaticSyncCon
     })
     .from(integrationConnections)
     .innerJoin(
+      accounts,
+      and(eq(accounts.id, integrationConnections.accountId), eq(accounts.isArchived, 0)),
+    )
+    .innerJoin(
       integrationCredentials,
       and(
         eq(integrationCredentials.userId, integrationConnections.userId),
@@ -129,7 +134,6 @@ async function listAutomaticSyncConnectionsSql(db: Db): Promise<AutomaticSyncCon
     .where(
       and(
         isNotNull(integrationConnections.lastSuccessAt),
-        isNotNull(integrationConnections.accountId),
         eq(integrationConnections.needsAttention, false),
       ),
     )
