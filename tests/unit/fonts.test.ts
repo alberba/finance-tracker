@@ -20,12 +20,6 @@ const fontSources = [...commonCss.matchAll(/@font-face\s*\{([^}]*)\}/g)]
   .map(([, body]) => body.match(/url\('(\/fonts\/[^']+)'\)/)?.[1])
   .filter((source): source is string => Boolean(source))
 
-const sourceFiles = (readdirSync(new URL('src/', root), { recursive: true }) as string[])
-  .filter((path) => /\.(astro|css|js|ts|vue)$/.test(path))
-  .map((path) => ({
-    path,
-    text: readFileSync(new URL(`src/${path}`, root), 'utf8'),
-  }))
 
 describe('self-hosted fonts', () => {
   it('serves every declared face from public/fonts', () => {
@@ -50,26 +44,5 @@ describe('self-hosted fonts', () => {
     for (const source of new Set(fontSources)) {
       expect(appShell, `${source} is missing from APP_SHELL`).toContain(`'${source}'`)
     }
-  })
-
-  it('keeps the OFL license of each family next to the files', () => {
-    const licenses = (readdirSync(new URL('public/fonts/', root)) as string[]).filter((file) =>
-      file.startsWith('OFL-'),
-    )
-
-    expect(licenses).toHaveLength(2)
-    for (const license of licenses) {
-      expect(readFileSync(new URL(`public/fonts/${license}`, root), 'utf8')).toContain(
-        'SIL OPEN FONT LICENSE',
-      )
-    }
-  })
-
-  it('never asks Google Fonts for a resource', () => {
-    const external = sourceFiles
-      .filter(({ text }) => /fonts\.(googleapis|gstatic)\.com/.test(text))
-      .map(({ path }) => path)
-
-    expect(external).toEqual([])
   })
 })

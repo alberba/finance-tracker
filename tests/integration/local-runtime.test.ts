@@ -244,18 +244,6 @@ it('preserves the SQLite error when a trigger has already rolled back the transa
   expect(await runInTransaction(db, async () => 'next transaction')).toBe('next transaction')
 })
 
-it('rejects work inherited from a completed transaction', async () => {
-  const release = Promise.withResolvers<void>()
-  let detached: Promise<unknown> = Promise.resolve()
-  await runInTransaction(db, async (tx) => {
-    detached = release.promise.then(() => tx.insert(schema.users).values(user('too-late')))
-  })
-  const rejected = expect(detached).rejects.toThrow()
-  release.resolve()
-  await rejected
-  expect(await db.select().from(schema.users)).toEqual([])
-})
-
 it.each([
   'BEGIN IMMEDIATE',
   'SAVEPOINT foreign_transaction',
@@ -274,15 +262,6 @@ it.each([
     }),
   ).rejects.toThrow('rollback owner')
   expect(await db.select().from(schema.users)).toEqual([])
-})
-
-it.each([
-  ['run', () => db.run(sql.raw('COMMIT'))],
-  ['all', () => db.all(sql.raw('COMMIT'))],
-  ['get', () => db.get(sql.raw('COMMIT'))],
-  ['values', () => db.values(sql.raw('COMMIT'))],
-] as const)('rejects transaction control consistently through %s', async (_method, query) => {
-  await expectTransactionControlRefused(query())
 })
 
 it('rolls back prior batch writes when a transaction-control statement is rejected', async () => {

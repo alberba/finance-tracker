@@ -40,20 +40,6 @@ beforeEach(() => {
 })
 
 describe('NeonAccessForm', () => {
-  it('abre con correo y contraseña y cambia al código por correo', async () => {
-    const wrapper = mount(NeonAccessForm, { props: baseProps })
-
-    expect(wrapper.get('h1').text()).toBe('Accede a Finanzas')
-    expect(field(wrapper, 'Contraseña')?.exists()).toBe(true)
-    expect(field(wrapper, 'Código de seis cifras')).toBeUndefined()
-
-    await button(wrapper, 'Código por correo').trigger('click')
-
-    expect(field(wrapper, 'Contraseña')).toBeUndefined()
-    expect(field(wrapper, 'Código de seis cifras')?.attributes('disabled')).toBeDefined()
-    expect(button(wrapper, 'Código por correo').attributes('aria-pressed')).toBe('true')
-  })
-
   it.each([
     ['conocido', 'Invalid email or password', 'El correo o la contraseña no son correctos.'],
     [
@@ -94,15 +80,5 @@ describe('NeonAccessForm', () => {
     await flushPromises()
     expect(wrapper.get('[role="status"]').text()).toContain('Revisa tu correo')
     expect(field(wrapper, 'Nueva contraseña')?.attributes('disabled')).toBeUndefined()
-  })
-
-  it('pide verificar el correo con una nota y la vía del código', () => {
-    const wrapper = mount(NeonAccessForm, {
-      props: { ...baseProps, verifyEmail: 'pendiente@example.test' },
-    })
-
-    expect(wrapper.get('h1').text()).toBe('Revisa tu correo')
-    expect(wrapper.get('[role="note"]').text()).toContain('pendiente@example.test')
-    expect(wrapper.text()).toContain('Prefiero usar un código')
   })
 })

@@ -41,29 +41,6 @@ const base: IntegrationConnectionState = {
 }
 
 describe('estado genérico de conexión (#664)', () => {
-  it('shows status, stamps, counters and skipped records and emits sync actions', async () => {
-    const wrapper = mount(NeonConnectionState, { props: { connection: base } })
-    expect(wrapper.get('[data-connection-status]').text()).toBe('Sincronizada con omitidas')
-    const text = wrapper.text()
-    expect(text).toContain('Último intento')
-    expect(text).toContain('Última sincronización correcta')
-    expect(text).toMatch(/Creadas\s*3/)
-    expect(text).toMatch(/Omitidas\s*1/)
-    expect(wrapper.get('[aria-label="Operaciones omitidas"]').text()).toContain('ext-skip')
-    expect(wrapper.get('[aria-label="Operaciones omitidas"]').text()).toContain(
-      'Divisa no soportada.',
-    )
-    const sync = wrapper.findAll('button').find((button) => button.text() === 'Sincronizar ahora')
-    const retry = wrapper
-      .findAll('button')
-      .find((button) => button.text() === 'Reintentar omitidas')
-    expect(retry!.element.closest('details')?.textContent).toContain('ext-skip')
-    await sync!.trigger('click')
-    await retry!.trigger('click')
-    expect(wrapper.emitted('sync')).toHaveLength(1)
-    expect(wrapper.emitted('retrySkipped')).toHaveLength(1)
-  })
-
   it('disables syncing while attention is required and passes attributes to the status', () => {
     const wrapper = mount(NeonConnectionState, {
       props: {

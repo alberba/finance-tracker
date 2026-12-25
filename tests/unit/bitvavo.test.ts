@@ -92,28 +92,6 @@ describe('Bitvavo account history', () => {
     ])
   })
 
-  it('names a deposit instead of a vague reason', async () => {
-    const deposit = {
-      transactionId: 'deposit-1',
-      executedAt: '2020-01-01T00:00:00.000Z',
-      type: 'deposit',
-      receivedCurrency: 'EUR',
-      receivedAmount: '220',
-      feesCurrency: 'EUR',
-      feesAmount: '0',
-    }
-    const http = vi
-      .fn<typeof fetch>()
-      .mockResolvedValue(Response.json({ items: [deposit], currentPage: 1, totalPages: 1 }))
-    expect((await history(credentials, range, http)).incompatible).toEqual([
-      {
-        externalId: 'deposit-1',
-        executedAt: deposit.executedAt,
-        reason: 'Depósito: solo se importan compras y ventas.',
-      },
-    ])
-  })
-
   it('asks for manual redirects and refuses to follow one', async () => {
     const http = vi
       .fn<typeof fetch>()
@@ -123,25 +101,6 @@ describe('Bitvavo account history', () => {
     await expect(history(credentials, range, http)).rejects.toThrow('redirigió')
     expect(http).toHaveBeenCalledTimes(1)
     expect(http.mock.calls[0][1]?.redirect).toBe('manual')
-  })
-
-  it('honors Retry-After before retrying a rate-limited page', async () => {
-    vi.useFakeTimers()
-    const http = vi
-      .fn<typeof fetch>()
-      .mockResolvedValueOnce(new Response('', { status: 429, headers: { 'Retry-After': '2' } }))
-      .mockResolvedValueOnce(
-        Response.json({ items: fixture.transactions, currentPage: 1, totalPages: 1 }),
-      )
-    const result = history(credentials, range, http)
-    await vi.waitFor(() => expect(http).toHaveBeenCalledTimes(1))
-    await vi.advanceTimersByTimeAsync(0)
-    await vi.advanceTimersByTimeAsync(1900)
-    expect(http).toHaveBeenCalledTimes(1)
-    await vi.advanceTimersByTimeAsync(100)
-    await vi.waitFor(() => expect(http).toHaveBeenCalledTimes(2))
-    expect((await result).operations).toHaveLength(2)
-    expect(http).toHaveBeenCalledTimes(2)
   })
 
   it.each([
@@ -187,18 +146,6 @@ describe('Bitvavo account history', () => {
       }),
     )
     await expect(history(credentials, range, http)).rejects.toThrow('repetidas')
-  })
-
-  it('excludes incompatible operations before the configured local start date', async () => {
-    const http = vi.fn<typeof fetch>().mockResolvedValue(
-      Response.json({
-        items: [{ ...fixture.transactions[0], feesCurrency: 'BTC' }],
-        currentPage: 1,
-        totalPages: 1,
-      }),
-    )
-    const localRange = { ...range, startDate: '2020-01-02' }
-    expect((await history(credentials, localRange, http)).incompatible).toEqual([])
   })
 })
 

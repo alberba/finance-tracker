@@ -311,23 +311,8 @@ export class FinanceTrackerPage {
     await this.open('data')
   }
 
-  /** «Restablecer demo» (#606): vacía la cola local del demo desde Datos. */
-  async resetDemo() {
-    await this.section('data').getByRole('button', { name: 'Restablecer demo' }).click()
-  }
-
   section(sectionId: FinanceSectionId): Locator {
     return this.page.locator(`#${sectionId}`)
-  }
-
-  /** Clicks a section's nav entry even when that section is already active. */
-  async clickNav(sectionId: FinanceSectionId) {
-    await this.clickNavButton(SECTION_CONFIG[sectionId].buttonLabel, sectionId)
-  }
-
-  /** Scrolls the document to the bottom, as reading a long section does. */
-  async scrollToPageBottom() {
-    await this.scrollToPageY(await this.maxScrollY())
   }
 
   /** Highest vertical offset the current section's document can reach. */
@@ -357,11 +342,6 @@ export class FinanceTrackerPage {
         .click()
     }
     await expect(this.issueReportDialog).toBeVisible()
-  }
-
-  async reviewDiagnostic() {
-    await this.issueReportDialog.getByText('Más opciones', { exact: true }).click()
-    return this.issueReportDialog.getByRole('group', { name: 'Diagnóstico privado' })
   }
 
   async submitIssueReport(params: {
@@ -532,16 +512,6 @@ export class FinanceTrackerPage {
     return this.page.locator('[data-scroll-bar="page"] [data-scroll-bubble]')
   }
 
-  /** Drags the page's scroll bar to its end and keeps the button down. */
-  async dragPageBarToEnd() {
-    const thumb = this.page.locator('[data-scroll-bar="page"] [data-scroll-thumb]')
-    const box = (await thumb.boundingBox())!
-    const height = this.page.viewportSize()!.height
-    await this.page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
-    await this.page.mouse.down()
-    await this.page.mouse.move(box.x + box.width / 2, height - 2, { steps: 5 })
-  }
-
   async expectTransactionDescriptionVisible(description: string) {
     await this.openTransactions()
     await this.revealOlderTransactions()
@@ -689,16 +659,6 @@ export class FinanceTrackerPage {
   /** The rules listed in Configuración → Recurrentes. */
   get recurringRuleRows(): Locator {
     return this.page.locator('#settings [data-settings-rule-id]')
-  }
-
-  /** Creates a goal from «Nuevo objetivo», with a saving category of its own. */
-  async addGoal(params: { name: string; amount: string }) {
-    await this.section('goals').getByRole('button', { name: 'Nuevo objetivo' }).click()
-    const panel = this.page.getByRole('dialog', { name: 'Nuevo objetivo' })
-    await panel.getByLabel('Nombre').fill(params.name)
-    await panel.getByLabel('Cuánto necesitas').fill(params.amount)
-    await panel.getByRole('button', { name: 'Crear objetivo' }).click()
-    await expect(panel).toBeHidden()
   }
 
   /** Creates an expense rule from Configuración, with its panel. */

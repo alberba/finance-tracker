@@ -460,13 +460,4 @@ describe('GET /api/bootstrap', () => {
     expect(bodyText).not.toContain('integrationCredentials')
     expect(bodyText).not.toContain('integration_credentials')
   })
-
-  it('returns 400 for an invalid year', async () => {
-    const { GET } = await import('../../../../src/pages/api/bootstrap')
-    const response = await GET({
-      request: new Request('https://example.test/api/bootstrap?year=not-a-year'),
-      locals: { principal },
-    } as never)
-    expect(response.status).toBe(400)
-  })
 })

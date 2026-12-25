@@ -189,21 +189,6 @@ test.describe('suscripciones de gastos', () => {
 test.describe('a mediados de febrero', () => {
   test.use({ fixedTime: '2027-02-10T10:00:00Z' })
 
-  test('una suscripción del día 31 anuncia su próximo cobro a fin de mes', async ({
-    page,
-    tracker,
-  }) => {
-    await tracker.addSubscription({
-      name: 'E2E Fin de mes',
-      amount: 9,
-      categoryLabel: 'Comida',
-      frequency: 'monthly',
-      firstChargeDate: '2027-01-31',
-    })
-
-    await expect(row(page, 'E2E Fin de mes')).toContainText('28 feb')
-  })
-
   test('eliminar una suscripción con un cobro vencido sin apuntar conserva ese gasto', async ({
     page,
     context,

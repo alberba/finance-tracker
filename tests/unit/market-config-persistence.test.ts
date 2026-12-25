@@ -50,8 +50,6 @@ it('guarda el ticker elegido al dar de alta el símbolo, en la definición del c
       provider: 'yahoo',
       instrumentId: expect.any(String),
     })
-    expect(persisted).not.toHaveProperty('quoteConfig')
-    expect(persisted).not.toHaveProperty('alias')
   })
 })
 

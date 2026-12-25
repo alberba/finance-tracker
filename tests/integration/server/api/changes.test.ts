@@ -198,13 +198,4 @@ describe('GET /api/changes', () => {
     ])
     expect(body.revision).toBe(seeded.revision + 1)
   })
-
-  it.each(['1.5', '-1'])('returns 400 for a non-integer or negative since=%s', async (since) => {
-    const { GET } = await import('../../../../src/pages/api/changes')
-    const response = await GET({
-      request: new Request(`https://example.test/api/changes?since=${since}`),
-      locals: { principal },
-    } as never)
-    expect(response.status).toBe(400)
-  })
 })

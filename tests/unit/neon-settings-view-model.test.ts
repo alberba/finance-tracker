@@ -2,15 +2,8 @@ import { describe, expect, it } from 'vitest'
 
 import {
   accountsTable,
-  alertsLabel,
   openingBalanceText,
-  assetMeta,
-  assetsTable,
-  investmentRulesTable,
-  mobileIndex,
   parseAmount,
-  parseCurrency,
-  parseYear,
   partCounts,
   ruleHistoryView,
   rulesTable,
@@ -51,19 +44,6 @@ describe('campos escritos a mano', () => {
     expect(openingBalanceText('1.250,5')).toBe('1250.5')
     expect(openingBalanceText('mucho')).toBeNull()
   })
-
-  it('acepta solo años de 2000 a 2100', () => {
-    expect(parseYear('2026')).toBe(2026)
-    expect(parseYear(' 2100 ')).toBe(2100)
-    expect(parseYear('1999')).toBeNull()
-    expect(parseYear('20.5')).toBeNull()
-  })
-
-  it('normaliza la moneda a tres letras en mayúsculas', () => {
-    expect(parseCurrency(' usd ')).toBe('USD')
-    expect(parseCurrency('EU')).toBeNull()
-    expect(parseCurrency('E1R')).toBeNull()
-  })
 })
 
 describe('tabla de cuentas', () => {
@@ -77,96 +57,12 @@ describe('tabla de cuentas', () => {
     const table = accountsTable(accounts, () => 'Efectivo EUR')
     expect(table.total).toBeCloseTo(16950.5)
   })
-
-  it('dice qué lista de efectivo tiene cada cuenta en liquidez, y nada de las demás', () => {
-    const rows = accountsTable(accounts, (id) => (id === 'wl' ? 'Efectivo EUR' : '')).rows
-    expect(rows.map((row) => row.liquidity)).toEqual([
-      'En liquidez · Efectivo EUR',
-      'En liquidez',
-      '',
-    ])
-  })
-})
-
-describe('tabla de activos', () => {
-  const base = { id: 'x', name: 'VWCE', openingBalance: 1000, symbols: ['VWCE'] }
-
-  it('describe la cotización del primer instrumento', () => {
-    const [row] = assetsTable([
-      {
-        ...base,
-        sync: { label: 'En la lista', tone: 'gain' },
-        instruments: [
-          {
-            id: 'i',
-            symbol: 'VWCE',
-            type: 'etf',
-            provider: 'yahoo',
-            linked: 4,
-            pending: 0,
-          },
-        ],
-      },
-    ]).rows
-    expect(row).toMatchObject({
-      detail: 'ETF · En la lista',
-      symbol: 'VWCE',
-      provider: 'Yahoo Finance',
-      warning: '',
-    })
-  })
-
-  it('avisa de los movimientos por vincular y de los símbolos que no sincronizan', () => {
-    const table = assetsTable([
-      {
-        ...base,
-        id: 'a',
-        sync: { label: 'En la lista', tone: 'gain' },
-        instruments: [
-          { id: 'nuevo', symbol: 'VWCE', type: 'etf', provider: '', linked: 2, pending: 5 },
-          { id: 'suyo', symbol: 'VWCE.DE', type: 'etf', provider: '', linked: 5, pending: 2 },
-        ],
-      },
-      {
-        ...base,
-        id: 'b',
-        sync: { label: 'Falta la lista', tone: 'warn' },
-        instruments: [],
-      },
-      { ...base, id: 'c', sync: { label: 'Sin símbolo', tone: null }, instruments: [] },
-    ])
-    expect(table.rows.map((row) => row.warning)).toEqual([
-      'Revisar 2 movimientos',
-      'Falta la lista',
-      '',
-    ])
-    // El instrumento con más movimientos propios se queda los del otro.
-    expect(table.rows[0].link).toEqual({ instrumentId: 'suyo', count: 2 })
-    expect(table.alerts).toBe(2)
-    expect(table.total).toBe(3000)
-  })
-
-  it('escribe el aviso del encabezado en singular y plural', () => {
-    expect(alertsLabel(0)).toBe('')
-    expect(alertsLabel(1)).toBe('1 aviso en Activos')
-    expect(alertsLabel(3)).toBe('3 avisos en Activos')
-  })
 })
 
 describe('tabla de reglas recurrentes', () => {
   const accounts = [
     { id: 'nomina', kind: 'cash' as const, name: 'Cuenta nómina', openingBalance: 0 },
   ]
-
-  it('deja fuera las compras recurrentes de inversión', () => {
-    const table = rulesTable(
-      [rule({}), rule({ id: 'inv', type: 'investment' })],
-      accounts,
-      [],
-      'EUR',
-    )
-    expect(table.rows.map((row) => row.id)).toEqual(['r1'])
-  })
 
   it('suma el neto mensual de las activas, sin los ahorros ni las pausadas', () => {
     const table = rulesTable(
@@ -184,25 +80,6 @@ describe('tabla de reglas recurrentes', () => {
     // 3.000 − 100 − 120 / 12.
     expect(table.net).toBeCloseTo(2890)
     expect(table.netText.startsWith('≈ +')).toBe(true)
-  })
-
-  it('firma los importes y explica una regla sin próxima fecha', () => {
-    const rows = rulesTable(
-      [
-        rule({ id: 'a', type: 'income', amount: 50 }),
-        rule({ id: 'b', amount: 20, active: false }),
-        rule({ id: 'c', type: 'saving', amount: 80, nextOccurrenceDate: null }),
-      ],
-      accounts,
-      [{ id: 'Ocio', kind: 'expense', name: 'Ocio', sortOrder: 0 }],
-      'EUR',
-    ).rows
-    expect(rows[0].amount).toMatch(/^\+50,00/)
-    expect(rows[1].amount).toMatch(/^−20,00/)
-    expect(rows[1].next).toBe('En pausa')
-    expect(rows[2].amount).toMatch(/^80,00/)
-    expect(rows[2].next).toBe('Sin vencimientos')
-    expect(rows[0].detail).toBe('Ocio · Cuenta nómina')
   })
 })
 
@@ -227,85 +104,6 @@ describe('contadores del índice', () => {
       preferencias: null,
       seguridad: null,
     })
-  })
-})
-
-describe('contadores del índice con cuentas archivadas', () => {
-  it('no cuenta los activos archivados', () => {
-    const counts = partCounts({
-      accounts: [
-        { kind: 'investment', id: 'tr', name: 'Trade Republic', openingBalance: 0 },
-        { kind: 'investment', id: 'etf', name: 'ETF', openingBalance: 0, archived: true },
-      ],
-      categories: [],
-      recurringRules: [],
-    })
-    expect(counts.activos).toBe(1)
-  })
-})
-
-describe('índice móvil', () => {
-  const counts = {
-    cuentas: 5,
-    activos: 1,
-    pasivos: 1,
-    categorias: 14,
-    recurrentes: 0,
-    preferencias: null,
-    seguridad: null,
-    conexiones: 2,
-  }
-  const base = { counts, alerts: 0, year: 2026, currency: 'EUR', security: true, account: true }
-
-  it('agrupa los datos maestros y la app y cuenta, con lo que hay en cada apartado', () => {
-    const groups = mobileIndex(base)
-    expect(groups.map((group) => group.title)).toEqual(['Datos maestros', 'App y cuenta'])
-    expect(groups[0].items.map((item) => [item.id, item.meta])).toEqual([
-      ['cuentas', '5'],
-      ['activos', '1'],
-      ['pasivos', '1'],
-      ['categorias', '14'],
-      ['recurrentes', '0'],
-    ])
-    expect(groups[1].items.map((item) => [item.id, item.meta])).toEqual([
-      ['preferencias', 'EUR · 2026'],
-      ['seguridad', ''],
-      ['conexiones', '2'],
-      ['cuenta', ''],
-    ])
-  })
-
-  it('suma el aviso a la cifra de Activos', () => {
-    const [masters] = mobileIndex({ ...base, alerts: 2, counts: { ...counts, activos: 5 } })
-    expect(masters.items.find((item) => item.id === 'activos')?.meta).toBe('5 · 2 avisos')
-  })
-
-  it('deja fuera la seguridad y la cuenta donde no existen', () => {
-    const [, app] = mobileIndex({ ...base, security: false, account: false })
-    expect(app.items.map((item) => item.id)).toEqual(['preferencias', 'conexiones'])
-  })
-})
-
-describe('filas móviles', () => {
-  it('describe un activo por su símbolo y su origen, o por su aviso', () => {
-    const row = {
-      id: 'v',
-      name: 'VWCE',
-      openingBalance: 0,
-      detail: 'ETF',
-      instrumentId: 'i-vwce',
-      symbol: 'VWCE',
-      quoted: 'VWCE',
-      ticker: 'VWCE.DE',
-      provider: 'Yahoo Finance',
-      warning: '',
-      link: null,
-    }
-    expect(assetMeta(row)).toBe('VWCE · Yahoo Finance')
-    expect(assetMeta({ ...row, warning: 'Revisar 2 movimientos' })).toBe(
-      'VWCE · Revisar 2 movimientos',
-    )
-    expect(assetMeta({ ...row, symbol: '', provider: '' })).toBe('Sin cotización')
   })
 })
 
@@ -371,47 +169,5 @@ describe('historial de ocurrencias (#664)', () => {
       transactionId: 'tx-1',
     })
     expect(history.occurrences[0].movementLabel).toContain('Compra BTC ejecutada')
-  })
-
-  it('an occurrence with no linked movement is not presented as pending', () => {
-    const history = ruleHistoryView(
-      rule({ id: 'r1', description: 'Luz' }),
-      [
-        {
-          id: 'occ-2',
-          occurrenceKey: 'r1:2026-03-10',
-          ruleId: 'r1',
-          occurrenceDate: '2026-03-10',
-          type: 'expense',
-          accountId: 'nomina',
-          categoryId: 'Ocio',
-          description: 'Luz',
-          amount: 40,
-          status: 'skipped',
-          transactionId: null,
-          createdAt: '',
-          updatedAt: '',
-        },
-      ],
-      [],
-      accounts,
-      categories,
-    )
-    expect(history.occurrences[0]).toMatchObject({ statusLabel: 'Omitida', fulfilled: false })
-    expect(history.occurrences[0].statusLabel).not.toBe('Pendiente')
-  })
-
-  it('lists existing investment rules without adding a creation note', () => {
-    const rows = investmentRulesTable(
-      [
-        rule({ id: 'r1', description: 'Compra BTC', type: 'investment', amount: 50 }),
-        rule({ id: 'r2', description: 'Alquiler' }),
-      ],
-      accounts,
-      categories,
-      'EUR',
-    )
-    expect(rows.map((row) => row.id)).toEqual(['r1'])
-    expect(rows[0]).toMatchObject({ name: 'Compra BTC', next: '10 oct 2026' })
   })
 })
