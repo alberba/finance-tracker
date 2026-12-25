@@ -1664,10 +1664,10 @@ export function importUnmatchedReviews(
       if (!operationIds.includes(operation.id) || proposals.length > 0) continue
       if (!likeness.includes(operation.compatibilityReason)) continue
       yield* resolveReconciliationReview(userId, operation.id, { kind: 'create' }).pipe(
-        Effect.catchIf(
-          (error) =>
-            error instanceof RejectedCommandError || error.cause instanceof RejectedCommandError,
-          () => Effect.void,
+        Effect.catch((error) =>
+          error instanceof RejectedCommandError || error.cause instanceof RejectedCommandError
+            ? Effect.void
+            : Effect.fail(error),
         ),
       )
     }
