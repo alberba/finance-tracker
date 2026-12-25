@@ -5,21 +5,22 @@ import { getSectionFromPath } from '../../../scripts/app/dashboard-section-routi
 
 const inSettings = (): boolean => getSectionFromPath(window.location.pathname) === 'settings'
 const readHash = (): string => window.location.hash.slice(1)
+/** Marks in the history state an apartado opened from the index, which is the entry under it. */
+const FROM_INDEX = 'neon-settings-index'
 const titleOf = (id: string): HTMLElement | null => document.getElementById(`cfg-${id}-title`)
 const dialogOpen = (): boolean => document.querySelector('#settings dialog[open]') !== null
 
 /**
- * The apartado the page shows: the one its URL names (`/configuracion#categorias`),
- * or the first. The links of the index, «Atrás» and «Adelante» move it, and the focus
- * goes to the new title.
+ * The apartado the URL names (`/configuracion#categorias`): `named`, null without one, is
+ * the mobile frame's, where that is the index; `part`, the desktop's, falls back to the first.
+ * The links of the index, «Atrás» and «Adelante» move it, and the focus goes to the new title.
  */
 export function useSettingsPart<Id extends string>(
   parts: Readonly<Ref<readonly { readonly id: Id }[]>>,
 ) {
   const hash = ref(readHash())
-  const part = computed(
-    () => (parts.value.find(({ id }) => id === hash.value) ?? parts.value[0]).id,
-  )
+  const named = computed(() => parts.value.find(({ id }) => id === hash.value)?.id ?? null)
+  const part = computed(() => named.value ?? parts.value[0].id)
 
   /** Any other anchor, like the one of «Saltar al contenido», changes nothing. */
   const namesPart = (): boolean => !readHash() || parts.value.some(({ id }) => id === readHash())
@@ -37,6 +38,20 @@ export function useSettingsPart<Id extends string>(
     titleOf(part.value)?.focus({ preventScroll: true })
   }
 
+  /** Opens an apartado from the mobile index, as an entry of its own. */
+  function open(id: Id): void {
+    window.history.pushState({ [FROM_INDEX]: true }, '', `#${id}`)
+    hash.value = id
+  }
+
+  /** Back to the mobile index: the entry under this one or, if a link led here, in its place. */
+  function close(): void {
+    // At once: a second tap before the browser goes back would leave Configuración.
+    hash.value = ''
+    if (window.history.state?.[FROM_INDEX]) return window.history.back()
+    window.history.replaceState(null, '', window.location.pathname)
+  }
+
   onMounted(() => {
     window.addEventListener('popstate', follow)
     // `close` does not bubble.
@@ -49,5 +64,5 @@ export function useSettingsPart<Id extends string>(
     window.removeEventListener('close', follow, true)
   })
 
-  return part
+  return { part, named, open, close }
 }

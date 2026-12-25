@@ -172,18 +172,18 @@ function open(month: Month): void {
             </span>
           </div>
           <div v-for="row in group.rows" :key="row.id" class="border-line border-t">
-            <label class="gap-item py-item flex min-h-16 items-center">
-              <span class="gap-bond grid min-w-0 flex-1">
+            <label class="gap-item py-item flex min-h-16 flex-wrap items-center">
+              <span class="gap-bond grid min-w-0 flex-[1_1_128px]">
                 <span class="truncate text-[16px] font-bold">{{ row.name }}</span>
-                <span class="text-muted text-meta truncate tabular-nums">
-                  {{ previousName }} {{ row.prev }}
+                <span class="text-muted text-meta tabular-nums">
+                  {{ previousName }} <span class="whitespace-nowrap">{{ row.prev }}</span>
                 </span>
                 <NeonWealthCloseNote
                   :id="`close-note-${row.id}`"
                   :note="noteOf(row.kind, row.id)"
                 />
               </span>
-              <span class="gap-item flex flex-none items-baseline">
+              <span class="gap-item ms-auto flex flex-none items-center">
                 <NeonWealthCloseField
                   :data-close-field="row.id"
                   :field="edit.field(row.kind, row.id)"
@@ -191,10 +191,12 @@ function open(month: Month): void {
                   :placeholder="row.placeholder"
                   :filled="noteOf(row.kind, row.id)?.filled ?? false"
                   :described-by="describedBy(row.kind, row.id)"
-                  class="w-[clamp(112px,38cqi,150px)]"
+                  class="min-w-[clamp(112px,38cqi,150px)]"
                   @input="(text) => edit.set(row.kind, row.id, text)"
                 />
-                <span class="font-display text-muted text-[16px]" aria-hidden="true">{{ currencySymbol }}</span>
+                <span class="font-display text-muted text-[16px]" aria-hidden="true">{{
+                  currencySymbol
+                }}</span>
               </span>
             </label>
             <NeonWealthCloseReasons

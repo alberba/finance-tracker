@@ -47,6 +47,8 @@ import {
 // become lists whose rows open a sheet to edit them; the rest of the blocks
 // are the desktop ones, without their own title.
 const props = defineProps<{
+  /** The apartado open on its own screen; null shows the index. */
+  view: MobilePartId | null
   isActive: boolean
   accounts: AccountsTable
   assets: AssetsTable
@@ -57,8 +59,11 @@ const props = defineProps<{
   /** The asset whose sheet opens on arrival, to give it a price source. */
   openAssetId?: string
 }>()
-const emit = defineEmits<{ ask: [deletion: PendingDeletion] }>()
-const view = defineModel<MobilePartId | null>('view', { required: true })
+const emit = defineEmits<{
+  ask: [deletion: PendingDeletion]
+  open: [part: MobilePartId]
+  close: []
+}>()
 
 provide(BARE_BLOCK, true)
 
@@ -81,23 +86,18 @@ const groups = computed(() =>
   }),
 )
 const current = computed(() =>
-  groups.value.flatMap((group) => group.items).find((item) => item.id === view.value),
-)
-
-// Leaving the section and coming back starts from the index again.
-watch(
-  () => props.isActive,
-  (active) => {
-    if (!active) view.value = null
-  },
+  groups.value.flatMap((group) => group.items).find((item) => item.id === props.view),
 )
 
 // Each screen starts at its top, with the focus on its title.
-watch(view, async () => {
-  window.scrollTo?.({ top: 0 })
-  await nextTick()
-  if (props.isActive) document.getElementById('settings-title')?.focus({ preventScroll: true })
-})
+watch(
+  () => props.view,
+  async () => {
+    window.scrollTo?.({ top: 0 })
+    await nextTick()
+    if (props.isActive) document.getElementById('settings-title')?.focus({ preventScroll: true })
+  },
+)
 
 // ---- Cuentas, Activos, Pasivos ----
 const accountRows = computed(() =>
@@ -137,7 +137,7 @@ const TOTALS: Record<EntityKind, () => number> = {
   investment: () => props.assets.total,
   liability: () => props.liabilities.total,
 }
-const entityPart = computed(() => ENTITY_PARTS.find((entry) => entry.part === view.value))
+const entityPart = computed(() => ENTITY_PARTS.find((entry) => entry.part === props.view))
 const actions = {
   cash: useEntityActions('cash'),
   investment: useEntityActions('investment'),
@@ -241,7 +241,7 @@ function newRule(): void {
               class="rounded-field gap-sibling px-bond py-item flex min-h-16 w-full min-w-0 items-center text-start"
               :class="PRESS"
               :data-settings-open="item.id"
-              @click="view = item.id"
+              @click="emit('open', item.id)"
             >
               <span
                 class="bg-panel2 text-soft grid size-10 shrink-0 place-items-center rounded-full"
@@ -292,7 +292,7 @@ function newRule(): void {
         type="button"
         class="text-accent-text text-row gap-bond pe-sibling inline-flex min-h-11 items-center font-extrabold"
         :class="PRESS"
-        @click="view = null"
+        @click="emit('close')"
       >
         <svg
           class="size-5"

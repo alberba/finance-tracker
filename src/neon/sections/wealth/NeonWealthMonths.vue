@@ -105,65 +105,80 @@ const SWATCH: Record<AccountKind, string> = {
             @step="stepMonth"
           />
         </div>
+        <!-- Every row shares the columns, as wide as the longest balance of each. -->
         <div
-          class="text-muted text-label tracking-label mt-card gap-group grid grid-cols-[minmax(0,1fr)_120px_160px] items-end font-extrabold uppercase"
-          aria-hidden="true"
+          class="gap-x-group grid grid-cols-[minmax(0,1fr)_minmax(120px,auto)_minmax(160px,auto)]"
         >
-          <span>Cuenta o activo</span>
-          <span class="text-end">{{ previousName }}</span>
-          <span class="text-end">{{ monthName }}</span>
-        </div>
-        <div v-for="group in groups" :key="group.kind" :data-ledger-group="group.kind">
           <div
-            class="border-line gap-sibling pt-card pb-item flex items-baseline justify-between border-t"
+            class="text-muted text-label tracking-label mt-card gap-x-group col-span-full grid grid-cols-subgrid items-end font-extrabold uppercase"
+            aria-hidden="true"
           >
-            <span class="gap-item flex items-center text-[18px] font-extrabold">
-              <span
-                class="size-2 flex-none rounded-[2px]"
-                :class="SWATCH[group.kind]"
-                aria-hidden="true"
-              ></span>
-              {{ group.title }}
-            </span>
-            <span class="text-muted text-note whitespace-nowrap">
-              {{ formatMoney(totals[group.kind]) }}
-            </span>
+            <span>Cuenta o activo</span>
+            <span class="text-end">{{ previousName }}</span>
+            <span class="text-end">{{ monthName }}</span>
           </div>
           <div
-            v-for="row in group.rows"
-            :key="row.id"
-            class="border-line gap-x-group py-item grid min-h-16 grid-cols-[minmax(0,1fr)_120px_160px] items-center border-t"
+            v-for="group in groups"
+            :key="group.kind"
+            class="col-span-full grid grid-cols-subgrid"
+            :data-ledger-group="group.kind"
           >
-            <span class="grid min-w-0">
-              <span class="truncate font-bold">{{ row.name }}</span>
-              <NeonWealthCloseNote :id="`close-note-${row.id}`" :note="noteOf(row.kind, row.id)" />
-            </span>
-            <span
-              class="font-display text-muted text-end text-[16px] font-semibold whitespace-nowrap"
+            <div
+              class="border-line gap-sibling pt-card pb-item col-span-full flex items-baseline justify-between border-t"
             >
-              {{ row.prev }}
-            </span>
-            <label class="gap-item flex min-w-0 items-baseline justify-end">
-              <NeonWealthCloseField
-                :data-close-field="row.id"
-                :field="edit.field(row.kind, row.id)"
-                :label="row.aria"
-                :placeholder="row.placeholder"
-                :filled="noteOf(row.kind, row.id)?.filled ?? false"
-                :described-by="describedBy(row.kind, row.id)"
-                class="w-full min-w-0"
-                @input="(text) => edit.set(row.kind, row.id, text)"
+              <span class="gap-item flex items-center text-[18px] font-extrabold">
+                <span
+                  class="size-2 flex-none rounded-[2px]"
+                  :class="SWATCH[group.kind]"
+                  aria-hidden="true"
+                ></span>
+                {{ group.title }}
+              </span>
+              <span class="text-muted text-note whitespace-nowrap">
+                {{ formatMoney(totals[group.kind]) }}
+              </span>
+            </div>
+            <div
+              v-for="row in group.rows"
+              :key="row.id"
+              class="border-line gap-x-group py-item col-span-full grid min-h-16 grid-cols-subgrid items-center border-t"
+            >
+              <span class="grid min-w-0">
+                <span class="truncate font-bold">{{ row.name }}</span>
+                <NeonWealthCloseNote
+                  :id="`close-note-${row.id}`"
+                  :note="noteOf(row.kind, row.id)"
+                />
+              </span>
+              <span
+                class="font-display text-muted text-end text-[16px] font-semibold whitespace-nowrap"
+              >
+                {{ row.prev }}
+              </span>
+              <label class="gap-item flex min-w-0 items-center justify-end">
+                <NeonWealthCloseField
+                  :data-close-field="row.id"
+                  :field="edit.field(row.kind, row.id)"
+                  :label="row.aria"
+                  :placeholder="row.placeholder"
+                  :filled="noteOf(row.kind, row.id)?.filled ?? false"
+                  :described-by="describedBy(row.kind, row.id)"
+                  class="flex-1"
+                  @input="(text) => edit.set(row.kind, row.id, text)"
+                />
+                <span class="font-display text-muted text-[16px]" aria-hidden="true">{{
+                  currencySymbol
+                }}</span>
+              </label>
+              <NeonWealthCloseReasons
+                v-if="noteOf(row.kind, row.id)?.pending"
+                :id="`close-reason-${row.id}`"
+                :account-id="row.id"
+                :name="row.name"
+                :reasons="noteOf(row.kind, row.id)?.reasons ?? []"
+                class="col-span-full"
               />
-              <span class="font-display text-muted text-[16px]" aria-hidden="true">{{ currencySymbol }}</span>
-            </label>
-            <NeonWealthCloseReasons
-              v-if="noteOf(row.kind, row.id)?.pending"
-              :id="`close-reason-${row.id}`"
-              :account-id="row.id"
-              :name="row.name"
-              :reasons="noteOf(row.kind, row.id)?.reasons ?? []"
-              class="col-span-full"
-            />
+            </div>
           </div>
         </div>
         <div

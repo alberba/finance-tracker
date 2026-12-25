@@ -147,7 +147,7 @@ function categoryTable(
     )
     return cells
   })
-  const widths = withBars ? ['*', 28, BAR_WIDTH, 'auto', 52] : ['*', 28, 'auto', 52]
+  const widths = withBars ? ['*', 'auto', BAR_WIDTH, 'auto', 52] : ['*', 'auto', 'auto', 52]
   return ledger({ widths, body: [head, ...body] })
 }
 

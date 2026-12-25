@@ -199,6 +199,28 @@ describe('bandeja de conciliación (#664)', () => {
     expect(wrapper.get('[data-reconciliation-notice]').text()).toBe('Operación conciliada.')
   })
 
+  it('does not say it matches once no candidate is left', async () => {
+    listed = { ...review, proposals: [] }
+    const { wrapper } = mountInbox()
+    await flushPromises()
+
+    const item = wrapper.get('[data-reconciliation-item="op-review"]')
+    expect(item.text()).toContain('Sin candidatos')
+    expect(item.text()).not.toContain('Coincide')
+    expect(item.find('[data-reconcile-create="op-review"]').exists()).toBe(true)
+  })
+
+  it.each([
+    { left: review.proposals[0], reason: 'Coincide con una ocurrencia recurrente.' },
+    { left: review.proposals[1], reason: 'Coincide con un movimiento manual sin vínculo externo.' },
+  ])('says «$reason» when it is the only candidate left', async ({ left, reason }) => {
+    listed = { ...review, proposals: [left] }
+    const { wrapper } = mountInbox()
+    await flushPromises()
+
+    expect(wrapper.get('[data-reconciliation-reason]').text()).toBe(reason)
+  })
+
   it('shows an operation that arrives with a sync while it is open', async () => {
     reviewPending = false
     const { wrapper, sync } = mountInbox()

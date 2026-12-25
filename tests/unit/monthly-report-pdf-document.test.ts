@@ -150,6 +150,14 @@ describe('buildMonthlyReportDocument', () => {
     expect(rightmostLine(large.content)).toBeLessThanOrEqual(555.3)
   })
 
+  it('keeps a count of four figures in one line', async () => {
+    const base = report([movement('casa', 'expense', 1)])
+    const drawn = (count: number) =>
+      draw({ ...base, expenseCategories: base.expenseCategories.map((row) => ({ ...row, count })) })
+
+    expect(drawnTexts((await drawn(1942)).content)).toBe(drawnTexts((await drawn(1)).content))
+  })
+
   it('lists a category with a net refund with no bar nor percentage', () => {
     const refunded = report([movement('super', 'expense', 100), movement('dev', 'expense', -40)])
     const [row] = refunded.expenseCategories

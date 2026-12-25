@@ -14,7 +14,6 @@ import { useFinancialStateStore } from '../../../stores/financial-state'
 import { useRecurringStore } from '../../../stores/recurring'
 import { useStockEventsStore } from '../../../stores/stockevents'
 import { isDemoMode } from '../../../scripts/demo-mode'
-import { useUiStore } from '../../../stores/ui'
 import NeonConfirmDialog from '../../ui/NeonConfirmDialog.vue'
 import { FRAME_QUERY } from '../../ui/sheet-drag'
 import NeonAccountBlock from './NeonAccountBlock.vue'
@@ -36,11 +35,9 @@ import {
   alertsLabel,
   assetsTable,
   liabilitiesTable,
-  type MobilePartId,
   partCounts,
   rulesTable,
   SETTINGS_PARTS,
-  type SettingsPartId,
 } from './view-model'
 
 // Configuración (artboard «Configuración · 2560 px», #443):
@@ -51,16 +48,12 @@ import {
 withDefaults(defineProps<{ isActive?: boolean }>(), { isActive: false })
 
 const desktopFrame = useMediaQuery(FRAME_QUERY)
-/** The apartado open on its own mobile screen; null shows the index. */
-const mobileView = ref<MobilePartId | null>(null)
 /** What the month close asked to give a price source to; it opens on Activos. */
 const priceSource = usePriceSourceRequest().take()
-if (priceSource) mobileView.value = 'activos'
 
 const financialStateStore = useFinancialStateStore()
 const recurringStore = useRecurringStore()
 const stockEventsStore = useStockEventsStore()
-const uiStore = useUiStore()
 const { assets } = useSettingsAssets()
 
 const state = computed(() => financialStateStore.state)
@@ -90,7 +83,7 @@ const parts = computed(() => [
   ),
   ...(isDemoMode() ? [] : [{ ...ACCOUNT_PART, count: null }]),
 ])
-const current = useSettingsPart(parts)
+const { part: current, named: mobileView, open, close } = useSettingsPart(parts)
 provide(OPEN_BLOCK, current)
 const diagnosticViews = {
   cuentas: 'accounts',
@@ -111,15 +104,6 @@ useScreenDiagnostic('settings', () => {
       : 'index'
   return { subview, checks: [lastReportOutcome('settings', subview) ?? 'insufficient'] }
 })
-
-// Presupuesto also names the apartado this way: the mobile frame does not read the URL.
-// It is taken once, so the next visit starts at the index.
-const FROM_TAB: Record<string, SettingsPartId> = {
-  categories: 'categorias',
-}
-const fromTab = FROM_TAB[uiStore.settingsTab]
-uiStore.settingsTab = 'accounts'
-if (fromTab && !desktopFrame.value) mobileView.value = fromTab
 
 onMounted(async () => {
   if (priceSource && desktopFrame.value) {
@@ -164,7 +148,7 @@ function confirmDeletion(): void {
   >
     <NeonSettingsMobile
       v-if="!desktopFrame"
-      v-model:view="mobileView"
+      :view="mobileView"
       :is-active="isActive"
       :accounts="accounts"
       :assets="assetRows"
@@ -173,6 +157,8 @@ function confirmDeletion(): void {
       :counts="counts"
       :security="securityAvailable"
       :open-asset-id="priceSource?.accountId"
+      @open="open"
+      @close="close"
       @ask="ask"
     />
     <header
@@ -229,7 +215,8 @@ function confirmDeletion(): void {
           <span class="min-w-0 flex-1 truncate">{{ part.label }}</span>
           <span
             v-if="part.count !== null"
-            class="text-muted text-meta shrink-0 font-bold"
+            class="text-meta shrink-0 font-bold"
+            :class="current !== part.id && 'text-muted'"
             :data-settings-count="part.id"
           >
             {{ part.count }}

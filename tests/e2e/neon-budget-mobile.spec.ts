@@ -170,3 +170,35 @@ test('lo gastado es una sola cifra, la de Inicio, también con lo fechado más a
     '140,00 €',
   )
 })
+
+test('el año sin nada apuntado ofrece prepararlo en vez de una lista a cero', async ({
+  page,
+  tracker,
+}) => {
+  await tracker.goto()
+  await editScenarioState(page, (state) => {
+    state.budgetCells = []
+    state.transactions = state.transactions.filter(({ type }) => type !== 'expense')
+  })
+  await tracker.openBudget()
+  await section(page)
+    .getByRole('group', { name: 'Para hacer este mes' })
+    .getByRole('button', { name: 'Ver el año' })
+    .click()
+  const plan = section(page).getByRole('button', { name: 'Plan de Ocio para el año' })
+  await expect(section(page).getByText('Aún no hay presupuesto de gastos para 2026.')).toBeVisible()
+  await expect(plan).toHaveCount(0)
+  await section(page).getByRole('button', { name: 'Preparar abril' }).click()
+  await expect(
+    section(page).getByRole('heading', { name: 'Presupuesto de abril', level: 1 }),
+  ).toBeVisible()
+
+  // The month in progress is not prepared: its limits are set category by category.
+  await section(page).getByRole('button', { name: 'Este mes', exact: true }).click()
+  await section(page)
+    .getByRole('group', { name: 'Para hacer este mes' })
+    .getByRole('button', { name: 'Ver el año' })
+    .click()
+  await section(page).getByRole('button', { name: 'Fijar límites' }).click()
+  await expect(plan).toBeVisible()
+})

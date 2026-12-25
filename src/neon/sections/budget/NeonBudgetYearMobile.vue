@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { storeToRefs } from 'pinia'
-import { computed, ref } from 'vue'
+import { computed, nextTick, ref } from 'vue'
 
 import { useMoneyFormatter } from '../../../composables/useMoneyFormatter'
 import { useSetupNavigation } from '../../../composables/useSetupNavigation'
 import { BUDGET_TYPES } from '../../../domain/budget/view-model'
+import { recoverFocus } from '../../../lib/client/focus'
 import type { BudgetType } from '../../../scripts/types'
 import { useFinancialStateStore } from '../../../stores/financial-state'
 import { useScreenDiagnostic } from '../../reports/use-report-diagnostic'
@@ -14,11 +15,13 @@ import NeonButton from '../../ui/NeonButton.vue'
 import NeonEmptyState from '../../ui/NeonEmptyState.vue'
 import { useNeonBudgetScreens } from './budget-screens'
 import NeonBudgetPlanPanel from './NeonBudgetPlanPanel.vue'
+import { useMonthCover } from './month-session'
 import NeonBudgetYearBar from './NeonBudgetYearBar.vue'
 import {
   buildMonthList,
   defaultCursor,
   excessTone,
+  hasFigures,
   monthAria,
   moveCursor,
   navigation,
@@ -46,6 +49,18 @@ const planCategoryId = ref<string | null>(null)
 
 const current = computed(() => viewModel.value.types[type.value])
 const needsCategories = computed(() => budgetStore.getCategoriesForType(type.value).length === 0)
+// A year with nothing planned nor recorded offers how to plan it, not a list of zeros.
+const { copyLabel, copyPlan, entries } = useMonthCover()
+const prepare = computed(() => entries.value.find(({ key, done }) => key === 'prepare' && !done))
+const settingLimits = ref(false)
+const blank = computed(
+  () => !needsCategories.value && !settingLimits.value && !hasFigures(current.value),
+)
+async function leaveBlank(act: () => unknown): Promise<void> {
+  await act()
+  await nextTick()
+  recoverFocus()
+}
 const nav = computed(() => navigation('month', cursor.value, viewModel.value.year))
 const list = computed(() =>
   buildMonthList(
@@ -146,7 +161,7 @@ const circle =
       </button>
     </div>
 
-    <div class="gap-sibling flex items-center justify-center">
+    <div v-if="!blank" class="gap-sibling flex items-center justify-center">
       <button
         type="button"
         :class="circle"
@@ -205,6 +220,17 @@ const circle =
         Añade categorías de {{ TYPE_LABEL[type].toLowerCase() }} para planificar este presupuesto.
         <template #action>
           <NeonButton @click="editCategories">Editar categorías</NeonButton>
+        </template>
+      </NeonEmptyState>
+
+      <NeonEmptyState v-else-if="blank">
+        Aún no hay presupuesto de {{ TYPE_LABEL[type].toLowerCase() }} para {{ viewModel.year }}.
+        <template #action>
+          <div class="gap-item flex flex-wrap">
+            <NeonButton v-if="copyLabel" @click="leaveBlank(copyPlan)">{{ copyLabel }}</NeonButton>
+            <NeonButton v-else-if="prepare" @click="prepare.open">{{ prepare.title }}</NeonButton>
+            <NeonButton @click="leaveBlank(() => (settingLimits = true))">Fijar límites</NeonButton>
+          </div>
         </template>
       </NeonEmptyState>
 
