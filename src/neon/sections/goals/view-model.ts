@@ -333,3 +333,5 @@ export function newGoalFit(
     ? { needed, text: `Te cabe: ${left}.`, fits: true }
     : { needed, text: `No te cabe: ${left} y faltan ${wholeEuros(needed - free)}.`, fits: false }
 }
+
+// medir
