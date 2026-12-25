@@ -64,7 +64,7 @@ import {
 // rule says, and every match shows while filtering), the month's summary in
 // the aside, the detail of a movement in the shared panel and the undo notice
 // after deleting one. «Seleccionar» turns the rows into checkboxes for the
-// bulk bar; «Exportar» opens the period report.
+// bulk bar; «Exportar» opens the period report of what the filters leave.
 //
 // On the mobile frame (DESIGN.md, «Movimientos en móvil») the aside gives way
 // to the month line, first, as the page's summary, with the twelve months and
@@ -568,7 +568,7 @@ const reportOpen = ref(false)
       @delete="remove"
       @closed="onDetailClosed"
     />
-    <NeonReportPanel v-model:open="reportOpen" />
+    <NeonReportPanel v-model:open="reportOpen" :extra="extra" />
     <NeonUndoToast v-model:open="undoOpen" :message="undoMessage" @undo="restore" />
   </div>
 </template>

@@ -287,7 +287,9 @@ export function buildMonthlyReportDocument(report: MonthlyReportViewModel): TDoc
     }
   } else {
     content.push(heading('02', 'Movimientos'), {
-      text: 'No hay movimientos en este periodo.',
+      text: report.appliedFilters.length
+        ? 'No hay movimientos con estos filtros en este periodo.'
+        : 'No hay movimientos en este periodo.',
       color: MUTED,
     })
   }

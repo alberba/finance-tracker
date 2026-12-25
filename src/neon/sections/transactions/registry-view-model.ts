@@ -11,6 +11,7 @@ import {
   priceCurrencyOf,
   type CurrencyAmount,
 } from '../../../domain/investment/operation-exchange'
+import type { MonthlyReportExtraFilters } from '../../../domain/monthly-report/view-model'
 import {
   accountingYear,
   inPeriod,
@@ -119,6 +120,24 @@ export function amountFilterLabel(extra: ExtraFilters, currency = 'EUR'): string
   if (min !== null) return `desde ${formatMoney(min, currency)}`
   if (max !== null) return `hasta ${formatMoney(max, currency)}`
   return 'Cualquiera'
+}
+
+/**
+ * The extra filters as the report takes them. The exact day stays out: the report has its own
+ * period.
+ */
+export function reportExtraFilters(
+  extra: ExtraFilters,
+  categories: readonly Category[],
+  currency = 'EUR',
+): MonthlyReportExtraFilters {
+  const described: string[] = []
+  if (amountBound(extra.min) !== null || amountBound(extra.max) !== null)
+    described.push(`Importe: ${amountFilterLabel(extra, currency)}`)
+  if (extra.categoryId !== undefined)
+    described.push(`Categoría: ${resolveCategoryName(categories, extra.categoryId)}`)
+  if (extra.only) described.push(extra.only.label)
+  return { matches: extraMatcher({ ...extra, date: '' }), described }
 }
 
 export function hasExtraFilters(extra: ExtraFilters): boolean {

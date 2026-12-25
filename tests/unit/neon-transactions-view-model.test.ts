@@ -13,6 +13,7 @@ import {
   movementProvenanceView,
   narrowMonthGroups,
   NO_EXTRA_FILTERS,
+  reportExtraFilters,
 } from '../../src/neon/sections/transactions/registry-view-model'
 import {
   subscriptionRows,
@@ -84,6 +85,24 @@ describe('extra filters', () => {
         tx('d', '2026-10-01', 'expense', 1),
       ),
     ).toBe(false)
+  })
+
+  it('narrows the report by amount and by the movements asked for, and names both', () => {
+    const { matches, described } = reportExtraFilters(
+      { date: '', min: '20', max: '', only: { ids: ['a', 'b'], label: '2 compras sin títulos' } },
+      CATEGORIES,
+    )
+
+    expect(['a', 'b', 'c'].map((id) => matches(tx(id, '2026-10-01', 'expense', 30)))).toEqual([
+      true,
+      true,
+      false,
+    ])
+    expect(matches(tx('a', '2026-10-01', 'expense', 10))).toBe(false)
+    expect(described).toEqual([
+      expect.stringMatching(/^Importe: desde 20,00\s€$/),
+      '2 compras sin títulos',
+    ])
   })
 
   it('recounts the net of a month it narrows and drops the months left empty', () => {

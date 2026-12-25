@@ -16,12 +16,14 @@ import { useMarketStore } from '../../../stores/market'
 import { useUiStore } from '../../../stores/ui'
 import NeonButton from '../../ui/NeonButton.vue'
 import NeonDetailPanel from '../../ui/NeonDetailPanel.vue'
+import { reportExtraFilters, type ExtraFilters } from './registry-view-model'
 
 // «Exportar» of the registry: pick a period, see what it
 // covers and download it as a PDF or as the CSV of the same movements. The
-// report of ADR 0009: it takes the registry's search, type and
-// account filters and ignores its year.
+// report of ADR 0009: it covers what the registry's filters leave, except its
+// year and its exact day, which the period replaces.
 const open = defineModel<boolean>('open', { required: true })
+const props = defineProps<{ extra: ExtraFilters }>()
 
 const financialState = useFinancialStateStore()
 const marketStore = useMarketStore()
@@ -46,6 +48,13 @@ watch(open, (isOpen) => {
   void marketStore.refreshQuotes()
 })
 
+const extraFilters = computed(() =>
+  reportExtraFilters(
+    props.extra,
+    financialState.state.categories,
+    financialState.currency || 'EUR',
+  ),
+)
 const error = computed(() => periodError(period, today.value))
 const report = computed(() =>
   error.value
@@ -54,6 +63,7 @@ const report = computed(() =>
         state: financialState.state,
         period,
         filters: ui.txFilters,
+        extra: extraFilters.value,
         today: today.value,
         investmentToday: marketStore.investmentToday,
       }),
@@ -69,6 +79,7 @@ function downloadCsv(): void {
     transactions: financialState.state.transactions,
     period,
     filters: ui.txFilters,
+    extra: extraFilters.value,
     categories: financialState.state.categories,
   })
   downloadBlob(
@@ -153,11 +164,12 @@ const labelClass = 'text-muted grid min-w-0 gap-item text-[13px] font-bold'
         </dl>
       </div>
       <p v-if="report.appliedFilters.length" class="text-soft text-[14px]" data-report-filters>
-        Filtros activos: {{ report.appliedFilters.join(' · ') }}
+        Incluye solo lo filtrado: {{ report.appliedFilters.join(' · ') }}
       </p>
       <p v-else class="text-soft text-[14px]">Incluye todos los movimientos del periodo.</p>
       <p v-if="!report.hasMovements" class="text-soft text-[14px]">
-        No hay movimientos en este periodo; el informe saldrá con ceros.
+        No hay movimientos{{ report.appliedFilters.length ? ' con estos filtros' : '' }} en este
+        periodo; el informe saldrá con ceros.
       </p>
     </section>
 
