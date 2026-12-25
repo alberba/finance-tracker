@@ -177,6 +177,7 @@ function accountMove(
     units: tx.side === 'sell' ? -units : units,
     cost: tx.side === 'opening' ? openingCost() : tx.side === 'sell' ? 0 : Number(tx.amount) || 0,
     amount,
+    unpriced: tx.side !== 'sell' && units > 0 && !Number(tx.unitPrice),
     written: tx.side === 'sell' ? 0 : units * Number(tx.unitPrice || 0) * exchangeRateOf(tx),
   }
 }
@@ -271,6 +272,9 @@ function accountRecords(
         cost,
         amount: invested,
         written: startWritten.get(instrumentId)?.cost ?? 0,
+        unpriced: moves.some(
+          (move) => atStart(move) && move.instrumentId === instrumentId && move.unpriced,
+        ),
       })),
       ...moves.filter((move) => !atStart(move)),
     ],

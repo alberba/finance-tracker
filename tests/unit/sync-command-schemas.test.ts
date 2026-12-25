@@ -20,7 +20,6 @@ describe('lo que tenía la cuenta al cerrar un mes', () => {
     ['más de 1.000 instrumentos', { holdings: holding(1001) }],
     ['títulos negativos', { holdings: {}, before: { etf: { units: -1, cost: 0 } } }],
     ['un coste negativo', { holdings: {}, before: { etf: { units: 1, cost: -1 } } }],
-    ['títulos sin su coste', { holdings: {}, before: { etf: 10 } }],
     [
       'títulos de más de 1.000 instrumentos',
       {

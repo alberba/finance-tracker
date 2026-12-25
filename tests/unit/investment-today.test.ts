@@ -1083,6 +1083,28 @@ describe('un cierre que guarda qué tenía la cuenta', () => {
       },
     )
 
+    const unpriced = (id: string, units: number) => ({ ...opened(id, units), unitPrice: 0 })
+
+    it.each([
+      ['25 ETF, con saldo inicial', [bought], 5000, [], unpriced('etf', 25), 7000],
+      ['5 ETF, con saldo inicial', [bought], 5000, [], unpriced('etf', 5), 3000],
+      ['25 ETF, con saldo 0', [bought], 0, [close(1, 5000)], unpriced('etf', 25), 7000],
+      ['5 ETF, con saldo 0', [bought], 0, [close(1, 5000)], unpriced('etf', 5), 3000],
+      [
+        'PLAN, que no cotiza, con saldo 0',
+        [planInFebruary, bought],
+        0,
+        [close(1, 5000)],
+        unpriced('plan', 25),
+        8000,
+      ],
+    ])(
+      'los de una apertura sin precio también: %s',
+      (_, transactions, balance, earlier, late, value) => {
+        expect(writtenLate(transactions, balance, earlier, late).value).toBe(value)
+      },
+    )
+
     it('no se pierde si lo que trajo la apertura ya no estaba al cerrar', () => {
       const sold = trade('s1', '2026-02-20', 'plan', 25, 200, 'sell')
 
@@ -1114,9 +1136,12 @@ describe('un cierre que guarda qué tenía la cuenta', () => {
       },
     ]
 
-    it('una segunda apertura del mismo instrumento también sale de él', () => {
+    it.each([
+      ['con precio', opened('etf', 5)],
+      ['sin precio', unpriced('etf', 5)],
+    ])('una segunda apertura %s del mismo instrumento también sale de él', (_, second) => {
       const first = { ...opened('etf', 10), id: 'a0' }
-      const today = writtenLate([first], 2000, januaryWith(3000, 1000, 2000), opened('etf', 5))
+      const today = writtenLate([first], 2000, januaryWith(3000, 1000, 2000), second)
 
       expect({ value: today.value, other: today.other.value }).toEqual({ value: 3000, other: 0 })
     })

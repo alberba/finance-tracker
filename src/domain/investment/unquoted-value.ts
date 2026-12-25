@@ -26,6 +26,8 @@ export interface AccountMove {
   amount: number
   /** What the units came to at the price they were written down with; 0 for a sale. */
   written: number
+  /** Whether some of its units came in with no price written down. */
+  unpriced: boolean
 }
 
 export interface UnquotedInput {
@@ -101,17 +103,21 @@ const NEW_UNITS_COST = 1.01
 /**
  * What the units held before the close and written down after it cost, by instrument. There
  * are more of them and they cost more: a split only changes the units, and a price put right,
- * the cost.
+ * the cost. With some written down without a price the cost says nothing, so more units do.
  */
 function writtenLater(
   before: NonNullable<CloseParts['before']>,
-  now: ReadonlyMap<string, HeldCost>,
+  moves: readonly AccountMove[],
+  at: number,
 ): Map<string, number> {
+  const unpriced = new Set(
+    moves.filter((move) => move.at <= at && move.unpriced).map((move) => move.instrumentId),
+  )
   return new Map(
-    [...now].flatMap(([id, { units, cost }]) => {
+    [...heldAsWritten(moves, at)].flatMap(([id, { units, cost }]) => {
       const then = before[id] ?? { units: 0, cost: 0 }
-      return units > then.units && cost > then.cost * NEW_UNITS_COST
-        ? [[id, cost - then.cost] as const]
+      return units > then.units && (cost > then.cost * NEW_UNITS_COST || unpriced.has(id))
+        ? [[id, Math.max(0, cost - then.cost)] as const]
         : []
     }),
   )
@@ -247,16 +253,17 @@ export function unquotedValues({
   // no instrument: only what was put in without one stays there.
   const late = new Map(
     parts?.before && typeof other === 'number'
-      ? [...writtenLater(parts.before, heldAsWritten(moves, close.at - 1))].filter(([id]) =>
-          heldAtClose.has(id),
-        )
+      ? [...writtenLater(parts.before, moves, close.at - 1)].filter(([id]) => heldAtClose.has(id))
       : [],
   )
   const lateCost = sum(late.values())
   const otherValue = otherAtClose()
   const lateValue = late.size ? Math.max(0, otherValue - uninstrumentedCost) : 0
-  const lateValueOf = (id: string) =>
-    late.has(id) ? (lateValue * (late.get(id) ?? 0)) / lateCost : 0
+  const lateValueOf = (id: string) => {
+    const cost = late.get(id)
+    if (cost === undefined) return 0
+    return lateValue * (lateCost > 0 ? cost / lateCost : 1 / late.size)
+  }
   const valueOf = (instrumentId: string | null, value: number) =>
     Math.max(0, value + flows(instrumentId, (at) => at > close.at))
 
