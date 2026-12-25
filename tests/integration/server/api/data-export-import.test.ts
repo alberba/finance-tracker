@@ -1,3 +1,5 @@
+import { getTableColumns, getTableName } from 'drizzle-orm'
+import type { SQLiteTable } from 'drizzle-orm/sqlite-core'
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { AuthPrincipal } from '../../../../src/lib/server/auth/principal'
 import * as accountsRepository from '../../../../src/db/repositories/accounts'
@@ -8,6 +10,7 @@ import * as pendingMovementsRepository from '../../../../src/db/repositories/pen
 import * as subscriptionsRepository from '../../../../src/db/repositories/subscriptions'
 import * as budgetEntriesRepository from '../../../../src/db/repositories/budget-entries'
 import { runWithDb } from '../../../../src/db/database'
+import * as schema from '../../../../src/db/schema'
 import { buildBootstrapPayload } from '../../../../src/lib/server/bootstrap-payload'
 import { applySyncBatch } from '../../../../src/lib/server/sync/apply-command'
 import { SYNC_ENTITY_TYPES } from '../../../../src/lib/server/sync/command-schemas'
@@ -561,6 +564,150 @@ describe('GET /api/data/export + POST /api/data/import', () => {
       ).toEqual([])
     },
   )
+
+  describe('cada campo del bootstrap vuelve de la copia', () => {
+    /** Written again by the restore, whose rows go past every version there was. */
+    const RENEWED = new Set(['version', 'updatedAt'])
+    /** Only a goal's enters a figure; the movements are created again in the same order. */
+    const keepsCreatedAt = (path: string) => path === 'goals'
+
+    const TABLES: Record<string, SQLiteTable> = {
+      ...Object.fromEntries(
+        [...Object.values(SYNC_ENTITY_REGISTRY), ...Object.values(READ_ONLY_ENTITY_REGISTRY)].map(
+          ({ collection, table }) => [collection, table],
+        ),
+      ),
+      'transactions.tradeDetail': schema.investmentTradeDetails,
+      'wealthSnapshots.balances': schema.snapshotBalances,
+      'contributions.allocations': schema.contributionAllocations,
+      instruments: schema.marketInstruments,
+      'instruments.userInstrument': schema.userInstruments,
+      twrLiquidityAccounts: schema.twrLiquidityAccounts,
+      stockeventsCashMappings: schema.stockeventsCashMappings,
+      settings: schema.userSettings,
+    }
+
+    const isRow = (value: unknown): value is Row =>
+      Boolean(value) && typeof value === 'object' && typeof (value as Row).id === 'string'
+
+    /** Every row of the bootstrap, nested ones too, under the path of its collection. */
+    function rowsByPath(value: unknown, path: string, found: Record<string, Row[]> = {}) {
+      for (const row of [value].flat().filter(isRow)) {
+        ;(found[path] ??= []).push(row)
+        for (const [key, field] of Object.entries(row)) rowsByPath(field, `${path}.${key}`, found)
+      }
+      return found
+    }
+
+    async function bootstrapOf(db: TestDatabase['db'], userId: string) {
+      const payload = await runWithDb(db, buildBootstrapPayload(userId))
+      const received = JSON.parse(JSON.stringify(payload)) as Row
+      return Object.entries(received).reduce<Record<string, Row[]>>(
+        (found, [name, value]) => rowsByPath(value, name, found),
+        {},
+      )
+    }
+
+    /** What the restore has to give back: ids by position, as another server mints its own. */
+    function comparableFields(collections: Record<string, Row[]>, userId: string) {
+      const kept = Object.fromEntries(
+        Object.entries(collections).map(([path, rows]) => [
+          path,
+          rows.map((row) =>
+            Object.fromEntries(
+              Object.entries(row).filter(
+                ([key]) =>
+                  !RENEWED.has(key) &&
+                  (key !== 'createdAt' || keepsCreatedAt(path)) &&
+                  // A nested row is compared under its own path.
+                  !(`${path}.${key}` in collections),
+              ),
+            ),
+          ),
+        ]),
+      )
+      return JSON.parse(
+        Object.entries(collections)
+          .flatMap(([path, rows]) => rows.map(({ id }, index) => [String(id), `${path} ${index}`]))
+          .reduce(
+            (text, [id, name]) => text.replaceAll(id, name),
+            JSON.stringify(kept).replaceAll(userId, 'usuario'),
+          ),
+      )
+    }
+
+    /** What `seedFullDataset` leaves empty, at its default or with what a lost one falls to. */
+    function fillEveryField(sqlite: TestDatabase['sqlite']): void {
+      for (const table of Object.values(TABLES).map(getTableName)) {
+        const hasCurrency = sqlite
+          .prepare("SELECT 1 FROM pragma_table_info(?) WHERE name = 'currency'")
+          .get(table)
+        if (hasCurrency) sqlite.exec(`UPDATE ${table} SET currency = 'USD'`)
+      }
+      sqlite.exec(`
+        UPDATE goals SET created_at = '2026-01-02T10:00:00.000Z';
+        UPDATE user_settings SET investment_grouping = 'type', stockevents_trades_to_cash = 1,
+          tour_desktop_seen = 1, tour_mobile_seen = 1;
+        UPDATE accounts SET is_manual_close = 1 WHERE name = 'Broker';
+        UPDATE subscriptions SET frequency = 'yearly';
+        UPDATE recurring_rules SET frequency = 'weekly';
+        UPDATE budget_entries SET year = 2025;
+        UPDATE wealth_snapshots SET year = 2025, snapshot_date = '2025-03-31';
+        UPDATE transactions SET subscription_charge_date = date,
+          subscription_id = (SELECT id FROM subscriptions) WHERE date = '2025-12-31';
+        UPDATE investment_trade_details SET currency = 'GBP', exchange_rate = '1.25', shown_in = 'operation';
+        UPDATE snapshot_balances SET parts = json_object('holdings',
+          json_object((SELECT id FROM market_instruments), 1200), 'other', 34.56);
+        UPDATE integration_connections SET last_error = 'Sin permiso', needs_attention = 1;
+        UPDATE provider_operations SET compatibility = 'incompatible',
+          compatibility_reason = 'Mercado desconocido';
+        UPDATE movement_links SET role = 'mirror', confidence = 'high';
+        UPDATE market_instruments SET name = 'Vanguard All-World';
+        -- Kept as text, whatever ids it names: the rule it describes may be gone.
+        UPDATE pending_movements SET rule_snapshot = '{"name":"Aporte mensual"}';
+      `)
+    }
+
+    /** Fields the data says nothing of: empty, or at the default their loss would leave too. */
+    function fieldsWithoutValue(collections: Record<string, Row[]>): string[] {
+      return Object.entries(collections).flatMap(([path, rows]) => {
+        const columns = getTableColumns(TABLES[path])
+        const plain = (value: unknown) => (typeof value === 'boolean' ? Number(value) : value)
+        return [...new Set(rows.flatMap(Object.keys))]
+          .filter((key) => !RENEWED.has(key))
+          .filter((key) => {
+            const lost = plain(columns[key]?.default) ?? null
+            return rows.every((row) => (plain(row[key]) ?? null) === lost)
+          })
+          .map((key) => `${path}.${key}`)
+      })
+    }
+
+    it('en un servidor nuevo', async () => {
+      await seedFullDataset(testDb.db, principal.userId)
+      fillEveryField(testDb.sqlite)
+
+      const saved = await bootstrapOf(testDb.db, principal.userId)
+      expect(fieldsWithoutValue(saved)).toEqual([])
+
+      const { GET } = await import('../../../../src/pages/api/data/export')
+      const { POST } = await import('../../../../src/pages/api/data/import')
+      const copy = await (await GET({ locals: { principal } } as never)).json()
+      const server = createTestDb()
+      onTestFinished(() => server.close())
+      currentDb = server.db
+      const user = await seedUser(server.db, 'servidor-nuevo@example.com')
+      const url = new URL('https://example.test/api/data/import?mode=replace')
+      await POST({
+        request: postJson(url.href, copy),
+        locals: { principal: { ...principal, userId: user.id, email: user.email } },
+        url,
+      } as never)
+
+      const restored = await bootstrapOf(server.db, user.id)
+      expect(comparableFields(restored, user.id)).toEqual(comparableFields(saved, principal.userId))
+    })
+  })
 
   it('ensayar la restauración no deja rastro, ni si sale bien ni si falla', async () => {
     const { assertBackupRestorable } = await import('../../../../src/lib/server/data-backup')
