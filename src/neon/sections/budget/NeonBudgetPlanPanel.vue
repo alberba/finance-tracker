@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 
 import { type BudgetRow } from '../../../domain/budget/view-model'
 import { ALL_MONTHS, atMonth, monthIndex } from '../../../lib/month'
@@ -31,12 +31,24 @@ const open = defineModel<boolean>('open', { required: true })
 
 const FORM_ID = 'budget-plan-form'
 const drafts = ref<string[]>([])
+/** The plan each draft started from: a month that still matches it was not changed here. */
+let opened: string[] = []
+let openedPlan = ''
 
-// A row opened again (or edited elsewhere) starts from its saved plan.
+// Opening a plan fills it in; while it is open, a month changed elsewhere takes its new amount
+// unless it was edited here.
 watch(
   () => [open.value, props.row] as const,
   ([isOpen, row]) => {
-    if (isOpen && row) drafts.value = row.cells.map((cell) => formatDecimalInput(cell.planned))
+    if (!isOpen) openedPlan = ''
+    if (!isOpen || !row) return
+    const saved = row.cells.map((cell) => formatDecimalInput(cell.planned))
+    const plan = `${props.year}:${row.categoryId}`
+    const edited = (index: number) => openedPlan === plan && drafts.value[index] !== opened[index]
+    const nextOpened = saved.map((text, index) => (edited(index) ? opened[index] : text))
+    drafts.value = saved.map((text, index) => (edited(index) ? drafts.value[index] : text))
+    opened = nextOpened
+    openedPlan = plan
   },
   { immediate: true },
 )
@@ -54,18 +66,11 @@ const saving = ref(false)
 
 async function submit(): Promise<void> {
   if (!valid.value || saving.value) return
-  const typed = [...drafts.value]
   saving.value = true
   const saved = await props
     .save(values.value.map((value) => value ?? 0))
     .finally(() => (saving.value = false))
-  if (saved) {
-    open.value = false
-    return
-  }
-  // The row went back to its saved plan and took what was typed along.
-  await nextTick()
-  drafts.value = typed
+  if (saved) open.value = false
 }
 </script>
 

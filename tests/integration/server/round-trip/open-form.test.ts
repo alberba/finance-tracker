@@ -498,14 +498,15 @@ describe('round trip: llega un cambio de otro dispositivo con el formulario abie
       expect(await planned(7)).toBe(150)
     })
 
-    it('el plan del año conserva el mes que cambió el otro', async () => {
+    it('el plan del año conserva lo escrito aquí y los meses que cambia el otro', async () => {
       await openYear()
       await press('Casa')
-      await arrives('budgetEntry', 'casa-8', { amount: 150 })
       await wrapper!.get('#budget-plan-form [aria-label*="julio"]').setValue('120')
+      await arrives('budgetEntry', 'casa-8', { amount: 150 })
+      await arrives('budgetEntry', 'casa-8', { amount: 180 }, 2)
       await submit('#budget-plan-form')
 
-      expect(await planned(8)).toBe(150)
+      expect(await planned(8)).toBe(180)
       expect(await planned(7)).toBe(120)
     })
   })
