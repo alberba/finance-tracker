@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
-import { formatMoney } from '../../../lib/format'
+import { useMoneyFormatter } from '../../../composables/useMoneyFormatter'
 import { monthIndex } from '../../../lib/month'
 import NeonButton from '../../ui/NeonButton.vue'
 import NeonEmptyState from '../../ui/NeonEmptyState.vue'
@@ -21,6 +21,7 @@ import { useReviewSession } from './review-session'
 // and a decision (keep, raise or lower) for each, and the summary of the
 // changes that «Aplicar cambios» writes from the current month through December.
 const screens = useNeonBudgetScreens()
+const { formatMoney, currency, currencySymbol } = useMoneyFormatter()
 const {
   position,
   categories,
@@ -151,7 +152,7 @@ function barClass(kind: 'over' | 'closed' | 'normal'): string {
 
                 <div
                   role="img"
-                  :aria-label="barsLabel(category, monthLower)"
+                  :aria-label="barsLabel(category, monthLower, currency)"
                   class="gap-item grid min-w-0"
                 >
                   <div class="gap-bond relative flex h-[52px] items-end" aria-hidden="true">
@@ -210,7 +211,9 @@ function barClass(kind: 'over' | 'closed' | 'normal'): string {
                         class="border-ctrl-line bg-panel text-text font-display outline-accent px-group min-h-[46px] w-full min-w-0 flex-1 rounded-[14px] border text-end text-base font-semibold tabular-nums focus-visible:outline-2 focus-visible:outline-offset-2"
                         @input="setDraft(category, ($event.target as HTMLInputElement).value)"
                       />
-                      <span aria-hidden="true" class="text-muted text-base">€</span>
+                      <span aria-hidden="true" class="text-muted text-base">{{
+                        currencySymbol
+                      }}</span>
                     </span>
                   </label>
                   <span v-if="category.suggestion.text" class="text-muted text-[13px]">{{

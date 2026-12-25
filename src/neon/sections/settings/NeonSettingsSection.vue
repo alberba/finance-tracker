@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { baseCurrencyOf } from '../../../domain/investment/exchange-rates'
 import { lastReportOutcome } from '../../../lib/client/report-observations'
 import { useScreenDiagnostic } from '../../reports/use-report-diagnostic'
 import { computed, nextTick, onMounted, ref } from 'vue'
@@ -69,7 +70,12 @@ const liabilities = computed(() =>
   liabilitiesTable(accountsOfKind(state.value.accounts, 'liability')),
 )
 const rules = computed(() =>
-  rulesTable(recurringStore.rules, state.value.accounts, state.value.categories),
+  rulesTable(
+    recurringStore.rules,
+    state.value.accounts,
+    state.value.categories,
+    baseCurrencyOf(state.value),
+  ),
 )
 const counts = computed(() => partCounts({ ...state.value, recurringRules: recurringStore.rules }))
 const alerts = computed(() => alertsLabel(assetRows.value.alerts))

@@ -145,23 +145,3 @@ export const authPolicy = sqliteTable('auth_policy', {
   id: text('id').primaryKey(),
   publicRegistration: integer('public_registration', { mode: 'boolean' }).notNull(),
 })
-
-export const authProof = sqliteTable(
-  'auth_proof',
-  {
-    tokenHash: text('token_hash').primaryKey(),
-    userId: text('user_id')
-      .notNull()
-      .references(() => authUser.id, { onDelete: 'cascade' }),
-    sessionId: text('session_id')
-      .notNull()
-      .references(() => authSession.id, { onDelete: 'cascade' }),
-    purpose: text('purpose').notNull(),
-    expiresAt: integer('expires_at', { mode: 'timestamp_ms' }).notNull(),
-  },
-  (table) => [
-    index('auth_proof_expiry_idx').on(table.expiresAt),
-    // Espejo del CHECK de la migración base: el único propósito es recuperar el PIN local.
-    check('auth_proof_purpose_check', sql`${table.purpose} = 'local-pin-recovery'`),
-  ],
-)

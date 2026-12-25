@@ -48,6 +48,7 @@ export function resolveStockEventsSymbol(
 export function buildStockEventsTransactionPayload(
   tx: Transaction,
   watchlistId: string,
+  baseCurrency: string,
   targetSymbol = '',
   toCash = false,
   isCrypto = false,
@@ -61,7 +62,7 @@ export function buildStockEventsTransactionPayload(
     return null
   }
   const side: 'buy' | 'sell' = tx.side === 'sell' ? 'sell' : 'buy'
-  const currency = priceCurrencyOf(tx, 'EUR').slice(0, 3)
+  const currency = priceCurrencyOf(tx, baseCurrency).slice(0, 3)
   const fee = Number(tx.fee)
   return {
     watchlistId,

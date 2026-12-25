@@ -37,7 +37,7 @@ afterEach(() => vi.unstubAllGlobals())
 function mountYears(patch: Partial<State> = {}) {
   useFinancialStateStore().replaceState(makeState({ year: 2026, transactions, ...patch }))
   const wrapper = mount(NeonInvestmentAssetYears, {
-    props: { years: groupByYear(transactions) },
+    props: { years: groupByYear(transactions, 'EUR') },
   })
   return {
     wrapper,
@@ -62,11 +62,11 @@ it('abre el año más reciente y deja los anteriores plegados con lo que guardan
 it('un año que se pliega porque llega otro más reciente suelta sus filas', async () => {
   const older = transactions.slice(1)
   useFinancialStateStore().replaceState(makeState({ year: 2026, transactions }))
-  const wrapper = mount(NeonInvestmentAssetYears, { props: { years: groupByYear(older) } })
+  const wrapper = mount(NeonInvestmentAssetYears, { props: { years: groupByYear(older, 'EUR') } })
   await wrapper.get('[data-asset-pick]').trigger('click')
   expect(wrapper.get('[data-bulk-count]').text()).toContain('1')
 
-  await wrapper.setProps({ years: groupByYear(transactions) })
+  await wrapper.setProps({ years: groupByYear(transactions, 'EUR') })
   expect(wrapper.find('[data-bulk-count]').exists()).toBe(false)
 })
 

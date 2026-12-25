@@ -1,4 +1,4 @@
-import { formatMoney, formatMonthName, formatWholeAmount } from '../../../lib/format'
+import { formatMoney, formatMonthName, formatWholeMoney } from '../../../lib/format'
 import type { Month } from '../../../lib/month'
 import { snapshotKey, type WealthViewModel } from '../../../domain/wealth/view-model'
 import type { AccountKind } from '../../../scripts/types'
@@ -45,17 +45,21 @@ export interface MobileGroup {
 const LOUD_AMOUNT = 50
 const LOUD_SHARE = 0.05
 
-function wholeEuros(amount: number): string {
-  return `${amount < 0 ? '−' : ''}${formatWholeAmount(Math.abs(amount))}\u00a0€`
+function wholeMoney(amount: number, currency: string): string {
+  return `${amount < 0 ? '−' : ''}${formatWholeMoney(Math.abs(amount), currency)}`
 }
 
-function monthChange(before: number | undefined, now: number): MobileTile['change'] {
+function monthChange(
+  before: number | undefined,
+  now: number,
+  currency: string,
+): MobileTile['change'] {
   if (before === undefined) return null
   const moved = Math.round(now - before)
   if (moved === 0) return { text: 'Sin cambios', tone: 'muted' }
   const loud = Math.abs(moved) >= LOUD_AMOUNT && Math.abs(moved) >= LOUD_SHARE * Math.abs(before)
   return {
-    text: `${moved > 0 ? '+' : '−'}${formatWholeAmount(Math.abs(moved))}\u00a0€`,
+    text: `${moved > 0 ? '+' : '−'}${formatWholeMoney(Math.abs(moved), currency)}`,
     tone: loud ? (moved > 0 ? 'gain' : 'loss') : 'muted',
   }
 }
@@ -75,16 +79,19 @@ export function mobileAccountGroups(
     .map((group) => ({
       kind: group.kind,
       title: group.title,
-      total: wholeEuros(group.rows.reduce((sum, row) => sum + row.amount, 0)),
+      total: wholeMoney(
+        group.rows.reduce((sum, row) => sum + row.amount, 0),
+        view.currency,
+      ),
       tiles: group.rows.map((row) => {
         const history = view.history.rows.find(
           (entry) => entry.key === snapshotKey(row.kind, row.id),
         )
         const change =
           index > 0 && history
-            ? monthChange(history.values[index - 1], history.values[index])
+            ? monthChange(history.values[index - 1], history.values[index], view.currency)
             : null
-        const value = wholeEuros(row.amount)
+        const value = wholeMoney(row.amount, view.currency)
         return {
           id: row.id,
           kind: row.kind,
@@ -113,7 +120,7 @@ export function monthHistory(view: WealthViewModel): MonthEntry[] {
   return monthTable(view)
     .months.map(({ month, closed }) => {
       const label = formatMonthName(month)
-      const net = formatMoney(monthTotals(view, month).net)
+      const net = formatMoney(monthTotals(view, month).net, view.currency)
       return {
         month,
         label,

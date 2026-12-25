@@ -7,6 +7,7 @@ import {
   type BudgetTypeViewModel,
 } from '../../../domain/budget/view-model'
 import {
+  currencySymbol,
   formatMoney,
   formatMonthName,
   formatSignedMoney,
@@ -77,8 +78,8 @@ export function whole(value: number): string {
 }
 
 /** «+1.245,00 €», «−320,00 €», «0,00 €». */
-export function signed(value: number): string {
-  return Math.abs(value) < 0.005 ? formatMoney(0) : formatSignedMoney(value)
+export function signed(value: number, currency: string): string {
+  return Math.abs(value) < 0.005 ? formatMoney(0, currency) : formatSignedMoney(value, currency)
 }
 
 // ---- Tones ----------------------------------------------------------------
@@ -192,6 +193,7 @@ export function yearSummary(
   view: BudgetTypeViewModel,
   year: number,
   currentMonth: number,
+  currency: string,
 ): Figure[] {
   const { totals, remaining } = view
   const share = totals.plannedTotal ? (totals.actualTotal / totals.plannedTotal) * 100 : 0
@@ -200,24 +202,24 @@ export function yearSummary(
   return [
     {
       label: `Presupuestado en ${year}`,
-      value: formatMoney(totals.plannedTotal),
+      value: formatMoney(totals.plannedTotal, currency),
       tone: null,
     },
     {
       label: 'Real hasta hoy',
-      value: formatMoney(totals.actualTotal),
+      value: formatMoney(totals.actualTotal, currency),
       note: `${formatShare(share)} de lo previsto`,
       tone: null,
     },
     {
       label: REMAINING_LABEL[type],
-      value: formatMoney(remaining),
+      value: formatMoney(remaining, currency),
       tone: null,
     },
     closed
       ? {
           label: `Desvío ${deviationSpan(currentMonth)}`,
-          value: signed(diff),
+          value: signed(diff, currency),
           tone: deviationTone(type, 0, diff, true),
         }
       : { label: 'Desvío', value: '—', note: 'aún no hay meses cerrados', tone: null },
@@ -225,8 +227,8 @@ export function yearSummary(
 }
 
 /** «unos 1.705 €»: the year's plan spread over its months. */
-export function monthlyPlan(view: BudgetTypeViewModel): string {
-  return `unos ${formatWholeAmount(view.totals.plannedTotal / 12)} €`
+export function monthlyPlan(view: BudgetTypeViewModel, currency: string): string {
+  return `unos ${formatWholeAmount(view.totals.plannedTotal / 12)} ${currencySymbol(currency)}`
 }
 
 function formatShare(value: number): string {
@@ -264,12 +266,15 @@ export interface GridCell {
   editLabel: string
 }
 
-export function cellTitle(cell: Pick<BudgetCell, 'month' | 'actual' | 'planned'>): string {
+export function cellTitle(
+  cell: Pick<BudgetCell, 'month' | 'actual' | 'planned'>,
+  currency: string,
+): string {
   const name = formatMonthName(cell.month)
   if (cell.actual === null) {
-    return `${name}: sin movimientos, ${formatMoney(cell.planned)} presupuestados`
+    return `${name}: sin movimientos, ${formatMoney(cell.planned, currency)} presupuestados`
   }
-  return `${name}: ${formatMoney(cell.actual)} de ${formatMoney(cell.planned)} presupuestados · ${signed(cell.actual - cell.planned)}`
+  return `${name}: ${formatMoney(cell.actual, currency)} de ${formatMoney(cell.planned, currency)} presupuestados · ${signed(cell.actual - cell.planned, currency)}`
 }
 
 export function editLabel(category: string, month: Month): string {
@@ -285,6 +290,7 @@ export function gridCell(
   category: string,
   cell: BudgetCell,
   currentMonth: number,
+  currency: string,
 ): GridCell {
   return {
     month: cell.month,
@@ -296,7 +302,7 @@ export function gridCell(
         : deviationTone(type, cell.planned, cell.actual, cell.status === 'closed'),
     current: cell.month === currentMonth,
     bar: barOf(cell.planned, cell.actual),
-    title: cellTitle(cell),
+    title: cellTitle(cell, currency),
     editLabel: editLabel(category, cell.month),
   }
 }
@@ -359,13 +365,14 @@ export function buildGrid(
   view: BudgetTypeViewModel,
   months: readonly Month[],
   currentMonth: number,
+  currency: string,
 ): Grid {
   const rows = view.rows.map((row): GridRow => {
     const cells = months.map((month) => atMonth(row.cells, month))
     return {
       categoryId: row.categoryId,
       category: row.category,
-      cells: cells.map((cell) => gridCell(type, row.category, cell, currentMonth)),
+      cells: cells.map((cell) => gridCell(type, row.category, cell, currentMonth, currency)),
       total: aggregate(type, cells, true),
     }
   })
@@ -422,13 +429,18 @@ export interface MonthLine {
   ratio: number
 }
 
-export function remainingText(type: BudgetType, left: number): string {
+export function remainingText(type: BudgetType, left: number, currency: string): string {
   if (Math.abs(left) < 0.005) return 'Sin diferencia'
   const word = isFloor(type) ? (left > 0 ? 'Falta' : 'Sobra') : left > 0 ? 'Queda' : 'Pasado'
-  return `${word} ${whole(left)} €`
+  return `${word} ${whole(left)} ${currencySymbol(currency)}`
 }
 
-function monthLine(type: BudgetType, row: BudgetRow, cell: BudgetCell): MonthLine {
+function monthLine(
+  type: BudgetType,
+  row: BudgetRow,
+  cell: BudgetCell,
+  currency: string,
+): MonthLine {
   const actual = cell.actual
   const spent = actual ?? 0
   const closed = cell.status === 'closed'
@@ -439,7 +451,7 @@ function monthLine(type: BudgetType, row: BudgetRow, cell: BudgetCell): MonthLin
     plan: cell.planned,
     tone: actual === null ? null : deviationTone(type, cell.planned, actual, closed),
     bar: barOf(cell.planned, actual),
-    remaining: remainingText(type, cell.planned - spent),
+    remaining: remainingText(type, cell.planned - spent, currency),
     remainingTone: deviationTone(type, cell.planned, spent, closed),
     editLabel: editLabel(row.category, cell.month),
     ratio: actual === null ? -1 : cell.planned ? actual / cell.planned : 0,
@@ -457,9 +469,10 @@ export function buildMonthList(
   view: BudgetTypeViewModel,
   month: Month,
   currentMonth: number,
+  currency: string,
 ): MonthList {
   const lines = view.rows
-    .map((row) => monthLine(type, row, atMonth(row.cells, month)))
+    .map((row) => monthLine(type, row, atMonth(row.cells, month), currency))
     .sort((a, b) => b.ratio - a.ratio)
   const total = aggregate(
     type,
@@ -474,7 +487,7 @@ export function buildMonthList(
       plan: total.planAll,
       tone: total.tone,
       bar: barOf(total.planAll, total.actual),
-      remaining: remainingText(type, left),
+      remaining: remainingText(type, left, currency),
       remainingTone: total.tone,
     },
   }
@@ -502,6 +515,7 @@ export function planFigures(
   row: BudgetRow,
   drafts: readonly string[],
   currentMonth: number,
+  currency: string,
 ): PlanFigures {
   const plan = ALL_MONTHS.map((month) => {
     const value = parseDraft(atMonth(drafts, month))
@@ -513,17 +527,21 @@ export function planFigures(
   )
   const label = deviationSpan(currentMonth)
   return {
-    planned: formatMoney(plan.reduce((total, value) => total + value, 0)),
-    actual: formatMoney(row.actualTotal),
+    planned: formatMoney(
+      plan.reduce((total, value) => total + value, 0),
+      currency,
+    ),
+    actual: formatMoney(row.actualTotal, currency),
     deviationLabel: label ? `Desvío ${label}` : 'Desvío',
-    deviation: label ? signed(diff) : '—',
+    deviation: label ? signed(diff, currency) : '—',
     tone: label ? deviationTone(type, 0, diff, true) : null,
   }
 }
 
 /** «en curso · real 214,80 €», «real 382,10 €», «sin movimientos». */
-export function planReference(cell: BudgetCell): string {
-  const real = cell.actual === null ? 'sin movimientos' : `real ${formatMoney(cell.actual)}`
+export function planReference(cell: BudgetCell, currency: string): string {
+  const real =
+    cell.actual === null ? 'sin movimientos' : `real ${formatMoney(cell.actual, currency)}`
   return cell.status === 'current' ? `en curso · ${real}` : real
 }
 

@@ -6,6 +6,7 @@ import { parseMoneyInput, round2 } from '../../lib/number'
 import { accountLedgers, bookValue, monthEnd } from '../investment/account-ledger'
 import { buildRecordedValues } from '../investment/positions'
 import { accountValuesAt } from '../investment/calculations'
+import { baseCurrencyOf } from '../investment/exchange-rates'
 import { todayAccountsAt, type InvestmentToday } from '../investment/investment-today'
 import { hasSnapshotBalances, snapshotsByMonth, wealthSnapshotOf } from '../../lib/wealth-snapshots'
 import type { AccountKind, State } from '../../scripts/types'
@@ -53,6 +54,8 @@ export interface WealthHistoryRow {
 }
 
 export interface WealthViewModel {
+  /** The base currency every value is in. */
+  currency: string
   groups: SnapshotGroupViewModel[]
   months: WealthMonthViewModel[]
   history: { months: Month[]; rows: WealthHistoryRow[] }
@@ -115,7 +118,7 @@ export function buildWealthViewModel(
   const valuesAt = accountValuesAt(ledgers, today)
   // The calculated balance of the month leaves its own snapshot out: it is what
   // the month reads once that snapshot is removed.
-  const recorded = buildRecordedValues({ ...state, year }, month, ledgers)
+  const recorded = buildRecordedValues({ ...state, year }, month, ledgers, today?.fxRates)
   const calculated = (id: string) => {
     const at = monthEnd(year, month)
     const ledger = ledgers.get(id)
@@ -172,5 +175,10 @@ export function buildWealthViewModel(
   }
   rows.push({ key: 'total', kind: 'total', label: 'Total', values: total.map(round2) })
 
-  return { groups, months, history: { months: historyMonths, rows } }
+  return {
+    currency: baseCurrencyOf(state),
+    groups,
+    months,
+    history: { months: historyMonths, rows },
+  }
 }
