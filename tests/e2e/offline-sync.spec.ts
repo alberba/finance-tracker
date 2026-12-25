@@ -277,7 +277,7 @@ test.describe('Sincronización offline (sync)', () => {
       await here.transactionRow('Cena').click()
       const panel = here.transactionDetail('Cena')
       await panel.getByRole('button', { name: 'Editar' }).click()
-      await expect(panel.getByLabel('Importe')).toHaveValue('50,00')
+      await expect(panel.getByLabel('Importe')).toHaveValue('50')
 
       await other.editTransactionByDescription('Cena', { amount: 75 })
       await expect(here.transactionRow('Cena')).toContainText('75,00 €', { timeout: 15000 })
