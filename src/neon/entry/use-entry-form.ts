@@ -6,7 +6,7 @@ import { useToday } from '../../composables/useToday'
 import { formatMonthName, formatShortDate, formatWeekdayDate } from '../../lib/format'
 import { monthFromDate } from '../../lib/month'
 import { toUnitPriceDecimal } from '../../lib/money'
-import { formatDecimalInput, parseDecimal, parseMoneyInput } from '../../lib/number'
+import { formatDecimalInput, parseDecimal, parseMoneyInput, parseUnitPrice } from '../../lib/number'
 import { categoryNameOf } from '../../lib/categories'
 import { computeInvestmentMovement } from '../../scripts/investment-movements'
 import type { InvestmentSide, PendingMovement, TransactionType } from '../../scripts/types'
@@ -236,7 +236,7 @@ export function useEntryForm(hooks: EntryFormHooks) {
       side: form.side,
       symbol: '',
       units: parseDecimal(form.units) || 0,
-      unitPrice: parseDecimal(form.unitPrice) || 0,
+      unitPrice: parseUnitPrice(form.unitPrice) || 0,
       fee: parseMoneyInput(form.fee) || 0,
     })
     return Math.abs(operation.signedAmount)
@@ -455,6 +455,8 @@ export function useEntryForm(hooks: EntryFormHooks) {
 
   /** The amount as the store keeps it (no thousands dots) from a whole one, typed or pasted. */
   function fromShown(shown: string): string {
+    if (/^[1-9]\d{0,2}(?:,\d{3})+\.\d+$/.test(shown))
+      return shown.replaceAll(',', '').replace('.', ',')
     return /^[1-9]\d{0,2}(?:\.\d{3})+(?:,\d*)?$/.test(shown)
       ? shown.replaceAll('.', '')
       : shown.replace('.', ',')
@@ -524,7 +526,7 @@ export function useEntryForm(hooks: EntryFormHooks) {
     if (!form.description.trim()) return ['description', 'Escribe una descripción.']
     if (!isTradeType.value) return parseMoneyInput(form.amount) > 0 ? null : ['amount', NO_AMOUNT]
     if (!(parseDecimal(form.units) > 0)) return ['units', 'Indica los títulos.']
-    if (!(parseDecimal(form.unitPrice) > 0)) return ['unitPrice', 'Indica el precio.']
+    if (!(parseUnitPrice(form.unitPrice) > 0)) return ['unitPrice', 'Indica el precio.']
     return null
   }
 
@@ -549,7 +551,7 @@ export function useEntryForm(hooks: EntryFormHooks) {
       instrumentId: edited.instrumentId,
       side: edited.side,
       units: parseDecimal(edited.units) || 0,
-      unitPrice: parseDecimal(edited.unitPrice) || 0,
+      unitPrice: parseUnitPrice(edited.unitPrice) || 0,
       fee: parseMoneyInput(edited.fee) || 0,
       time: edited.time,
     })
