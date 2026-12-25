@@ -56,14 +56,21 @@ test('revisa el mes categoría a categoría y aplica los cambios', async ({ page
   const rows = section(page).locator('[data-review-category]')
   const head = (index: number) => rows.nth(index).getByRole('button').first()
   await expect(head(0)).toHaveAttribute('aria-expanded', 'true')
-  // The next row opens where this one was: a double tap decides only the one in sight.
   await rows
     .first()
     .getByRole('button', { name: /^Aceptar la sugerencia para/ })
-    .dblclick()
+    .click()
   await expect(head(0)).toHaveAttribute('aria-expanded', 'false')
   await expect(head(0)).not.toContainText('Por revisar')
   await expect(head(1)).toHaveAttribute('aria-expanded', 'true')
+  // Down the list the page scrolls and leaves the next button under the finger: the second tap of
+  // a double tap does not decide it.
+  await rows
+    .nth(1)
+    .getByRole('button', { name: /^Aceptar la sugerencia para/ })
+    .hover()
+  await page.mouse.down({ clickCount: 2 })
+  await page.mouse.up({ clickCount: 2 })
   await expect(head(1)).toContainText('Por revisar')
   await rows
     .nth(1)

@@ -97,7 +97,8 @@ async function advance(category: ReviewCategory): Promise<void> {
 }
 
 function choose(category: ReviewCategory, mode: DecisionMode, event: MouseEvent): void {
-  // The next row opens under the finger: the second tap of a double tap would decide it unseen.
+  // Scrolling to the next row can leave its button under the finger: the second tap of a double
+  // tap would decide it unseen.
   if (event.detail > 1) return
   review.pick(category, mode)
   void advance(category)
