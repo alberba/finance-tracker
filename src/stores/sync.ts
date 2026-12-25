@@ -1926,7 +1926,6 @@ export const useSyncStore = defineStore('sync', () => {
       const linkConflicts: Array<{
         movementId: string
         instrumentId: string
-        generation: number
       }> = []
       let lastDropMessage: string | null = null
       const refused: UnsavedChange[] = []
@@ -2092,7 +2091,6 @@ export const useSyncStore = defineStore('sync', () => {
             linkConflicts.push({
               movementId: entry.publication.movementId,
               instrumentId: entry.publication.instrumentId,
-              generation: entry.publication.generation,
             })
           } else if (entry.automatic) {
             plainAcked.push(entry.seq)
@@ -2479,7 +2477,7 @@ export const useSyncStore = defineStore('sync', () => {
    * never from the patch the conflicted command carried (#489).
    */
   async function recoverLinkCommands(
-    conflicts: ReadonlyArray<{ movementId: string; instrumentId: string; generation: number }>,
+    conflicts: ReadonlyArray<{ movementId: string; instrumentId: string }>,
   ): Promise<void> {
     try {
       await syncNow()
