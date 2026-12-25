@@ -106,19 +106,16 @@ describe('NeonEntrySheet', () => {
     expect(transactions()).toMatchObject([{ amount: 1250 }])
   })
 
-  it.each([
-    '1.250,50\u00a0€',
-    '1,250.50',
-    '−1.250,50 EUR',
-    'US$ 1.250,50',
-    '1.250,50\u00a0CHF',
-  ])('guarda el importe pegado «%s»', async (text) => {
-    const wrapper = await openSheet()
-    await wrapper.get('[name="amount"]').setValue(text)
-    await submit(wrapper)
+  it.each(['1.250,50\u00a0€', '1,250.50', '−1.250,50 EUR', 'US$ 1.250,50', '1.250,50\u00a0CHF'])(
+    'guarda el importe pegado «%s»',
+    async (text) => {
+      const wrapper = await openSheet()
+      await wrapper.get('[name="amount"]').setValue(text)
+      await submit(wrapper)
 
-    expect(transactions()).toMatchObject([{ amount: 1250.5 }])
-  })
+      expect(transactions()).toMatchObject([{ amount: 1250.5 }])
+    },
+  )
 
   it('pegar un texto que no es un importe conserva el que había', async () => {
     const wrapper = await openSheet()
@@ -758,6 +755,7 @@ describe('NeonEntrySheet: teclado del móvil', () => {
     ['1.250,50\u00a0€', '1.250,50', 1250.5],
     ['1,250.50', '1.250,50', 1250.5],
     ['US$ 1.250,50', '1.250,50', 1250.5],
+    ['−US$ 1.250,50', '1.250,50', 1250.5],
     ['1.250,50\u00a0US$', '1.250,50', 1250.5],
   ])('un importe pegado como «%s» se guarda como en el escritorio', async (text, shown, amount) => {
     const wrapper = await openSheet()

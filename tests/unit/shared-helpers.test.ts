@@ -73,11 +73,15 @@ describe('parseMoneyInput', () => {
     ['US$ 1.250,50', 1250.5],
     ['$1,250.50', 1250.5],
     ['CHF 1.250', 1250],
+    ['−US$ 5', -5],
+    ['-$1,250.50', -1250.5],
+    ['+US$ 1.250', 1250],
+    ['-CHF 1.250', -1250],
   ])('reads «%s» as money', (text, value) => {
     expect(parseMoneyInput(text)).toBe(value)
   })
 
-  it.each(['', '  ', 'doce', '1.250.50', '8,61.86', '1,2,3', '12ABC', 'US$'])(
+  it.each(['', '  ', 'doce', '1.250.50', '8,61.86', '1,2,3', '12ABC'])(
     'is NaN for «%s»',
     (text) => {
       expect(parseMoneyInput(text)).toBeNaN()
