@@ -66,7 +66,7 @@ import { registerFinanceTools, type FinanceModelContext } from '../lib/client/we
     // `/reportes` no es una sección: el shell monta la página y ningún menú
     // queda activo. El resto arranca como siempre.
     if (isReportsPath(window.location.pathname)) {
-      uiStore.setPage('reports')
+      shellNavigation.openReports()
     } else {
       uiStore.setPage('section')
       shellNavigation.switchSection(ui.activeSection, {

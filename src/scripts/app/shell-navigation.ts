@@ -50,15 +50,20 @@ export function setupShellNavigation(deps: DashboardNavigationDeps) {
 
     window.addEventListener('popstate', () => {
       if (isReportsPath(window.location.pathname)) {
-        uiStore.setPage('reports')
-        document.title = pageTitle('reports')
-        clearActiveNavigation()
+        openReports()
         return
       }
       uiStore.setPage('section')
       const sectionId = getSectionFromPath(window.location.pathname)
       switchSection(sectionId, { updateHistory: false })
     })
+  }
+
+  /** The page may come from the stored copy of `/`, with its title and its menu. */
+  function openReports() {
+    uiStore.setPage('reports')
+    document.title = pageTitle('reports')
+    clearActiveNavigation()
   }
 
   /** Quita la marca de la sección activa: en `/reportes` no hay ninguna. */
@@ -118,6 +123,7 @@ export function setupShellNavigation(deps: DashboardNavigationDeps) {
 
   return {
     bindNavigationEvents,
+    openReports,
     switchSection,
     getSectionFromPath,
   }
