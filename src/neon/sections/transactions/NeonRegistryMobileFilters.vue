@@ -2,6 +2,7 @@
 import { computed, ref, useTemplateRef } from 'vue'
 
 import { categoryNameOf } from '../../../lib/categories'
+import { recoverFocus } from '../../../lib/client/focus'
 import { formatDayMonth } from '../../../lib/format'
 import { useFinancialStateStore } from '../../../stores/financial-state'
 import NeonButton from '../../ui/NeonButton.vue'
@@ -44,7 +45,7 @@ const amountActive = computed(() => Boolean(extra.value.min.trim() || extra.valu
 interface ActiveFilter {
   key: string
   label: string
-  clear: () => void
+  clear: () => Promise<void>
 }
 
 const active = computed<ActiveFilter[]>(() => {
@@ -85,6 +86,10 @@ const active = computed<ActiveFilter[]>(() => {
     })
   return list
 })
+async function takeOff(filter: ActiveFilter): Promise<void> {
+  await filter.clear()
+  recoverFocus()
+}
 // Neither is set in the sheet, so the button's count leaves them out.
 const sheetCount = computed(
   () => active.value.filter(({ key }) => key !== 'search' && key !== 'only').length,
@@ -142,7 +147,7 @@ const labelClass = 'text-muted text-label tracking-label font-extrabold uppercas
       :class="chipClass"
       aria-pressed="true"
       :aria-label="`Quitar filtro: ${item.label}`"
-      @click="item.clear()"
+      @click="takeOff(item)"
     >
       <span class="max-w-[16rem] truncate">{{ item.label }}</span>
       <svg

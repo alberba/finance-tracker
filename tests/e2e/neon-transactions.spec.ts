@@ -87,6 +87,28 @@ test.describe('Movimientos', () => {
     await expect(row(page, 'e2e-filtro-ingreso')).toBeVisible()
   })
 
+  test('al quitar un filtro con el teclado, el foco pasa al buscador', async ({
+    page,
+    tracker,
+  }) => {
+    await addMovements(page, tracker, [
+      { id: 'e2e-foco', type: 'expense', amount: 30, date: '2026-03-11' },
+    ])
+
+    await tracker.transactionSearch.fill('e2e-foco')
+    await section(page).getByRole('button', { name: 'Limpiar', exact: true }).press('Enter')
+    await expect(tracker.transactionSearch).toHaveValue('')
+    await expect(tracker.transactionSearch).toBeFocused()
+
+    await section(page)
+      .getByRole('button', { name: /^Comida: .* movimientos/ })
+      .click()
+    await section(page).getByRole('button', { name: 'Categoría: Comida' }).press('Enter')
+    await section(page).getByRole('button', { name: 'Quitar categoría' }).press('Enter')
+    await expect(section(page).getByRole('button', { name: 'Categoría: Comida' })).toHaveCount(0)
+    await expect(tracker.transactionSearch).toBeFocused()
+  })
+
   test('con la app abierta en Nochevieja, un gasto del 1 de enero sale en la lista', async ({
     page,
     tracker,
