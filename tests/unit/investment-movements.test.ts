@@ -42,6 +42,12 @@ describe('investment-movements helpers', () => {
     expect(computed).toMatchObject({ normalizedUnitPrice: 200, normalizedFee: 1 })
   })
 
+  it('el medio céntimo de títulos × precio sube, como en el bróker', () => {
+    const operation = { side: 'buy', symbol: 'VWCE', units: 0.1, unitPrice: 41.05, fee: 0 } as const
+
+    expect(computeInvestmentMovement(operation).signedAmount).toBe(4.11)
+  })
+
   it('conserva un precio unitario de 0,00001234 y calcula el importe en céntimos', () => {
     const computed = computeInvestmentMovement({
       side: 'buy',

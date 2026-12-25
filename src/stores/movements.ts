@@ -31,6 +31,7 @@ import {
   readExchangeInput,
   type ExchangeInput,
 } from '../domain/investment/operation-exchange'
+import type { OperationExchange } from '../lib/operation'
 import { unitShortfall, type UnitShortfall } from '../domain/investment/unit-shortfall'
 import {
   accountingYear,
@@ -45,6 +46,7 @@ import {
   isTransactionType,
   type BudgetType,
   type Category,
+  type InvestmentSide,
   type Transaction,
   type TransactionType,
   type Subscription,
@@ -60,6 +62,7 @@ import {
   buildInvestmentDescription,
   computeInvestmentMovement,
   normalizeInvestmentSide,
+  type InvestmentComputedFields,
 } from '../scripts/investment-movements'
 import {
   isValidISODate,
@@ -173,6 +176,27 @@ function keepsOperation(
     parseDecimal(edited.units) === Number(existing.units) &&
     parseUnitPrice(edited.unitPrice) === Number(existing.unitPrice) &&
     parseMoneyInput(edited.fee) === round2(existing.fee)
+  )
+}
+
+/** Whether an edit leaves the figures as they were: then the saved amount is not worked out again. */
+function sameOperation(
+  existing: Transaction,
+  edited: Pick<
+    InvestmentComputedFields,
+    'normalizedUnits' | 'normalizedUnitPrice' | 'normalizedFee'
+  > & { side: InvestmentSide; exchange?: OperationExchange },
+  baseCurrency: string,
+): boolean {
+  return (
+    isTrade(existing.type) &&
+    (existing.movementCurrency ?? baseCurrency) === baseCurrency &&
+    existing.side === edited.side &&
+    existing.units === edited.normalizedUnits &&
+    existing.unitPrice === edited.normalizedUnitPrice &&
+    (existing.fee ?? 0) === edited.normalizedFee &&
+    existing.exchange?.currency === edited.exchange?.currency &&
+    existing.exchange?.rate === edited.exchange?.rate
   )
 }
 
@@ -501,6 +525,7 @@ export const useMovementsStore = defineStore('movements', () => {
             fee: parseMoneyInput(editedOperation.fee),
             currency: exchange?.currency ?? baseCurrency,
             exchangeRate: exchange?.rate,
+            amountCurrency: baseCurrency,
           })
           const invalidOperation =
             computed.normalizedUnits <= 0 ||
@@ -514,7 +539,9 @@ export const useMovementsStore = defineStore('movements', () => {
                 units: computed.normalizedUnits,
                 unitPrice: computed.normalizedUnitPrice,
                 fee: side === 'opening' ? 0 : computed.normalizedFee,
-                amount: computed.signedAmount,
+                amount: sameOperation(existing, { side, ...computed, exchange }, baseCurrency)
+                  ? existing.amount
+                  : computed.signedAmount,
                 description: computed.description,
               }
         })()

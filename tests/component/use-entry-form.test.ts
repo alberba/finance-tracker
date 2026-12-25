@@ -203,6 +203,16 @@ describe('useEntryForm save dispatch', () => {
     return entry
   }
 
+  it('la calculadora sube el medio céntimo de una multiplicación', () => {
+    const { form, operate, settleCalc } = typeDinner()
+    form.amount = '0,15'
+    operate('×')
+    form.amount = '1,5'
+    settleCalc()
+
+    expect(form.amount).toBe('0,23')
+  })
+
   it('«Guardar y añadir otro» vacía al pulsar y, si no se guarda, devuelve lo escrito', async () => {
     const { form, save } = typeDinner()
     form.type = 'saving'

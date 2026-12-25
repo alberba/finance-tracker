@@ -1,6 +1,6 @@
-import { parseFloatSafe, round2 } from './utils'
+import { parseFloatSafe } from './utils'
 import { isInvestmentSide, type InvestmentSide } from './types'
-import { minorUnitExponent, roundUnitPrice } from '../lib/money'
+import { exactProduct, roundMoney, roundUnitPrice } from '../lib/money'
 
 export interface InvestmentDraftInput {
   side: InvestmentSide
@@ -12,6 +12,8 @@ export interface InvestmentDraftInput {
   currency?: string
   /** What one unit of the price's currency is worth in the amount's (#694); 1 when it is the same. */
   exchangeRate?: number
+  /** The currency of the amount; without it, the one of the price. */
+  amountCurrency?: string
 }
 
 export interface InvestmentComputedFields {
@@ -28,18 +30,18 @@ export function computeInvestmentMovement(input: InvestmentDraftInput): Investme
   const normalizedSymbol = normalizeInvestmentSymbol(input.symbol)
   const normalizedUnits = normalizeNonNegative(input.units, 8)
   const normalizedUnitPrice = normalizeNonNegativeUnitPrice(input.unitPrice)
-  const normalizedFee = normalizeNonNegative(
-    input.fee,
-    Math.min(2, minorUnitExponent(input.currency ?? 'EUR')),
+  const currency = input.currency ?? 'EUR'
+  const normalizedFee = Math.max(0, roundMoney(parseFloatSafe(input.fee, 0), currency))
+  const ownAmount = exactProduct(normalizedUnits, normalizedUnitPrice).plus(
+    input.side === 'sell' ? -normalizedFee : normalizedFee,
   )
-  const grossAmount = round2(
-    (normalizedUnits * normalizedUnitPrice +
-      (input.side === 'sell' ? -normalizedFee : normalizedFee)) *
-      (input.exchangeRate ?? 1),
+  const grossAmount = roundMoney(
+    exactProduct(ownAmount, input.exchangeRate ?? 1),
+    input.amountCurrency ?? currency,
   )
   // Apertura (#622): títulos ya tenidos —coste en el precio, ni un euro sale.
   const signedAmount =
-    input.side === 'opening' ? 0 : input.side === 'sell' ? round2(-grossAmount) : grossAmount
+    input.side === 'opening' ? 0 : input.side === 'sell' ? -grossAmount : grossAmount
 
   return {
     normalizedSymbol,

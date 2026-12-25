@@ -10,7 +10,7 @@ import {
   currencySymbol as symbolOf,
 } from '../../lib/format'
 import { monthFromDate } from '../../lib/month'
-import { toUnitPriceDecimal } from '../../lib/money'
+import { exactProduct, roundMoney, toUnitPriceDecimal } from '../../lib/money'
 import { formatDecimalInput, parseDecimal, parseMoneyInput, parseUnitPrice } from '../../lib/number'
 import { categoryNameOf } from '../../lib/categories'
 import { computeInvestmentMovement } from '../../scripts/investment-movements'
@@ -19,6 +19,7 @@ import { monthFromISO, todayISO } from '../../scripts/utils'
 import { useFinancialStateStore } from '../../stores/financial-state'
 import { useMovementsStore, type NewTransactionInput } from '../../stores/movements'
 import { useRecurringStore } from '../../stores/recurring'
+import { baseCurrencyOf } from '../../domain/investment/exchange-rates'
 import { carriesDestination, isTrade } from '../../domain/transactions/movement-types'
 import { categoryIcon } from '../ui/category-icons'
 import { ENTRY_TYPES, keepUntouchedDated, nextAccountingMonth } from './entry-types'
@@ -144,10 +145,11 @@ export function useEntryForm(hooks: EntryFormHooks) {
     const right = parseMoneyInput(form.amount)
     if (term.op === '+') return left + right
     if (term.op === '−') return left - right
-    if (term.op === '×') return left * right
+    if (term.op === '×') return exactProduct(left, right).toNumber()
     return left / right
   })
-  const currencySymbol = computed(() => symbolOf(financialStateStore.currency || 'EUR'))
+  const currency = computed(() => baseCurrencyOf(financialStateStore.state))
+  const currencySymbol = computed(() => symbolOf(currency.value))
   /** What the pending operation comes to, as money («115», «36,50», «−5»). */
   const calcResultShown = computed(() => {
     const result = calcResult.value
@@ -158,7 +160,7 @@ export function useEntryForm(hooks: EntryFormHooks) {
   })
   /** A result as money: two decimals, or none when it is whole («70», «36,50»). */
   function moneyText(value: number): string {
-    return value.toFixed(2).replace('.', ',').replace(/,00$/, '')
+    return roundMoney(value, currency.value).toFixed(2).replace('.', ',').replace(/,00$/, '')
   }
 
   function operate(op: CalcOp): void {
@@ -241,6 +243,7 @@ export function useEntryForm(hooks: EntryFormHooks) {
       units: parseDecimal(form.units) || 0,
       unitPrice: parseUnitPrice(form.unitPrice) || 0,
       fee: parseMoneyInput(form.fee) || 0,
+      currency: currency.value,
     })
     return Math.abs(operation.signedAmount)
   })
