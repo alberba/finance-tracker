@@ -9,6 +9,7 @@
 
 import { round8 } from '../../lib/number'
 import type { CloseParts } from '../../lib/wealth-snapshots'
+import { ACCOUNT_START } from './account-ledger'
 
 /** An investment movement as the account's money sees it. */
 export interface AccountMove {
@@ -149,9 +150,8 @@ export function unquotedValues({
   const later = (id: string) => parts !== undefined && !(id in parts.holdings) && !before.has(id)
   const costs = valuesAtCost({ startingCash, moves, unquoted }).byInstrument
   // What had a value keeps it: the rest is shared between what had none.
-  const held = new Map(
-    [...costOfHeld(moves, close.at)].filter(([id]) => !later(id) && partOf(id) === null),
-  )
+  const heldAtClose = costOfHeld(moves, close.at)
+  const held = new Map([...heldAtClose].filter(([id]) => !later(id) && partOf(id) === null))
   // What was written down later was in the close with no name: nobody knows how much of the
   // money with no instrument it was.
   const unnamed = parts !== undefined && [...held.keys()].some((id) => !(id in parts.holdings))
@@ -165,8 +165,8 @@ export function unquotedValues({
         .filter((move) => move.instrumentId === instrumentId && counts(move.at))
         .map((move) => move.amount),
     )
-  const otherCost =
-    parts && other !== null ? 0 : Math.max(0, startingCash + flows(null, (at) => at <= close.at))
+  const uninstrumentedCost = Math.max(0, startingCash + flows(null, (at) => at <= close.at))
+  const otherCost = parts && other !== null ? 0 : uninstrumentedCost
   const totalCost = sum(held.values()) + otherCost
   // With nothing to go by, the close belongs to whatever was held, in equal parts.
   const shareOf = (id: string) =>
@@ -180,6 +180,19 @@ export function unquotedValues({
     const hadOther = other !== undefined || !Object.keys(parts.holdings).length
     return hadOther ? Math.max(0, (other ?? 0) + difference) : 0
   }
+  // An opening written down after the close was in its money with no instrument: only what was
+  // put in without one stays there, and the rest is what the account began with.
+  const started = new Map(
+    [...costOfHeld(moves, ACCOUNT_START)].filter(([id]) => heldAtClose.has(id)),
+  )
+  const startCost = sum(started.values())
+  const otherValue = otherAtClose()
+  const openedLater =
+    parts && !parts.opened && typeof other === 'number' && startCost > 0
+      ? Math.max(0, otherValue - uninstrumentedCost)
+      : 0
+  const openedValue = (id: string) =>
+    startCost > 0 ? (openedLater * (started.get(id) ?? 0)) / startCost : 0
   const valueOf = (instrumentId: string | null, value: number) =>
     Math.max(0, value + flows(instrumentId, (at) => at > close.at))
 
@@ -187,12 +200,16 @@ export function unquotedValues({
     byInstrument: new Map(
       unquoted.map((id) => [
         id,
-        later(id) ? (costs.get(id) ?? 0) : valueOf(id, partOf(id) ?? left * shareOf(id)),
+        later(id)
+          ? (costs.get(id) ?? 0)
+          : valueOf(id, (partOf(id) ?? left * shareOf(id)) + openedValue(id)),
       ]),
     ),
     other: valueOf(
       null,
-      otherAtClose() + soldUnwritten(moves, close.at, (id) => !unquoted.includes(id) || later(id)),
+      otherValue -
+        openedLater +
+        soldUnwritten(moves, close.at, (id) => !unquoted.includes(id) || later(id)),
     ),
   }
 }

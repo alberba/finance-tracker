@@ -956,10 +956,65 @@ describe('un cierre que guarda qué tenía la cuenta', () => {
     expect(febClosed(5000, { holdings: {}, other: 5000 }, moves, 5000)).toBe(4700)
   })
 
-  it('si nada puede quedarse el resto, va al dinero sin instrumento', () => {
-    const parts = { holdings: { old: null }, other: 1000 }
+  describe('una apertura escrita después de cerrar', () => {
+    const bought = trade('e1', '2026-02-10', 'etf', 10, 100)
+    const opened = (id: string, units = 25) => trade('a1', '2026-01-01', id, units, 200, 'opening')
+    /** Cierra febrero con lo propuesto y después escribe `late`. */
+    const openedLate = (
+      transactions: Transaction[],
+      balance: number,
+      earlier: State['wealthSnapshots'],
+      late: Transaction,
+    ) => {
+      const at = (moves: Transaction[], wealthSnapshots: State['wealthSnapshots']) => {
+        const state = mixed({ etf: 200 }, { transactions: moves, wealthSnapshots })
+        state.accounts.find(({ id }) => id === 'broker')!.openingBalance = balance
+        return state
+      }
+      const [{ value, parts }] = buildCloseProposals(at(transactions, earlier), 2, {
+        unitPrices: { etf: { amount: 200, doubtful: false } },
+      })
+      const closes = [...earlier, { ...close(2, value!), parts: { broker: parts } }]
+      return brokerToday(at([...transactions, late], closes))
+    }
+    const january = { ...close(1, 5000), parts: { broker: { holdings: {}, other: 5000 } } }
 
-    expect(febClosed(3000, parts, [trade('e1', '2026-03-05', 'etf', 1, 200)], 0)).toBe(3200)
+    it.each([
+      ['con saldo inicial', [bought], 5000, [], opened('etf'), 7000],
+      ['con un cierre anterior', [bought], 0, [close(1, 5000)], opened('etf'), 7000],
+      ['con dos cierres con partes', [bought], 5000, [january], opened('etf'), 7000],
+      ['junto a algo sin precio', [planInFebruary, bought], 5000, [], opened('etf'), 8000],
+      ['de lo que no tiene precio', [planInFebruary, bought], 5000, [], opened('plan'), 8000],
+    ])(
+      'de algo que el cierre ya nombra sale de su dinero sin instrumento: %s',
+      (_, transactions, balance, earlier, late, value) => {
+        expect(openedLate(transactions, balance, earlier, late).value).toBe(value)
+      },
+    )
+
+    const deposit: Transaction = {
+      ...trade('d1', '2026-02-03', '', 0, 0),
+      amount: 500,
+      side: undefined,
+      units: undefined,
+      unitPrice: undefined,
+      instrumentId: undefined,
+    }
+
+    it('no se lleva lo aportado sin instrumento', () => {
+      const today = openedLate([bought, deposit], 5000, [], opened('etf'))
+
+      expect({ value: today.value, other: today.other.value }).toEqual({ value: 7500, other: 500 })
+    })
+
+    it('si la cuenta ya tenía otra, deja el dinero sin instrumento como estaba', () => {
+      const first = { ...opened('etf', 10), id: 'a0' }
+      const parts = { holdings: { etf: 2000 }, other: 1000, opened: true as const }
+      const earlier = [{ ...close(1, 3000), parts: { broker: parts } }]
+      const today = openedLate([first], 2000, earlier, opened('etf', 5))
+
+      expect({ value: today.value, other: today.other.value }).toEqual({ value: 4000, other: 1000 })
+    })
   })
 
   it('sin ningún precio, el dinero sin instrumento queda sin valor conocido', () => {

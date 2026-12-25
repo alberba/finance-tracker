@@ -491,6 +491,12 @@ function recordedValues(
   }
 }
 
+interface AccountAtMarket extends AccountToday {
+  leftOut: number
+  /** Whether positions explain what it began with. */
+  opened: boolean
+}
+
 interface MarketReadingOptions extends Pick<PositionOptions, 'accountId' | 'fxRates' | 'ledgers'> {
   /**
    * To close the month: the only prices to use, instead of the quotes; an instrument
@@ -510,7 +516,7 @@ function accountsAtMarket(
   state: State,
   month: Month,
   options: MarketReadingOptions,
-): Map<string, AccountToday & { leftOut: number }> {
+): Map<string, AccountAtMarket> {
   const baseCurrency = baseCurrencyOf(state)
   const at = monthEnd(state.year, month)
   const context = { instruments: instrumentsById(state), baseCurrency, fxRates: options.fxRates }
@@ -525,7 +531,7 @@ function accountsAtMarket(
           options.fxRates,
         )
   const quoted = quotedInstruments(state)
-  const result = new Map<string, AccountToday & { leftOut: number }>()
+  const result = new Map<string, AccountAtMarket>()
 
   for (const [accountId, ledger] of investmentLedgers(options.ledgers ?? accountLedgers(state))) {
     if (options.accountId !== undefined && accountId !== options.accountId) continue
@@ -573,6 +579,7 @@ function accountsAtMarket(
       positions: weighted(positions),
       other: { accountId, invested: round2(otherInvested), value: round2(rest.other) },
       leftOut: recorded?.leftOut ?? 0,
+      opened: moves.some((move) => move.at === ACCOUNT_START && move.instrumentId !== null),
     })
   }
   return result
@@ -807,7 +814,7 @@ export function buildCloseProposals(
     return reasons.length ? reasons : [{ kind: 'untitled-balance' }]
   }
   return [...accounts].map(([accountId, account]) => {
-    const { positions, quoted, leftOut } = account
+    const { positions, quoted, leftOut, opened } = account
     const other = listUninstrumented([account]).length > 0
     const complete =
       !other && positions.every((position) => !unconfirmed(position) && !splitSince(position))
@@ -831,6 +838,7 @@ export function buildCloseProposals(
         ...(account.other.value > 0
           ? { other: status === 'unpriced' ? null : account.other.value }
           : {}),
+        ...(opened ? { opened } : {}),
       },
       instrumentIds: positions.map((position) => position.instrumentId),
       reasons: status === 'partial' || status === 'unpriced' ? reasonsOf(accountId, positions) : [],

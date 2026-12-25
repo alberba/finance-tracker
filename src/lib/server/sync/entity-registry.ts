@@ -1866,7 +1866,11 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
             accountId: 'contract-seed-investment',
             balance: 2500.75,
             currency: 'EUR',
-            parts: { holdings: { 'contract-catalog-instrument': 1500.5 }, other: 1000.25 },
+            parts: {
+              holdings: { 'contract-catalog-instrument': 1500.5 },
+              other: 1000.25,
+              opened: true,
+            },
           },
         ],
       },
@@ -1881,7 +1885,11 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
             accountId: 'contract-seed-investment',
             balance: 2500.75,
             currency: 'EUR',
-            parts: { holdings: { 'contract-catalog-instrument': 1500.5 }, other: 1000.25 },
+            parts: {
+              holdings: { 'contract-catalog-instrument': 1500.5 },
+              other: 1000.25,
+              opened: true,
+            },
           },
         ],
       },
@@ -1897,6 +1905,7 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
           'contract-seed-investment': {
             holdings: { 'contract-catalog-instrument': 1500.5 },
             other: 1000.25,
+            opened: true,
           },
         },
       },

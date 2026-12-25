@@ -204,6 +204,7 @@ const partValue = Schema.NullOr(finite.check(Schema.isGreaterThanOrEqualTo(0)))
 const closePartsValue = Schema.Struct({
   holdings: Schema.Record(Schema.String, partValue).check(Schema.isMaxProperties(1000)),
   other: Schema.optional(partValue),
+  opened: Schema.optional(Schema.Literal(true)),
 })
 const closeParts = Schema.optional(Schema.NullOr(closePartsValue))
 export const decodeCloseParts = Schema.decodeUnknownOption(closePartsValue)
