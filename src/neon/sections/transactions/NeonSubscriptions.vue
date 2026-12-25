@@ -182,11 +182,15 @@ async function submit(): Promise<void> {
   const edited = keepUntouched(typed, formOf(subscription), formOf(current ?? subscription), [
     ['frequency', 'nextChargeDate'],
   ])
-  const updated = await movementsStore.updateSubscription(subscription.id, {
-    ...edited,
-    amount: parsedAmount(edited.amount),
-    categoryId: edited.categoryId || null,
-  })
+  const updated = await movementsStore.updateSubscription(
+    subscription.id,
+    {
+      ...edited,
+      amount: parsedAmount(edited.amount),
+      categoryId: edited.categoryId || null,
+    },
+    subscription,
+  )
   if (!updated) return
   refreshSelected(subscription.id)
   mode.value = 'view'

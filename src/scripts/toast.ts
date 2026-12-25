@@ -4,6 +4,13 @@ const TOAST_MS_PER_CHARACTER = 70
 
 let toastTimer: ReturnType<typeof setTimeout> | undefined
 
+/** Takes `message` off the screen before its time, unless another one has replaced it. */
+export function hideToast(message: string): void {
+  if (typeof document === 'undefined') return
+  const toast = document.getElementById('toast')
+  if (toast?.textContent === message) delete toast.dataset.visible
+}
+
 /**
  * Shows a short message in the shell's `#toast` (inverted surface, bottom right on
  * desktop, above the bottom bar on mobile). One toast at a time: a new

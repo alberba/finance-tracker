@@ -249,6 +249,72 @@ test.describe('Sincronización offline (sync)', () => {
     }
   })
 
+  test('editar lo que otro dispositivo acaba de borrar deja solo el aviso de que no se ha guardado', async ({
+    browser,
+  }) => {
+    const email = uniqueEmail('removed')
+    const context = await browser.newContext()
+    try {
+      const { tracker, page } = await provisionUser(context, email)
+      const otherDevice = async (command: Record<string, unknown>) => {
+        const response = await context.request.post('/api/sync', {
+          headers: await syncTestHeaders(context.request, email),
+          data: { commands: [{ commandId: randomUUID(), ...command }] },
+        })
+        expect((await response.json()).results[0].status).toBe('applied')
+      }
+      const accountId = randomUUID()
+      const id = randomUUID()
+      const currency = 'EUR'
+      await otherDevice({
+        action: 'create',
+        entityType: 'account',
+        data: { id: accountId, name: 'Compartida', kind: 'cash', currency, openingBalance: 0 },
+      })
+      const description = 'Borrado a la vez'
+      await otherDevice({
+        action: 'create',
+        entityType: 'transaction',
+        data: {
+          id,
+          accountId,
+          type: 'expense',
+          date: '2026-02-05',
+          description,
+          amount: 20,
+          currency,
+        },
+      })
+      await tracker.reload()
+      await waitForSynced(page)
+
+      // This device does not hear of the deletion until its edit is saved.
+      let hear = () => {}
+      const edited = new Promise<void>((resolve) => (hear = resolve))
+      await page.route('**/api/changes*', async (route) => {
+        await edited
+        await route.continue()
+      })
+      await otherDevice({
+        action: 'remove',
+        entityType: 'transaction',
+        entityId: id,
+        baseVersion: 1,
+      })
+      await tracker.editTransactionByDescription(description, { amount: 30 })
+      await expect(tracker.toast).toHaveText('Movimiento actualizado.')
+      hear()
+
+      await expect(
+        page.getByRole('status').filter({ hasText: 'No se ha guardado un cambio' }),
+      ).toBeVisible()
+      // Read once: waiting would let the toast go away by itself.
+      expect(await tracker.toast.getAttribute('data-visible')).toBeNull()
+    } finally {
+      await context.close()
+    }
+  })
+
   test('un movimiento guardado en el móvil aparece en el ordenador abierto sin recargar', async ({
     browser,
   }) => {

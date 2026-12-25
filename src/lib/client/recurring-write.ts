@@ -352,12 +352,15 @@ export function resumePendingConfirmations(
       // still report the pending row open (its update was the rejected step),
       // and reopening it locally would offer a second confirmation. The
       // reservation remains either way.
-      if (options.downloaded && refusedForItsDate(view, decision)) {
+      const occurrenceId = options.downloaded ? yield* occurrenceToRetry(view, decision) : null
+      if (occurrenceId) {
+        const previous = { occurrenceId: decision.pendingId }
         // Its edit is an old one: if another device fulfilled the occurrence since, that stands.
-        decision = { ...decision, adoptedEditApplied: true }
+        decision = { ...decision, pendingId: occurrenceId, adoptedEditApplied: true }
         yield* syncStore.adoptIntentResolutionEffect({
           intentId: view.intent.id,
-          resolution: { occurrenceId: decision.pendingId, transactionId: null },
+          resolution: { occurrenceId, transactionId: null },
+          previous,
           payload: { adoptedEditApplied: true },
         })
         yield* syncStore.retryIntentEffect(view.intent.id)
@@ -1278,6 +1281,30 @@ function refusedForItsDate(view: DurableIntentView, decision: StoredDecision): b
 }
 
 /**
+ * The occurrence a stuck confirmation is sent to again without being asked to, if any. Besides
+ * `refusedForItsDate`, the one a restored backup made anew: the server says then whether the
+ * movement is gone too (`closeIfUndone`). It is asked once.
+ */
+function occurrenceToRetry(
+  view: DurableIntentView,
+  decision: StoredDecision,
+): Effect.Effect<string | null, IntentionError, ClientRuntimeServices> {
+  return Effect.gen(function* () {
+    if (refusedForItsDate(view, decision)) return decision.pendingId
+    if (stepOf(view, MOVEMENT_STEP)?.state !== 'confirmed' || !needsExplicitRetry(view)) return null
+    if (decision.adoptedEditApplied) return null
+    const syncStore = useSyncStore()
+    if (yield* syncStore.serverTransactionEffect(decision.transaction.id)) return null
+    const occurrence = yield* syncStore.serverPendingMovementEffect(
+      decision.pendingId,
+      decision.ruleId,
+      decision.originalOccurrenceDate,
+    )
+    return occurrence?.id ?? null
+  })
+}
+
+/**
  * Forgets a half-done confirmation that another device left without object: it removed the
  * movement, or removed or skipped the occurrence. What the server holds is shown instead.
  */
@@ -1296,10 +1323,13 @@ function closeIfUndone(
       decision.ruleId,
       decision.originalOccurrenceDate,
     )
-    // Without a seen version the occurrence may not have reached the server yet.
+    // Without a seen version the occurrence may not have reached the server yet, unless a restored
+    // backup took its rule and the movement as well.
     const occurrenceGone = occurrence
       ? occurrence.status === 'skipped' || occurrence.status === 'cancelled'
-      : decision.pendingVersion !== undefined
+      : decision.pendingVersion !== undefined ||
+        (syncStore.confirmedRuleVersion(decision.ruleId) === undefined &&
+          !(yield* syncStore.serverTransactionEffect(decision.transaction.id)))
     // Only the server's refusal proves the movement gone: right after sending it, this device's
     // copy does not have it either, and reopening the occurrence then would allow a second one.
     const movementGone = view.intent.failure === MOVEMENT_GONE_MESSAGE
