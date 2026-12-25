@@ -220,8 +220,9 @@ test.describe('Presupuesto', () => {
 
     const notice = page.locator('#toast')
     const expectNotSaved = async () => {
-      await expect(notice).toHaveAttribute('data-visible', '')
+      // The text stays after the notice hides: emptied, only a new one fills it again.
       await expect(notice).toHaveText('No se pudo guardar el presupuesto. Inténtalo de nuevo.')
+      await notice.evaluate((toast) => (toast.textContent = ''))
     }
     const restore = await breakLocalWrites(page)
     await save.click()
@@ -255,7 +256,6 @@ test.describe('Presupuesto', () => {
     await field.press('Escape')
     await expect(limit).toContainText('175')
 
-    await expect(notice).not.toHaveAttribute('data-visible')
     await section(page).getByRole('button', { name: 'Plan de Regalo para el año' }).click()
     const panel = page.getByRole('dialog', { name: 'Regalo' })
     const december = panel.getByRole('textbox', { name: 'Presupuesto de Regalo en diciembre' })

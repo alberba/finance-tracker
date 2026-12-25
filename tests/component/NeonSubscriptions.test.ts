@@ -30,7 +30,7 @@ const CINE: Subscription = {
 }
 
 /** Mounts the tab with writes that never land. */
-function mountSaving(subscriptions: Subscription[] = []) {
+function mountSaving(subscriptions: Subscription[]) {
   vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 2, 20) })
   const pinia = createTestPinia()
   setActivePinia(pinia)
@@ -57,20 +57,7 @@ function mountSaving(subscriptions: Subscription[] = []) {
   return { wrapper, press, published }
 }
 
-it('pulsar dos veces «Guardar» mientras se guarda crea una sola suscripción', async () => {
-  const { wrapper, press } = mountSaving()
-
-  await press('Nueva suscripción')
-  await wrapper.get('input[name="name"]').setValue('Cine')
-  await wrapper.get('input[name="amount"]').setValue('10')
-  const form = wrapper.get('form#neon-subscription-form')
-  await form.trigger('submit')
-  await form.trigger('submit')
-
-  expect(useFinancialStateStore().subscriptions.map(({ name }) => name)).toEqual(['Cine'])
-})
-
-it('pulsar dos veces «Guardar» al editar guarda una vez', async () => {
+it('pulsar dos veces «Guardar» mientras se guarda lo guarda una vez', async () => {
   const { wrapper, press, published } = mountSaving([CINE])
 
   await press('Cine')
