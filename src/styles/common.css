@@ -42,7 +42,9 @@
     *::after {
       animation-duration: 0.01ms;
       animation-iteration-count: 1;
-      transition-duration: 0.01ms;
+      /* Any duration, however short, animates every property: a script that sets a size and
+         measures would read the old one. */
+      transition-property: none;
       scroll-behavior: auto;
     }
   }
