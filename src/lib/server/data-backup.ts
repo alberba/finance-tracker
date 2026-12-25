@@ -243,6 +243,14 @@ export async function restoreBackup(
     throw new InvalidBackupError(`La copia no se puede leer: «${notAList}» debería ser una lista.`)
   }
 
+  // Until #627 the link carried its instrument, opening units included, in
+  // `quoteConfig`, which nothing reads now: they would be lost without a word.
+  if (asRows(body.userInstruments).some((row) => 'quoteConfig' in row)) {
+    throw new InvalidBackupError(
+      'El archivo es una copia del 14 de diciembre de 2026 o anterior, que ya no se puede importar sin perder títulos. Exporta de nuevo desde Datos.',
+    )
+  }
+
   // An operation with an unknown side cannot be imported or skipped
   // silently (#623): the movement would vanish from the backup. The whole
   // import is rejected before anything is written, with the side named.

@@ -1459,6 +1459,11 @@ describe('GET /api/data/export + POST /api/data/import', () => {
       'La copia tiene una fila no válida en cuentas (Banco): Le falta un dato o no es del tipo esperado. No se ha importado nada.',
     ],
     [
+      'un activo de antes de la #627',
+      { userInstruments: [{ id: 'ficha', symbol: 'VWCE', quoteConfig: null }] },
+      'El archivo es una copia del 14 de diciembre de 2026 o anterior, que ya no se puede importar sin perder títulos. Exporta de nuevo desde Datos. No se ha importado nada.',
+    ],
+    [
       'movimientos que no son una lista',
       { transactions: { a: 1 } },
       'La copia no se puede leer: «transactions» debería ser una lista. No se ha importado nada.',
