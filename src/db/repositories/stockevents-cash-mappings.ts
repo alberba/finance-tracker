@@ -26,18 +26,6 @@ async function listMappingsByUserSql(db: Db, userId: string): Promise<Stockevent
   return db.select().from(stockeventsCashMappings).where(eq(stockeventsCashMappings.userId, userId))
 }
 
-async function getMappingSql(
-  db: Db,
-  userId: string,
-  id: string,
-): Promise<StockeventsCashMappingRow | undefined> {
-  const [row] = await db
-    .select()
-    .from(stockeventsCashMappings)
-    .where(and(eq(stockeventsCashMappings.id, id), eq(stockeventsCashMappings.userId, userId)))
-  return row
-}
-
 async function findMappingByAccountSql(
   db: Db,
   userId: string,
@@ -272,8 +260,6 @@ async function replaceMappingsSql(
 }
 
 export const listMappingsByUser = lift(listMappingsByUserSql)
-export const getMapping = lift(getMappingSql)
-export const findMappingByAccount = lift(findMappingByAccountSql)
 export const upsertMapping = lift(upsertMappingSql)
 export const listSyncEntriesByUser = lift(listSyncEntriesByUserSql)
 export const findEntry = lift(findEntrySql)
