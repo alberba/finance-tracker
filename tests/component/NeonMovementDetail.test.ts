@@ -196,6 +196,44 @@ describe('NeonMovementDetail: edición de fecha y mes contable (#573)', () => {
     expect(wrapper.get<HTMLInputElement>('input[name="amount"]').element.value).toBe('1.250')
   })
 
+  /** Two movements being saved one after the other, with the answers of the queue on hold. */
+  async function saveTwo() {
+    const answers: ((saved: boolean) => void)[] = []
+    const queued = vi
+      .spyOn(useSyncStore(), 'queueShown')
+      .mockImplementation(() => new Promise((resolve) => answers.push(resolve as never)))
+    const wrapper = await openEditor()
+    const submit = () => wrapper.get('form').trigger('submit')
+    await submit()
+    const bonus = { ...payroll, id: 'tx-bonus', description: 'Paga extra' }
+    useFinancialStateStore().commitState((draft) => void draft.transactions.push(bonus))
+    await wrapper.setProps({ movement: bonus })
+    await buttonByText(wrapper, 'Editar').trigger('click')
+    const answerFirst = async (saved: boolean) => {
+      answers[0](saved)
+      await flushPromises()
+    }
+    return { wrapper, queued, submit, answerFirst }
+  }
+
+  it('guardar un movimiento no cierra la edición del que se abrió después', async () => {
+    const { wrapper, answerFirst } = await saveTwo()
+
+    await answerFirst(true)
+
+    expect(wrapper.find('form').exists()).toBe(true)
+  })
+
+  it('el guardado que termina no deja guardar dos veces el del otro movimiento', async () => {
+    const { queued, submit, answerFirst } = await saveTwo()
+    await submit()
+    await answerFirst(true)
+
+    await submit()
+
+    expect(queued).toHaveBeenCalledTimes(2)
+  })
+
   it('una sincronización que repite el mismo movimiento no cierra la edición', async () => {
     const wrapper = await openEditor()
     await typeDate(wrapper, '15/09/2026')
