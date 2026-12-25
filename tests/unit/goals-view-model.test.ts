@@ -241,3 +241,5 @@ describe('previewGoalEdit', () => {
     expect(preview.after).toEqual({ rate: 330, by: ['investmentFunds'] })
   })
 })
+
+// medir
