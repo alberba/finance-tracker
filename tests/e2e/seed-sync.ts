@@ -52,6 +52,7 @@ const seed: State = {
   quotes: seedJson.quotes ?? {},
   recurringRules: seedJson.recurringRules ?? [],
   pendingMovements: seedJson.pendingMovements ?? [],
+  connectionAttention: [],
   stockEvents: seedJson.stockEvents ?? {
     enabled: false,
     apiKey: '',

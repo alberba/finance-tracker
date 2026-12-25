@@ -3,6 +3,8 @@ import { computed } from 'vue'
 
 import { AUTOMATIC_SYNC_MINUTES } from '../../../config/automatic-sync'
 import type { IntegrationConnectionState } from '../../../lib/integration-types'
+import { getPathFromSection } from '../../../scripts/app/dashboard-section-routing'
+import { reviewsText } from '../../providers/attention'
 import NeonButton from '../../ui/NeonButton.vue'
 import NeonDisclosure from '../../ui/NeonDisclosure.vue'
 import {
@@ -25,8 +27,10 @@ const props = withDefaults(
     /** Why the last action failed; it stands in for the stored error. */
     error?: string
     title?: string
+    /** Operations of this provider waiting in Datos › Conciliación. */
+    reviews?: number
   }>(),
-  { busy: false, error: '', title: 'Sincronización' },
+  { busy: false, error: '', title: 'Sincronización', reviews: 0 },
 )
 const emit = defineEmits<{ sync: []; retrySkipped: [] }>()
 
@@ -59,6 +63,14 @@ const timeZone = computed(() => connectionTimeZone(props.connection))
     <p v-else-if="connection.lastError && status.alert" class="text-loss text-note">
       {{ connection.lastError }}
     </p>
+    <a
+      v-if="reviews"
+      :href="getPathFromSection('data')"
+      class="text-text text-note outline-accent inline-flex min-h-11 items-center justify-self-start rounded-xs font-extrabold underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2"
+      data-connection-reviews
+    >
+      {{ reviewsText(reviews) }}
+    </a>
     <dl class="text-note gap-x-group gap-y-item grid grid-cols-[1fr_auto]">
       <dt class="text-muted">Última sincronización correcta</dt>
       <dd class="font-display text-end">{{ connectionStamp(connection.lastSuccessAt) }}</dd>

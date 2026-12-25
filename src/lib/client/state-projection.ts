@@ -2,6 +2,7 @@ import {
   deriveContributionFlow,
   sanitizeFlowAllocations,
 } from '../../scripts/contribution-workflow'
+import { connectionsToAttend } from '../../domain/integrations/attention'
 import { getFirstUpcomingChargeDate } from '../../scripts/subscriptions'
 import { carriesDestination } from '../../domain/transactions/movement-types'
 import { oldestFirst } from '../../domain/transactions/order'
@@ -147,6 +148,10 @@ export function projectSyncState(bootstrap: SyncBootstrap, year = new Date().get
     quotes: {},
     recurringRules: [],
     pendingMovements: [],
+    connectionAttention: connectionsToAttend(
+      bootstrap.integrationConnections,
+      bootstrap.providerOperations,
+    ),
     stockEvents: {
       enabled: false,
       apiKey: '',

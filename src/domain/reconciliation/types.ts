@@ -114,3 +114,12 @@ export const RECONCILIATION_REASONS = {
   manualMovement: 'Coincide con un movimiento manual sin vínculo externo.',
   ambiguous: 'Coincide con varios candidatos.',
 } as const
+
+/** Why a movement link exists, as stored in its `reason`. */
+export const LINK_REASON = {
+  recurringOccurrence: 'Ocurrencia recurrente',
+  manualMovement: 'Movimiento manual',
+  imported: 'Importación',
+  explicitOccurrence: 'Ocurrencia recurrente (resolución explícita)',
+  explicitMovement: 'Movimiento manual (resolución explícita)',
+} as const

@@ -15,6 +15,7 @@ import {
   type InstrumentRow,
   type TypeSection,
 } from './cover-groups'
+import NeonInvestmentAttention from './NeonInvestmentAttention.vue'
 import NeonInvestmentCardRows from './NeonInvestmentCardRows.vue'
 import NeonInvestmentCompactChart from './NeonInvestmentCompactChart.vue'
 import {
@@ -217,6 +218,7 @@ const BLEED = '-mx-gutter'
     <NeonEmptyState>
       Aún no tienes inversiones. Apunta una compra para empezar a seguir tu cartera.
     </NeonEmptyState>
+    <NeonInvestmentAttention />
   </div>
 
   <!-- The screen is as tall as what is left between the bars (and under the demo
@@ -360,6 +362,7 @@ const BLEED = '-mx-gutter'
           </div>
         </div>
       </div>
+      <NeonInvestmentAttention />
       <ul
         class="m-0 min-h-0 flex-1 [scrollbar-width:none] list-none overflow-y-auto overscroll-contain p-0"
       >

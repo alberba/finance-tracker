@@ -2,6 +2,7 @@
 import { computed, nextTick, shallowRef, useTemplateRef, watch } from 'vue'
 
 import { useBitvavoImport } from '../../../composables/useBitvavoImport'
+import { useFinancialStateStore } from '../../../stores/financial-state'
 import {
   needsResolution,
   previewCandidateText,
@@ -43,6 +44,12 @@ const {
   disconnect,
 } = useBitvavoImport()
 
+const financialStateStore = useFinancialStateStore()
+const reviews = computed(
+  () =>
+    financialStateStore.state.connectionAttention.find(({ provider }) => provider === 'bitvavo')
+      ?.reviews,
+)
 const imported = computed(() => Boolean(connection.value?.imported))
 const connectedLabel = computed(() =>
   connection.value ? connectionStatus(connection.value).label : '',
@@ -210,6 +217,7 @@ const LABEL = 'text-muted grid min-w-0 gap-item text-meta font-bold'
       :connection="connection"
       :busy="busy"
       :error="error"
+      :reviews="reviews"
       data-bitvavo-status
       @sync="synchronize"
       @retry-skipped="retrySkipped"

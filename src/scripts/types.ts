@@ -1,4 +1,5 @@
 import type { DashboardLayoutPreference } from '../lib/dashboard-layout'
+import type { ConnectionAttention } from '../domain/integrations/attention'
 import type { MovementProvenance } from '../lib/integration-types'
 import type { InvestmentGrouping } from '../lib/investment-grouping'
 import type { Month } from '../lib/month'
@@ -377,6 +378,8 @@ export interface State {
   quotes: Record<string, Quote>
   recurringRules: RecurringRule[]
   pendingMovements: PendingMovement[]
+  /** The connections that need something from the person, derived from the read-only entities. */
+  connectionAttention: ConnectionAttention[]
   stockEvents: StockEventsSettings
 }
 
