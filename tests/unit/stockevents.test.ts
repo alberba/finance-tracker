@@ -110,6 +110,12 @@ describe('payload de transacción para Stock Events', () => {
     ).toBe('ETH-USD')
   })
 
+  it('envía en la moneda base una operación sin otra moneda', () => {
+    const movement = { ...buyMovement, movementCurrency: undefined }
+    const payload = buildStockEventsTransactionPayload(movement, 'wl-1', 'USD')
+    expect(payload?.priceCurrency).toBe('USD')
+  })
+
   it('incluye la operación de efectivo sólo cuando se solicita', () => {
     expect(buildStockEventsTransactionPayload(buyMovement, 'wl-1', 'EUR')).not.toHaveProperty(
       'toCash',

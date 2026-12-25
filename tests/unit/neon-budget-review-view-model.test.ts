@@ -47,9 +47,10 @@ function tx(category: string, month: number, amount: number) {
   }
 }
 
-function build(now = NOW, year = 2026) {
+function build(now = NOW, year = 2026, currency = 'EUR') {
   const state = {
     year,
+    currency,
     categories: [
       { id: 'Casa', kind: 'expense', name: 'Casa', sortOrder: 0 },
       { id: 'Súper', kind: 'expense', name: 'Súper', sortOrder: 1 },
@@ -119,6 +120,15 @@ describe('reviewCategories', () => {
   const view = build()
   const position = reviewPosition(view)!
   const categories = reviewCategories(view.types.expense.rows, position, 'EUR')
+
+  it('suggests and sums up in the base currency', () => {
+    const usd = build(NOW, 2026, 'USD')
+    const review = reviewCategories(usd.types.expense.rows, position, usd.currency)
+
+    expect(review[2].suggestion.text).toBe('Sugerencia: 20 US$ · media 18 US$')
+    expect(suggestionLine(review, usd.currency)).toContain('Salud: 60 → 20 US$')
+    expect(reviewSummary(review, usd.currency).gap).toContain('US$')
+  })
 
   it('keeps the categories with a budget in the closed month', () => {
     expect(categories.map((c) => c.category)).toEqual(['Casa', 'Súper', 'Salud'])

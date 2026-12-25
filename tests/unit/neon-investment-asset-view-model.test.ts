@@ -107,6 +107,22 @@ describe('assetDetail', () => {
     ])
   })
 
+  it('con la moneda base en dólares, ninguna cifra del detalle sale en euros', () => {
+    const [etf] = portfolio().instruments
+    const detail = detailOf(
+      'fondos',
+      portfolio({ currency: 'USD', instruments: [{ ...etf, currency: 'USD' }] }),
+    )
+
+    expect(detail?.figures[0].value).toBe('1.980,00\u00a0US$')
+    expect(detail?.positions[0].averagePrice).toBe('110,00\u00a0US$')
+    expect(detail?.years[0].rows[0]).toMatchObject({
+      detail: '5 × 130,00\u00a0US$',
+      total: '+649,00\u00a0US$',
+    })
+    expect(JSON.stringify(detail)).not.toContain('€')
+  })
+
   it('lista las posiciones de la cuenta con sus cifras y avisa de las que no tienen cotización', () => {
     const detail = detailOf('fondos')
 
