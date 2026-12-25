@@ -20,6 +20,8 @@ import { precompressDirectory } from './server/precompress.mjs'
 
 const require = createRequire(import.meta.url)
 const sqlitePath = resolve(process.env.SQLITE_PATH ?? '.data/finance.sqlite')
+// The browser suites build on every source change: they skip what only a deploy needs.
+const isTestBuild = Boolean(process.env.PLAYWRIGHT_BUILD_DIR)
 const oauthNetwork = process.env.AUTH_E2E_NETWORK === 'true'
 const oauthNetworkAliases = oauthNetwork
   ? [
@@ -129,7 +131,9 @@ export default defineConfig({
       name: 'precompress-client-files',
       hooks: {
         'astro:build:done': async ({ dir, logger }) => {
-          const { files, bytes, brotliBytes } = await precompressDirectory(fileURLToPath(dir))
+          const { files, bytes, brotliBytes } = await precompressDirectory(fileURLToPath(dir), {
+            fast: isTestBuild,
+          })
           logger.info(
             `${files} files: ${Math.round(bytes / 1024)} kB → ${Math.round(brotliBytes / 1024)} kB brotli`,
           )

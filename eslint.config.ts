@@ -12,6 +12,7 @@ import { bannedTerms } from './scripts/lib/eslint-banned-terms'
 import { designBoundary } from './scripts/lib/eslint-design-boundary'
 import { movementType } from './scripts/lib/eslint-transaction-type'
 import { withVueStyleBlocks } from './scripts/lib/eslint-vue-style-blocks'
+import { typedLintFiles, typedLintProgram } from './scripts/lib/typed-lint-files.mjs'
 
 const sharedGlobals = {
   ...globals.browser,
@@ -20,6 +21,13 @@ const sharedGlobals = {
 
 const scriptFiles = ['**/*.{js,mjs,cjs,ts,mts,cts}', '**/*.astro/*.js', '**/*.astro/*.ts']
 const vueFiles = ['**/*.vue']
+
+const typedFiles = typedLintFiles()
+// `scripts/lint.mjs` lints these files on their own, with a program that holds only what they import:
+// the project service loads the tests and scripts too, four times the work.
+const typedParserOptions = process.env.LINT_TYPED_ONLY
+  ? { programs: [typedLintProgram(typedFiles)] }
+  : { projectService: true }
 
 const scopedTsConfigs = tseslint.configs.recommended.map((config) => ({
   ...config,
@@ -120,11 +128,11 @@ export default defineConfig([
     rules: { 'movement-type/no-type-literal-comparison': 'error' },
   },
   {
-    // The rule reads types in TypeScript files. Vue files get its syntactic
+    // The rule reads types only to compare with 'investment', so only the TypeScript files that do
+    // it load the program, and `scripts/lint.mjs` keeps the result of the others. Vue files get its syntactic
     // checks only: loading them into the program makes the lint nine times slower.
-    files: ['src/**/*.ts'],
-    ignores: ['**/*.astro/**'],
-    languageOptions: { parserOptions: { projectService: true } },
+    files: typedFiles,
+    languageOptions: { parserOptions: typedParserOptions },
   },
   {
     files: ['tests/e2e/**/*.spec.ts'],

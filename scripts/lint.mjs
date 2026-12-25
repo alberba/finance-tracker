@@ -1,25 +1,42 @@
-import { spawnSync } from 'node:child_process'
+import { spawn } from 'node:child_process'
 import { existsSync, rmSync } from 'node:fs'
 import { fingerprint } from './lib/fingerprint.mjs'
+import { typedLintFiles } from './lib/typed-lint-files.mjs'
 
-// `bun run lint`: ESLint over the whole repository, keeping the result of each unchanged file (33 s
-// and 1.5 GB the first time, 2 s after). ESLint does not see a change in our own rules or in the
-// types one of them reads, so those start an empty cache. CI never uses it: a file can also depend on a
-// type declared elsewhere, and that is where it is caught.
+// `bun run lint`: ESLint over the whole repository, keeping the result of each unchanged file (30 s
+// the first time, 2 s after), in CI too. The result of a file depends only on its content, except in
+// the few that a rule reads with types: those are linted every time, in their own process. ESLint
+// does not see a change in our own rules or in the lists they read, so those start an empty cache.
 const CACHE = '.scratch/cache/eslint'
 const args = process.argv.slice(2)
-if (!process.env.CI) {
-  const key = fingerprint([
-    'eslint.config.ts',
-    'scripts/lib/eslint-*',
-    'src/scripts/types.ts',
-    'src/domain/transactions/movement-types.ts',
-    'tsconfig.json',
-    'bun.lock',
-  ])
-  const location = `${CACHE}/${key}`
-  if (!existsSync(location)) rmSync(CACHE, { recursive: true, force: true })
-  args.push('--cache', '--cache-strategy', 'content', '--cache-location', location)
-}
-const { status } = spawnSync('bunx', ['eslint', '.', ...args], { stdio: 'inherit' })
-process.exitCode = status ?? 1
+const key = fingerprint([
+  'eslint.config.ts',
+  'scripts/lib/eslint-*',
+  'scripts/lib/typed-lint-files.mjs',
+  'src/scripts/types.ts',
+  'src/domain/transactions/movement-types.ts',
+  'tsconfig.json',
+  'bun.lock',
+])
+const location = `${CACHE}/${key}`
+if (!existsSync(location)) rmSync(CACHE, { recursive: true, force: true })
+
+const typed = typedLintFiles()
+const eslint = (options, env = {}) =>
+  new Promise((done) => {
+    const child = spawn('bunx', ['eslint', ...options, ...args], {
+      stdio: 'inherit',
+      env: { ...process.env, ...env },
+    })
+    child.on('error', () => done(1))
+    child.on('close', (code) => done(code ?? 1))
+  })
+const statuses = await Promise.all([
+  eslint([
+    '.',
+    ...typed.flatMap((file) => ['--ignore-pattern', file]),
+    ...['--cache', '--cache-strategy', 'content', '--cache-location', `${location}/`],
+  ]),
+  typed.length ? eslint(typed, { LINT_TYPED_ONLY: '1' }) : 0,
+])
+process.exitCode = Math.max(...statuses)

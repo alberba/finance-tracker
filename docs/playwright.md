@@ -49,6 +49,9 @@ También conserva un JSON fechado por invocación para demostrar ejecuciones con
 No incluye lint/typecheck: para el gate de contribución sigue aplicando `bun run gate`.
 Los comandos acotados sirven para iterar.
 
+Tras un fallo, `bun run test:e2e <specs> --last-failed` repite solo los tests que fallaron; la pasada
+completa del spec va una vez, al final, porque en local el primer fallo deja los demás sin ejecutar.
+
 Para probar una URL ya arrancada:
 
 ```bash
@@ -123,7 +126,8 @@ repetidos, la capa de prueba y el aislamiento antes de modificar concurrencia.
 - Las compilaciones y las cachés Vite de los tests viven en `.scratch/playwright/`, separadas de
   `dist/` y del dev server del usuario. Se compila una vez por estado del código y la comparten
   funcional, sync y bitvavo: repetir un spec sin tocar la app no vuelve a compilar. Para forzarlo,
-  borra `.scratch/playwright/`. Las que llevan un día sin usarse se borran solas. Las bases de datos son temporales por invocación y se borran al salir.
+  borra `.scratch/playwright/`. Llevan la compresión rápida de `server/precompress.mjs`, no la de
+  producción: para medir pesos, usa `bun run build`. Las que llevan un día sin usarse se borran solas. Las bases de datos son temporales por invocación y se borran al salir.
   SQLite usa tmpfs en Linux para evitar fsync por fila al preparar datos; los contenedores reservan 1 GiB
   de memoria compartida. `PLAYWRIGHT_STORAGE_DIR` permite elegir otro directorio temporal.
 - Auth tiene su propia compilación, con los proveedores simulados dentro. No pares el `bun run dev` del usuario.
