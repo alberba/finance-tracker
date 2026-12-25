@@ -314,6 +314,7 @@ describe('selectReportTransactions', () => {
       transactions: [...rows, tx('fuera', '2026-10-10', 'expense', 1)],
       period: { from: '2026-09-01', to: '2026-09-30' },
       filters: { ...NO_FILTERS, types: ['expense'] },
+      categories: [],
     })
 
     expect(selected).toHaveLength(13)

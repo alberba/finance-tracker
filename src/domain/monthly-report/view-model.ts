@@ -101,10 +101,10 @@ export function selectReportTransactions(input: {
   transactions: Transaction[]
   period: MonthlyReportPeriod
   filters: RegistryFilters
-  categories?: MonthlyReportState['categories']
+  categories: MonthlyReportState['categories']
 }): Transaction[] {
   const matches = registryMatcher(input.filters, (tx) =>
-    categoryNameOf(input.categories ?? [], tx.categoryId),
+    categoryNameOf(input.categories, tx.categoryId),
   )
   return input.transactions.filter((tx) => {
     const date = datePart(tx)

@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises'
 import type { Page } from '@playwright/test'
 import type { Month } from '../../src/lib/month'
 import type { TransactionType } from '../../src/scripts/types'
@@ -376,6 +377,24 @@ test.describe('Movimientos', () => {
     const csv = page.waitForEvent('download')
     await panel.getByRole('button', { name: 'Descargar CSV' }).click()
     expect((await csv).suggestedFilename()).toBe('movimientos-2026-02-01-2026-02-28.csv')
+  })
+
+  test('el CSV del informe lleva lo que se busca por su categoría', async ({ page, tracker }) => {
+    await addMovements(page, tracker, [
+      { id: 'e2e-csv-a', type: 'expense', amount: 11, date: '2025-11-11' },
+      { id: 'e2e-csv-b', type: 'expense', amount: 12, date: '2025-11-12' },
+      { id: 'e2e-csv-otro', type: 'income', amount: 13, date: '2025-11-13' },
+    ])
+    await tracker.transactionSearch.fill('comida')
+    await section(page).getByRole('button', { name: 'Exportar' }).click()
+    const panel = page.getByRole('dialog', { name: 'Informe mensual' })
+    await panel.getByLabel('Desde').fill('2025-11-11')
+    await panel.getByLabel('Hasta').fill('2025-11-13')
+
+    const download = page.waitForEvent('download')
+    await panel.getByRole('button', { name: 'Descargar CSV' }).click()
+    const csv = await readFile(await (await download).path(), 'utf8')
+    expect(csv.match(/e2e-csv-\w+/g)?.toSorted()).toEqual(['e2e-csv-a', 'e2e-csv-b'])
   })
 
   test('selecciona varios movimientos, los cambia de golpe y los borra tras confirmar', async ({
