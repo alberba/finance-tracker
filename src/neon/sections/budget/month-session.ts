@@ -100,6 +100,13 @@ export function useMonthCover() {
       : null,
   )
 
+  /** Whether the copy fills any of these categories. */
+  function copyFills(rows: readonly { categoryId: string }[]): boolean {
+    return copy.value.writes.some((write) =>
+      rows.some(({ categoryId }) => categoryId === write.categoryId),
+    )
+  }
+
   /** Repeats last year's plan in the months of this one that have none. */
   async function copyPlan(): Promise<void> {
     const { year } = viewModel.value
@@ -150,6 +157,7 @@ export function useMonthCover() {
     monthName,
     entries,
     copyLabel,
+    copyFills,
     copyPlan,
     openCategory,
     detailOpen,
