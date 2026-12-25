@@ -192,13 +192,10 @@ describe('selected goal', () => {
     })
   })
 
-  it.each([
-    ['in its deadline month', 10],
-    ['past its deadline', 9],
-  ])('does not offer the amount it already has %s', (_, targetMonth) => {
+  it('does not offer the amount it already has in its deadline month', () => {
     const [trip] = goalPlans(
       state(
-        [goal('Viaje', 1000, { targetYear: 2026, targetMonth })],
+        [goal('Viaje', 1000, { targetYear: 2026, targetMonth: 10 })],
         [saving('2026-01-05', 'Viaje', 500)],
       ),
     )

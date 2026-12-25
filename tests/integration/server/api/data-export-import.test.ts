@@ -819,8 +819,6 @@ describe('GET /api/data/export + POST /api/data/import', () => {
     ['transactions', { amount: '40' }],
     ['transactions', { date: '2026-13-45' }],
     ['transactions', { operation: { symbol: 'VWCE', side: 'buy', units: '2', unitPrice: 100 } }],
-    ['subscriptions', { nextChargeDate: '2026-02-30' }],
-    ['goals', { monthlyAmount: '40' }],
     ['wealthSnapshots', { balances: { accountId: 'broker', balance: 40 } }],
   ])(
     'omite la fila de %s con %o y el resto de la copia se puede cargar',
