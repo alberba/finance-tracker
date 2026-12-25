@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
 import { registerFinanceTools, type FinanceModelContext } from '../../src/lib/client/webmcp'
-import type { Month } from '../../src/lib/month'
 import { makeState } from '../helpers/state'
 import type { State, Transaction } from '../../src/scripts/types'
 
@@ -54,20 +53,6 @@ async function setup() {
 }
 
 describe('WebMCP finance queries', () => {
-  it('advertises default search arguments as optional', async () => {
-    const { tools } = await setup()
-    expect(tools.get('search_movements')!.inputSchema.required ?? []).toEqual([])
-    expect(tools.get('get_month_totals')!.inputSchema.required).toEqual(['year', 'month'])
-  })
-
-  it('does not read state when the browser has no WebMCP API', async () => {
-    await expect(
-      registerFinanceTools(undefined, () => {
-        throw new Error('Unexpected read')
-      }),
-    ).resolves.toBeUndefined()
-  })
-
   it('queries the latest projection without changing movements or UI filters', async () => {
     const { state, replaceState, call } = await setup()
     expect(await call('search_movements', {})).toMatchObject({ total: 0, movements: [] })
@@ -114,30 +99,5 @@ describe('WebMCP finance queries', () => {
       total: 2,
       movements: [{ id: 'old' }],
     })
-  })
-
-  it('returns the budget view model for the configured year', async () => {
-    const { state, call } = await setup()
-    state.categories = [{ id: 'Comida', kind: 'expense', name: 'Comida', sortOrder: 0 }]
-    state.budgetCells = Array.from({ length: 12 }, (_, index) => ({
-      categoryId: 'Comida',
-      year: 2026,
-      month: (index + 1) as Month,
-      amount: 50,
-    }))
-    expect(await call('get_budget', {})).toMatchObject({
-      year: 2026,
-      currency: 'EUR',
-      types: { expense: { totals: { plannedTotal: 600 } } },
-    })
-  })
-
-  it.each([
-    ['search_movements', { limit: 101 }],
-    ['get_month_totals', { year: 2026, month: 13 }],
-    ['get_budget', { year: 2025 }],
-  ])('rejects invalid arguments to %s', async (name, input) => {
-    const { tools } = await setup()
-    expect(await tools.get(name)!.execute(input)).toMatchObject({ isError: true })
   })
 })

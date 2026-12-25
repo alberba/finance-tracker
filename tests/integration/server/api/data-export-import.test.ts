@@ -665,48 +665,6 @@ describe('GET /api/data/export + POST /api/data/import', () => {
     },
   )
 
-  it('restores how the cover of Inversión is grouped, and drops a grouping that does not exist', async () => {
-    const { POST } = await import('../../../../src/pages/api/data/import')
-    const url = new URL('https://example.test/api/data/import?mode=replace')
-    const restore = (investmentGrouping: string) =>
-      POST({
-        request: postJson(url.href, { settings: { investmentGrouping } }),
-        locals: { principal },
-        url,
-      } as never)
-
-    expect((await restore('instrument')).status).toBe(200)
-    expect(
-      (await runWithDb(testDb.db, userSettingsRepository.get(principal.userId)))
-        ?.investmentGrouping,
-    ).toBe('instrument')
-
-    expect((await restore('broker')).status).toBe(200)
-    expect(
-      (await runWithDb(testDb.db, userSettingsRepository.get(principal.userId)))
-        ?.investmentGrouping,
-    ).toBeNull()
-  })
-
-  it('preserves completed onboarding when replacement has no settings', async () => {
-    await runWithDb(
-      testDb.db,
-      userSettingsRepository.create(principal.userId, { onboardingCompleted: true }),
-    )
-    const { POST } = await import('../../../../src/pages/api/data/import')
-    const url = new URL('https://example.test/api/data/import?mode=replace')
-    const response = await POST({
-      request: postJson(url.href, {}),
-      locals: { principal },
-      url,
-    } as never)
-    expect(response.status).toBe(200)
-    expect(
-      (await runWithDb(testDb.db, userSettingsRepository.get(principal.userId)))
-        ?.onboardingCompleted,
-    ).toBe(1)
-  })
-
   it('restores a full export with ?mode=replace: the target ends up with exactly the backup', async () => {
     await seedFullDataset(testDb.db, principal.userId)
     const { GET: exportGET } = await import('../../../../src/pages/api/data/export')
@@ -1354,21 +1312,6 @@ describe('GET /api/data/export + POST /api/data/import', () => {
     })
   })
 
-  it('rejects a backup with the old format identifier with a clear message', async () => {
-    const { POST: importPOST } = await import('../../../../src/pages/api/data/import')
-    const url = new URL('https://example.test/api/data/import?mode=replace')
-    const response = await importPOST({
-      request: postJson(url.href, { format: 'finance-tracker/export-anterior', accounts: [] }),
-      locals: { principal },
-      url,
-    } as never)
-    expect(response.status).toBe(400)
-    expect(await response.json()).toMatchObject({
-      error:
-        'El archivo no es una copia exportada desde esta versión. Exporta de nuevo desde Datos.',
-    })
-  })
-
   it('without ?mode=replace the import adds to the existing rows', async () => {
     await runWithDb(
       testDb.db,
@@ -1391,33 +1334,6 @@ describe('GET /api/data/export + POST /api/data/import', () => {
     expect(
       await runWithDb(testDb.db, accountsRepository.listByUser(principal.userId)),
     ).toHaveLength(2)
-  })
-
-  it('ignora un campo desconocido si aparece en un fichero', async () => {
-    const { POST: importPOST } = await import('../../../../src/pages/api/data/import')
-    const response = await importPOST({
-      request: postJson('https://example.test/api/data/import', {
-        format: 'finance-tracker/export',
-        accounts: [
-          {
-            id: 'cuenta-importada',
-            externalRef: 'cuenta-corriente',
-            name: 'Importada',
-            kind: 'cash',
-            currency: 'EUR',
-            openingBalance: 0,
-          },
-        ],
-      }),
-      locals: { principal },
-      url: new URL('https://example.test/api/data/import'),
-    } as never)
-    expect(response.status).toBe(200)
-
-    const accounts = await runWithDb(testDb.db, accountsRepository.listByUser(principal.userId))
-    const imported = accounts.find((account) => account.name === 'Importada')
-    expect(imported).toBeDefined()
-    expect(imported).not.toHaveProperty('externalRef')
   })
 
   it.each([

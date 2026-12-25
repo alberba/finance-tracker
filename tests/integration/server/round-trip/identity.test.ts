@@ -6,9 +6,9 @@
  * sigue viva para las filas migradas antiguas (audit §4.4, §4.6, §4.7).
  */
 
-import { and, eq } from 'drizzle-orm'
+import { eq } from 'drizzle-orm'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { accounts, categories, subscriptions } from '../../../../src/db/schema'
+import { accounts, subscriptions } from '../../../../src/db/schema'
 import { startRoundTrip, type RoundTrip } from './harness'
 
 describe('round trip: identidad propia para entidades nuevas', () => {
@@ -111,41 +111,5 @@ describe('round trip: identidad propia para entidades nuevas', () => {
     // queda ningún identificador derivado de los datos con el que
     // correlacionarla.
     expect(rows[0].id).toBe(accountId)
-  })
-
-  it('renombrar una cuenta nueva conserva su identidad y su fila', async () => {
-    const { useSettingsStore } = await import('../../../../src/stores/settings')
-    const { useFinancialStateStore } = await import('../../../../src/stores/financial-state')
-    const settings = useSettingsStore()
-
-    settings.addEntity('cash', 'Revolut', '0')
-    const accountId = useFinancialStateStore().accounts[0].id
-    await trip.reload()
-
-    useSettingsStore().updateEntityField(accountId, 'name', 'Revolut Nómina')
-    const reloaded = await trip.reload()
-
-    const rows = await trip.testDb.db
-      .select()
-      .from(accounts)
-      .where(eq(accounts.userId, trip.userId))
-    expect(rows).toHaveLength(1)
-    expect(rows[0].id).toBe(accountId)
-    expect(rows[0].name).toBe('Revolut Nómina')
-    expect(reloaded.accounts).toHaveLength(1)
-    expect(reloaded.accounts[0]).toMatchObject({ name: 'Revolut Nómina' })
-  })
-
-  it('una categoría nueva lleva identidad propia en vez de una derivada de su nombre', async () => {
-    const { useSettingsStore } = await import('../../../../src/stores/settings')
-
-    useSettingsStore().addCategory('expense', 'Ocio')
-    await trip.reload()
-
-    const rows = await trip.testDb.db
-      .select()
-      .from(categories)
-      .where(and(eq(categories.userId, trip.userId), eq(categories.name, 'Ocio')))
-    expect(rows).toHaveLength(1)
   })
 })

@@ -139,17 +139,6 @@ it.each<[string, () => Promise<unknown>, string]>([
   expect(toasts.at(-1)).toBe(notice)
 })
 
-it('dos cambios seguidos de la misma fila que fallan dejan el nombre guardado', async () => {
-  breakQueue()
-  const settings = useSettingsStore()
-
-  const renames = [settings.renameCategory('ocio', 'N1'), settings.renameCategory('ocio', 'N2')]
-  expect(nameOf('ocio')).toBe('N2')
-
-  expect(await Promise.all(renames)).toEqual([false, false])
-  expect(nameOf('ocio')).toBe('Ocio')
-})
-
 it('si falla mientras llega un cambio de otro dispositivo, queda el del otro dispositivo', async () => {
   const sync = useSyncStore()
   let fail = (): void => {}

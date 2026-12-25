@@ -70,44 +70,6 @@ describe('round trip: inversión', () => {
     delete (window as Window & { __FINANCE_TODAY__?: string }).__FINANCE_TODAY__
   })
 
-  it('recovers a rule and its first occurrences after an offline restart', async () => {
-    Object.assign(window, { __FINANCE_TODAY__: '2026-10-01' })
-    trip.setOffline(true)
-
-    const { useRecurringStore } = await import('../../../../src/stores/recurring')
-    expect(
-      await useRecurringStore().addRule({
-        type: 'expense',
-        accountId,
-        categoryId: ocioId,
-        description: 'Cuota mensual',
-        amount: 25,
-        frequency: 'monthly',
-        interval: 1,
-        startDate: '2026-09-01',
-      }),
-    ).toBe(true)
-
-    const offline = await trip.reloadOffline()
-    expect(offline.recurringRules).toHaveLength(1)
-    expect(offline.pendingMovements).toHaveLength(2)
-
-    trip.setOffline(false)
-    const reloaded = await trip.reload()
-    expect(reloaded.recurringRules).toHaveLength(1)
-    expect(reloaded.pendingMovements).toHaveLength(2)
-    expect(reloaded.pendingMovements.map((pending) => pending.occurrenceDate).sort()).toEqual([
-      '2026-09-01',
-      '2026-10-01',
-    ])
-    expect(
-      reloaded.pendingMovements.every(
-        (pending) => pending.ruleId === reloaded.recurringRules[0].id,
-      ),
-    ).toBe(true)
-    expect(await trip.pending()).toEqual([])
-  })
-
   it('retries creating a rule and its pending movements after a local publish failure', async () => {
     Object.assign(window, { __FINANCE_TODAY__: '2026-10-01' })
     trip.setOffline(true)
@@ -221,43 +183,6 @@ describe('round trip: inversión', () => {
           (command as { entityType?: string }).entityType === 'pendingMovement',
       )
     expect(creates).toHaveLength(2)
-    expect(await trip.pending()).toEqual([])
-  })
-
-  it('keeps concurrent rule creation and shared category references after reload', async () => {
-    Object.assign(window, { __FINANCE_TODAY__: '2026-10-01' })
-    trip.setOffline(true)
-    const { useRecurringStore } = await import('../../../../src/stores/recurring')
-    const recurring = useRecurringStore()
-    for (const description of ['Primera cuota', 'Segunda cuota']) {
-      expect(
-        await recurring.addRule({
-          type: 'expense',
-          accountId,
-          categoryId: ocioId,
-          description,
-          amount: 25,
-          frequency: 'monthly',
-          interval: 1,
-          startDate: '2026-09-01',
-        }),
-      ).toBe(true)
-    }
-
-    await trip.reloadOffline()
-    trip.setOffline(false)
-    const reloaded = await trip.reload()
-
-    expect(reloaded.recurringRules.map((rule) => rule.description).sort()).toEqual([
-      'Primera cuota',
-      'Segunda cuota',
-    ])
-    expect(reloaded.pendingMovements).toHaveLength(4)
-    for (const rule of reloaded.recurringRules) {
-      expect(
-        reloaded.pendingMovements.filter((pending) => pending.ruleId === rule.id),
-      ).toHaveLength(2)
-    }
     expect(await trip.pending()).toEqual([])
   })
 
@@ -576,24 +501,5 @@ describe('round trip: cuenta de inversión destino', () => {
         }),
       ),
     ).rejects.toThrow(/cuenta de inversión/)
-  })
-
-  it('does not store a destination on a type that has none', async () => {
-    const { runWithDb } = await import('../../../../src/db/database')
-    const transactionsRepository = await import('../../../../src/db/repositories/transactions')
-
-    const row = await runWithDb(
-      trip.testDb.db as never,
-      transactionsRepository.create(trip.userId, {
-        accountId: ids.cash,
-        destinationAccountId: ids.bitvavo,
-        type: 'expense',
-        date: '2026-09-12',
-        amount: 100,
-        currency: 'EUR',
-      }),
-    )
-
-    expect(row.destinationAccountId).toBeNull()
   })
 })

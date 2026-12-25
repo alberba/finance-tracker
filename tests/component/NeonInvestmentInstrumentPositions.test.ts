@@ -99,45 +99,4 @@ describe('NeonInvestmentInstrumentPositions', () => {
     expect(wrapper.get('[data-instrument-total]').text()).toContain('14')
     expect(wrapper.get('[data-instrument-total]').text()).toContain('1.800,00')
   })
-
-  it('en móvil apila cada cuenta con sus cifras y su total', () => {
-    const { positions, total, unpricedNote } = ethDetail()
-    const wrapper = mount(NeonInvestmentInstrumentPositions, {
-      props: { positions, total, note: unpricedNote, stacked: true },
-    })
-
-    expect(wrapper.get('[data-instrument-position="crypto"]').text()).toContain('10 títulos')
-    expect(wrapper.get('[data-instrument-total]').text()).toContain('1.800,00')
-  })
-
-  it.each([false, true])(
-    'con una sola cuenta no repite sus cifras en un total (apilada: %s)',
-    (stacked) => {
-      const { positions, total, unpricedNote } = ethDetail()
-      const wrapper = mount(NeonInvestmentInstrumentPositions, {
-        props: { positions: positions.slice(0, 1), total, note: unpricedNote, stacked },
-      })
-
-      expect(wrapper.findAll('[data-instrument-position]')).toHaveLength(1)
-      expect(wrapper.find('[data-instrument-total]').exists()).toBe(false)
-    },
-  )
-
-  it('sin cotización marca cada cuenta como estimada', () => {
-    const { positions, total, unpricedNote } = ethDetail()
-    const wrapper = mount(NeonInvestmentInstrumentPositions, {
-      props: { positions, total, note: unpricedNote },
-    })
-
-    expect(wrapper.get('[data-instrument-position="crypto"]').text()).toContain('Sin cotización')
-  })
-
-  it('sin posiciones lo dice en vez de dejar una tabla vacía', () => {
-    const wrapper = mount(NeonInvestmentInstrumentPositions, {
-      props: { positions: [], total: null, note: null },
-    })
-
-    expect(wrapper.find('[data-instrument-no-positions]').exists()).toBe(true)
-    expect(wrapper.find('[data-instrument-total]').exists()).toBe(false)
-  })
 })

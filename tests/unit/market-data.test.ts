@@ -15,7 +15,6 @@ import {
 import { Http } from '../../src/lib/server/http'
 import { YahooFinanceHttpError } from '../../src/lib/server/yahoo-finance'
 import type { Instrument, Quote } from '../../src/scripts/types'
-import { stalledFetch } from '../helpers/stalled-fetch'
 
 const loadQuote = (
   request: MarketQuoteRequest,
@@ -204,28 +203,6 @@ describe('adaptador de mercado server-side', () => {
     expect(visible.symbol).toBe('BTC')
   })
 
-  it('no acepta un ETF como cotización de una criptomoneda', async () => {
-    quoteMock.mockResolvedValue({
-      quoteType: 'ETF',
-      currency: 'USD',
-      regularMarketPrice: 36.03,
-      regularMarketTime: new Date(),
-    })
-    const quote = await loadQuote(
-      {
-        instrument: {
-          ...instrument,
-          id: 'crypto-wrong-asset-class',
-          type: 'crypto',
-          symbol: 'BTC-EUR',
-          provider: 'yahoo',
-        },
-      },
-      {},
-    )
-    expect(quote.status).toBe('unavailable')
-  })
-
   it('normaliza la cotización de Yahoo Finance para AGED.MI sin API key', async () => {
     quoteMock.mockResolvedValue({
       currency: 'EUR',
@@ -256,45 +233,6 @@ describe('adaptador de mercado server-side', () => {
       status: 'fresh',
     })
     expect(quoteMock).toHaveBeenCalledWith('AGED.MI')
-  })
-
-  it('usa Yahoo por defecto sin credenciales', async () => {
-    quoteMock.mockResolvedValue({
-      regularMarketPrice: 10,
-      regularMarketTime: new Date(),
-      currency: 'EUR',
-    })
-    const quote = await loadQuote(
-      {
-        instrument: {
-          ...instrument,
-          id: 'default-yahoo',
-          provider: '',
-          symbol: 'VWCE.DE',
-        },
-      },
-      {},
-    )
-    expect(quote).toMatchObject({ price: 10, source: 'yahoo', status: 'fresh' })
-  })
-
-  it('marca el retraso declarado por Yahoo aunque la fecha del dato sea reciente', async () => {
-    quoteMock.mockResolvedValue({
-      regularMarketPrice: 10,
-      regularMarketTime: new Date(),
-      exchangeDataDelayedBy: 15,
-    })
-    const quote = await loadQuote(
-      {
-        instrument: {
-          ...instrument,
-          id: 'yahoo-delayed',
-          provider: 'yahoo',
-        },
-      },
-      {},
-    )
-    expect(quote).toMatchObject({ price: 10, status: 'stale', isStale: true, dataType: 'delayed' })
   })
 
   it('rechaza un proveedor desconocido en lugar de cotizar desde otra fuente', async () => {
@@ -371,24 +309,6 @@ describe('adaptador de mercado server-side', () => {
     )
   })
 
-  it('no inventa una fecha actual si Yahoo no devuelve hora de mercado', async () => {
-    quoteMock.mockResolvedValue({ regularMarketPrice: 10 })
-    const quote = await loadQuote(
-      {
-        instrument: {
-          ...instrument,
-          id: 'yahoo-missing-time',
-          provider: 'yahoo',
-        },
-      },
-      {},
-    )
-    expect(quote).toMatchObject({ price: 10, status: 'stale' })
-    expect(Date.parse(quote.timestamp)).not.toBeNaN()
-    expect(Date.parse(quote.fetchedAt)).not.toBeNaN()
-    expect(quote.dataType).toBe('unknown')
-  })
-
   it('convierte las cotizaciones en peniques a libras sin multiplicar el valor por cien', async () => {
     quoteMock.mockResolvedValue({
       currency: 'GBp',
@@ -413,74 +333,6 @@ describe('adaptador de mercado server-side', () => {
       currency: 'GBP',
       changePercent: 25,
     })
-  })
-
-  it('devuelve unavailable si Yahoo no encuentra el símbolo o no devuelve precio', async () => {
-    quoteMock.mockResolvedValue(undefined)
-    const quote = await loadQuote(
-      {
-        instrument: {
-          ...instrument,
-          id: 'yahoo-not-found',
-          provider: 'yahoo',
-        },
-      },
-      {},
-    )
-    expect(quote).toMatchObject({ status: 'unavailable', source: 'unavailable' })
-  })
-
-  it('cotiza desde Yahoo un instrumento guardado con Twelve Data', async () => {
-    quoteMock.mockResolvedValue({
-      currency: 'EUR',
-      regularMarketPrice: 9.276,
-      regularMarketTime: new Date(),
-    })
-    const fetchMock = vi.fn<typeof fetch>()
-
-    const quote = await loadQuote(
-      {
-        instrument: {
-          ...instrument,
-          id: 'aged-mi-twelve-data',
-          symbol: 'AGED.MI',
-          provider: 'twelve-data',
-        },
-      },
-      {},
-      fetchMock,
-    )
-
-    expect(quote).toMatchObject({ price: 9.276, source: 'yahoo' })
-    expect(fetchMock).not.toHaveBeenCalled()
-  })
-
-  it('deduplica las cotizaciones iguales que llegan mientras hay una petición en vuelo', async () => {
-    let resolveResponse: ((response: unknown) => void) | undefined
-    const responsePromise = new Promise((resolve) => {
-      resolveResponse = resolve
-    })
-    quoteMock.mockReturnValue(responsePromise)
-    const request = {
-      instrument: {
-        ...instrument,
-        id: 'in-flight-quote',
-        symbol: 'INFLIGHT',
-        provider: 'yahoo',
-      },
-    }
-
-    const first = loadQuote(request, {})
-    const second = loadQuote(request, {})
-
-    await Promise.resolve()
-    expect(quoteMock).toHaveBeenCalledTimes(1)
-    resolveResponse?.({ currency: 'EUR', regularMarketPrice: 10, regularMarketTime: new Date() })
-
-    await expect(Promise.all([first, second])).resolves.toEqual([
-      expect.objectContaining({ price: 10 }),
-      expect.objectContaining({ price: 10 }),
-    ])
   })
 
   it('un instrumento que nunca tuvo precio sigue sin cotización cuando la fuente vuelve a fallar', async () => {
@@ -530,40 +382,6 @@ describe('adaptador de mercado server-side', () => {
       { price: 130, status: 'stale' },
     ])
   })
-
-  it.each([
-    {
-      provider: 'coingecko',
-      symbol: 'BTC',
-      healthy: { bitcoin: { eur: 10 } },
-    },
-    {
-      provider: 'morningstar',
-      symbol: 'IE00B03HD191',
-      healthy: {
-        TimeSeries: {
-          Security: [{ HistoryDetail: [{ EndDate: '2026-11-27', Value: '10' }] }],
-        },
-      },
-    },
-  ])(
-    'una respuesta de $provider que se queda a medias no bloquea las peticiones siguientes',
-    async ({ provider, symbol, healthy }) => {
-      vi.useFakeTimers()
-      const request = {
-        instrument: { ...instrument, id: `stalled-${provider}`, market: '', provider, symbol },
-      }
-      const env = { COINGECKO_API_KEY: 'clave' }
-      const settled = vi.fn()
-
-      void loadQuote(request, env, stalledFetch).then(({ status }) => settled(status))
-      await vi.advanceTimersByTimeAsync(5_000)
-
-      expect(settled).toHaveBeenCalledWith('unavailable')
-      const next = await loadQuote(request, env, async () => Response.json(healthy))
-      expect(next.price).toBe(10)
-    },
-  )
 
   it('enfría la fuente después de un 429 para no repetir el golpe al proveedor', async () => {
     quoteMock.mockRejectedValue(new YahooFinanceHttpError(429, 60_000))

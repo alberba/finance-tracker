@@ -10,11 +10,6 @@ export class AuthenticationPage {
     await expect(this.page.getByRole('heading', { name: 'Accede a Finanzas' })).toBeVisible()
     await this.ready()
   }
-  async submitPassword(email: string, password: string) {
-    await this.page.getByLabel('Correo electrónico').fill(email)
-    await this.page.getByLabel('Contraseña', { exact: true }).fill(password)
-    await this.page.getByRole('button', { name: 'Entrar en Finanzas', exact: true }).click()
-  }
   async signIn(email: string) {
     await this.page.getByRole('button', { name: 'Código por correo', exact: true }).click()
     await expect(this.page.getByLabel('Código de seis cifras')).toBeDisabled()
@@ -51,15 +46,6 @@ export class AuthenticationPage {
       `http://127.0.0.1:${port}/mail?email=${encodeURIComponent(email)}`,
     )
     return (await mail.json()).text.match(/\b\d{6}\b/)[0] as string
-  }
-  /** Bytes of the dashboard's code this page took from the network; `null` if it has not asked for it. */
-  async dashboardCodeDownloaded(): Promise<number | null> {
-    return this.page.evaluate(() => {
-      const entry = (performance.getEntriesByType('resource') as PerformanceResourceTiming[]).find(
-        ({ name }) => /\/NeonDashboardSection\.[^/]+\.js$/.test(name),
-      )
-      return entry ? entry.transferSize : null
-    })
   }
   /** Databases with the user's data left in this browser. */
   async localDatabases(): Promise<string[]> {

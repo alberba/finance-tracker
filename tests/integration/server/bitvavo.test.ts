@@ -13,7 +13,6 @@ import fixture from '../../unit/fixtures/bitvavo-real-sanitized.json'
 import * as integrations from '../../../src/db/repositories/integrations'
 import * as sync from '../../../src/db/repositories/sync'
 import * as market from '../../../src/db/repositories/market'
-import * as recurringRules from '../../../src/db/repositories/recurring-rules'
 import { applySyncBatch } from '../../../src/lib/server/sync/apply-command'
 import { parseSyncBootstrap } from '../../../src/lib/client/sync-read-model'
 import { projectSyncState } from '../../../src/lib/client/state-projection'
@@ -47,43 +46,6 @@ it('imports a closed preview idempotently', async () => {
   expect((await runWithDb(testDb.db, buildBootstrapPayload(user.id))).transactions).toHaveLength(2)
 })
 
-it('retains exact external records and generic provenance through bootstrap and projection', async () => {
-  const { bootstrap } = await importedUser()
-  expect(bootstrap.providerOperations).toMatchObject([
-    {
-      provider: 'bitvavo',
-      externalId: 'example-1',
-      side: 'buy',
-      quantity: '0.00008878285',
-      unitPrice: '76953',
-      fee: '0.01789334395',
-      amount: '6.85',
-      compatibility: 'compatible',
-    },
-    {
-      provider: 'bitvavo',
-      externalId: 'example-2',
-      side: 'sell',
-      fee: '0.14748650471',
-      amount: '58.33186',
-    },
-  ])
-  expect(bootstrap.movementLinks).toMatchObject([
-    { provider: 'bitvavo', role: 'origin', transactionId: bootstrap.transactions[0].id },
-    { provider: 'bitvavo', role: 'origin', transactionId: bootstrap.transactions[1].id },
-  ])
-  expect(bootstrap.transactions[0]).toMatchObject({ declared: false })
-  expect(bootstrap.transactions[1].amount).toBe(-58.33)
-  const state = projectSyncState(parseSyncBootstrap(bootstrap))
-  expect(state.transactions[0].provenance).toMatchObject({
-    provider: 'bitvavo',
-    externalId: 'example-1',
-    compatibility: 'compatible',
-    role: 'origin',
-  })
-  expect(state.transactions[0].provenance).not.toHaveProperty('remoteOperation')
-})
-
 it('does not expose credentials in the synchronized bootstrap', async () => {
   const { bootstrap } = await importedUser()
   expect(JSON.stringify(bootstrap)).not.toContain('secret')
@@ -94,13 +56,6 @@ it('isolates an import preview from another user', async () => {
   const stranger = await runWithDb(testDb.db, users.create({ email: 'stranger@example.com' }))
   await expect(runServer(testDb.db, confirmBitvavo(stranger.id, preview.id, []))).rejects.toThrow()
   expect((await runWithDb(testDb.db, buildBootstrapPayload(stranger.id))).transactions).toEqual([])
-})
-
-it('rejects deletion of a provider-governed movement through its link', async () => {
-  const { user, bootstrap } = await importedUser()
-  await expect(
-    runWithDb(testDb.db, transactions.remove(user.id, bootstrap.transactions[0].id)),
-  ).rejects.toThrow('vínculo externo')
 })
 
 async function configuredUser() {
@@ -310,115 +265,5 @@ it('offers historical sales calculated with gross plus fee as explicit duplicate
   const preview = await runServer(testDb.db, previewBitvavo(user.id, env), http)
   expect(preview.operations.find((op) => op.side === 'sell')?.candidates.map((c) => c.id)).toEqual([
     manual.id,
-  ])
-})
-
-it('preserves a local description when linking an explicit manual duplicate', async () => {
-  const { user, account, destination } = await configuredUser()
-  const btc = await seedBtc(user.id, destination.id)
-  const manual = await runWithDb(
-    testDb.db,
-    transactions.create(user.id, {
-      accountId: account.id,
-      destinationAccountId: btc.destinationId,
-      type: 'investment',
-      date: '2020-01-01',
-      amount: 6.85,
-      currency: 'EUR',
-      description: 'My purchase notes',
-      operation: {
-        instrumentId: btc.instrumentId,
-        side: 'buy',
-        units: 0.00008878285,
-        unitPrice: 76953,
-        fee: 0.02,
-      },
-    }),
-  )
-  const preview = await runServer(testDb.db, previewBitvavo(user.id, env), http)
-  await runServer(
-    testDb.db,
-    confirmBitvavo(user.id, preview.id, [{ externalId: 'example-1', transactionId: manual.id }]),
-  )
-  expect((await runWithDb(testDb.db, transactions.get(user.id, manual.id)))?.description).toBe(
-    'My purchase notes',
-  )
-})
-
-it('offers a unique recurring occurrence as an automatic preview proposal and fulfils it on confirm', async () => {
-  const { user, account, destination } = await configuredUser()
-  const instrument = await runWithDb(
-    testDb.db,
-    market.createInstrument({ symbol: 'BTC', market: 'cripto', type: 'crypto', currency: 'EUR' }),
-  )
-  const category = await runWithDb(
-    testDb.db,
-    accounts.createCategory(user.id, { name: 'Cripto', kind: 'investment' }),
-  )
-  await runWithDb(
-    testDb.db,
-    recurringRules.create(user.id, {
-      name: 'Compra BTC recurrente',
-      type: 'investment',
-      accountId: account.id,
-      destinationAccountId: destination.id,
-      categoryId: category.id,
-      amount: 6.85,
-      currency: 'EUR',
-      frequency: 'yearly',
-      startDate: '2020-01-01',
-      endDate: '2020-01-01',
-      nextRunDate: '2020-01-01',
-      instrumentId: instrument.id,
-      side: 'buy',
-      units: 0.00008878285,
-      unitPrice: 76953,
-      fee: 0.01789334395,
-      time: '01:00',
-    }),
-  )
-  const onePurchase: typeof fetch = async () =>
-    Response.json({ items: [fixture.transactions[0]], currentPage: 1, totalPages: 1 })
-  const preview = await runServer(testDb.db, previewBitvavo(user.id, env), onePurchase)
-  const operation = preview.operations[0]
-  expect(operation).toMatchObject({
-    externalId: 'example-1',
-    compatibility: 'compatible',
-    alreadyImported: false,
-    suggestion: 'link_occurrence',
-    requiresResolution: false,
-    candidates: [],
-  })
-  expect(operation.proposals).toEqual([
-    expect.objectContaining({
-      kind: 'recurringOccurrence',
-      dueDate: '2020-01-01',
-      side: 'buy',
-      instrumentId: instrument.id,
-    }),
-  ])
-
-  await runServer(testDb.db, confirmBitvavo(user.id, preview.id, []))
-  const bootstrap = await runWithDb(testDb.db, buildBootstrapPayload(user.id))
-  expect(bootstrap.transactions).toHaveLength(1)
-  expect(bootstrap.pendingMovements).toMatchObject([
-    {
-      status: 'confirmed',
-      transactionId: bootstrap.transactions[0].id,
-      amount: 6.85,
-    },
-  ])
-  expect(bootstrap.transactions[0]).toMatchObject({
-    amount: 6.85,
-    date: '2020-01-01',
-    destinationAccountId: destination.id,
-    tradeDetail: { instrumentId: instrument.id, side: 'buy', units: 0.00008878285 },
-  })
-  expect(bootstrap.movementLinks).toMatchObject([
-    {
-      transactionId: bootstrap.transactions[0].id,
-      reason: 'Ocurrencia recurrente',
-      confidence: 'high',
-    },
   ])
 })

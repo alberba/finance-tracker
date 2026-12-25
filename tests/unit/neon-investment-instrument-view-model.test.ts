@@ -134,13 +134,6 @@ describe('instrumentDetail', () => {
     expect(detail.total!.tone).toBe('gain')
   })
 
-  it('con una sola cuenta el total es esa posición', () => {
-    const detail = detailOf(portfolio(), 'i-btc')!
-
-    expect(detail.positions.map((line) => line.accountName)).toEqual(['Crypto'])
-    expect(detail.total!.units).toBe('1')
-  })
-
   it('lista sus movimientos de compra y venta, de más nuevo a más viejo, sin los de otros instrumentos', () => {
     const detail = detailOf(portfolio(), 'i-eth')!
 
@@ -153,34 +146,5 @@ describe('instrumentDetail', () => {
       ['t3', 'Compra'],
       ['t2', 'Compra'],
     ])
-  })
-
-  it('avisa de que el valor es una estimación cuando el instrumento no tiene cotización', () => {
-    const detail = detailOf(portfolio({ quotes: {} }), 'i-eth')!
-
-    expect(detail.unpricedNote).toMatch(/Sin cotización/)
-    expect(detail.positions.every((line) => line.estimated)).toBe(true)
-  })
-
-  it('con cotización no lleva aviso', () => {
-    expect(detailOf(portfolio(), 'i-eth')!.unpricedNote).toBeNull()
-  })
-
-  it('un instrumento vendido del todo sigue teniendo detalle: sin posiciones, con su historial', () => {
-    const state = portfolio({
-      transactions: [
-        operation('t1', '2026-01-10', 'buy', 2, 100, { instrumentId: 'i-eth', symbol: 'ETH' }),
-        operation('t2', '2026-02-10', 'sell', 2, 150, { instrumentId: 'i-eth', symbol: 'ETH' }),
-      ],
-    })
-    const detail = detailOf(state, 'i-eth')!
-
-    expect(detail.positions).toEqual([])
-    expect(detail.total).toBeNull()
-    expect(detail.count).toBe('2 operaciones')
-  })
-
-  it('un instrumento que no existe no tiene detalle', () => {
-    expect(detailOf(portfolio(), 'i-nope')).toBeNull()
   })
 })

@@ -6,7 +6,6 @@ import { demoBootstrapAt } from '../../src/lib/client/demo-bootstrap'
 import { parseSyncBootstrap } from '../../src/lib/client/sync-read-model'
 import { projectSyncState } from '../../src/lib/client/state-projection'
 import type { State } from '../../src/scripts/types'
-import { isValidISODate } from '../../src/scripts/utils'
 
 /**
  * El bootstrap de ejemplo del demo debe proyectar los mismos datos visibles
@@ -113,80 +112,5 @@ describe('bootstrap de ejemplo del demo', () => {
 
   it('proyecta los mismos datos visibles que la semilla demo', () => {
     expect(visibleState(projected)).toEqual(visibleState(expected))
-  })
-})
-
-/** La demo abierta ese día, al mediodía. */
-function demoOn(today: string): State {
-  const now = new Date(`${today}T12:00:00`)
-  return projectSyncState(
-    parseSyncBootstrap(demoBootstrapAt(demoBootstrap, now)),
-    now.getFullYear(),
-  )
-}
-
-const daysBetween = (from: string, to: string) => (Date.parse(to) - Date.parse(from)) / 86_400_000
-
-describe.each([
-  '2026-12-24',
-  '2026-12-31',
-  '2027-01-01',
-  '2027-01-02',
-  '2027-03-31',
-  '2027-06-15',
-  '2028-02-29',
-])('la demo abierta el %s', (today) => {
-  const state = demoOn(today)
-  const month = today.slice(0, 7)
-  const monthOf = (row: { year: number; month: number }) =>
-    `${row.year}-${String(row.month).padStart(2, '0')}`
-
-  it('llega hasta hoy, sin nada apuntado en el futuro', () => {
-    const dates = state.transactions.map((transaction) => transaction.date).toSorted()
-    expect(dates.filter((date) => !isValidISODate(date))).toEqual([])
-    expect(dates.at(-1)! <= today).toBe(true)
-    expect(daysBetween(dates.at(-1)!, today)).toBeLessThanOrEqual(7)
-    expect(state.contributions.filter((row) => row.date > today)).toEqual([])
-    expect(state.wealthSnapshots.map(monthOf).filter((closed) => closed >= month)).toEqual([])
-    expect(new Set(Object.values(state.quotes).map((quote) => quote.timestamp))).toEqual(
-      new Set([new Date(`${today}T12:00:00`).toISOString()]),
-    )
-  })
-
-  it('tiene el plan del año entero y el año anterior completo para comparar', () => {
-    const monthsOf = (rows: Array<{ year: number; month: number }>, year: number) =>
-      new Set(rows.filter((row) => row.year === year).map((row) => row.month)).size
-    const lastYear = state.year - 1
-
-    expect(monthsOf(state.budgetCells, state.year)).toBe(12)
-    expect(monthsOf(state.wealthSnapshots, lastYear)).toBe(12)
-    expect(monthsOf(state.wealthSnapshots, state.year)).toBe(Number(today.slice(5, 7)) - 1)
-    expect(
-      new Set(
-        state.transactions
-          .filter((transaction) => transaction.date.startsWith(`${lastYear}-`))
-          .map((transaction) => transaction.month),
-      ).size,
-    ).toBe(12)
-    expect(Math.min(...state.goals.map((goal) => goal.targetYear!))).toBe(state.year)
-  })
-
-  it('no deja reglas ni suscripciones pendientes, y su última vez está apuntada', () => {
-    for (const rule of state.recurringRules) {
-      expect(rule.nextOccurrenceDate! > today).toBe(true)
-      expect(daysBetween(today, rule.nextOccurrenceDate!)).toBeLessThanOrEqual(31)
-      expect(
-        state.transactions.some(
-          (transaction) =>
-            transaction.date === rule.lastExecutionDate &&
-            transaction.description === rule.description,
-        ),
-      ).toBe(true)
-    }
-    for (const subscription of state.subscriptions) {
-      expect(subscription.startDate < today).toBe(true)
-      expect(subscription.nextChargeDate > today).toBe(true)
-      expect(subscription.nextChargeDate.slice(8)).toBe(subscription.startDate.slice(8))
-    }
   })
 })

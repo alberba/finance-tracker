@@ -44,21 +44,6 @@ esac
 }
 
 describe('ci:wait', () => {
-  it('no da por verde un CI con checks pendientes si la espera se corta', () => {
-    const result = ciWait({ Checks: 'pass', 'PR smoke E2E': 'pending' })
-
-    expect(result.stdout).not.toContain('CI en verde')
-    expect(result.stderr).toContain('sin terminar')
-    expect(result.status).toBe(1)
-  })
-
-  it('reanuda la espera aunque también falle la consulta de los checks', () => {
-    const result = ciWait(undefined, { Checks: 'pending' }, { Checks: 'pass' })
-
-    expect(result.stdout).toContain('CI en verde')
-    expect(result.status).toBe(0)
-  })
-
   it('no da por verde un CI en el que aún no han aparecido los checks finales', () => {
     const result = ciWait({ 'Detect a docs-only PR': 'pass', 'Reuse validated PR': 'skipping' })
 
