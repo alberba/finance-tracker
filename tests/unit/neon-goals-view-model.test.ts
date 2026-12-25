@@ -192,6 +192,20 @@ describe('selected goal', () => {
     })
   })
 
+  it('does not offer the amount it already has in its deadline month', () => {
+    const [trip] = goalPlans(
+      state(
+        [goal('Viaje', 1000, { targetYear: 2026, targetMonth: 10 })],
+        [saving('2026-01-05', 'Viaje', 500)],
+      ),
+    )
+    expect(selectedGoal(trip, 100, NOW).action).toMatchObject({ amount: 500 })
+    expect(selectedGoal(trip, 500, NOW)).toMatchObject({ late: true, action: null })
+    // It reads «500 €» too.
+    expect(selectedGoal(trip, 499.6, NOW).action).toBeNull()
+    expect(selectedGoal(trip, 500.4, NOW).action).toBeNull()
+  })
+
   it('keeps the top of the slider within the monthly maximum', () => {
     const [bike] = goalPlans(state([goal('Bici', 1e30, { targetYear: 2027, targetMonth: 3 })], []))
     expect(selectedGoal(bike, 1e30, NOW).max).toBe(MAX_MONTHLY)

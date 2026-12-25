@@ -272,7 +272,7 @@ describe('round trip: empezar de cero', () => {
     expect(await deleteAll(revision)).toBe('failed')
 
     expect(toast()).toBe(
-      'No se pudo empezar de cero. La copia no podría devolverte 1 cuenta o movimiento.',
+      'No se pudo empezar de cero. La copia no podría devolverte todo. Faltaría: movimientos (1).',
     )
     expect(await movements()).toHaveLength(1)
     expect(reload).not.toHaveBeenCalled()

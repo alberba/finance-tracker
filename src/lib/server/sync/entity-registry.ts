@@ -109,6 +109,7 @@ import {
   asRows,
   decodeBackupInstrumentId,
   decodeBackupOperation,
+  hasUsableValues,
   instrumentTypeOf,
   isFlagSet,
   isObject,
@@ -1060,7 +1061,8 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
           if (destinationAccountId === undefined) return null
           const type = stringOr(row.type, '')
           const instrumentId = isTrade(type) ? yield* decodeBackupInstrumentId(row, refs) : null
-          if (isTrade(type) && !instrumentId) return null
+          // Old rows may lack either; the repository refuses them.
+          if (isTrade(type) && (!instrumentId || !destinationAccountId)) return null
           return {
             id: undefined,
             name: stringOr(row.name, ''),
@@ -1291,7 +1293,8 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
           const accountingMonth = asMonth(row.accountingMonth)
           const type = optionalString(row.type)
           const instrumentId = isTrade(type) ? yield* decodeBackupInstrumentId(row, refs) : null
-          if (isTrade(type) && !instrumentId) return null
+          // Old rows may lack either; the repository refuses them.
+          if (isTrade(type) && (!instrumentId || !destinationAccountId)) return null
           const status = typeof row.status === 'string' ? row.status : undefined
           const hasRuleRef =
             typeof row.recurringRuleId === 'string' && row.recurringRuleId.length > 0
@@ -1696,7 +1699,7 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
           flow: optionalNumber(row.flow),
           allocations: asRows(row.allocations).flatMap((allocation) => {
             const accountId = refs.optionalId('account', allocation.accountId)
-            if (accountId === undefined) {
+            if (accountId === undefined || !hasUsableValues(allocation)) {
               refs.skipped('contributionAllocations')
               return []
             }
@@ -2024,7 +2027,7 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
           month: numberOr(row.month, 1),
           balances: asRows(row.balances).flatMap((balance) => {
             const accountId = refs.optionalId('account', balance.accountId)
-            if (accountId === undefined) {
+            if (accountId === undefined || !hasUsableValues(balance)) {
               refs.skipped('snapshotBalances')
               return []
             }

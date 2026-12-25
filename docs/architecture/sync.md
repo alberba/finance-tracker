@@ -152,12 +152,14 @@ y ocurrencias recurrentes— está en [integraciones](integrations.md); lo espec
 ## Concurrencia entre pestañas
 
 Cola de comandos, generaciones de publicación e intenciones durables viven en una sola base de
-IndexedDB por usuario (`src/lib/client/outbox.ts`). IndexedDB serializa sus transacciones entre
-pestañas, y esa es la única exclusión: no hay Web Locks ni candados de página. Por eso todo lo
-que debe ser atómico frente a otra pestaña ocurre dentro de una transacción de esa base, nunca
-tras una lectura previa: publicar un comando junto a la generación del movimiento o al paso de
-su intención, retirar un comando confirmado y avanzar su paso, o comprobar que una regla no tiene
-ya un pendiente para ese vencimiento.
+IndexedDB por usuario (`src/lib/client/outbox.ts`). Enviar la cola y traer cambios se turnan entre
+pestañas con un Web Lock por usuario (`withSyncLock`, en `src/lib/client/sync-connection.ts`); sin
+esa API, el turno solo vale dentro de la página. Las demás escrituras no toman ese candado: solo las
+excluye IndexedDB, que serializa sus transacciones entre pestañas. Por eso todo lo que debe ser
+atómico frente a otra pestaña ocurre dentro de una transacción de esa base, nunca tras una lectura
+previa: publicar un comando junto a la generación del movimiento o al paso de su intención, retirar
+un comando confirmado y avanzar su paso, o comprobar que una regla no tiene ya un pendiente para ese
+vencimiento.
 
 Un comando se reconstruye siempre desde el estado actual, nunca desde una instantánea guardada.
 La generación persistida por movimiento hace que una continuación tardía (un vínculo a una
