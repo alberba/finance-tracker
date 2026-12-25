@@ -78,6 +78,28 @@ test('revisa el mes categoría a categoría y aplica los cambios', async ({ page
     .press('Enter')
   await expect(head(1)).toContainText('Se queda en')
   await expect(head(2)).toBeFocused()
+
+  // Choosing again what was chosen takes the decision back.
+  await head(1).click()
+  await rows
+    .nth(1)
+    .getByRole('button', { name: /^Dejar el presupuesto/ })
+    .press('Enter')
+  await expect(head(1)).toContainText('Por revisar')
+  // An amount that is not one is not swapped for the suggested one.
+  await rows
+    .nth(1)
+    .getByRole('button', { name: /^Otro importe/ })
+    .click()
+  const sheet = page.getByRole('dialog')
+  await sheet.getByRole('button', { name: 'Subir' }).click()
+  const amount = sheet.getByLabel('Nuevo presupuesto')
+  await amount.fill('abc')
+  await sheet.getByRole('button', { name: 'Listo' }).click()
+  await expect(amount).toHaveAccessibleDescription('Escribe un importe de 0 o más.')
+  await page.keyboard.press('Escape')
+  await expect(sheet).toBeHidden()
+  await expect(head(1)).toContainText('Por revisar')
   await expect(section(page).getByRole('status')).toHaveText(/^\d+ por revisar, sin cambios$/)
   await expect(apply).toBeEnabled()
   const saved = expectSyncCommand(page, budgetEntry)

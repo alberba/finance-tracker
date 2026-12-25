@@ -3,9 +3,12 @@ import { computed, nextTick, ref, useId, watch } from 'vue'
 
 import { useMoneyFormatter } from '../../../composables/useMoneyFormatter'
 import { monthIndex } from '../../../lib/month'
+import { parseMoneyInput } from '../../../lib/number'
+import { useFieldError } from '../../ui/field-error'
 import NeonButton from '../../ui/NeonButton.vue'
 import NeonDetailPanel from '../../ui/NeonDetailPanel.vue'
 import NeonEmptyState from '../../ui/NeonEmptyState.vue'
+import NeonFieldError from '../../ui/NeonFieldError.vue'
 import { useNeonBudgetScreens } from './budget-screens'
 import { MONTH_INITIALS } from './month-view-model'
 import { useReviewSession } from './review-session'
@@ -60,7 +63,8 @@ const sheetOpen = computed({
 // The sheet keeps the last category while it slides out.
 const shown = ref<ReviewCategory | null>(null)
 
-function openSheet(category: ReviewCategory): void {
+function openSheet(category: ReviewCategory, event: MouseEvent): void {
+  if (event.detail > 1) return
   shown.value = category
   sheetCategoryId.value = category.categoryId
 }
@@ -96,15 +100,42 @@ async function advance(category: ReviewCategory): Promise<void> {
   row?.scrollIntoView?.({ block: 'nearest' })
 }
 
-function choose(category: ReviewCategory, mode: DecisionMode, event: MouseEvent): void {
-  // Scrolling to the next row can leave its button under the finger: the second tap of a double
-  // tap would decide it unseen.
+/** Decides, or takes the decision back when that option was already the chosen one. */
+function choose(
+  category: ReviewCategory,
+  mode: DecisionMode,
+  chosen: boolean,
+  event: MouseEvent,
+): void {
+  // Moving on to the next row can leave one of its buttons under the finger: the second tap of a
+  // double tap would press it unseen. `openSheet` does the same.
   if (event.detail > 1) return
+  if (chosen) {
+    decisions[category.categoryId] = undefined
+    return
+  }
   review.pick(category, mode)
   void advance(category)
 }
 
+const amountText = computed(() => (shown.value ? review.draftOf(shown.value) : ''))
+const amountError = useFieldError({ amount: amountText })
+
+function invalidAmount(category: ReviewCategory): boolean {
+  return review.showAmount(category) && !(parseMoneyInput(review.draftOf(category)) >= 0)
+}
+
+function closeSheet(): void {
+  if (shown.value && invalidAmount(shown.value)) {
+    amountError.refuse('amount', 'Escribe un importe de 0 o más.')
+    return
+  }
+  sheetOpen.value = false
+}
+
 function onSheetClosed(): void {
+  // Closed with an amount that is not one: nothing was decided.
+  if (shown.value && invalidAmount(shown.value)) decisions[shown.value.categoryId] = undefined
   const category = exceptions.value.find(({ categoryId }) => categoryId === shown.value?.categoryId)
   if (category && !isPending(category)) void advance(category)
 }
@@ -280,7 +311,7 @@ const segment =
                 class="text-muted outline-accent min-h-11 text-[14px] font-bold underline underline-offset-4 focus-visible:outline-2"
                 aria-haspopup="dialog"
                 :aria-label="`Otro importe para ${category.category}`"
-                @click="openSheet(category)"
+                @click="openSheet(category, $event)"
               >
                 Otro importe
               </button>
@@ -298,7 +329,7 @@ const segment =
                 ]"
                 :aria-pressed="review.isPressed(category, 'keep')"
                 :aria-label="`Dejar el presupuesto de ${category.category}`"
-                @click="choose(category, 'keep', $event)"
+                @click="choose(category, 'keep', review.isPressed(category, 'keep'), $event)"
               >
                 Dejar
               </button>
@@ -307,7 +338,7 @@ const segment =
                 :class="[segment, isAccepted(category) ? 'bg-sel-bg text-sel-text' : 'text-soft']"
                 :aria-pressed="isAccepted(category)"
                 :aria-label="`Aceptar la sugerencia para ${category.category}`"
-                @click="choose(category, category.suggestion.mode, $event)"
+                @click="choose(category, category.suggestion.mode, isAccepted(category), $event)"
               >
                 Aceptar
               </button>
@@ -342,7 +373,7 @@ const segment =
               type="button"
               class="text-text outline-accent gap-sibling py-item grid min-h-15 w-full grid-cols-[minmax(0,1fr)_auto_auto] items-center text-start focus-visible:outline-2 focus-visible:-outline-offset-2"
               aria-haspopup="dialog"
-              @click="openSheet(category)"
+              @click="openSheet(category, $event)"
             >
               <span class="gap-bond grid min-w-0">
                 <span class="text-[15px] font-bold">{{ category.category }}</span>
@@ -448,12 +479,14 @@ const segment =
           <input
             type="text"
             inputmode="decimal"
-            :value="review.draftOf(shown)"
-            class="border-ctrl-line bg-panel text-text font-display outline-accent px-group min-h-[46px] w-full min-w-0 flex-1 rounded-[14px] border text-end text-base font-semibold tabular-nums focus-visible:outline-2 focus-visible:outline-offset-2"
+            :value="amountText"
+            v-bind="amountError.attrs('amount')"
+            class="border-ctrl-line aria-invalid:border-loss bg-panel text-text font-display outline-accent px-group min-h-[46px] w-full min-w-0 flex-1 rounded-[14px] border text-end text-base font-semibold tabular-nums focus-visible:outline-2 focus-visible:outline-offset-2"
             @input="review.setDraft(shown, ($event.target as HTMLInputElement).value)"
           />
           <span aria-hidden="true" class="text-muted text-base">{{ currencySymbol }}</span>
         </span>
+        <NeonFieldError v-bind="amountError.shown('amount')" />
       </label>
       <p v-if="shown.skipsMonths && review.showAmount(shown)" class="text-muted text-[13px]">
         {{ SKIPS_MONTHS_NOTE }}
@@ -463,7 +496,7 @@ const segment =
       </p>
     </template>
     <template #footer>
-      <NeonButton variant="primary" class="flex-1" @click="sheetOpen = false">Listo</NeonButton>
+      <NeonButton variant="primary" class="flex-1" @click="closeSheet">Listo</NeonButton>
     </template>
   </NeonDetailPanel>
 </template>
