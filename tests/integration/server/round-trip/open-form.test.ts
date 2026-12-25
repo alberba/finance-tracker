@@ -196,9 +196,17 @@ describe('round trip: llega un cambio de otro dispositivo con el formulario abie
     entityType: SyncEntityType,
     entityId: string,
     patch: Record<string, unknown>,
+    baseVersion = 1,
   ): Promise<void> {
     await trip.asOtherDevice([
-      { commandId: 'otro', action: 'update', entityType, entityId, baseVersion: 1, patch },
+      {
+        commandId: `otro-${baseVersion}`,
+        action: 'update',
+        entityType,
+        entityId,
+        baseVersion,
+        patch,
+      },
     ])
     await trip.syncStore.syncNow()
     await flushPromises()
@@ -358,17 +366,36 @@ describe('round trip: llega un cambio de otro dispositivo con el formulario abie
   })
 
   describe('los objetivos', () => {
-    it('uno conserva el importe del otro al cambiar aquí el nombre', async () => {
+    /** Opens the form of the selected goal and returns which one it is. */
+    async function edit(): Promise<string> {
       show(NeonGoalsSection, { isActive: true })
       await wrapper!.get('[data-goal-edit]').trigger('click')
-      const id = useFinancialStateStore().state.goals.find(
+      return useFinancialStateStore().state.goals.find(
         ({ name }) => name === wrapper!.get<HTMLInputElement>('[name="goalName"]').element.value,
       )!.id
+    }
+
+    it('uno conserva el importe del otro al cambiar aquí el nombre', async () => {
+      const id = await edit()
       await arrives('goal', id, { targetAmount: 4000 })
       await wrapper!.get('[name="goalName"]').setValue('Kioto')
 
       expect((await submit('#neon-goal-form')).goals).toContainEqual(
         expect.objectContaining({ id, name: 'Kioto', targetAmount: 4000 }),
+      )
+    })
+
+    it('reintentar un guardado que falló conserva el último importe del otro', async () => {
+      const id = await edit()
+      await arrives('goal', id, { targetAmount: 4000 })
+      await wrapper!.get('[name="goalName"]').setValue('Kioto')
+      vi.spyOn(trip.syncStore, 'publishShown').mockResolvedValueOnce(false)
+      await wrapper!.get('#neon-goal-form').trigger('submit')
+      await flushPromises()
+      await arrives('goal', id, { targetAmount: 5000 }, 2)
+
+      expect((await submit('#neon-goal-form')).goals).toContainEqual(
+        expect.objectContaining({ id, name: 'Kioto', targetAmount: 5000 }),
       )
     })
 

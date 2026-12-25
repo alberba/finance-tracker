@@ -133,21 +133,17 @@ const valid = computed(
 
 function save(): void {
   if (!valid.value) return
-  if (props.goal) {
-    Object.assign(
-      form,
-      keepUntouched(form, formOf(props.goal), formOf(props.current ?? props.goal)),
-    )
-  }
-  const { year, month } = yearMonth(form.due)
+  const { goal, current } = props
+  const edited = goal ? keepUntouched(form, formOf(goal), formOf(current ?? goal)) : form
+  const { year, month } = yearMonth(edited.due)
   const input = {
-    name: name.value,
-    targetAmount: target.value,
-    categoryId: categoryId.value,
+    name: edited.name.trim(),
+    targetAmount: parseMoneyInput(edited.amount),
+    categoryId: edited.categoryId || categoryId.value,
     targetYear: year,
     targetMonth: month,
   }
-  if (props.goal) emit('update', props.goal.id, { ...input, monthlyAmount: monthly.value })
+  if (goal) emit('update', goal.id, { ...input, monthlyAmount: parseMoneyInput(edited.monthly) })
   else
     emit('create', {
       ...input,
