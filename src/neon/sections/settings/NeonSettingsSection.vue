@@ -113,9 +113,13 @@ useScreenDiagnostic('settings', () => {
 })
 
 // Presupuesto also names the apartado this way: the mobile frame does not read the URL.
+// It is taken once, so the next visit starts at the index.
 const FROM_TAB: Record<string, SettingsPartId> = {
   categories: 'categorias',
 }
+const fromTab = FROM_TAB[uiStore.settingsTab]
+uiStore.settingsTab = 'accounts'
+if (fromTab && !desktopFrame.value) mobileView.value = fromTab
 
 onMounted(async () => {
   if (priceSource && desktopFrame.value) {
@@ -129,9 +133,6 @@ onMounted(async () => {
   // The watchlists feed the Stock Events lists the accounts and assets show.
   await stockEventsStore.initializeCredential()
   if (stockEventsStore.credentialConfigured) await stockEventsStore.loadWatchlists()
-  if (priceSource) return
-  const target = FROM_TAB[uiStore.settingsTab]
-  if (target && !desktopFrame.value) mobileView.value = target
 })
 
 const deletion = ref<PendingDeletion | null>(null)

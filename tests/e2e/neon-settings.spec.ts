@@ -341,6 +341,12 @@ test.describe('Configuración', () => {
     await expect(tracker.settingsIndexLink('Categorías')).toHaveAttribute('aria-current')
     await expect(tracker.settingsIndexLink('Cuentas')).not.toHaveAttribute('aria-current')
 
+    await page.getByRole('link', { name: 'Saltar al contenido' }).press('Enter')
+    await expect(page).toHaveURL(/#app-main$/)
+    await expect(heading('Categorías')).toBeVisible()
+    await page.goBack()
+    await expect(page).toHaveURL(/#categorias$/)
+
     await page.goBack()
     await expect(heading('Cuentas')).toBeFocused()
     await expect(field.nth(0)).toHaveValue('abc')

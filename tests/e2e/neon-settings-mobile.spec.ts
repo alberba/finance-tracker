@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test'
 import { test, expect } from './fixtures'
 import { expectSyncCommand } from './pages/sync'
-import { splitFundInstrument } from './seed-sync'
+import { editScenarioState, splitFundInstrument } from './seed-sync'
 
 /**
  * Configuración in the mobile frame (#444), in the mobile
@@ -139,4 +139,21 @@ test('vincula desde la hoja del activo la compra que está en otro instrumento',
 
   await expect(sheet).toBeHidden()
   await expect(row).not.toContainText('Revisar')
+})
+
+test('«Editar categorías» abre su pantalla una sola vez', async ({ page, tracker }) => {
+  await editScenarioState(page, (state) => {
+    state.categories = state.categories.filter(({ kind }) => kind !== 'saving')
+    for (const tx of state.transactions) if (tx.type === 'saving') tx.categoryId = null
+  })
+  const title = (name: string) => section(page).getByRole('heading', { name, level: 1 })
+  await tracker.openBudget()
+  await page.getByRole('button', { name: 'Ver el año' }).click()
+  await page.getByRole('button', { name: 'Ahorro', exact: true }).click()
+  await page.getByRole('button', { name: 'Editar categorías' }).click()
+  await expect(title('Categorías')).toBeVisible()
+
+  await tracker.openTransactions()
+  await tracker.openSettings()
+  await expect(title('Configuración')).toBeVisible()
 })

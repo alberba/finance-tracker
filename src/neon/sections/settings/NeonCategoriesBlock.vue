@@ -28,7 +28,8 @@ const newNoun = computed(() => CATEGORY_KINDS.find(({ kind }) => kind === newKin
 async function toggleAdding(): Promise<void> {
   adding.value = !adding.value
   await nextTick()
-  if (adding.value) form.value?.querySelector('input')?.focus()
+  if (adding.value)
+    form.value?.querySelector<HTMLInputElement>('input:not([type="radio"])')?.focus()
 }
 </script>
 
@@ -58,13 +59,13 @@ async function toggleAdding(): Promise<void> {
     </NeonButton>
     <!-- Closed, it keeps the name typed. -->
     <div v-show="adding" :id="formId" ref="form" class="gap-sibling grid max-w-[520px]">
-      <NeonCategoryAdd :kind="newKind" :noun="newNoun" />
       <NeonTonalRadios
         v-model="newKind"
         :options="KIND_OPTIONS"
         class="p-bond"
         aria-label="Tipo de la nueva categoría"
       />
+      <NeonCategoryAdd :kind="newKind" :noun="newNoun" />
     </div>
   </NeonSettingsBlock>
 </template>

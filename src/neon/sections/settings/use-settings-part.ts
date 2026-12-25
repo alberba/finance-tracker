@@ -21,9 +21,12 @@ export function useSettingsPart<Id extends string>(
     () => (parts.value.find(({ id }) => id === hash.value) ?? parts.value[0]).id,
   )
 
+  /** Any other anchor, like the one of «Saltar al contenido», changes nothing. */
+  const namesPart = (): boolean => !readHash() || parts.value.some(({ id }) => id === readHash())
+
   /** An open dialog belongs to the apartado on screen: the move waits for it to close. */
   async function follow(): Promise<void> {
-    if (!inSettings() || readHash() === hash.value || dialogOpen()) return
+    if (!inSettings() || !namesPart() || readHash() === hash.value || dialogOpen()) return
     // What is being written is saved as when leaving its field, and that may open a question.
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
     await new Promise((resolve) => setTimeout(resolve))
