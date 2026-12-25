@@ -118,6 +118,11 @@ describe('useSetup', () => {
     },
     { user: 'a medias, con un movimiento a mano', state: { transactions: [manual] }, open: false },
     {
+      user: 'a medias, con una suscripción',
+      state: { subscriptions: [{ id: 'netflix' }] },
+      open: false,
+    },
+    {
       user: 'a medias, con el recorrido de escritorio visto',
       state: { tourDesktopSeen: true },
       open: false,

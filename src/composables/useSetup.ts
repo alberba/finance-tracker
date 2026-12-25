@@ -70,14 +70,17 @@ export function useSetup() {
 
 /**
  * Whether the user has already got past the wizard without finishing it: the tour only starts once
- * it is closed, and by hand a movement is only added outside it. An older version did not open it
+ * it is closed, and only outside it are movements added by hand or anything listed here. An older version did not open it
  * again after a reload, so there are users like this, and it must not come back to them.
  */
 function movedOn(state: State): boolean {
   return (
     state.tourDesktopSeen ||
     state.tourMobileSeen ||
-    state.transactions.some((movement) => !isProviderGoverned(movement))
+    state.transactions.some((movement) => !isProviderGoverned(movement)) ||
+    [state.subscriptions, state.goals, state.budgetCells, state.wealthSnapshots].some(
+      (rows) => rows.length > 0,
+    )
   )
 }
 
