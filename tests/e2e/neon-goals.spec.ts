@@ -102,6 +102,7 @@ test.describe('Objetivos', () => {
     await expect(column(page, 'Colchón').locator('[data-goal-percent]')).toHaveText('25 %')
 
     await tracker.openDashboard()
+    await expect(page.locator('[data-dashboard-goals]')).toContainText(/Colchón\s*25\s%/)
     await page.locator('#dashboard').getByRole('button', { name: 'Apuntar', exact: true }).click()
     await sheet.getByRole('radio', { name: 'Ahorro' }).click()
     await sheet.getByRole('button', { name: 'Categoría', exact: true }).click()
