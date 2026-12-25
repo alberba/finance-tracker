@@ -346,6 +346,7 @@ describe('sincronización automática de integraciones', () => {
         .filter((event) => event.action === 'sync')
         .map((event) => [event.outcome, event.detail])
 
+    const changesBeforeFailing = (await changes(owner.userId)).length
     fake.state.fetchFailure = { kind: 'timeout', message: 'Tiempo agotado.' }
     await nextPass()
     await nextPass()
@@ -361,7 +362,9 @@ describe('sincronización automática de integraciones', () => {
     await nextPass()
     expect(await recorded()).toHaveLength(2)
 
+    // Nothing to do about it: no device hears of it until it recovers.
     const changesBefore = (await changes(owner.userId)).length
+    expect(changesBefore).toBe(changesBeforeFailing)
     fake.state.fetchFailure = null
     await nextPass()
     expect(await recorded()).toHaveLength(3)

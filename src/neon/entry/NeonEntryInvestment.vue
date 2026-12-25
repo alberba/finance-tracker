@@ -332,7 +332,8 @@ async function saveAnyway(ask?: Parameters<typeof add>[0]): Promise<void> {
 
 function skipImported(): void {
   imported.value = null
-  closeEntrySheet()
+  // The question closes first: the sheet cannot give the focus back while it is open.
+  void nextTick(closeEntrySheet)
 }
 
 function addImportedAnyway(): void {

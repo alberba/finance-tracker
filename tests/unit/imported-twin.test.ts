@@ -31,4 +31,9 @@ describe('compra apuntada a mano que un proveedor ya trajo (R10-1)', () => {
     expect(importedTwin([linked], typed)).toBeNull()
     expect(importedTwin([linked, imported], typed)).toBe(imported)
   })
+
+  it('leaves out one written by hand, which no provider brought', () => {
+    const byHand = { ...broughtBecause(''), provenance: undefined }
+    expect(importedTwin([byHand], typed)).toBeNull()
+  })
 })

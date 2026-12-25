@@ -730,6 +730,7 @@ test('asks before saving by hand a purchase Bitvavo already brought', async ({ b
     await writeItAgain()
     await question.getByRole('button', { name: 'No apuntarla' }).click()
     await expect(tracker.entrySheet).toBeHidden()
+    await expect(page.getByRole('button', { name: 'Nueva operación' })).toBeFocused()
     await tracker.waitForSync()
     expect(await saved()).toBe(1)
 
