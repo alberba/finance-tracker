@@ -211,8 +211,9 @@ export function rowNote(
   if (row.average !== null && !showUseAverage(row, value)) {
     parts.push(`Media ${formatMoney(row.average, currency)}`)
   }
-  const current = currentNote(row, value, currentName, currency)
-  if (current) parts.push(parts.length ? current.toLowerCase() : current)
+  const name = parts.length ? currentName.toLowerCase() : currentName
+  const current = currentNote(row, value, name, currency)
+  if (current) parts.push(current)
   return parts.join(' · ')
 }
 
