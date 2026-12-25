@@ -1,0 +1,391 @@
+// @vitest-environment happy-dom
+/** Restoring a backup on one device while another has its own copy and changes it has not sent. */
+
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { runWithDb } from '../../../../src/db/database'
+import * as accounts from '../../../../src/db/repositories/accounts'
+import * as pendingMovements from '../../../../src/db/repositories/pending-movements'
+import * as recurringRules from '../../../../src/db/repositories/recurring-rules'
+import * as transactions from '../../../../src/db/repositories/transactions'
+import * as userSettings from '../../../../src/db/repositories/user-settings'
+import * as wealth from '../../../../src/db/repositories/wealth'
+import type { State } from '../../../../src/scripts/types'
+import { useFinancialStateStore } from '../../../../src/stores/financial-state'
+import { useMarketStore } from '../../../../src/stores/market'
+import { useMovementsStore } from '../../../../src/stores/movements'
+import { useRecurringStore } from '../../../../src/stores/recurring'
+import { useSettingsStore } from '../../../../src/stores/settings'
+import type { TestDatabase } from '../setup'
+import {
+  addLinkInstrument,
+  seedLinkMovement,
+  startRoundTrip,
+  waitForIntent,
+  type RoundTrip,
+} from './harness'
+
+let currentDb: TestDatabase['db']
+vi.mock('../../../../src/db/client', () => ({ getDb: () => currentDb }))
+
+const OVER_NEWER = 'se ha aplicado sobre una versión más reciente'
+const COMBINED = 'se ha combinado con una versión más reciente'
+const currency = 'EUR'
+
+async function seed(db: TestDatabase['db'], userId: string): Promise<void> {
+  await runWithDb(
+    db,
+    accounts.create(userId, {
+      id: 'banco',
+      name: 'Banco',
+      kind: 'cash',
+      currency,
+      openingBalance: 100,
+    }),
+  )
+  await runWithDb(
+    db,
+    accounts.createCategory(userId, { id: 'casa', name: 'Casa', kind: 'expense' }),
+  )
+  for (const [id, description] of [
+    ['super', 'Súper'],
+    ['cine', 'Cine'],
+  ]) {
+    await runWithDb(
+      db,
+      transactions.create(userId, {
+        id,
+        accountId: 'banco',
+        categoryId: 'casa',
+        type: 'expense',
+        date: '2026-06-01',
+        description,
+        amount: 50,
+        currency,
+      }),
+    )
+  }
+  await runWithDb(
+    db,
+    recurringRules.create(userId, {
+      id: 'alquiler',
+      name: 'Alquiler',
+      type: 'expense',
+      accountId: 'banco',
+      categoryId: 'casa',
+      amount: 700,
+      currency,
+      frequency: 'monthly',
+      startDate: '2026-07-01',
+    }),
+  )
+  await runWithDb(
+    db,
+    pendingMovements.create(userId, {
+      id: 'alquiler-julio',
+      recurringRuleId: 'alquiler',
+      accountId: 'banco',
+      categoryId: 'casa',
+      type: 'expense',
+      description: 'Alquiler',
+      amount: 700,
+      currency,
+      dueDate: '2026-07-01',
+    }),
+  )
+  await runWithDb(
+    db,
+    wealth.create(userId, { id: 'junio', snapshotDate: '2026-06-30', year: 2026, month: 6 }),
+  )
+  await runWithDb(
+    db,
+    wealth.createBalance(userId, {
+      snapshotId: 'junio',
+      accountId: 'banco',
+      balance: 900,
+      currency,
+    }),
+  )
+  await runWithDb(db, userSettings.create(userId, { currency }))
+}
+
+describe('round trip: restaurar una copia con otro dispositivo en uso', () => {
+  let trip: RoundTrip
+  let toast: HTMLElement
+
+  async function callServer(path: string, init?: RequestInit): Promise<Response> {
+    const url = new URL(path, 'https://finance.test')
+    const context = {
+      url,
+      request: new Request(url, init),
+      locals: { principal: { userId: trip.userId, email: 'x@example.com' } },
+    } as never
+    if (url.pathname === '/api/bootstrap')
+      return (await import('../../../../src/pages/api/bootstrap')).GET(context)
+    if (url.pathname === '/api/data/export')
+      return (await import('../../../../src/pages/api/data/export')).GET(context)
+    return (await import('../../../../src/pages/api/data/import')).POST(context)
+  }
+
+  const exportCopy = async () => (await callServer('/api/data/export')).text()
+
+  async function restore(copy: string): Promise<void> {
+    const response = await callServer('/api/data/import?mode=replace', {
+      method: 'POST',
+      body: copy,
+    })
+    expect(response.status).toBe(200)
+  }
+
+  const storedMovements = () => runWithDb(currentDb, transactions.listByUser(trip.userId))
+
+  beforeEach(async () => {
+    vi.useFakeTimers({ now: new Date('2026-07-15T10:00:00'), toFake: ['Date'] })
+    toast = document.createElement('div')
+    toast.id = 'toast'
+    document.body.append(toast)
+    trip = await startRoundTrip(async (db, userId) => {
+      currentDb = db
+      await seed(db, userId)
+    })
+    // The real route, so the device keeps its ETag and may be answered with a 304.
+    const network = vi.mocked(fetch).getMockImplementation()!
+    vi.mocked(fetch).mockImplementation(async (url, init) => {
+      const answer = await network(url, init)
+      return url === '/api/bootstrap' ? callServer('/api/bootstrap', init) : answer
+    })
+    await trip.reboot()
+  })
+
+  afterEach(async () => {
+    await trip.syncStore.dispose()
+    toast.remove()
+    trip.cleanup()
+    vi.useRealTimers()
+  })
+
+  /** Makes changes without a connection, so they are based on what this device had. */
+  async function offline(change: () => void, queued: number): Promise<void> {
+    trip.setOffline(true)
+    change()
+    await vi.waitFor(async () => expect(await trip.pending()).toHaveLength(queued))
+  }
+
+  async function reconnect(): Promise<State> {
+    trip.setOffline(false)
+    return trip.reload()
+  }
+
+  const addExpense = (description: string, amount: number) =>
+    useMovementsStore().addTransaction({
+      date: '2026-07-10',
+      month: 7,
+      type: 'expense',
+      accountId: 'banco',
+      categoryId: 'casa',
+      description,
+      amount,
+    })
+
+  function editAmount(id: string, amount: string): void {
+    const movement = useFinancialStateStore().transactions.find((item) => item.id === id)!
+    void useMovementsStore().saveEdit(id, { ...movement, amount })
+  }
+
+  const listed = (state: State) =>
+    state.transactions.map(({ description, amount }) => `${description} ${amount}`).sort()
+
+  it('guarda lo que el otro dispositivo tenía sin enviar y avisa de que la fila es más reciente', async () => {
+    const copy = await exportCopy()
+    await offline(() => {
+      void addExpense('Farmacia', 12)
+      void addExpense('Gasolina', 60)
+      editAmount('super', '55')
+    }, 3)
+    await restore(copy)
+
+    const state = await reconnect()
+
+    expect(listed(state)).toEqual(['Cine 50', 'Farmacia 12', 'Gasolina 60', 'Súper 55'])
+    expect(toast.textContent).toContain(COMBINED)
+  })
+
+  it('un movimiento borrado sin conexión queda borrado, y avisa', async () => {
+    const copy = await exportCopy()
+    await offline(() => void useMovementsStore().deleteTransaction('super', { notify: false }), 1)
+    await restore(copy)
+
+    expect(listed(await reconnect())).toEqual(['Cine 50'])
+    expect(toast.textContent).toContain(OVER_NEWER)
+  })
+
+  it('un pendiente confirmado sin conexión queda pagado una sola vez con su movimiento', async () => {
+    const copy = await exportCopy()
+    trip.setOffline(true)
+    await useRecurringStore().confirmPending('alquiler-julio')
+    await restore(copy)
+
+    const state = await reconnect()
+
+    const [rent, ...repeated] = state.transactions.filter(
+      ({ description }) => description === 'Alquiler',
+    )
+    expect(repeated).toEqual([])
+    expect(state.pendingMovements).toMatchObject([
+      { id: 'alquiler-julio', status: 'confirmed', transactionId: rent.id },
+    ])
+  })
+
+  it('el dispositivo queda como el servidor: sin lo posterior a la copia y sin repetidos', async () => {
+    const copy = await exportCopy()
+    await addExpense('Posterior', 5)
+    await useMovementsStore().deleteTransaction('cine', { notify: false })
+    await trip.reload()
+    await restore(copy)
+
+    await trip.syncStore.syncNow()
+
+    const shown = useFinancialStateStore().transactions
+    expect(shown.map(({ description }) => description).sort()).toEqual(['Cine', 'Súper'])
+    const stored = await storedMovements()
+    const identity = (row: { id: string; version?: number }) => `${row.id} v${row.version}`
+    expect(shown.map(identity).sort()).toEqual(stored.map(identity).sort())
+    // Deleted before restoring: its id is not used again (ADR 0001).
+    expect(stored.map(({ id }) => id)).not.toContain('cine')
+    expect(stored.map(({ id }) => id)).toContain('super')
+  })
+
+  it('un cambio que ya se aplicó y se reenvía tras restaurar no vuelve a aplicarse', async () => {
+    const copy = await exportCopy()
+    trip.loseNextResponse()
+    void addExpense('Farmacia', 12)
+    await vi.waitFor(async () => expect(await storedMovements()).toHaveLength(3))
+    await restore(copy)
+
+    expect(listed(await reconnect())).toEqual(['Cine 50', 'Súper 50'])
+    expect(await storedMovements()).toHaveLength(2)
+  })
+
+  describe('un cobro de suscripción que este dispositivo ya hizo', () => {
+    let copy: string
+
+    /** The other device changes the amount while this one, offline, reaches the charge date. */
+    beforeEach(async () => {
+      await trip.asOtherDevice([
+        {
+          commandId: 'alta-netflix',
+          action: 'create',
+          entityType: 'subscription',
+          data: {
+            id: 'netflix',
+            name: 'Netflix',
+            accountId: 'banco',
+            categoryId: 'casa',
+            amount: 15,
+            currency,
+            frequency: 'monthly',
+            startDate: '2026-07-20',
+            nextChargeDate: '2026-07-20',
+          },
+        },
+      ])
+      await trip.reload()
+      copy = await exportCopy()
+      vi.setSystemTime(new Date('2026-07-21T10:00:00'))
+      await offline(() => void useMovementsStore().refreshSubscriptions(), 2)
+      await trip.asOtherDevice([
+        {
+          commandId: 'sube-netflix',
+          action: 'update',
+          entityType: 'subscription',
+          entityId: 'netflix',
+          baseVersion: 1,
+          patch: { amount: 18 },
+        },
+      ])
+    })
+
+    async function expectCharged(): Promise<void> {
+      await vi.waitFor(async () => {
+        await trip.syncStore.syncNow()
+        expect(await trip.pending()).toEqual([])
+      })
+      const charges = (await storedMovements()).filter((row) => row.date === '2026-07-20')
+      expect(charges).toMatchObject([{ description: 'Netflix', amount: 15 }])
+      expect(useFinancialStateStore().subscriptions).toMatchObject([
+        { id: 'netflix', nextChargeDate: '2026-08-20' },
+      ])
+    }
+
+    it.each([{ full: false }, { full: true }])(
+      'vuelve a hacerse si la restauración lo quita con la app abierta (%o)',
+      async (next) => {
+        trip.setOffline(false)
+        await trip.syncStore.syncNow()
+        await restore(copy)
+        await trip.syncStore.syncNow(next)
+
+        await expectCharged()
+      },
+    )
+
+    it('vuelve a hacerse si se restaura antes de saber que el servidor lo tenía', async () => {
+      trip.setOffline(false)
+      trip.loseNextResponse()
+      void trip.syncStore.syncNow()
+      await vi.waitFor(async () => expect(await storedMovements()).toHaveLength(3))
+      await restore(copy)
+      await trip.reload()
+
+      await expectCharged()
+    })
+
+    it('vuelve a hacerse aunque el primer envío tras la restauración no llegue', async () => {
+      trip.setOffline(false)
+      trip.loseNextResponse()
+      void trip.syncStore.syncNow()
+      await vi.waitFor(async () => expect(await storedMovements()).toHaveLength(3))
+      await restore(copy)
+      trip.loseNextResponse()
+      await trip.reboot()
+
+      await expectCharged()
+    })
+  })
+
+  it('un ajuste ya aplicado que se reenvía no hace avisar al siguiente', async () => {
+    const copy = await exportCopy()
+    trip.loseNextResponse()
+    void useSettingsStore().applySettingsPatch({ currency: 'USD' })
+    await vi.waitFor(() => expect(trip.commandBatches()).toHaveLength(1))
+    await trip.syncStore.dispose()
+    await restore(copy)
+    await trip.reboot()
+    toast.textContent = ''
+
+    await useSettingsStore().applySettingsPatch({ currency: 'GBP' })
+
+    expect((await trip.reload()).currency).toBe('GBP')
+    expect(toast.textContent).not.toContain(OVER_NEWER)
+  })
+
+  it('un vínculo espera a su instrumento sin sincronizar sin parar', async () => {
+    await seedLinkMovement(currentDb, trip.userId)
+    await trip.reboot()
+    const copy = await exportCopy()
+    trip.setOffline(true)
+    const instrumentId = await addLinkInstrument()
+    await useMarketStore().linkExistingMovements(instrumentId)
+    trip.loseNextResponse()
+    trip.setOffline(false)
+    void trip.syncStore.syncNow()
+    await vi.waitFor(() => expect(trip.commandBatches()).toHaveLength(1))
+    await trip.syncStore.dispose()
+    await restore(copy)
+    vi.mocked(fetch).mockClear()
+
+    await trip.reboot()
+
+    await waitForIntent(trip, ({ intent }) => intent.state === 'confirmed')
+    expect(vi.mocked(fetch).mock.calls.length).toBeLessThan(20)
+  })
+})
