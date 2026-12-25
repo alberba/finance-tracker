@@ -10,8 +10,8 @@ const financial = useFinancialStateStore()
 
 const open = ref(false)
 // The dialog keeps what it says while it closes.
-const from = ref('EUR')
-const to = ref('EUR')
+const from = ref(financial.currency || 'EUR')
+const to = ref(from.value)
 let confirmed = false
 let origin: HTMLElement | null = null
 let answer: ((accepted: boolean) => void) | null = null
