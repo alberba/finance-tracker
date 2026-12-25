@@ -69,6 +69,7 @@ const adding = ref(false)
           <span role="cell" class="grid min-w-0">
             <NeonSettingsField
               :model-value="row.name"
+              :draft-key="`name-${row.id}`"
               label="Nombre del activo"
               :check="(name) => actions.nameProblem(name, row.id)"
               :save="(name) => rename(row, name)"
@@ -96,6 +97,7 @@ const adding = ref(false)
           <span role="cell" class="grid min-w-0">
             <NeonSettingsField
               :model-value="row.ticker"
+              :draft-key="`ticker-${row.id}`"
               :label="`Símbolo de cotización de ${row.quoted}`"
               :data-asset-quote="row.id"
               placeholder="Sin símbolo"
@@ -121,6 +123,7 @@ const adding = ref(false)
           <span role="cell" class="min-w-0">
             <NeonSettingsField
               :model-value="formatMoney(row.openingBalance)"
+              :draft-key="`balance-${row.id}`"
               :label="`Valor inicial de ${row.name}`"
               kind="figure"
               :check="actions.balanceProblem"

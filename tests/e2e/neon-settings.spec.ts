@@ -140,6 +140,11 @@ test.describe('Configuración', () => {
     await balance.press('Tab')
     await expect(balance).toHaveAccessibleDescription('El saldo inicial no es un número.')
     await expect(balance).toHaveValue('abc')
+    // What was refused waits, with its reason, for the person to come back.
+    await tracker.openTransactions()
+    await tracker.openSettings()
+    await expect(balance).toHaveValue('abc')
+    await expect(balance).toHaveAccessibleDescription('El saldo inicial no es un número.')
     await balance.fill('1.234,5')
     await balance.press('Enter')
     await renamed
@@ -211,7 +216,9 @@ test.describe('Configuración', () => {
     await confirm.getByRole('button', { name: 'Eliminar cuenta' }).click()
     await expect(row).toHaveCount(0)
 
-    await section(page).getByRole('link', { name: /^Categorías/ }).click()
+    await section(page)
+      .getByRole('link', { name: /^Categorías/ })
+      .click()
     const expenses = section(page).locator('[data-category-list="expenseCategories"]')
     const categories = expenses.locator('[data-category]')
     const count = await categories.count()
