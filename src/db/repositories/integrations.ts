@@ -292,7 +292,8 @@ export interface ConnectionRangeCompletion {
    * an attention still pending and the rejection of a key whose replacement this run did not use.
    */
   connectionVersion: number
-  counts: IntegrationSyncCounts
+  /** Omitted when the run brought no news: the counters of the last one that did stay. */
+  counts?: IntegrationSyncCounts
   status: IntegrationSyncStatus
   attemptAt: string
   successAt: string
@@ -321,7 +322,7 @@ async function finishConnectionRangeSql(
         lastAttemptStatus: sql`case when ${keepsRejection} then ${integrationConnections.lastAttemptStatus} else ${completion.status} end`,
         lastError: sql`case when ${keepsRejection} then ${integrationConnections.lastError} else null end`,
         lastSuccessAt: completion.successAt,
-        lastCounts: { ...completion.counts },
+        ...(completion.counts ? { lastCounts: { ...completion.counts } } : {}),
         needsAttention: sql`case when ${sameVersion} then 0 else ${integrationConnections.needsAttention} end`,
         updatedAt: completion.attemptAt,
       })

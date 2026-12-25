@@ -105,7 +105,7 @@ const timeZone = computed(() => connectionTimeZone(props.connection))
         </dl>
         <dl
           class="gap-sibling grid grid-cols-[repeat(auto-fit,minmax(110px,1fr))]"
-          :aria-label="`En la última ${title.toLowerCase()}`"
+          :aria-label="`Último recuento de ${title.toLowerCase()}`"
         >
           <div v-for="counter in counters" :key="counter.label" class="gap-bond grid">
             <dt class="text-muted text-meta font-bold">{{ counter.label }}</dt>

@@ -180,6 +180,8 @@ describe('sincronización automática de integraciones', () => {
       lastAttemptAt: now,
       lastSuccessAt: now,
       lastAttemptStatus: 'success',
+      // What the last run with news brought, instead of zeros.
+      lastCounts: { created: 1, updated: 0, unchanged: 0, skipped: 0 },
     })
     expect(await changes(owner.userId)).toEqual(changesBefore)
     expect(await audit(owner.userId)).toEqual(auditBefore)
@@ -460,6 +462,8 @@ describe('sincronización automática de integraciones', () => {
       ['credential_read', {}],
       ['sync', { created: 0, updated: 0, unchanged: 1, skipped: 0, retryIncompatible: false }],
     ])
+
+    expect(await stored(owner)).toMatchObject({ lastCounts: { created: 0, unchanged: 1 } })
 
     fake.state.fetchFailure = { kind: 'timeout', message: 'Tiempo agotado.' }
     const failed = () => run(syncIntegration(owner.userId, owner.connectionId, env))

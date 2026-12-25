@@ -1182,7 +1182,7 @@ export function syncIntegration(
         repository.finishConnectionRange(userId, active.id, token, {
           nextCursor,
           connectionVersion: active.version,
-          counts,
+          ...(automaticRun && !automaticRun.changed ? {} : { counts }),
           status,
           attemptAt: new Date().toISOString(),
           successAt: new Date().toISOString(),
