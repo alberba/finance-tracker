@@ -968,7 +968,7 @@ describe('un cierre que guarda qué tenía la cuenta', () => {
     [
       'ETF y dinero de un cierre anterior',
       7000,
-      { holdings: { etf: 2000 }, other: 5000 },
+      { holdings: { etf: 2000 }, other: 5000, before: { etf: { units: 10, cost: 1000 } } },
       [],
       0,
       [close(1, 5000)],
@@ -1059,6 +1059,14 @@ describe('un cierre que guarda qué tenía la cuenta', () => {
         [close(1, 5000)],
         trade('a1', '2025-11-10', 'etf', 25, 200),
         7000,
+      ],
+      [
+        'menos que los comprados en el mes del cierre',
+        [bought],
+        0,
+        [close(1, 5000)],
+        trade('a1', '2025-11-10', 'etf', 5, 200),
+        3000,
       ],
       [
         'comprados en enero, con saldo 0',
