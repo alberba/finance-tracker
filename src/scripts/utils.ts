@@ -17,6 +17,11 @@ export function slug(value: unknown): string {
   )
 }
 
+/** Whether two names say the same: neither case, spaces nor signs tell them apart. */
+export function isSameName(a: string, b: string): boolean {
+  return a.trim() === b.trim() || slug(a) === slug(b)
+}
+
 export function parseFloatSafe(value: unknown, fallback: number): number {
   const n = parseFloat(String(value ?? '').replace(',', '.'))
   return Number.isFinite(n) ? n : fallback

@@ -6,7 +6,11 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { runWithDb } from '../../../../src/db/database'
+import * as accounts from '../../../../src/db/repositories/accounts'
 import { startRoundTrip, type RoundTrip } from './harness'
+import { operationDefaults } from '../../../../src/domain/investment/operation-defaults'
+import { accountsOfKind } from '../../../../src/lib/accounts'
 import { categoriesOfKind } from '../../../../src/lib/categories'
 import { plannedAmount } from '../../../../src/lib/budget-cells'
 
@@ -80,6 +84,80 @@ describe('round trip: categorías por id', () => {
       categoriesOfKind(reloaded.categories, 'saving').find((category) => category.id === saving!.id)
         ?.name,
     ).toBe('Colchón de emergencia')
+  })
+
+  it.each([
+    [
+      'un objetivo',
+      'saving' as const,
+      async () => {
+        const { useGoalsStore } = await import('../../../../src/stores/goals')
+        const goal = { name: 'Viaje', categoryId: null, targetAmount: 1200 }
+        await useGoalsStore().addSavingGoal({ ...goal, newCategoryName: ' viaje ' })
+      },
+    ],
+    [
+      'una regla',
+      'expense' as const,
+      async () => {
+        const { useRecurringStore } = await import('../../../../src/stores/recurring')
+        const { useFinancialStateStore } = await import('../../../../src/stores/financial-state')
+        await useRecurringStore().addRule({
+          type: 'expense',
+          accountId: useFinancialStateStore().state.accounts[0].id,
+          categoryId: null,
+          newCategoryName: ' viaje ',
+          description: 'Viaje',
+          amount: 700,
+          frequency: 'monthly',
+          interval: 1,
+          startDate: '2099-01-01',
+        })
+      },
+    ],
+    [
+      'una cuenta de inversión',
+      'investment' as const,
+      async () => {
+        const { useSettingsStore } = await import('../../../../src/stores/settings')
+        await useSettingsStore().addEntity('investment', 'viaje', '0')
+      },
+    ],
+  ])('%s usa la categoría que solo cambia en mayúsculas o espacios', async (_, kind, create) => {
+    const { useSettingsStore } = await import('../../../../src/stores/settings')
+    await useSettingsStore().addEntity('cash', 'Banco', '100')
+    const { id } = (await useSettingsStore().addCategory(kind, 'Viaje'))!
+
+    await create()
+
+    const state = await trip.reload()
+    expect(state.categories.map(({ name }) => name)).toEqual(['Viaje'])
+    const purchases = accountsOfKind(state.accounts, 'investment').map((account) =>
+      operationDefaults(state, account, undefined),
+    )
+    expect(
+      [...state.goals, ...state.recurringRules, ...purchases].map(({ categoryId }) => categoryId),
+    ).toEqual([id])
+  })
+
+  it('dos categorías que ya se repetían se pueden cambiar y eliminar', async () => {
+    for (const name of ['Viaje', 'viaje']) {
+      await runWithDb(
+        trip.testDb.db,
+        accounts.createCategory(trip.userId, { id: name, name, kind: 'saving' }),
+      )
+    }
+    await trip.reload()
+    const { useSettingsStore } = await import('../../../../src/stores/settings')
+    const settings = useSettingsStore()
+
+    // Saving only its emoji sends the name it already has.
+    expect(await settings.renameCategory('viaje', 'viaje')).toBe(true)
+    expect(await settings.renameCategory('viaje', 'Escapada')).toBe(true)
+    expect(await settings.removeCategory('Viaje')).toBe(true)
+
+    const { categories } = await trip.reload()
+    expect(categories.map(({ id, name }) => [id, name])).toEqual([['viaje', 'Escapada']])
   })
 
   describe('un cambio justo después del alta llega al servidor', () => {

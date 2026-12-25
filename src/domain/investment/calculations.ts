@@ -1,8 +1,8 @@
 import { accountsOfKind } from '../../lib/accounts'
+import { categoryNamed } from '../../lib/categories'
 import type { MonthOrStart } from '../../lib/month'
 import { findLiquidityTargets } from '../../scripts/contribution-workflow'
 import type { Entity, State } from '../../scripts/types'
-import { isTrade } from '../transactions/movement-types'
 import { round2 } from '../../scripts/utils'
 import { accountLedgers, bookValue, monthEnd, type AccountLedgers } from './account-ledger'
 import { todayAccountsAt, type InvestmentToday } from './investment-today'
@@ -32,14 +32,11 @@ export function resolveInvestmentCategory(
   categoryId: string | null | undefined,
   fallbackCategory: string,
 ): string | null {
-  const investmentCategory = (name: string) =>
-    state.categories.find((category) => isTrade(category.kind) && category.name === name)?.id ??
-    null
   const normalized = String(categoryId || '').trim()
   if (normalized) {
     return normalized
   }
-  return investmentCategory(String(fallbackCategory || '').trim())
+  return categoryNamed(state.categories, 'investment', fallbackCategory)?.id ?? null
 }
 
 /** The cash accounts the TWR portfolio counts besides the investment ones. */

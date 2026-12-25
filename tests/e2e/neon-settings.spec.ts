@@ -110,7 +110,10 @@ test.describe('Configuración', () => {
     await expect(row).not.toContainText('Revisar')
   })
 
-  test('añade una cuenta y la elimina tras confirmarlo', async ({ page, tracker }) => {
+  test('añade una cuenta y la elimina tras confirmarlo; una categoría que ya existe no se añade', async ({
+    page,
+    tracker,
+  }) => {
     await tracker.openSettings()
     const created = expectSyncCommand(
       page,
@@ -132,6 +135,16 @@ test.describe('Configuración', () => {
     const confirm = page.getByRole('alertdialog', { name: '¿Eliminar Cuenta Vacaciones?' })
     await confirm.getByRole('button', { name: 'Eliminar cuenta' }).click()
     await expect(row).toHaveCount(0)
+
+    const expenses = section(page).locator('[data-category-list="expenseCategories"]')
+    const categories = expenses.locator('[data-category]')
+    const count = await categories.count()
+    const taken = (await categories.first().getAttribute('data-category'))!
+    const name = expenses.getByLabel('Nueva categoría de gastos')
+    await name.fill(` ${taken.toUpperCase()} `)
+    await expenses.getByRole('button', { name: 'Añadir' }).click()
+    await expect(name).toHaveAccessibleDescription('Ese elemento ya existe.')
+    await expect(categories).toHaveCount(count)
   })
 
   test('lo que no se pudo guardar no se da por hecho y sigue escrito', async ({
