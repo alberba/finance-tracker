@@ -34,6 +34,26 @@ function splitStatements(sql: string): string[] {
     .filter(Boolean)
 }
 
+let migrated: Buffer | undefined
+
+/**
+ * The migrated, empty database. Every test wants the same one, so a worker applies the migrations
+ * once and each test opens its own copy of the bytes.
+ */
+function migratedDatabase(): Buffer {
+  if (migrated) return migrated
+  const sqlite = new Database(':memory:')
+  sqlite.pragma('foreign_keys = ON')
+  for (const migration of readMigrationFiles()) {
+    for (const statement of splitStatements(migration)) {
+      sqlite.exec(statement)
+    }
+  }
+  migrated = sqlite.serialize()
+  sqlite.close()
+  return migrated
+}
+
 export type TestDb = Db
 
 export interface TestDatabase {
@@ -87,7 +107,7 @@ export function createStatementRecorder() {
 export function createTestDb(
   options: { onStatement?: (statement: ExecutedStatement) => void } = {},
 ): TestDatabase {
-  const sqlite = new Database(':memory:')
+  const sqlite = new Database(migratedDatabase())
   const { onStatement } = options
   if (onStatement) {
     // Observes every execution of a prepared statement (what Drizzle uses)
@@ -106,12 +126,6 @@ export function createTestDb(
     }
   }
   sqlite.pragma('foreign_keys = ON')
-
-  for (const migration of readMigrationFiles()) {
-    for (const statement of splitStatements(migration)) {
-      sqlite.exec(statement)
-    }
-  }
 
   const db = createDb(sqlite)
 

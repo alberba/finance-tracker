@@ -19,12 +19,16 @@ async function* walk(dir) {
 }
 
 /**
- * Compresses every compressible file of `dir` at maximum level. A variant is kept only when it
- * saves at least a tenth of the original.
+ * Compresses every compressible file of `dir` at maximum level, or at the quickest one with `fast`
+ * (a build that only tests will read). A variant is kept only when it saves at least a tenth of the
+ * original.
  * @param {string} dir
+ * @param {{ fast?: boolean }} [options]
  * @returns {Promise<{ files: number, bytes: number, brotliBytes: number }>}
  */
-export async function precompressDirectory(dir) {
+export async function precompressDirectory(dir, { fast = false } = {}) {
+  const brotliQuality = fast ? constants.BROTLI_MIN_QUALITY : constants.BROTLI_MAX_QUALITY
+  const gzipLevel = fast ? constants.Z_BEST_SPEED : constants.Z_BEST_COMPRESSION
   const summary = { files: 0, bytes: 0, brotliBytes: 0 }
   const jobs = []
   for await (const path of walk(dir)) {
@@ -36,11 +40,11 @@ export async function precompressDirectory(dir) {
         const [br, gz] = await Promise.all([
           brotli(source, {
             params: {
-              [constants.BROTLI_PARAM_QUALITY]: constants.BROTLI_MAX_QUALITY,
+              [constants.BROTLI_PARAM_QUALITY]: brotliQuality,
               [constants.BROTLI_PARAM_SIZE_HINT]: source.length,
             },
           }),
-          gzipAsync(source, { level: constants.Z_BEST_COMPRESSION }),
+          gzipAsync(source, { level: gzipLevel }),
         ])
         const worthIt = (/** @type {Buffer} */ variant) => variant.length <= source.length * 0.9
         if (worthIt(br)) await writeFile(`${path}.br`, br)

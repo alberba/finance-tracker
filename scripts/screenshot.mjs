@@ -1,12 +1,23 @@
 import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  openSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, resolve } from 'node:path'
-import { parseArgs } from 'node:util'
+import { parseArgs, parseEnv } from 'node:util'
 import { pathToFileURL } from 'node:url'
 import { chromium } from '@playwright/test'
 import { runningServer } from './dev-status.mjs'
+import { e2eBuild } from './lib/e2e-build.mjs'
+import { availablePort, preferredPort, primaryCheckout } from './local-compose.mjs'
 
 // `bun run shot <ruta…>`: capturas de la app de este worktree para revisar un cambio visual.
 // Los agentes escribían en cada sesión su propio script de Playwright en el scratchpad (más de
@@ -34,9 +45,10 @@ const USAGE = `Uso: bun run shot <ruta…> [opciones]
   --account <correo> entra con la contraseña de .data/dev-account-password (dev:account)
   --full             página completa en vez de la ventana
   --out <dir>        carpeta de salida (por defecto .scratch/shots)
-  --base <url>       servidor a usar (por defecto el de este worktree; si no hay, lo arranca
-                     y lo para al acabar)`
+  --base <url>       servidor a usar (por defecto el de este worktree; si no hay, sirve la
+                     compilación del código actual y la para al acabar)`
 
+const SERVER_LOG = '.scratch/shot-server.log'
 const THEMES = ['oscuro-suave', 'oscuro-fuerte', 'claro-hueso', 'claro-melocoton']
 
 /** The page to open: demo data unless an account signs in or the user is an empty one. */
@@ -105,20 +117,38 @@ export function parseStep(value) {
   )
 }
 
-/** This worktree's server, and how to stop it when it was started here: idle, it holds 850 MB. */
+/**
+ * This worktree's dev server if it is up. If not, the production build of the current sources, the one
+ * the E2E suites share, over the local database: a cold dev server compiled every module on request.
+ */
 async function ensureServer() {
   const running = runningServer()
   if (running) return { url: running.url, stop: () => {} }
-  console.log('No hay servidor en este worktree: arrancando bun run dev:worktree…')
-  // Astro deja el servidor en segundo plano cuando lo lanza un agente; aun así, en T3 muere al
-  // acabar el turno. Para el usuario, que lo arranque él.
-  spawn('bun', ['run', 'dev:worktree'], { stdio: 'ignore', detached: true }).unref()
-  for (let i = 0; i < 120; i++) {
-    await new Promise((done) => setTimeout(done, 500))
-    const server = runningServer()
-    if (server) return { url: server.url, stop: () => process.kill(server.pid, 'SIGTERM') }
+  if (!existsSync('.dev.vars')) throw new Error('Falta .dev.vars: ejecuta bun run setup:worktree.')
+  const output = e2eBuild(process.env, { quiet: true })
+  const checkout = realpathSync(process.cwd())
+  const port = await availablePort(preferredPort(checkout, primaryCheckout(checkout)))
+  const url = `http://localhost:${port}`
+  const server = spawn(process.execPath, [resolve('server/node.mjs'), output], {
+    stdio: ['ignore', 'ignore', openSync(SERVER_LOG, 'w')],
+    env: {
+      ...parseEnv(readFileSync('.dev.vars', 'utf8')),
+      ...process.env,
+      SQLITE_PATH: resolve(process.env.SQLITE_PATH ?? '.data/finance.sqlite'),
+      BETTER_AUTH_URL: url,
+      HOST: 'localhost',
+      PORT: String(port),
+    },
+  })
+  const stop = () => void server.kill('SIGTERM')
+  process.once('exit', stop)
+  for (let i = 0; i < 300 && server.exitCode === null; i++) {
+    const response = await fetch(new URL('/login', url)).catch(() => null)
+    if (response?.ok) return { url, stop }
+    await new Promise((done) => setTimeout(done, 100))
   }
-  throw new Error('El servidor no arrancó en 60 s: mira .astro/dev.log.')
+  stop()
+  throw new Error(`El servidor de la compilación no arrancó: mira ${SERVER_LOG}.`)
 }
 
 async function signIn(context, base, email) {
@@ -273,7 +303,8 @@ async function run(argv) {
     throw error
   })
   try {
-    for (const width of widths) {
+    // Each width has its own context: they are taken at once.
+    const capture = async (width) => {
       const mobile = width < 600
       const viewportHeight = height ?? (mobile ? 844 : 945)
       const context = await browser.newContext({
@@ -348,6 +379,7 @@ async function run(argv) {
       if (errors.length) console.log(`Errores de consola a ${width}px:\n  ${errors.join('\n  ')}`)
       if (!targetVideo) await context.close()
     }
+    await Promise.all(widths.map(capture))
   } finally {
     await browser.close()
     if (videoDir) rmSync(videoDir, { recursive: true, force: true })

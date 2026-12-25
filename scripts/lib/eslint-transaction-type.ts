@@ -2,6 +2,7 @@ import type { Rule } from 'eslint'
 import ts from 'typescript'
 
 import { ACCOUNT_KINDS, TRANSACTION_TYPES } from '../../src/scripts/types'
+import { SHARED_LITERAL } from './typed-lint-files.mjs'
 
 /**
  * Keeps the decisions by movement type in tables (#629). What depends on the
@@ -30,6 +31,9 @@ const MOVEMENT_TYPES: ReadonlySet<string> = new Set(TRANSACTION_TYPES)
 const SHARED_LITERALS: ReadonlySet<string> = new Set(
   TRANSACTION_TYPES.filter((type) => (ACCOUNT_KINDS as readonly string[]).includes(type)),
 )
+if ([...SHARED_LITERALS].join() !== SHARED_LITERAL) {
+  throw new Error('Actualiza SHARED_LITERAL en scripts/lib/typed-lint-files.mjs.')
+}
 const EQUALITY = new Set(['===', '!==', '==', '!='])
 
 const MESSAGE =
