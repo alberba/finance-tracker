@@ -418,6 +418,7 @@ Línea `stroke-width: 2; stroke-linecap: round; stroke-linejoin: round` con `vec
 - Da a botones y campos al menos 44px de alto
 - Anima con `anim-rise` escalonado (70ms por bloque) al entrar y respeta `prefers-reduced-motion`
 - Enseña solo lo que hace falta para decidir: una frase corta a la vista, y los recuentos, desgloses y explicaciones a demanda (desplegable, detalle de la fila, menú)
+- En una lista densa, deja en reposo el nombre y la cifra; lo demás aparece al entrar en la fila o celda con el ratón o el foco (`on-demand` dentro de `data-demand`), con su hueco ya reservado para que nada salte. Sin ratón se ve siempre
 - Escribe títulos en tipo frase («Gasto por categoría»); las mayúsculas son solo para etiquetas de 12px con tracking de 0.08em
 
 ### Don't

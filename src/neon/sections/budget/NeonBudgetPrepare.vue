@@ -9,7 +9,7 @@ import NeonBudgetSubscriptionLink from './NeonBudgetSubscriptionLink.vue'
 import { usePrepareSession } from './prepare-session'
 import {
   barLabel,
-  rowNote,
+  currentNote,
   shareText,
   showUseAverage,
   stepFor,
@@ -18,6 +18,7 @@ import {
 
 // «Hacer el presupuesto» (artboard «Presupuesto · 2560 px», #433): the plan of
 // next month, a stepper per category and the split of the income beside it.
+// At rest a row is its name and its amount; the average and the stepper come on demand.
 const screens = useNeonBudgetScreens()
 const { formatMoney, currency, currencySymbol } = useMoneyFormatter()
 const {
@@ -149,44 +150,71 @@ const iconButton =
               <li
                 v-for="row in group.rows"
                 :key="row.key"
+                data-demand
                 class="border-line gap-x-group gap-y-item py-item flex min-h-16 flex-wrap items-center border-t"
               >
                 <span class="grid min-w-0 flex-[1_1_200px]">
                   <span class="truncate text-[16px] font-bold">{{ row.label }}</span>
                   <span
-                    v-if="rowNote(row, values[row.key] ?? 0, currentName, currency)"
+                    v-if="currentNote(row, values[row.key] ?? 0, currentName, currency)"
                     class="text-muted text-[13px]"
-                    >{{ rowNote(row, values[row.key] ?? 0, currentName, currency) }}</span
+                    >{{ currentNote(row, values[row.key] ?? 0, currentName, currency) }}</span
                   >
                 </span>
                 <button
                   v-if="showUseAverage(row, values[row.key] ?? 0)"
                   type="button"
                   :aria-label="`Usar la media de ${formatMoney(row.average)} en ${row.category}`"
-                  class="text-muted outline-accent min-h-11 flex-none text-[13px] font-bold underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2"
+                  class="on-demand text-muted outline-accent min-h-11 flex-none text-[13px] font-bold underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2"
                   @click="setValue(row.key, row.average ?? 0)"
                 >
                   Usar media · {{ formatMoney(row.average) }}
                 </button>
+                <span
+                  v-else-if="row.average !== null"
+                  class="on-demand text-muted flex-none text-[13px]"
+                >
+                  Media {{ formatMoney(row.average) }}
+                </span>
                 <span class="gap-item ml-auto flex flex-none items-center">
-                  <button
-                    type="button"
-                    :class="iconButton"
-                    :aria-label="`Restar ${stepFor(row.type, values[row.key] ?? 0)} ${currencySymbol} a ${row.category}`"
-                    @click="setValue(row.key, stepValue(row.type, values[row.key] ?? 0, -1))"
-                  >
-                    <svg
-                      class="size-5"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      stroke-width="2"
-                      stroke-linecap="round"
-                      aria-hidden="true"
+                  <span class="on-demand gap-item flex">
+                    <button
+                      type="button"
+                      :class="iconButton"
+                      :aria-label="`Restar ${stepFor(row.type, values[row.key] ?? 0)} ${currencySymbol} a ${row.category}`"
+                      @click="setValue(row.key, stepValue(row.type, values[row.key] ?? 0, -1))"
                     >
-                      <path d="M5 12h14" />
-                    </svg>
-                  </button>
+                      <svg
+                        class="size-5"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2"
+                        stroke-linecap="round"
+                        aria-hidden="true"
+                      >
+                        <path d="M5 12h14" />
+                      </svg>
+                    </button>
+                    <button
+                      type="button"
+                      :class="iconButton"
+                      :aria-label="`Sumar ${stepFor(row.type, values[row.key] ?? 0)} ${currencySymbol} a ${row.category}`"
+                      @click="setValue(row.key, stepValue(row.type, values[row.key] ?? 0, 1))"
+                    >
+                      <svg
+                        class="size-5"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2"
+                        stroke-linecap="round"
+                        aria-hidden="true"
+                      >
+                        <path d="M12 5v14M5 12h14" />
+                      </svg>
+                    </button>
+                  </span>
                   <label class="gap-item flex items-center">
                     <span class="sr-only"
                       >{{ row.category }} en {{ targetName }}, en {{ currencyName(currency) }}</span
@@ -204,24 +232,6 @@ const iconButton =
                       currencySymbol
                     }}</span>
                   </label>
-                  <button
-                    type="button"
-                    :class="iconButton"
-                    :aria-label="`Sumar ${stepFor(row.type, values[row.key] ?? 0)} ${currencySymbol} a ${row.category}`"
-                    @click="setValue(row.key, stepValue(row.type, values[row.key] ?? 0, 1))"
-                  >
-                    <svg
-                      class="size-5"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      stroke-width="2"
-                      stroke-linecap="round"
-                      aria-hidden="true"
-                    >
-                      <path d="M12 5v14M5 12h14" />
-                    </svg>
-                  </button>
                 </span>
               </li>
             </ul>
