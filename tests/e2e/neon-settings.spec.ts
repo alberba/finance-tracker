@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test'
 import { test, expect } from './fixtures'
 import { breakLocalWrites, expectSyncCommand } from './pages/sync'
+import { splitFundInstrument } from './seed-sync'
 
 /**
  * Configuración (#443), desktop. The seed brings its accounts, so the journeys edit those.
@@ -147,6 +148,35 @@ test.describe('Configuración', () => {
         .first()
         .getByLabel(/^Saldo inicial de /),
     ).toHaveValue(/^1\.234,50/)
+  })
+
+  test('vincula al activo la compra que está en otro instrumento con su símbolo', async ({
+    page,
+    tracker,
+  }) => {
+    await tracker.openSettings()
+    await splitFundInstrument(page)
+    const row = section(page)
+      .locator('[data-asset-id]')
+      .filter({ has: page.getByRole('button', { name: 'Eliminar Fondos Indexados' }) })
+    await expect(row).toContainText('Revisar 1 movimiento')
+
+    await row.getByRole('button', { name: /^Vincular 1 movimiento/ }).click()
+    const question = page.getByRole('alertdialog', { name: '¿Vincular 1 movimiento a FNDX?' })
+    await expect(question).toContainText('Cotización actual: FNDX (FNDX.E2E).')
+    await question.getByRole('button', { name: 'Cancelar' }).click()
+    await expect(row).toContainText('Revisar 1 movimiento')
+
+    const linked = expectSyncCommand(
+      page,
+      (command) => command.action === 'update' && command.entityType === 'transaction',
+    )
+    await row.getByRole('button', { name: /^Vincular 1 movimiento/ }).click()
+    await question.getByRole('button', { name: 'Vincular' }).click()
+    await linked
+    await tracker.reload()
+    await expect(row).toBeVisible()
+    await expect(row).not.toContainText('Revisar')
   })
 
   test('añade una cuenta y la elimina tras confirmarlo', async ({ page, tracker }) => {
