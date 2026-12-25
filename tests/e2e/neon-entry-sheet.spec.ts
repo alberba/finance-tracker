@@ -211,6 +211,40 @@ test.describe('Mini modal de alta', () => {
     await expect(amount).toHaveValue('1.234.567,89')
   })
 
+  test('un importe pegado con su euro se guarda, y un texto que no lo es no toca el campo', async ({
+    page,
+    context,
+    tracker,
+  }) => {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+    await page.setViewportSize(MOBILE)
+    await tracker.goto()
+    await page.locator('[data-fab-apuntar]').click()
+
+    const amount = sheet(page).getByRole('textbox', { name: 'Importe' })
+    const paste = async (text: string) => {
+      await page.evaluate((copied) => navigator.clipboard.writeText(copied), text)
+      await amount.press('ControlOrMeta+a')
+      await amount.press('ControlOrMeta+v')
+    }
+    await paste('1.250,50\u00a0€')
+    await expect(amount).toHaveValue('1.250,50')
+    await paste('Total: 99 €')
+    await expect(amount).toHaveValue('1.250,50')
+
+    await sheet(page).getByLabel('Nota').fill('Importe pegado')
+    const saved = expectSyncCommand(
+      page,
+      (command) => command.action === 'create' && command.entityType === 'transaction',
+    )
+    await tracker.entrySaveButton.click()
+    await saved
+    const state = await readScenarioState(page)
+    expect(state.transactions.find((tx) => tx.description === 'Importe pegado')).toMatchObject({
+      amount: 1250.5,
+    })
+  })
+
   test('con un teclado físico en el móvil, los puntos de millar no se toman por decimales', async ({
     page,
     tracker,

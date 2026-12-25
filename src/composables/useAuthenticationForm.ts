@@ -3,7 +3,10 @@ import { computed, shallowRef, watch } from 'vue'
 type AuthenticationModule = typeof import('../lib/client/authentication')
 let authPromise: Promise<AuthenticationModule> | null = null
 function loadAuth(): Promise<AuthenticationModule> {
-  authPromise ??= import('../lib/client/authentication')
+  authPromise ??= import('../lib/client/authentication').catch((cause: unknown) => {
+    authPromise = null
+    throw cause
+  })
   return authPromise
 }
 function warmAuth(): void {

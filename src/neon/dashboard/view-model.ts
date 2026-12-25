@@ -783,7 +783,11 @@ function investmentsBlock(
         ? null
         : {
             values: drawn.map((point) => round2(point.investment - point.invested)),
-            texts: drawn.map((point) => change(point.investment, point.invested, signed).text),
+            texts: drawn.map((point) =>
+              point.invested > 0
+                ? change(point.investment, point.invested, signed).text
+                : signed(round2(point.investment - point.invested)),
+            ),
             invested: drawn.map((point) => money(point.invested)),
           },
     empty:
