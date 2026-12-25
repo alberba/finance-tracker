@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 
+import { baseCurrencyOf } from '../../../domain/investment/exchange-rates'
 import { useFinancialStateStore } from '../../../stores/financial-state'
 import { useRecurringStore } from '../../../stores/recurring'
 import NeonRuleFormPanel from '../../sections/settings/NeonRuleFormPanel.vue'
@@ -12,7 +13,12 @@ import NeonFigure from '../../ui/NeonFigure.vue'
 const financial = useFinancialStateStore()
 const recurringStore = useRecurringStore()
 const table = computed(() =>
-  rulesTable(recurringStore.rules, financial.state.accounts, financial.state.categories),
+  rulesTable(
+    recurringStore.rules,
+    financial.state.accounts,
+    financial.state.categories,
+    baseCurrencyOf(financial.state),
+  ),
 )
 const panelOpen = ref(false)
 </script>

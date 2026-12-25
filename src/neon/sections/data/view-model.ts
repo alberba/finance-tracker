@@ -140,7 +140,7 @@ function textOf(record: Record<string, unknown> | undefined, key: string): strin
 }
 
 /** «Mercadona · 64,32 €» for a movement, the name for anything else that has one. */
-function queueText(entry: OutboxEntry, kind: string): string {
+function queueText(entry: OutboxEntry, kind: string, currency: string): string {
   const { command } = entry
   if (command.action === 'settingsUpdate') return 'Preferencias'
   if (command.action === 'noop') return 'Sin cambios'
@@ -152,12 +152,12 @@ function queueText(entry: OutboxEntry, kind: string): string {
         : undefined
   const title = textOf(fields, 'description') ?? textOf(fields, 'name')
   const amount = fields?.['amount']
-  const money = typeof amount === 'number' ? formatMoney(amount) : null
+  const money = typeof amount === 'number' ? formatMoney(amount, currency) : null
   return [title ?? (money ? null : kind), money].filter(Boolean).join(' · ') || kind
 }
 
 /** What waits in the outbox, in the order it will be sent. */
-export function queueRows(entries: readonly OutboxEntry[]): QueueRow[] {
+export function queueRows(entries: readonly OutboxEntry[], currency: string): QueueRow[] {
   return entries.map((entry) => {
     const { command } = entry
     const kind =
@@ -169,7 +169,7 @@ export function queueRows(entries: readonly OutboxEntry[]): QueueRow[] {
     return {
       key: entry.seq,
       kind,
-      text: queueText(entry, kind),
+      text: queueText(entry, kind, currency),
       act: ACTION_LABEL[command.action] ?? 'Editar',
     }
   })

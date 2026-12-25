@@ -546,7 +546,7 @@ export function movementDetail(
       fields.push({ label: 'Títulos', value: formatDecimal(Number(tx.units) || 0) })
       fields.push({
         label: 'Precio',
-        value: formatUnitPrice(Number(tx.unitPrice) || 0, tx.exchange?.currency),
+        value: formatUnitPrice(Number(tx.unitPrice) || 0, tx.exchange?.currency ?? context.currency),
       })
     }
     if (Number(tx.fee) > 0) {
