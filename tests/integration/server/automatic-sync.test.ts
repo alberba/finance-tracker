@@ -10,7 +10,11 @@ import * as market from '../../../src/db/repositories/market'
 import { listChangesSince } from '../../../src/db/repositories/sync'
 import { runWithDb } from '../../../src/db/database'
 import { runServer } from '../../../src/lib/server/runtime'
-import { runAutomaticSyncPass } from '../../../src/lib/server/integrations/automatic-sync'
+import {
+  AUTOMATIC_SYNC_FIRST_DELAY_MS,
+  runAutomaticSyncPass,
+  startAutomaticSync,
+} from '../../../src/lib/server/integrations/automatic-sync'
 import {
   configureIntegration,
   confirmIntegrationPreview,
@@ -363,10 +367,99 @@ describe('sincronización automática de integraciones', () => {
     ])
 
     fake.state.fetchFailure = { kind: 'timeout', message: 'Tiempo agotado.' }
-    for (const _ of [1, 2])
-      await run(syncIntegration(owner.userId, owner.connectionId, env)).catch(() => {})
+    const failed = () => run(syncIntegration(owner.userId, owner.connectionId, env))
+    await expect(failed()).rejects.toThrow('Tiempo agotado.')
+    await expect(failed()).rejects.toThrow('Tiempo agotado.')
     expect((await audit(owner.userId)).filter((event) => event.outcome === 'failed')).toMatchObject(
       [{ detail: { error: 'Tiempo agotado.' } }, { detail: { error: 'Tiempo agotado.' } }],
     )
+  })
+})
+
+describe('planificador de la sincronización automática', () => {
+  let stop: (() => void) | undefined
+  const start = (options: { env?: Record<string, string>; dev?: boolean } = {}) => {
+    stop = startAutomaticSync({
+      env: { ...env, ...options.env },
+      dev: options.dev ?? false,
+      db: () => testDb.db,
+    })
+  }
+  const leases = () =>
+    testDb.sqlite
+      .prepare('SELECT id FROM integration_connections WHERE lock_token IS NOT NULL')
+      .all()
+
+  beforeEach(() => {
+    vi.useFakeTimers({
+      toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'],
+      now: new Date('2024-02-01T10:00:00.000Z'),
+    })
+  })
+  afterEach(() => stop?.())
+
+  it('hace una pasada al poco de arrancar y otra cada 15 minutos, aunque se arranque dos veces', async () => {
+    const fake = broker('auto-broker')
+    await imported(fake)
+    start()
+    start()
+
+    await vi.advanceTimersByTimeAsync(AUTOMATIC_SYNC_FIRST_DELAY_MS)
+    await vi.waitFor(() => expect(fake.state.fetchInputs).toHaveLength(1))
+    await vi.waitFor(() => expect(leases()).toEqual([]))
+    await vi.advanceTimersByTimeAsync(PASS_MS / 2)
+    expect(fake.state.fetchInputs).toHaveLength(1)
+    await vi.advanceTimersByTimeAsync(PASS_MS / 2)
+    await vi.waitFor(() => expect(fake.state.fetchInputs).toHaveLength(2))
+  })
+
+  it('no empieza una pasada mientras la anterior sigue en marcha', async () => {
+    const slow = broker('auto-slow')
+    const quick = broker('auto-quick')
+    await imported(slow, 'slow@example.com')
+    // The older connection goes first.
+    vi.setSystemTime(Date.now() + 1000)
+    await imported(quick, 'quick@example.com')
+    let finish = () => {}
+    const pending = new Promise<void>((resolve) => (finish = resolve))
+    registerProviderAdapter({
+      ...slow.adapter,
+      fetchRange: (input) =>
+        Effect.promise(() => pending).pipe(Effect.flatMap(() => slow.adapter.fetchRange(input))),
+    })
+    start()
+
+    await vi.advanceTimersByTimeAsync(AUTOMATIC_SYNC_FIRST_DELAY_MS)
+    await vi.waitFor(() => expect(leases()).toHaveLength(1))
+    await vi.advanceTimersByTimeAsync(PASS_MS)
+    // A second pass would find the slow connection busy and go on to the quick one.
+    await new Promise((resolve) => setImmediate(resolve))
+    expect(quick.state.fetchInputs).toHaveLength(0)
+
+    finish()
+    await vi.waitFor(() => expect(quick.state.fetchInputs).toHaveLength(1))
+  })
+
+  it.each<{ title: string; options: Parameters<typeof start>[0] }>([
+    { title: 'en mantenimiento', options: { env: { MAINTENANCE_MODE: 'true' } } },
+    { title: 'con identidades de prueba', options: { env: { TEST_AUTH_ENABLED: 'true' } } },
+    { title: 'en desarrollo', options: { dev: true } },
+  ])('no arranca $title', async ({ options }) => {
+    start(options)
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('un fallo de la base se notifica y no impide la pasada siguiente', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const fake = broker('auto-broker')
+    await imported(fake)
+    testDb.sqlite.exec('ALTER TABLE integration_credentials RENAME TO away')
+    start()
+    await vi.advanceTimersByTimeAsync(AUTOMATIC_SYNC_FIRST_DELAY_MS)
+    await vi.waitFor(() => expect(log).toHaveBeenCalledTimes(1))
+
+    testDb.sqlite.exec('ALTER TABLE away RENAME TO integration_credentials')
+    await vi.advanceTimersByTimeAsync(PASS_MS)
+    await vi.waitFor(() => expect(fake.state.fetchInputs).toHaveLength(1))
   })
 })

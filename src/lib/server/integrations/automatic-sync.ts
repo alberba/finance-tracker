@@ -7,11 +7,15 @@
  */
 
 import { Cause, Effect } from 'effect'
+import { AUTOMATIC_SYNC_MINUTES } from '../../../config/automatic-sync'
 import { DatabaseError } from '../../../db/database'
 import * as repository from '../../../db/repositories/integrations'
-import { RejectedCommandError } from '../../../db/repositories/shared'
+import { RejectedCommandError, type Db } from '../../../db/repositories/shared'
 import type { DataEncryptionEnv } from '../crypto/data-encryption'
 import { reportBackgroundFailure } from '../error-tracking'
+import { isMaintenanceMode } from '../maintenance'
+import { runServer } from '../runtime'
+import type { RuntimeEnv } from '../runtime-env'
 import type { IntegrationServices } from './contract'
 import { syncIntegration } from './engine'
 import {
@@ -25,6 +29,10 @@ import {
   IntegrationValidationError,
 } from './errors'
 import { hasProviderAdapter } from './registry'
+
+/** Leaves the server time to answer its first requests; a deploy that is rolled back never syncs. */
+export const AUTOMATIC_SYNC_FIRST_DELAY_MS = 60_000
+const AUTOMATIC_SYNC_INTERVAL_MS = AUTOMATIC_SYNC_MINUTES * 60_000
 
 /** Outcomes the connection already tells the person, or a busy lease: nothing to fix in the code. */
 const EXPECTED_FAILURES = [
@@ -67,4 +75,50 @@ export function runAutomaticSyncPass(
       )
     }
   }).pipe(Effect.catchCause(reportUnexpected))
+}
+
+export interface AutomaticSyncOptions {
+  env: RuntimeEnv
+  /** `astro dev` works with copies of real data: it must not sync on its own. */
+  dev: boolean
+  db: () => Db
+}
+
+let stopCurrent: (() => void) | undefined
+
+/**
+ * Schedules the passes of this process: one shortly after starting and then
+ * one per interval. Only the first call counts. Test identities never reach a
+ * real provider, so it stays off with them, in development and in maintenance.
+ */
+export function startAutomaticSync({ env, dev, db }: AutomaticSyncOptions): () => void {
+  if (stopCurrent) return stopCurrent
+  if (dev || env.TEST_AUTH_ENABLED === 'true' || isMaintenanceMode(env)) return () => {}
+
+  let running = false
+  const pass = async () => {
+    if (running) return
+    running = true
+    try {
+      await runServer(db(), runAutomaticSyncPass(env))
+    } catch (error) {
+      reportBackgroundFailure(error, 'automatic-sync')
+    } finally {
+      running = false
+    }
+  }
+  let interval: ReturnType<typeof setInterval> | undefined
+  const first = setTimeout(() => {
+    interval = setInterval(pass, AUTOMATIC_SYNC_INTERVAL_MS)
+    interval.unref()
+    void pass()
+  }, AUTOMATIC_SYNC_FIRST_DELAY_MS)
+  first.unref()
+
+  stopCurrent = () => {
+    clearTimeout(first)
+    clearInterval(interval)
+    stopCurrent = undefined
+  }
+  return stopCurrent
 }
