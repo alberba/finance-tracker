@@ -163,6 +163,9 @@ export const PARTIAL_CONFIRMATION_MESSAGE =
 /** How the server refused a confirmation dated on another due date, before it kept its own. */
 const DUE_DATE_TAKEN_MESSAGE = 'Ya existe una ocurrencia para esa regla y fecha.'
 
+/** How the server refuses to link a movement that it no longer has. */
+const MOVEMENT_GONE_MESSAGE = 'El movimiento indicado no existe o no pertenece al usuario.'
+
 interface StoredDecision {
   pendingId: string
   ruleId: string
@@ -337,6 +340,7 @@ export function resumePendingConfirmations(
         }
         continue
       }
+      if (yield* closeIfUndone(view, decision)) continue
       // A definitive failure or a discard waits for the user's explicit retry.
       // If the movement was already confirmed, the pending must still be
       // re-projected as confirmed and linked after a reload: the server may
@@ -1286,6 +1290,45 @@ function refusedForItsDate(view: DurableIntentView, decision: StoredDecision): b
     (view.intent.failure === DUE_DATE_TAKEN_MESSAGE ||
       view.intent.failure === PARTIAL_CONFIRMATION_MESSAGE)
   )
+}
+
+/**
+ * Forgets a half-done confirmation that another device left without object: it removed the
+ * movement, or removed or skipped the occurrence. What the server holds is shown instead.
+ */
+function closeIfUndone(
+  view: DurableIntentView,
+  decision: StoredDecision,
+): Effect.Effect<boolean, IntentionError, ClientRuntimeServices> {
+  return Effect.gen(function* () {
+    if (stepOf(view, MOVEMENT_STEP)?.state !== 'confirmed' || !needsExplicitRetry(view))
+      return false
+    const link = stepOf(view, PENDING_STEP)?.state
+    if (link === 'queued' || link === 'sending') return false
+    const syncStore = useSyncStore()
+    const occurrence = yield* syncStore.serverPendingMovementEffect(
+      decision.pendingId,
+      decision.ruleId,
+      decision.originalOccurrenceDate,
+    )
+    // Without a seen version the occurrence may not have reached the server yet.
+    const occurrenceGone = occurrence
+      ? occurrence.status === 'skipped' || occurrence.status === 'cancelled'
+      : decision.pendingVersion !== undefined
+    // Only the server's refusal proves the movement gone: right after sending it, this device's
+    // copy does not have it either, and reopening the occurrence then would allow a second one.
+    const movementGone = view.intent.failure === MOVEMENT_GONE_MESSAGE
+    if (!occurrenceGone && !movementGone) return false
+    const intentId = view.intent.id
+    yield* syncStore.adoptIntentResolutionEffect({
+      intentId,
+      resolution: { occurrenceId: decision.pendingId, transactionId: null },
+      complete: true,
+    })
+    if (!(yield* syncStore.deleteIntentEffect(intentId))) return false
+    yield* syncStore.renderReadModelEffect()
+    return true
+  })
 }
 
 function needsExplicitRetry(view: DurableIntentView): boolean {

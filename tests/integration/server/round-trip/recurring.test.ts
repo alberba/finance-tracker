@@ -567,6 +567,59 @@ describe('round trip: recurring rules and pending movements', () => {
       })
     })
 
+    it.each([
+      {
+        cause: 'borró la regla',
+        command: { action: 'remove', entityType: 'recurringRule', entityId: 'rule-rent' },
+        left: [],
+        movements: ['2026-03-01'],
+      },
+      {
+        cause: 'saltó el pendiente',
+        command: {
+          action: 'update',
+          entityType: 'pendingMovement',
+          entityId: 'pending-rent',
+          patch: { status: 'skipped' },
+        },
+        left: [
+          ['2026-02-01', 'skipped'],
+          ['2026-03-01', 'pending'],
+        ],
+        movements: ['2026-03-01'],
+      },
+      {
+        cause: 'borró el movimiento',
+        command: { action: 'remove', entityType: 'transaction' },
+        left: [
+          ['2026-02-01', 'pending'],
+          ['2026-03-01', 'pending'],
+        ],
+        movements: [],
+      },
+    ])(
+      'una a medias se cierra si otro dispositivo $cause, y enseña lo que hay en el servidor',
+      async ({ command, left, movements }) => {
+        const trip = await leaveStuck({ discarded: true })
+        const entityId = command.entityId ?? trip.stuck
+        const { version } = [
+          ...useRecurringStore().rules,
+          ...useRecurringStore().pendingMovements,
+          ...useFinancialStateStore().transactions,
+        ].find((item) => item.id === entityId)!
+        await trip.asOtherDevice([
+          { commandId: 'other-device', ...command, entityId, baseVersion: version ?? 1 },
+        ])
+
+        await trip.reboot()
+        await trip.reload()
+        const shown = await trip.reboot()
+        expect(trip.syncStore.failedIntentCount).toBe(0)
+        expect(occurrences(shown)).toEqual(left)
+        expect(movementDates(shown)).toEqual(movements)
+      },
+    )
+
     it('desde un dispositivo sin actualizar, que manda su fecha como vencimiento, tampoco lo mueve', async () => {
       trip = await openRent('2026-03-02')
       await useRecurringStore().refreshPending()
