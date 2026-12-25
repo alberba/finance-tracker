@@ -121,7 +121,6 @@ const {
   dateLine,
   dateSummary,
   dateChipText,
-  accountingMonthHint,
   pickDate,
   resetForNew,
   fillFromPending,

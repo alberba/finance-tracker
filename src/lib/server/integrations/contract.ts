@@ -100,7 +100,6 @@ export interface ProviderAdapterCapabilities {
 
 export interface ProviderResolution {
   instrumentId?: string | null
-  mapping?: Readonly<Record<string, string>>
 }
 
 export interface ValidateCredentialsInput<Credentials, Settings> {

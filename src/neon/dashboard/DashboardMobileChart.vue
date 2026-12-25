@@ -48,9 +48,7 @@ const toPath = (points: MobileLine['points']) =>
         `${index ? 'L' : 'M'}${(point.x / 100) * CHART_WIDTH} ${(point.top / 100) * CHART_HEIGHT}`,
     )
     .join(' ')
-const paths = computed(() =>
-  props.lines.map((line) => ({ d: toPath(line.points), dashed: line.dashed })),
-)
+const paths = computed(() => props.lines.map((line) => ({ d: toPath(line.points) })))
 const area = computed(() => {
   const points = main.value
   if (points.length < 2) return ''

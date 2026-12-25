@@ -2457,7 +2457,6 @@ export interface ReadOnlyEntityEntryBase {
   collection: string
   table: SQLiteTable
   repository: {
-    get(userId: string, entityId: string): RowEffect<VersionedEntityRow | undefined>
     list(userId: string): RowEffect<readonly unknown[]>
   }
   backup: {
@@ -2480,7 +2479,6 @@ export const READ_ONLY_ENTITY_REGISTRY: {
     collection: 'integrationConnections',
     table: integrationConnections,
     repository: {
-      get: (userId, id) => Effect.map(integrationsRepository.getConnection(userId, id), asMaybeRow),
       list: (userId) => integrationsRepository.listConnectionsByUser(userId),
     },
     backup: {
@@ -2512,8 +2510,6 @@ export const READ_ONLY_ENTITY_REGISTRY: {
     collection: 'providerOperations',
     table: providerOperations,
     repository: {
-      get: (userId, id) =>
-        Effect.map(integrationsRepository.getProviderOperation(userId, id), asMaybeRow),
       list: (userId) => integrationsRepository.listProviderOperationsByUser(userId),
     },
     backup: {
@@ -2558,8 +2554,6 @@ export const READ_ONLY_ENTITY_REGISTRY: {
     collection: 'movementLinks',
     table: movementLinks,
     repository: {
-      get: (userId, id) =>
-        Effect.map(integrationsRepository.getMovementLink(userId, id), asMaybeRow),
       list: (userId) => integrationsRepository.listMovementLinksByUser(userId),
     },
     backup: {

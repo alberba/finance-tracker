@@ -1,8 +1,7 @@
 import { baseCurrencyOf } from './exchange-rates'
-import { ALL_MONTHS, atMonth, YEAR_START, type Month, type MonthOrStart } from '../../lib/month'
+import { ALL_MONTHS, YEAR_START, type Month, type MonthOrStart } from '../../lib/month'
 import { toSnapshotDate } from '../../scripts/contribution-workflow'
 import {
-  MONTHS,
   type Entity,
   type RecurringFrequency,
   type RecurringRule,
@@ -51,8 +50,6 @@ export interface InvestmentAccount {
   returnPct: number
   /** Share of the portfolio value, 0–100. */
   weight: number
-  /** Gain over invested capital per chart point, same labels as the portfolio chart. */
-  series: ChartSeries
   /** Value and what had gone in at each of those points. */
   evolution: Array<{ value: number; invested: number }>
 }
@@ -66,8 +63,6 @@ export interface InvestmentDashboardViewModel {
   investedCapital: number
   gain: number
   displayReturn: number
-  returnIsGood: boolean
-  returnLabel: string
   /** Investment accounts with value, by value. */
   accounts: InvestmentAccount[]
   /** What each account holds, one entry per account × instrument (see `buildAccountPositions`). */
@@ -78,7 +73,6 @@ export interface InvestmentDashboardViewModel {
   valueSeries: ChartSeries[]
   /** % view: cumulative return of the portfolio. */
   percentSeries: ChartSeries[]
-  chartLabels: string[]
 }
 
 function toGainPercent(value: number, investedCapital: number): number {
@@ -139,7 +133,6 @@ export function buildInvestmentDashboardViewModel(
 
   const chartMonths = ALL_MONTHS.filter((m) => m <= month)
   const chartPoints: MonthOrStart[] = [YEAR_START, ...chartMonths]
-  const chartLabels = ['01/01', ...chartMonths.map((m) => atMonth(MONTHS, m))]
 
   const portfolioTotalValues = chartPoints.map(portfolioValueAt)
   const portfolioInvestedCapital = chartPoints.map(investedAt)
@@ -170,10 +163,6 @@ export function buildInvestmentDashboardViewModel(
       gain: value - invested,
       returnPct: toGainPercent(value, invested),
       weight: positionTotal > 0 ? (value / positionTotal) * 100 : 0,
-      series: {
-        name: asset.name,
-        values: evolution.map((point) => toGainPercent(point.value, point.invested)),
-      },
       evolution,
     }
   })
@@ -185,8 +174,6 @@ export function buildInvestmentDashboardViewModel(
     investedCapital: investedTotal,
     gain: portfolioValue - investedTotal,
     displayReturn,
-    returnIsGood: displayReturn >= 0,
-    returnLabel: isTWR ? 'Rentabilidad TWR' : 'Rentabilidad estimada',
     accounts,
     ...holdingsAt(state, month, today, ledgers),
     valueSeries: [
@@ -203,7 +190,6 @@ export function buildInvestmentDashboardViewModel(
         values: portfolioPercentages,
       },
     ],
-    chartLabels,
   }
 }
 
