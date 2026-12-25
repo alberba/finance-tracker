@@ -126,7 +126,6 @@ function rematerialize(
         continue
       }
       const link = yield* integrations.getMovementLinkByProviderOperationId(userId, operation.id)
-      if (link && operation.compatibility === 'pending_review') continue
       if (link) {
         const result = yield* reconcileProviderOperation(userId, {
           connectionId: connection.id,
