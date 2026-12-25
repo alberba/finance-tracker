@@ -221,7 +221,9 @@ describe('round trip: recurring rules and pending movements', () => {
 
     beforeEach(async () => {
       vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-03-31T10:00:00Z') })
-      trip = await startRoundTrip((db, userId) => seedRentPending(db, userId, 'cash-rent'))
+      trip = await startRoundTrip(async (db, userId) => {
+        await seedRentPending(db, userId, 'cash-rent')
+      })
       await useRecurringStore().refreshPending()
       await trip.reload()
       expect(april(useFinancialStateStore().state)).toEqual([])
