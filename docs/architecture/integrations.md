@@ -190,6 +190,10 @@ símbolo normalizado y, en Movimientos manuales, misma fecha y divisa:
 - sin candidatos se **crea** un Movimiento importado;
 - un registro incompatible se guarda como tal, sin Movimiento ni vínculo.
 
+En el orden contrario (la operación ya importada y la persona la apunta después), el alta avisa antes
+de guardar con los mismos criterios (`importedTwin`, `src/domain/reconciliation/imported-twin.ts`) y
+deja elegir. Es una comprobación del cliente: lo apuntado sin conexión no se vuelve a comparar.
+
 La incompatibilidad guardada no es definitiva: cada lectura del proveedor vuelve a evaluarla. Si el
 adaptador la declara otra vez, sigue incompatible; si la causa era local (faltaba la cuenta de
 inversión, el Instrumento…) y ya está resuelta, el registro se concilia como uno nuevo.

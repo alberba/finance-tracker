@@ -50,6 +50,7 @@ import type {
   UpdateProviderFinancialsInput,
 } from '../../../db/repositories/transactions'
 import {
+  LINK_REASON,
   localExecutionDateTime,
   matchProviderOperation,
   normalizeReconciliationSymbol,
@@ -193,14 +194,6 @@ interface AppliedLink {
   occurrence?: PendingMovementRow
   movementUpdated: boolean
 }
-
-const LINK_REASON = {
-  recurringOccurrence: 'Ocurrencia recurrente',
-  manualMovement: 'Movimiento manual',
-  imported: 'Importación',
-  explicitOccurrence: 'Ocurrencia recurrente (resolución explícita)',
-  explicitMovement: 'Movimiento manual (resolución explícita)',
-} as const
 
 function cleanText(value: string | number | null | undefined): string | null {
   if (value === null || value === undefined) return null

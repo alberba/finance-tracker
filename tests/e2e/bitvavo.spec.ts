@@ -669,6 +669,62 @@ test('keeps the Movement of an operation Bitvavo no longer accepts and clears it
   }
 })
 
+// The automatic sync usually gets there first: writing the same purchase again counts it twice.
+test('asks before saving by hand a purchase Bitvavo already brought', async ({ browser }) => {
+  const email = `bitvavo-twice-${randomUUID()}@e2e.test`
+  const context = await browser.newContext({
+    extraHTTPHeaders: {
+      'X-Test-User-Email': email,
+      'X-Test-Bitvavo-History': JSON.stringify([purchase]),
+    },
+  })
+  try {
+    const ids = await seedBitvavoScenario(
+      context.request,
+      await syncTestHeaders(context.request, email),
+    )
+    const page = await context.newPage()
+    const bitvavo = new BitvavoPage(page)
+    const { tracker } = bitvavo
+    const saved = async () =>
+      ((await (await context.request.get('/api/bootstrap')).json()).transactions as unknown[])
+        .length
+    await tracker.goto()
+    await bitvavo.open()
+    await bitvavo.connect(ids.cashId)
+    await bitvavo.previewFor(1, 0)
+    await bitvavo.confirm()
+    await bitvavo.close()
+
+    const writeItAgain = async () => {
+      await tracker.fillInvestmentMovement({
+        side: 'buy',
+        symbol: 'BTC',
+        units: 0.00008878285,
+        unitPrice: 76953,
+        fee: 0.02,
+        date: '2020-01-01',
+        time: '12:00',
+      })
+      await tracker.entrySheet.getByRole('button', { name: 'Guardar' }).click()
+    }
+    const question = page.getByRole('alertdialog', { name: 'Bitvavo ya trajo esta compra' })
+    await writeItAgain()
+    await question.getByRole('button', { name: 'No apuntarla' }).click()
+    await expect(tracker.entrySheet).toBeHidden()
+    await tracker.waitForSync()
+    expect(await saved()).toBe(1)
+
+    // Two equal purchases on one day can be real.
+    await writeItAgain()
+    await question.getByRole('button', { name: 'Apuntar igualmente' }).click()
+    await expect(tracker.entrySheet).toBeHidden()
+    await expect.poll(saved).toBe(2)
+  } finally {
+    await context.close()
+  }
+})
+
 // The server syncs by itself: what it imports reaches a page nobody touches.
 test('shows the position of a coin new to the person on a page that was already open', async ({
   browser,
