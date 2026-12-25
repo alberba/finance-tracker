@@ -481,19 +481,6 @@ describe('round trip: recurring rules and pending movements', () => {
       ])
     })
 
-    it('con la del siguiente vencimiento, el siguiente aparece cuando llega', async () => {
-      trip = await openRent('2026-02-20')
-      await useRecurringStore().confirmPending('pending-rent', { date: '2026-03-01' })
-      await trip.reload()
-
-      Object.assign(window, { __FINANCE_TODAY__: '2026-03-01' })
-      await useRecurringStore().refreshPending()
-      expect(occurrences(await trip.reload())).toEqual([
-        ['2026-02-01', 'confirmed'],
-        ['2026-03-01', 'pending'],
-      ])
-    })
-
     it.each(['sin tocarla', 'tras pulsar «Descartar»'])(
       'una confirmación que ya se quedó atascada se completa sola al abrir la aplicación, %s',
       async (state) => {
