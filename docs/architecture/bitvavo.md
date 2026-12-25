@@ -76,7 +76,7 @@ La cuenta local debe ser propia, en EUR, no pasivo y no archivada. La fachada
 conexión existente (también tras desconectar) para que la reconexión reconozca los Movimientos por
 identidad, y al cambiar la zona horaria rehace la fecha y hora locales de cada registro compatible
 desde `executedAt` UTC a través de la conciliación común, de forma idempotente; los registros sin
-vínculo solo actualizan su zona.
+vínculo solo actualizan su zona, y los que están en revisión siguen en ella.
 
 `resolve` resuelve el símbolo de Bitvavo a un Instrumento del catálogo compartido: busca entre los
 Instrumentos que sigue la persona por su símbolo normalizado y mercado `cripto`; si no existe, lo
