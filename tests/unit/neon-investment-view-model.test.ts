@@ -392,11 +392,11 @@ describe('maxDrawdown y dropRows', () => {
     const drawdown = maxDrawdown([0, 10, 4, -1, 12])
     expect(dropRows(drawdown, [1000, 1100, 1040, 990, 1120], 'EUR')).toEqual([
       { label: 'Peor caída', value: '−10,0\u00a0%', tone: 'loss' },
-      { label: 'En euros', value: '−110,00\u00a0€', tone: 'loss' },
+      { label: 'En dinero', value: '−110,00\u00a0€', tone: 'loss' },
       { label: 'Recuperación', value: '3 meses', tone: 'neutral' },
     ])
     expect(dropRows(drawdown, [1000, 1100, 1040, 990, 1120], 'USD')[1]).toEqual({
-      label: 'En dólares estadounidenses',
+      label: 'En dinero',
       value: '−110,00\u00a0US$',
       tone: 'loss',
     })

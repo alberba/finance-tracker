@@ -9,7 +9,6 @@ import type {
   ReturnMode,
 } from '../../../domain/investment/view-model'
 import {
-  currencyName,
   currencySymbol,
   formatMoney,
   formatMonthName,
@@ -619,7 +618,7 @@ export function dropRows(
   return [
     { label: 'Peor caída', value: signedPct(drawdown.depth * 100), tone: 'loss' },
     {
-      label: `En ${currencyName(currency)}`,
+      label: 'En dinero',
       value: formatSignedMoney((values[drawdown.peak] ?? 0) * drawdown.depth, currency),
       tone: 'loss',
     },
