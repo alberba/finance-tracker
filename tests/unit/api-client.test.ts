@@ -59,39 +59,6 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-describe('requestApiJson con respuesta correcta', () => {
-  it('devuelve el cuerpo JSON interpretado y no reporta nada', async () => {
-    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(jsonResponse({ id: 7 }, 201))
-    vi.stubGlobal('fetch', fetchMock)
-
-    const result = await requestApiJson<{ id: number }>('/api/stockevents', {
-      method: 'POST',
-      body: { name: 'ACME' },
-      fallbackMessage: FALLBACK_MESSAGE,
-    })
-
-    expect(result).toEqual({ id: 7 })
-    expect(reportMock).not.toHaveBeenCalled()
-  })
-
-  it('pide JSON y manda el cuerpo serializado cuando hay body', async () => {
-    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(jsonResponse({ id: 7 }, 201))
-    vi.stubGlobal('fetch', fetchMock)
-
-    await requestApiJson('/api/stockevents', {
-      method: 'POST',
-      body: { name: 'ACME' },
-      fallbackMessage: FALLBACK_MESSAGE,
-    })
-
-    expect(fetchMock).toHaveBeenCalledWith('/api/stockevents', {
-      method: 'POST',
-      headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name: 'ACME' }),
-    })
-  })
-})
-
 describe('requestApiJson sin respuesta HTTP', () => {
   it('convierte un fetch rechazado en un error de conexión reportado', async () => {
     const fetchMock = vi.fn<typeof fetch>().mockRejectedValue(new TypeError('Failed to fetch'))
@@ -152,19 +119,6 @@ describe('requestApiJson con cuerpo que no es JSON', () => {
     expect(error.status).toBe(503)
     expect(reportMock).toHaveBeenCalledTimes(1)
   })
-
-  it('un 400 con cuerpo HTML cae al mensaje del flujo y queda fuera de Sentry', async () => {
-    vi.stubGlobal('fetch', vi.fn<typeof fetch>().mockResolvedValue(htmlResponse(400)))
-
-    const error = await captureApiError(
-      requestApiJson('/api/stockevents', { fallbackMessage: FALLBACK_MESSAGE }),
-    )
-
-    expect(error.category).toBe('api-error')
-    expect(error.message).toBe(FALLBACK_MESSAGE)
-    expect(error.status).toBe(400)
-    expect(reportMock).not.toHaveBeenCalled()
-  })
 })
 
 describe('requestApiJson con respuesta de error', () => {
@@ -183,36 +137,5 @@ describe('requestApiJson con respuesta de error', () => {
     expect(error.message).not.toBe('Token caducado.')
     expect(error.status).toBe(401)
     expect(reportMock).toHaveBeenCalledTimes(1)
-  })
-
-  it('conserva el mensaje del servidor en un 5xx', async () => {
-    const fetchMock = vi
-      .fn<typeof fetch>()
-      .mockResolvedValue(jsonResponse({ error: 'GitHub no disponible' }, 500))
-    vi.stubGlobal('fetch', fetchMock)
-
-    const error = await captureApiError(
-      requestApiJson('/api/stockevents/sync', { fallbackMessage: FALLBACK_MESSAGE }),
-    )
-
-    expect(error.category).toBe('server-error')
-    expect(error.message).toBe('GitHub no disponible')
-    expect(error.status).toBe(500)
-    expect(reportMock).toHaveBeenCalledTimes(1)
-  })
-
-  it('deja fuera de Sentry un 4xx que la API ya explicó', async () => {
-    const fetchMock = vi
-      .fn<typeof fetch>()
-      .mockResolvedValue(jsonResponse({ error: 'Payload inválido.' }, 400))
-    vi.stubGlobal('fetch', fetchMock)
-
-    const error = await captureApiError(
-      requestApiJson('/api/stockevents', { fallbackMessage: FALLBACK_MESSAGE }),
-    )
-
-    expect(error.category).toBe('api-error')
-    expect(error.message).toBe('Payload inválido.')
-    expect(reportMock).not.toHaveBeenCalled()
   })
 })

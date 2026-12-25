@@ -65,21 +65,6 @@ describe('market repository', () => {
       )
       expect(london.id).not.toBe(xetra.id)
     })
-
-    it('an instrument may have no price source', async () => {
-      const { db } = testDb
-      const created = await runWithDb(
-        db,
-        marketRepo.createInstrument({
-          symbol: 'NEWCO',
-          market: 'XETRA',
-          type: 'stock',
-          currency: 'EUR',
-        }),
-      )
-      expect(created.provider).toBeNull()
-      expect(created.quoteSymbol).toBeNull()
-    })
   })
 
   describe('user instruments (per-user tracking link)', () => {

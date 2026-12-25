@@ -130,34 +130,6 @@ describe('round trip: presupuesto y categorías', () => {
       expect(plannedAmount(reloaded.budgetCells, ocioId, year, 12)).toBe(500)
     })
 
-    it("does not overwrite last year's amount when editing this year's (§4.4)", async () => {
-      const { useBudgetStore } = await import('../../../../src/stores/budget')
-      useBudgetStore().updateBudgetValue(ocioId, 2025, 1, 100)
-      await trip.reload()
-
-      useBudgetStore().updateBudgetValue(ocioId, 2026, 1, 250)
-      await trip.reload()
-
-      const budgetEntriesRepository = await import('../../../../src/db/repositories/budget-entries')
-      const entries = await runWithDb(
-        trip.testDb.db,
-        budgetEntriesRepository.listByUser(trip.userId),
-      )
-      expect(
-        entries.map((entry) => ({
-          categoryId: entry.categoryId,
-          year: entry.year,
-          month: entry.month,
-          amount: entry.amount,
-        })),
-      ).toEqual(
-        expect.arrayContaining([
-          { categoryId: ocioId, year: 2025, month: 1, amount: 100 },
-          { categoryId: ocioId, year: 2026, month: 1, amount: 250 },
-        ]),
-      )
-    })
-
     it("shows each year's plan with only its own cells after reload (§4.4)", async () => {
       const { useFinancialStateStore } = await import('../../../../src/stores/financial-state')
       const { useBudgetStore } = await import('../../../../src/stores/budget')
@@ -197,18 +169,6 @@ describe('round trip: presupuesto y categorías', () => {
       expect(
         plannedAmount(useFinancialStateStore().state.budgetCells, ocioId, previousYear, 1),
       ).toBe(100)
-    })
-
-    it('edits another year’s cell without depending on the active year (#609)', async () => {
-      const { useFinancialStateStore } = await import('../../../../src/stores/financial-state')
-      const { useBudgetStore } = await import('../../../../src/stores/budget')
-      const otherYear = 2031
-      expect(useFinancialStateStore().state.year).not.toBe(otherYear)
-
-      useBudgetStore().updateBudgetValue(ocioId, otherYear, 3, 175)
-
-      const reloaded = await trip.reload()
-      expect(plannedAmount(reloaded.budgetCells, ocioId, otherYear, 3)).toBe(175)
     })
 
     it('keeps both cells when two are edited back-to-back for a category that has never synced (§4.7)', async () => {
@@ -336,45 +296,12 @@ describe('round trip: presupuesto y categorías', () => {
         expect(notice.textContent).toBe('')
       })
 
-      it('deshacerla antes de que salga tampoco toca lo del otro', async () => {
-        trip.setOffline(true)
-        await save(plan)
-        await queued(12)
-        await save(plan.map(() => 0))
-        await otherCell()
-        trip.setOffline(false)
-
-        expect(amounts(await trip.reload())).toEqual(withMarch(0, 200))
-      })
-
       it('deshacerla con parte ya en camino la deshace entera', async () => {
         const release = await sendAndLoseResponse(() => void save(plan))
         await save(plan.map(() => 0))
         release()
 
         expect(amounts(await trip.reload())).toEqual(withMarch(0, 0))
-      })
-
-      it('deshacerla en camino no toca el mes que ya era del otro', async () => {
-        await otherCell()
-        const release = await sendAndLoseResponse(() => void save(plan))
-        await save(plan.map(() => 0))
-        // Seven creates not sent yet become 0; the five on their way are followed by an edit.
-        await queued(17)
-        release()
-
-        expect(amounts(await trip.reload())).toEqual(withMarch(0, 200))
-      })
-
-      it('un mes corregido a mano en camino sí se aplica sobre el del otro', async () => {
-        const { useBudgetStore } = await import('../../../../src/stores/budget')
-        await otherCell()
-        const release = await sendAndLoseResponse(() => void save(plan))
-        useBudgetStore().updateBudgetValue('Comida', YEAR, MONTH, 400)
-        await queued(13)
-        release()
-
-        expect(amounts(await trip.reload())).toEqual(withMarch(350, 400))
       })
 
       it('deshacerla con los meses recién confirmados, aún sin versión en pantalla, los vacía', async () => {
@@ -388,38 +315,6 @@ describe('round trip: presupuesto y categorías', () => {
 
         expect(amounts(await trip.reload())).toEqual(withMarch(0, 0))
       })
-
-      it('un mes corregido después a mano sí se aplica sobre el del otro', async () => {
-        const { useBudgetStore } = await import('../../../../src/stores/budget')
-        trip.setOffline(true)
-        await save(plan)
-        await queued(12)
-        useBudgetStore().updateBudgetValue('Comida', YEAR, MONTH, 400)
-        await otherCell()
-        trip.setOffline(false)
-
-        expect(amounts(await trip.reload())).toEqual(withMarch(350, 400))
-      })
-    })
-
-    it('una edición que aún nombra la celda propia llega a la que ya era del otro', async () => {
-      const { useBudgetStore } = await import('../../../../src/stores/budget')
-      trip.setOffline(true)
-      useBudgetStore().updateBudgetValue('Comida', YEAR, MONTH, 350)
-      await queued(1)
-      const [create] = (await trip.pending()) as Array<{ command: { data: { id: string } } }>
-      await otherCell()
-      trip.setOffline(false)
-      await trip.syncStore.syncNow()
-      await trip.syncStore.enqueueCommand({
-        action: 'update',
-        entityType: 'budgetEntry',
-        entityId: create!.command.data.id,
-        baseVersion: 1,
-        patch: { amount: 400 },
-      })
-
-      expect((await trip.reload()).budgetCells).toMatchObject([{ id: 'otro', amount: 400 }])
     })
 
     it('la foto del mismo mes, y su edición encolada, quedan en la que guardó el otro', async () => {

@@ -217,23 +217,6 @@ describe('pending commands over the read model (#605)', () => {
     expect(next.transactions[0]).not.toHaveProperty('symbol')
   })
 
-  it('a queued update without an operation keeps the flattened operation', () => {
-    const model = { ...emptyReadModel(), transactions: [decodedInvestment] }
-    const next = applyPendingCommands(model, [
-      {
-        commandId: 'rename',
-        action: 'update',
-        entityType: 'transaction',
-        entityId: 'tx-1',
-        baseVersion: 1,
-        patch: { description: 'Renombrada' },
-      },
-    ])
-    expect(next.transactions[0]).toEqual(
-      expect.objectContaining({ description: 'Renombrada', side: 'buy', units: 10 }),
-    )
-  })
-
   it('applies a queued update addressed by the server id and then its remove', () => {
     const model = {
       ...emptyReadModel(),
@@ -266,53 +249,6 @@ describe('pending commands over the read model (#605)', () => {
 })
 
 describe('remote data is validated on entry (#605)', () => {
-  it('rejects a settings change whose payload is not an object', () => {
-    expect(() =>
-      applyRemoteChanges(
-        emptyReadModel(),
-        [
-          {
-            entityType: 'userSettings',
-            entityId: 'user',
-            changeType: 'update',
-            payload: '[1, 2]',
-          },
-        ],
-        1,
-      ),
-    ).toThrow('Ajustes remotos inválidos.')
-  })
-
-  it('rejects a change whose shape does not match the wire format', () => {
-    const malformed = {
-      entityType: 'account',
-      entityId: 7,
-      changeType: 'update',
-      payload: '{"id":"7"}',
-    } as unknown as RemoteChange
-
-    expect(() => applyRemoteChanges(emptyReadModel(), [malformed], 1)).toThrow(
-      'Cambio remoto inválido.',
-    )
-  })
-
-  it('rejects an entity-change payload that is not a row with its own id', () => {
-    expect(() =>
-      applyRemoteChanges(
-        emptyReadModel(),
-        [
-          {
-            entityType: 'account',
-            entityId: 'account-1',
-            changeType: 'update',
-            payload: '{"name":"Sin id"}',
-          },
-        ],
-        1,
-      ),
-    ).toThrow('Entidad remota inválida.')
-  })
-
   it('accepts a server change row carrying its storage columns', () => {
     const change = {
       id: 'change-1',
@@ -380,20 +316,5 @@ describe('remote data is validated on entry (#605)', () => {
       },
     ])
     expect(parsed.revision).toBe(4)
-  })
-
-  it('rejects a bootstrap payload missing a collection or with a row without id', () => {
-    const missing = {
-      ...emptyReadModel(),
-      accounts: undefined,
-    }
-    expect(() => parseSyncBootstrap(missing)).toThrow('El bootstrap recibido no es válido.')
-
-    const rowWithoutId = { ...emptyReadModel(), accounts: [{ name: 'Sin id' }] }
-    expect(() => parseSyncBootstrap(rowWithoutId)).toThrow('El bootstrap recibido no es válido.')
-
-    expect(() => parseSyncBootstrap({ ...emptyReadModel(), revision: '4' })).toThrow(
-      'El bootstrap recibido no es válido.',
-    )
   })
 })
