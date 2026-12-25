@@ -380,10 +380,13 @@ describe('groupByYear · apertura', () => {
   })
 
   it('una apertura se llama así, enseña lo que costó y no cuenta como comprado en el año', () => {
-    const [year] = groupByYear([
-      movement('compra', 'buy', { amount: 300, units: 3, unitPrice: 100 }),
-      movement('apertura', 'opening'),
-    ])
+    const [year] = groupByYear(
+      [
+        movement('compra', 'buy', { amount: 300, units: 3, unitPrice: 100 }),
+        movement('apertura', 'opening'),
+      ],
+      'EUR',
+    )
     // 111 × 82,40 € = 9.146,40 €, which didn't leave any account that year.
     expect(year.rows[1]).toMatchObject({
       side: 'opening',
@@ -396,13 +399,16 @@ describe('groupByYear · apertura', () => {
 
   it('una apertura en otra divisa enseña su coste en la moneda en que se lee', () => {
     const cost = (shownIn: 'base' | 'operation') =>
-      groupByYear([
-        movement('apertura', 'opening', {
-          units: 10,
-          unitPrice: 200,
-          exchange: { currency: 'USD', rate: 0.9, shownIn },
-        }),
-      ])[0].rows[0].total
+      groupByYear(
+        [
+          movement('apertura', 'opening', {
+            units: 10,
+            unitPrice: 200,
+            exchange: { currency: 'USD', rate: 0.9, shownIn },
+          }),
+        ],
+        'EUR',
+      )[0].rows[0].total
     // 10 × 200 US$ = 2.000 US$, 1.800 € at 0,9.
     expect(cost('base')).toBe('1.800,00\u00a0€')
     expect(cost('operation')).toBe('2.000,00\u00a0US$')
