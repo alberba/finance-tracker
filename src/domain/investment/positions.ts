@@ -223,9 +223,12 @@ function accountRecords(
   at: number,
   { instruments, baseCurrency, fxRates }: ReadingContext,
 ): AccountRecords {
-  const { openingBalance } = ledger
+  const { openingBalance, startsAtCost } = ledger
   const counted = ledger.moves.filter((move) => move.at <= at).toSorted(byTrade)
-  const moves = counted.map((move) => accountMove(instruments, baseCurrency, move, fxRates))
+  // The parts of an account that starts at cost add up to it only at the rates it was added with.
+  const moves = counted.map((move) =>
+    accountMove(instruments, baseCurrency, move, startsAtCost ? undefined : fxRates),
+  )
   const atStart = (move: AccountMove) => move.at === ACCOUNT_START && move.instrumentId !== null
   const startCosts = costOfHeld(moves, ACCOUNT_START)
   const startWritten = heldAsWritten(moves, ACCOUNT_START)

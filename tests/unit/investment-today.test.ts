@@ -1266,16 +1266,80 @@ describe('una apertura en una cuenta con saldo inicial 0', () => {
     expect(cover(state, 3)).toMatchObject({ portfolioValue: 1600, investedCapital: 1500 })
   })
 
+  // The close of January, by hand, and `late` titles written down in March; none has a price.
+  const unpriced = (value: number, parts: CloseParts | undefined, moves: Transaction[]) => {
+    const saved = { ...close(1, value), ...(parts && { parts: { broker: parts } }) }
+    return cover(openings(moves, { quotes: {}, wealthSnapshots: [saved] }), 3)
+  }
+  const ten = Array.from({ length: 10 }, (_, index) => ({ ...late, id: `a${index}` }))
+
+  it('varias que ya estaban en un cierre sin desglose se deciden juntas aunque hayan bajado', () => {
+    expect(unpriced(9400, undefined, ten)).toMatchObject({
+      portfolioValue: 9400,
+      investedCapital: 10_000,
+      gain: -600,
+    })
+  })
+
+  it('varias que no caben en el dinero sin instrumento de un cierre cuentan como compras', () => {
+    const parts = { holdings: { fund: null }, other: 600 }
+
+    expect(unpriced(1100, parts, [fund, ...ten]).portfolioValue).toBe(11_100)
+  })
+
+  it.each([
+    ['sin dinero sin instrumento', undefined],
+    ['con él sin valor conocido', null],
+  ])('la que explica un saldo corregido a mano no se suma a él: %s', (_, other) => {
+    const parts = { holdings: { fund: null }, ...(other === null && { other }) }
+    const opened = { ...late, units: 50 }
+
+    expect(unpriced(5500, parts, [fund, opened])).toMatchObject({
+      portfolioValue: 5500,
+      investedCapital: 5500,
+    })
+  })
+
+  it.each([
+    ['lo que ganó lo demás no la explica', 2000, undefined, 3000],
+    ['su dinero sin instrumento sí, aunque el saldo se bajara a mano', 2400, 1000, 2400],
+  ])('ante un cierre que valora lo demás, %s', (_, value, other, worth) => {
+    const parts = { holdings: { vwce: 2000 }, ...(other && { other }) }
+    const bought = trade('b1', '2026-01-10', 'vwce', 5, 100)
+    const opened = { ...late, instrumentId: 'fund' }
+
+    expect(unpriced(value, parts, [bought, opened]).portfolioValue).toBe(worth)
+  })
+
+  it('de dos aperturas iguales, solo suma la que el cierre no tenía', () => {
+    const parts = {
+      holdings: { vwce: null },
+      before: { vwce: { units: 10, cost: 1000 } },
+    }
+
+    expect(unpriced(1000, parts, ten.slice(0, 2)).portfolioValue).toBe(2000)
+  })
+
+  it('una en dólares sin cambio guardado no mueve lo puesto en las demás', () => {
+    const old = { ...opening, id: 'a2', instrumentId: 'fund', movementCurrency: 'USD' }
+    const { positions } = buildInvestmentToday(openings([opening, old], { quotes: {} }), {
+      date: TODAY,
+      fxRates: { 'USD/EUR': { rate: 0.5, date: TODAY, stale: false } },
+    }).accounts.get('broker')!
+
+    expect(positions.map(({ invested }) => invested)).toEqual([1000, 1000])
+  })
+
   it('una venta anterior a su fecha no sale del dinero sin instrumento', () => {
-    const deposit = { ...trade('d1', '2026-01-10', '', 0, 0), amount: 300, side: undefined }
+    const deposit = { ...trade('d1', '2026-01-10', '', 0, 0), amount: 600, side: undefined }
     const sale = trade('s1', '2026-02-10', 'vwce', 5, 120, 'sell')
-    const parts = { broker: { holdings: { fund: null }, other: 300 } }
+    const parts = { broker: { holdings: { fund: null }, other: 600 } }
     const state = openings([fund, deposit, sale, late], {
-      wealthSnapshots: [{ ...close(1, 800), parts }],
+      wealthSnapshots: [{ ...close(1, 1100), parts }],
     })
 
-    // 500 € of the fund, 300 € with no instrument and 5 × 110 €.
-    expect(brokerToday(state)).toMatchObject({ value: 1350, other: { value: 300 } })
+    // 500 € of the fund, 600 € with no instrument and 5 × 110 €.
+    expect(brokerToday(state)).toMatchObject({ value: 1650, other: { value: 600 } })
   })
 
   it('en una cuenta nueva no cambia los meses cerrados sin ella', () => {

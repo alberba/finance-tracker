@@ -41,6 +41,8 @@ export interface AccountLedger {
   kind: AccountKind
   /** The one written down or, when it is 0, what the titles the account began with cost. */
   openingBalance: number
+  /** It is what the openings cost, as they were saved. */
+  startsAtCost: boolean
   /** The year the opening balance is the value at the start of. */
   firstYear: number
   /** Its saved closes, of every year, oldest first. */
@@ -58,39 +60,41 @@ type AccountEntry = Pick<LedgerMove, 'tx' | 'amount'>
 const openingCost = (tx: Transaction): number =>
   round2((Number(tx.units) || 0) * (Number(tx.unitPrice) || 0) * exchangeRateOf(tx))
 
-/**
- * Whether a close already had the titles of an opening dated after it. `counted` are the
- * other movements and `startCost` what the openings held from the start cost.
- */
-function closeHad(
-  { at, value, parts }: LedgerClose,
-  { tx }: LedgerMove,
-  counted: readonly LedgerMove[],
-  startCost: number,
-): boolean {
+const putIn = (moves: readonly LedgerMove[]): number =>
+  moves.reduce((sum, move) => sum + move.amount, 0)
+
+/** Whether a close wrote down more units of what an opening brings than `counted` explains. */
+function closeNames({ at, parts }: LedgerClose, tx: Transaction, counted: readonly LedgerMove[]) {
+  const id = tx.instrumentId
+  if (!id) return false
+  const known = counted
+    .filter((move) => move.at < at && move.tx.instrumentId === id)
+    .reduce(
+      (sum, { tx: { side, units } }) => sum + (Number(units) || 0) * (side === 'sell' ? -1 : 1),
+      0,
+    )
+  return round8((parts?.before?.[id]?.units ?? 0) - Math.max(0, known)) > 0
+}
+
+/** The part of a close's value that `counted` does not explain. */
+function unexplained({ at, value, parts }: LedgerClose, counted: readonly LedgerMove[]): number {
   const upTo = counted.filter((move) => move.at <= at)
-  const putIn = (moves: readonly LedgerMove[]) => moves.reduce((sum, move) => sum + move.amount, 0)
-  const half = openingCost(tx) / 2
-  if (parts?.before && tx.instrumentId) {
-    const known = upTo
-      .filter((move) => move.at < at && move.tx.instrumentId === tx.instrumentId)
-      .reduce(
-        (sum, { tx: { side, units } }) => sum + (side === 'sell' ? -1 : 1) * (Number(units) || 0),
-        0,
-      )
-    if (round8((parts.before[tx.instrumentId]?.units ?? 0) - Math.max(0, known)) > 0) return true
-  }
-  // With no title of its own, it can only be in the money with no instrument.
-  if (parts && Object.keys(parts.holdings).length)
-    return (parts.other ?? 0) >= putIn(upTo.filter((move) => !move.tx.instrumentId)) + half
-  // Without that detail, it had it when its value is nearer to what was put in with it.
-  return value >= startCost + putIn(upTo) + half
+  if (!parts || !Object.keys(parts.holdings).length) return value - putIn(upTo)
+  const costOf = (id: string | undefined) =>
+    putIn(upTo.filter(({ tx }) => (tx.instrumentId || undefined) === id))
+  const named = Object.entries(parts.holdings).reduce(
+    (sum, [id, held]) => sum + (held ?? Math.max(0, costOf(id))),
+    0,
+  )
+  // A balance put right by hand may keep more than its parts say.
+  return Math.max(parts.other ?? 0, value - named) - costOf(undefined)
 }
 
 /**
  * With an opening balance of 0, what an opening cost is money put in (ADR 0013): from the
  * account's start or, when a month closed before its date did not have it, from its month,
- * as a purchase.
+ * as a purchase. The openings a close does not name are decided together: it had them when
+ * what nothing else explains of its value is nearer to what they cost than to 0.
  */
 function costedOpenings(
   moves: readonly LedgerMove[],
@@ -98,23 +102,38 @@ function costedOpenings(
   savedMonths: readonly number[],
   monthOf: (tx: Transaction) => number,
 ): { moves: LedgerMove[]; startCost: number } {
-  let startCost = 0
-  const costed = new Map(moves.map((move) => [move, move]))
+  const closedWithout: LedgerClose = { at: ACCOUNT_START, value: 0 }
+  const closeBefore = (tx: Transaction) =>
+    closes.findLast(({ at }) => at < monthOf(tx)) ??
+    (savedMonths.some((at) => at < monthOf(tx)) ? closedWithout : null)
   const openings = moves
     .filter(({ tx }) => tx.side === 'opening')
     .toSorted((a, b) => monthOf(a.tx) - monthOf(b.tx))
-  for (const move of openings) {
-    const at = monthOf(move.tx)
-    const cost = openingCost(move.tx)
-    const close =
-      closes.findLast((own) => own.at < at) ??
-      (savedMonths.some((saved) => saved < at) ? { at: ACCOUNT_START, value: 0 } : null)
-    const others = [...costed].flatMap(([from, to]) => (from === move ? [] : [to]))
-    if (cost > 0 && close && !closeHad(close, move, others, startCost))
-      costed.set(move, { ...move, at, amount: cost })
-    else startCost += cost
+    .map((move) => ({ move, cost: openingCost(move.tx), close: closeBefore(move.tx) }))
+  const counted = moves.filter(({ tx }) => tx.side !== 'opening')
+  const later = new Map<LedgerMove, LedgerMove>()
+  let startCost = 0
+  for (const close of new Set(openings.map((opening) => opening.close))) {
+    const pending: typeof openings = []
+    const fromStart = ({ move, cost }: (typeof openings)[number]) => {
+      counted.push({ ...move, amount: cost })
+      startCost += cost
+    }
+    for (const opening of openings.filter((each) => each.close === close)) {
+      if (!close || !opening.cost || closeNames(close, opening.move.tx, counted)) fromStart(opening)
+      else pending.push(opening)
+    }
+    if (!close || !pending.length) continue
+    const pendingCost = pending.reduce((sum, { cost }) => sum + cost, 0)
+    if (unexplained(close, counted) >= pendingCost / 2) pending.forEach(fromStart)
+    else
+      for (const { move, cost } of pending) {
+        const bought = { ...move, at: monthOf(move.tx), amount: cost }
+        later.set(move, bought)
+        counted.push(bought)
+      }
   }
-  return { moves: [...costed.values()], startCost: round2(startCost) }
+  return { moves: moves.map((move) => later.get(move) ?? move), startCost: round2(startCost) }
 }
 
 /**
@@ -151,18 +170,19 @@ function accountLedger(
       amount: included ? 0 : amount,
     }
   })
-  const costed =
-    account.kind === 'investment' && openingBalance === 0
-      ? costedOpenings(
-          moves,
-          closes,
-          (state.wealthSnapshots ?? []).map(({ year, month }) => monthEnd(year, month)),
-          monthOf,
-        )
-      : { moves, startCost: openingBalance }
+  const startsAtCost = account.kind === 'investment' && openingBalance === 0
+  const costed = startsAtCost
+    ? costedOpenings(
+        moves,
+        closes,
+        (state.wealthSnapshots ?? []).map(({ year, month }) => monthEnd(year, month)),
+        monthOf,
+      )
+    : { moves, startCost: openingBalance }
   return {
     kind: account.kind,
     openingBalance: costed.startCost,
+    startsAtCost,
     firstYear,
     closes: closes.map(({ at, value, parts }) => ({ at, value, parts })),
     moves: costed.moves,

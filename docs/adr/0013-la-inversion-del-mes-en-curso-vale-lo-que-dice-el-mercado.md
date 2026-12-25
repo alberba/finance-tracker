@@ -63,8 +63,8 @@ salen también el valor contable y el capital invertido de la inversión:
 - Con un saldo inicial de 0, lo que costó una apertura es dinero puesto y hace de saldo inicial: diez títulos
   a 100 € cuentan igual que con un saldo de 1.000 €, también sin precio y en la TWR. Si antes de su fecha se cerró
   un mes sin esos títulos, cuenta desde su mes, como una compra, y ese cierre no cambia. El cierre los tenía si
-  los nombra o si guarda dinero sin instrumento que los explica; sin desglose, si su valor está más cerca de lo
-  puesto con ellos que sin ellos. Un saldo inicial distinto de 0 ya incluye las aperturas.
+  los nombra o si lo que nada más explica de su valor llega a la mitad de lo que costaron juntas las aperturas que
+  no nombra. Un saldo inicial distinto de 0 ya incluye las aperturas.
 - El valor de un mes parte del último cierre de esa cuenta hasta ese mes, de cualquier año, y suma los
   movimientos posteriores. En enero manda el de diciembre. Un cierre que no incluye la cuenta no cuenta
   para ella, y un mes pasado no lee cierres posteriores.
@@ -156,8 +156,10 @@ llevan una marca propia, «a mano», que calla los motivos y nada más.
   posición varía con él. Con saldo inicial 0 cuenta sin convertir, como una compra de entonces.
 - Con saldo inicial 0, apuntar una apertura cambia los meses pasados sin cerrar: suman lo que costó. Un mes que se
   cerró sin esa cuenta también, si la fecha de la apertura no es posterior.
-- **Límite conocido:** en un cierre sin desglose, una apertura posterior que ya estaba dentro puede contarse dos
-  veces si lo que costó es menos del doble de lo que la cuenta había perdido.
+- **Límite conocido:** las aperturas posteriores a un cierre que este no nombra se deciden juntas. Si la cuenta
+  había perdido más de la mitad de lo que costaron juntas, o el cierre solo tenía una parte menor de ellas, cuentan
+  todas como compras y lo que ya estaba dentro se cuenta dos veces. Si el cierre tenía la mayor parte, las que
+  faltaban se dan por incluidas y, sin precio, no suman.
 - Un mes pasado sin cierre usa el valor contable, que puede quedar negativo si en él se vendió todo con
   ganancia.
 - Un Instrumento sin fuente de precio cuenta hoy como no cotizado y sale del cierre o, sin ninguno, de su
