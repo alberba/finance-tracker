@@ -176,7 +176,22 @@ function movementsTable(rows: MonthlyReportMovementRow[], currency: string): Con
   return ledger({ widths: [58, '*', 64, 52, 42, 80], body: [head, ...body] })
 }
 
-function figure(label: string, value: string): Content {
+const FIGURE_SIZE = 15
+/** Width of a strip's columns once the page margins are taken out of an A4 page. */
+const STRIP_WIDTH = 515
+/** Side padding of a strip's column. */
+const FIGURE_PADDING = 14
+/** Average width of a character of a formatted amount in Unbounded Bold, in ems, rounded up. */
+const FIGURE_CHAR_WIDTH = 0.68
+
+/** One size for the whole strip: the usual one, or the largest that fits its longest amount. */
+function figureSize(values: string[]): number {
+  const room = STRIP_WIDTH / values.length - FIGURE_PADDING
+  const longest = Math.max(...values.map((value) => value.length))
+  return Math.min(FIGURE_SIZE, room / (longest * FIGURE_CHAR_WIDTH))
+}
+
+function figure(label: string, value: string, fontSize: number): Content {
   return {
     stack: [
       {
@@ -186,16 +201,17 @@ function figure(label: string, value: string): Content {
         color: MUTED,
         characterSpacing: 0.6,
       },
-      { text: value, ...FIGURE, bold: true, fontSize: 15, margin: [0, 3, 0, 0] },
+      { text: value, ...FIGURE, bold: true, fontSize, margin: [0, 3, 0, 0] },
     ],
   }
 }
 
 function figureStrip(figures: Array<[string, string]>): Content {
+  const fontSize = figureSize(figures.map(([, value]) => value))
   return {
     table: {
       widths: figures.map(() => '*'),
-      body: [figures.map(([label, value]) => figure(label, value))],
+      body: [figures.map(([label, value]) => figure(label, value, fontSize))],
     },
     layout: {
       hLineWidth: (index: number) => (index === 0 ? 0.8 : 0.4),

@@ -84,11 +84,12 @@ async function draw(report: MonthlyReportViewModel) {
       ]),
     ),
   )
-  const pdf = pdfMake.createPdf(buildMonthlyReportDocument(report))
+  const pdf = pdfMake.createPdf({ ...buildMonthlyReportDocument(report), compress: false })
   const stream = (await pdf.getStream()) as unknown as {
     fontCache: Record<string, Record<string, EmbeddedFont>>
   }
-  return { fonts: Object.values(stream.fontCache).flatMap((s) => Object.values(s)) }
+  const content = (await pdf.getBuffer()).toString('latin1')
+  return { fonts: Object.values(stream.fontCache).flatMap((s) => Object.values(s)), content }
 }
 
 /** The text the PDF contains but draws as nothing, because its glyph has no outline. */
@@ -101,6 +102,11 @@ function invisibleText(fonts: EmbeddedFont[]): string[] {
       )
       .map(({ text }) => text),
   )
+}
+
+/** Where the rightmost ruled line ends; a table grows with the figures that do not fit. */
+function rightmostLine(content: string): number {
+  return Math.max(...Array.from(content.matchAll(/^([\d.]+) [\d.]+ l$/gm), ([, x]) => Number(x)))
 }
 
 describe('buildMonthlyReportDocument', () => {
@@ -165,6 +171,26 @@ describe('buildMonthlyReportDocument', () => {
 
     expect(invisibleText(fonts)).toEqual([])
   })
+
+  it.each([1_064_197.53, -99_999_999.99])(
+    'keeps four position figures of %d inside the page margins',
+    async (amount) => {
+      const base = report([])
+      const { content } = await draw({
+        ...base,
+        position: {
+          ...base.position,
+          cash: amount,
+          investment: amount,
+          liabilities: amount,
+          net: amount,
+        },
+      })
+
+      // An A4 page is 595.28 pt wide and its right margin is 40.
+      expect(rightmostLine(content)).toBeLessThanOrEqual(555.3)
+    },
+  )
 })
 
 describe('reportFileName', () => {
