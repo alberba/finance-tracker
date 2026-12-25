@@ -21,9 +21,12 @@ Las dos últimas tienen un valor propio, que no depende de lo que cotiza:
   tenía la cuenta, lo que valía cada cosa con precio y el dinero sin instrumento. Lo que tenía valor se queda
   con él; el resto se reparte entre lo demás según su coste. Si se escribe otro saldo, la diferencia va a lo que
   no tenía precio o, si todo lo tenía, al dinero sin instrumento, si había. Lo que el cierre no nombra se compró
-  después y vale lo que costó hasta tener precio; pero si ya estaba un mes antes (una apertura, una compra
-  olvidada, un cambio de instrumento), entra en el reparto junto con el dinero sin instrumento, para no contarlo
-  dos veces. Los cierres sin ese desglose se siguen repartiendo por coste: los anteriores a guardarlo y el saldo
+  después y vale lo que costó hasta tener precio; pero si ya estaba un mes antes (una apertura o una compra
+  olvidada), entra en el reparto junto con el dinero sin instrumento, para no contarlo dos veces. Si nombra un
+  solo instrumento sin movimientos y solo falta por nombrar uno que ya se tenía, es un cambio de instrumento: el
+  nuevo hereda la parte del anterior. El cierre también guarda si la cuenta ya tenía aperturas. Si no las tenía y
+  se escribe una después, el dinero sin instrumento del cierre pasa a lo que trae la apertura, salvo lo que se
+  aportó sin instrumento. Los cierres sin ese desglose se siguen repartiendo por coste: los anteriores a guardarlo y el saldo
   de una cuenta añadida a un mes ya cerrado, que no tiene propuesta.
 - **Sin ningún cierre**, lo que queda de lo que se puso. Los títulos vendidos que estaban apuntados salen
   por lo que costaron: restar lo cobrado se llevaría la ganancia de lo demás. Así, comprar algo que cotiza no
@@ -108,6 +111,10 @@ llevan una marca propia, «a mano», que calla los motivos y nada más.
   más de lo que había apuntado de algo que no cotiza, y si una cuenta sin fuente de precio lo ha vendido todo,
   que se cierra a 0 y pierde lo que quedaba del cierre anterior. Cerrar tarde un mes pasado también puede
   moverlo: las ventas posteriores de lo que no cotiza pasan a restar lo cobrado, no lo que costó.
+- **Límites conocidos al corregir lo anterior a un cierre.** Si la cuenta ya tenía una apertura y se escribe
+  otra, el dinero sin instrumento del cierre se queda como estaba: no se sabe si la incluía. Una compra olvidada
+  de algo que el cierre ya nombra suma su valor de hoy. Si cambian de instrumento varios a la vez, o uno pasa a
+  otro que el cierre ya nombra, no se sabe cuál hereda de cuál y puede perderse parte del valor.
 - Los cierres sin ese desglose se reparten por coste, que supone que todo rindió igual hasta ese día: si lo
   cotizado había subido más, a lo demás le toca de más.
 - **Límite conocido: operar en el mismo mes del cierre.** Un cierre dice el mes, no el día, así que una
