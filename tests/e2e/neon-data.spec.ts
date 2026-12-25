@@ -53,7 +53,7 @@ test.describe('Datos', () => {
       const csvDownload = page.waitForEvent('download')
       await section(page).getByRole('button', { name: 'Exportar movimientos' }).click()
       const csv = await csvDownload
-      expect(csv.suggestedFilename()).toMatch(/^movimientos-\d{4}\.csv$/)
+      expect(csv.suggestedFilename()).toMatch(/^movimientos-\d{4}-\d{2}-\d{2}\.csv$/)
       const csvPath = testInfo.outputPath('movimientos.csv')
       await csv.saveAs(csvPath)
       expect(await readFile(csvPath, 'utf8')).toContain(`"${MOVEMENT}";"7,5"`)

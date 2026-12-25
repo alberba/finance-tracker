@@ -9,6 +9,7 @@ import { useBudgetStore } from '../../../src/stores/budget'
 import { useFinancialStateStore } from '../../../src/stores/financial-state'
 import { useGoalsStore } from '../../../src/stores/goals'
 import { useInvestmentStore } from '../../../src/stores/investment'
+import { useMarketStore } from '../../../src/stores/market'
 import { useMovementsStore } from '../../../src/stores/movements'
 import { useRecurringStore } from '../../../src/stores/recurring'
 import { useSettingsStore } from '../../../src/stores/settings'
@@ -164,6 +165,16 @@ describe('lo recién guardado sobrevive a un repintado', () => {
       expect(await queuedCreates('userInstrument')).toHaveLength(1)
       expect(await queuedCreates('transaction')).toMatchObject([{ operation: { units: 2 } }])
     })
+  })
+
+  it('el instrumento que se crea al guardar otro cambio no deja de verse', async () => {
+    const repainted = repaint()
+    const ensured = useMarketStore().ensureInstrument({ symbol: 'VWCE', currency: 'EUR' })
+    await repainted
+
+    expect(useFinancialStateStore().instruments).toMatchObject([{ symbol: 'VWCE' }])
+    await ensured
+    expect(await queuedCreates('userInstrument')).toHaveLength(1)
   })
 
   it('una compra borrada antes de llegar a la cola no vuelve con el repintado', async () => {

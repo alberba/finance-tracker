@@ -156,3 +156,36 @@ test.describe('suscripciones de gastos', () => {
     await expect(await registryRows(tracker, 'E2E Editable')).toHaveCount(0)
   })
 })
+
+test.describe('a mediados de febrero', () => {
+  test.use({ fixedTime: '2027-02-10T10:00:00Z' })
+
+  test('eliminar una suscripción con un cobro vencido sin apuntar conserva ese gasto', async ({
+    page,
+    context,
+    tracker,
+  }) => {
+    await tracker.addSubscription({
+      name: 'E2E Vencida',
+      amount: 9,
+      categoryLabel: 'Comida',
+      frequency: 'monthly',
+      firstChargeDate: '2027-02-11',
+    })
+    await row(page, 'E2E Vencida').click()
+
+    // Offline, the app does not make the charge by itself when its day comes.
+    await context.setOffline(true)
+    await page.clock.setFixedTime(new Date('2027-02-12T10:00:00Z'))
+    const panel = tracker.subscriptionPanel('E2E Vencida')
+    await panel.getByRole('button', { name: 'Eliminar', exact: true }).click()
+    await panel.getByRole('button', { name: 'Eliminar suscripción' }).click()
+    await expect(tracker.toast).toContainText('Suscripción eliminada y 1 gasto generado.')
+
+    await context.setOffline(false)
+    await tracker.reload()
+    await tracker.openSubscriptionsTab()
+    await expect(row(page, 'E2E Vencida')).toHaveCount(0)
+    await expect(await registryRows(tracker, 'E2E Vencida')).toHaveCount(1)
+  })
+})

@@ -13,6 +13,7 @@ import {
   periodFigures,
   portfolioChart,
   accountRows,
+  sortByKey,
 } from '../../src/neon/sections/investment/view-model'
 import { makeState } from '../helpers/state'
 import type { State, Transaction } from '../../src/scripts/types'
@@ -250,6 +251,19 @@ describe('accountRows y sortByKey', () => {
       change: '—',
       sparkLabel: 'Fondos: sin porcentaje en el periodo',
     })
+  })
+
+  it.each([
+    ['asc', ['baja', 'sube', 'sin dato']],
+    ['desc', ['sube', 'baja', 'sin dato']],
+  ] as const)('por cambio (%s), la cuenta sin porcentaje va al final', (direction, order) => {
+    const [row] = accountRows(withdrawn()).filter(({ change }) => change === '—')
+    const rows = [
+      { ...row, id: 'sin dato' },
+      { ...row, id: 'baja', changeValue: -5 },
+      { ...row, id: 'sube', changeValue: 5 },
+    ]
+    expect(sortByKey(rows, 'change', direction, (item) => item).map(({ id }) => id)).toEqual(order)
   })
 })
 

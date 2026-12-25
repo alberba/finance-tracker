@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto'
 import { Effect } from 'effect'
 import { setActivePinia } from 'pinia'
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { createTestPinia } from '../../helpers/pinia'
 import { InvalidCommandError } from '../../../src/lib/client/outbox'
@@ -469,6 +469,77 @@ it('si no se guarda el avance de una suscripción cobrada, avisa', async () => {
 
   expect(await pending()).toMatchObject([{ command: { entityType: 'transaction' } }])
   expect(toasts).toEqual([SUBSCRIPTION_NOT_SAVED])
+})
+
+describe('si no se puede guardar el cobro vencido de una suscripción', () => {
+  const store = () => useMovementsStore()
+  const actions: Array<[string, () => Promise<boolean>]> = [
+    ['eliminarla', () => store().deleteSubscription('cine')],
+    ['pausarla', () => store().setSubscriptionActive('cine', false)],
+    [
+      'editarla',
+      () =>
+        store().updateSubscription('cine', {
+          ...subscription,
+          nextChargeDate: SUBSCRIPTION.nextChargeDate,
+        }),
+    ],
+  ]
+
+  it.each(actions)('%s no cambia nada, avisa y se puede repetir', async (_action, act) => {
+    vi.setSystemTime(new Date(2026, 3, 16))
+    const before = shown()
+    const enqueue = vi.spyOn(IDBObjectStore.prototype, 'add').mockImplementationOnce(() => {
+      throw new DOMException('Sin espacio', 'QuotaExceededError')
+    })
+
+    expect(await act()).toBe(false)
+    expect(enqueue).toHaveBeenCalled()
+    expect(shown()).toEqual(before)
+    expect(await pending()).toEqual([])
+    expect(toasts.at(-1)).toBe('No se pudo guardar el movimiento.')
+
+    expect(await act()).toBe(true)
+    expect(shown().transactions.filter((row) => row.subscriptionId === 'cine')).toHaveLength(1)
+  })
+
+  it.each(actions.slice(0, 2))(
+    'al arrancar, %s después no pierde los gastos',
+    async (_action, act) => {
+      const userId = useSyncStore().userId!
+      const restart = async () => {
+        await useSyncStore().dispose()
+        setActivePinia(createTestPinia())
+        await useSyncStore().init(userId)
+      }
+      vi.setSystemTime(new Date(2026, 5, 16))
+      const enqueue = vi.spyOn(IDBObjectStore.prototype, 'add').mockImplementation(() => {
+        throw new DOMException('Sin espacio', 'QuotaExceededError')
+      })
+      await restart()
+      expect(enqueue).toHaveBeenCalled()
+      enqueue.mockRestore()
+
+      expect(await act()).toBe(true)
+
+      await restart()
+      expect(
+        shown()
+          .transactions.filter((row) => row.subscriptionId === 'cine')
+          .map(({ date }) => date)
+          .toSorted(),
+      ).toEqual(['2026-04-15', '2026-05-15', '2026-06-15'])
+    },
+  )
+
+  it.each(actions)('con su cuenta borrada, sin cobro posible, %s sí se guarda', async (_a, act) => {
+    vi.setSystemTime(new Date(2026, 3, 16))
+    useFinancialStateStore().commitState((draft) => {
+      draft.subscriptions[0]!.accountId = 'borrada'
+    })
+
+    expect(await act()).toBe(true)
+  })
 })
 
 it.each<[string, () => Promise<boolean>, () => Promise<boolean>, () => object[], object]>([
