@@ -117,13 +117,14 @@ export const SYNC_ENTITY_TYPES = [
   'category',
   // Before `transaction`: a backup is restored in this order and a charge names its subscription.
   'subscription',
+  // Before `transaction` too: restoring a purchase tracks its instrument, which would take a new id.
+  'userInstrument',
   'transaction',
   'recurringRule',
   'pendingMovement',
   'budgetEntry',
   'goal',
   'contribution',
-  'userInstrument',
   'wealthSnapshot',
   'stockeventsMapping',
   'stockeventsCashEntry',

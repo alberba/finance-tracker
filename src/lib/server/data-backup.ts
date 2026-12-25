@@ -10,9 +10,12 @@ import { parseDashboardLayout } from '../dashboard-layout'
 import { parseInvestmentGrouping } from '../investment-grouping'
 import { runServer } from './runtime'
 import * as marketRepository from '../../db/repositories/market'
+import * as rowIdentityRepository from '../../db/repositories/row-identity'
+import type { VersionedTable } from '../../db/repositories/row-identity'
 import * as stockeventsCashMappingsRepository from '../../db/repositories/stockevents-cash-mappings'
 import * as userSettingsRepository from '../../db/repositories/user-settings'
 import { RejectedRowError, runInTransaction, type Db } from '../../db/repositories/shared'
+import { userSettings } from '../../db/schema'
 import { DATA_EXPORT_FORMAT } from '../data-export-format'
 import { wipeUserData } from '../../db/repositories/wipe-user-data'
 import { marketKeyFor } from '../../domain/investment/symbol-matching'
@@ -98,6 +101,8 @@ export async function readBackup(db: Db, userId: string) {
     stockeventsCashMappings: privateData.stockeventsCashMappings,
   }
 }
+
+const ENTITY_REGISTRY = { ...SYNC_ENTITY_REGISTRY, ...READ_ONLY_ENTITY_REGISTRY }
 
 export interface ImportSummary {
   imported: Record<string, number>
@@ -187,15 +192,15 @@ async function restoreRows<A>(
 /**
  * Re-creates a backup for `userId`; the caller owns the transaction.
  *
- * Identity of the imported rows: repositories accept the client's own id
- * (ADR 0001), but the import does not reuse the backup's ids. Every row gets
- * a new one, so the same backup can be added to an account that already
- * holds it (without `?mode=replace`) and restored into another user without
- * colliding. References between rows (`accountId`, `categoryId`,
- * `recurringRuleId`…) are remapped from the backup's old ids to the new ones
- * as each collection is inserted, in registry order — which is also a valid
- * dependency order. The shared instrument catalog is found or created by
- * (symbol, market) honouring the exported id (#622), and an occurrence's
+ * Identity of the imported rows: with `replace`, a row the user still has
+ * keeps its id, so what another device has not sent yet still finds it. Every
+ * other row gets a new one: one deleted before (ADR 0001, a row is never
+ * created twice under the same id), one from another user's backup, or any row
+ * added without `replace`, which may already be there. References between rows
+ * (`accountId`, `categoryId`, `recurringRuleId`…) are remapped from the
+ * backup's ids to the ones here as each collection is inserted, in registry
+ * order — which is also a valid dependency order. The shared instrument
+ * catalog is found or created by (symbol, market) honouring the exported id (#622), and an occurrence's
  * `transactionId` is remapped to the imported movement (#656) instead of
  * keeping a dangling link. A row whose referenced parent was not in the
  * backup (or itself failed to import) is skipped and reported under
@@ -217,7 +222,9 @@ async function restoreRows<A>(
  *
  * With `?mode=replace` the user's current rows are wiped first, in the same
  * transaction, so restoring a backup leaves exactly the backup — not the
- * backup appended to what was there. Without it the rows are added.
+ * backup appended to what was there. Without it the rows are added. The
+ * restored rows go past every version there was, so a change or a deletion
+ * another device based on the old ones meets a conflict (ADR 0003).
  *
  * `integration_credentials` is never accepted here — the export never
  * includes it, and this does not touch that repository.
@@ -312,10 +319,27 @@ export async function restoreBackup(
       ? previousSettings.tourMobileSeen === 1
       : optionalFlag((body.settings as Row | undefined)?.tourMobileSeen),
   }
+  // The ids the user's rows leave free, per entity: only those can be kept.
+  const ownIds = new Map<ReadModelEntityType, Set<string>>()
+  const pastVersions = new Map<VersionedTable, number>()
   if (replace) {
+    const identitiesOf = async (table: VersionedTable) => {
+      const rows = await runServer(tx, rowIdentityRepository.listIdentities(userId, table))
+      if (rows.length > 0) {
+        pastVersions.set(table, 1 + rows.reduce((max, { version }) => Math.max(max, version), 0))
+      }
+      return new Set(rows.map(({ id }) => id))
+    }
+    for (const entityType of READ_MODEL_ENTITY_TYPES) {
+      ownIds.set(entityType, await identitiesOf(ENTITY_REGISTRY[entityType].table))
+    }
+    await identitiesOf(userSettings)
     await runServer(tx, wipeUserData(userId))
   }
-  // Old id in the backup → new id, per entity.
+  /** The row's own id if the user had it, once: a backup may repeat it. */
+  const keptId = (entityType: ReadModelEntityType, { id }: Row) =>
+    typeof id === 'string' && ownIds.get(entityType)?.delete(id) ? id : undefined
+  // Id in the backup → id here, per entity.
   const idMaps = new Map<ReadModelEntityType, Map<string, string>>(
     READ_MODEL_ENTITY_TYPES.map((entityType) => [entityType, new Map<string, string>()]),
   )
@@ -351,7 +375,7 @@ export async function restoreBackup(
   }
 
   // Registry collections, in registry (dependency) order: each entry
-  // decodes and restores its own rows; the import records the new ids.
+  // decodes and restores its own rows; the import records their ids.
   for (const entityType of SYNC_ENTITY_TYPES) {
     const { collection, backup } = SYNC_ENTITY_REGISTRY[entityType]
     const pending: { row: Row; input: never }[] = []
@@ -367,10 +391,11 @@ export async function restoreBackup(
         }
         skip(collection, row)
       } else if (backup.restoreMany) {
-        pending.push({ row, input: input as never })
+        pending.push({ row, input: { ...input, id: keptId(entityType, row) } as never })
       } else {
+        const identified = { ...input, id: keptId(entityType, row) } as never
         const created = await restoreRows(entityType, [row], () =>
-          runServer(tx, backup.restore(userId, input as never, refs)),
+          runServer(tx, backup.restore(userId, identified, refs)),
         )
         restored(row, created)
       }
@@ -396,8 +421,9 @@ export async function restoreBackup(
         skip(collection, row)
         continue
       }
+      const identified = { ...input, id: keptId(entityType, row) } as never
       const created = await restoreRows(entityType, [row], () =>
-        runServer(tx, backup.restore(userId, input as never, refs)),
+        runServer(tx, backup.restore(userId, identified, refs)),
       )
       if (typeof row.id === 'string') idMaps.get(entityType)?.set(row.id, created.id)
       bump(imported, collection)
@@ -470,6 +496,10 @@ export async function restoreBackup(
     bump(imported, 'settings')
   } else if (replace) {
     await runServer(tx, userSettingsRepository.create(userId, onboarding))
+  }
+
+  for (const [table, version] of pastVersions) {
+    await runServer(tx, rowIdentityRepository.setVersion(userId, table, version))
   }
 
   await runServer(
