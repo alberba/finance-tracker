@@ -1432,6 +1432,11 @@ describe('GET /api/data/export + POST /api/data/import', () => {
         ] as const,
     ),
     [
+      'un activo de antes del 13 de diciembre de 2026',
+      { userInstruments: [{ id: 'ficha', symbol: 'VWCE', quoteConfig: null }] },
+      'El archivo es una copia del 13 de diciembre de 2026 o anterior, que ya no se puede importar sin perder títulos. Exporta de nuevo desde Datos. No se ha importado nada.',
+    ],
+    [
       'movimientos que no son una lista',
       { transactions: { a: 1 } },
       'La copia no se puede leer: «transactions» debería ser una lista. No se ha importado nada.',
