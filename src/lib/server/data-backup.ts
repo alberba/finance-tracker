@@ -488,13 +488,17 @@ export async function restoreBackup(
 class RehearsalDone extends Error {}
 
 /**
- * A recurring purchase, which no screen lists, or an occurrence of one that is
- * no longer waiting: old ones may lack their account, and leaving them out
- * takes nothing the user can see.
+ * A row no screen lists, so leaving it out takes nothing the user can see: a
+ * recurring purchase, or an occurrence of one that is no longer waiting (old
+ * ones may lack their account), and what Stock Events' cash keeps of an
+ * account already deleted.
  */
 function isUnseen(collection: string, row: Row, tradeRuleIds: ReadonlySet<unknown>): boolean {
   const type = optionalString(row.type)
   if (collection === 'recurringRules') return isTrade(type)
+  if (collection === 'stockeventsCashSyncEntries' || collection === 'stockeventsCashMappings') {
+    return true
+  }
   return (
     collection === 'pendingMovements' &&
     row.status !== 'pending' &&

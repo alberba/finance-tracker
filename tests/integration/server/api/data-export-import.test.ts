@@ -989,6 +989,34 @@ describe('GET /api/data/export + POST /api/data/import', () => {
     await expect(assertBackupRestorable(testDb.db, principal.userId)).resolves.toBeUndefined()
   })
 
+  it('lo que queda de Stock Events al borrar su cuenta no impide empezar de cero', async () => {
+    const { assertBackupRestorable } = await import('../../../../src/lib/server/data-backup')
+    const { userId } = principal
+    const account = await runWithDb(
+      testDb.db,
+      accountsRepository.create(userId, {
+        name: 'Bróker',
+        kind: 'investment',
+        currency: 'EUR',
+        openingBalance: 0,
+      }),
+    )
+    const link = { accountId: account.id, watchlistId: 'lista' }
+    await runWithDb(testDb.db, stockeventsCashMappingsRepository.upsertMapping(userId, link))
+    await runWithDb(
+      testDb.db,
+      stockeventsCashMappingsRepository.upsertSyncEntry(userId, {
+        ...link,
+        contributionDate: '2026-03-01',
+        syncedAmount: 100,
+        currency: 'EUR',
+      }),
+    )
+    expect(await runWithDb(testDb.db, accountsRepository.remove(userId, account.id))).toBe(true)
+
+    await expect(assertBackupRestorable(testDb.db, userId)).resolves.toBeUndefined()
+  })
+
   it('con un cierre o una suscripción de fecha imposible no deja empezar de cero', async () => {
     const { assertBackupRestorable } = await import('../../../../src/lib/server/data-backup')
     await seedFullDataset(testDb.db, principal.userId)
