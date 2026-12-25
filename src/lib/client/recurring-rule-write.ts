@@ -389,7 +389,8 @@ function abandonIfOrphaned(
     if (complete) return false
     return yield* syncStore.abandonIntentEffect(
       view.intent.id,
-      lostWrite(stored, view.intent.failure),
+      // Steps cancelled without a refusal are the person's own removal of the rule.
+      view.intent.failure ? lostWrite(stored, view.intent.failure) : [],
     )
   })
 }

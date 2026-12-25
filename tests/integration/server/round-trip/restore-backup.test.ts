@@ -590,6 +590,22 @@ describe('round trip: restaurar una copia con otro dispositivo en uso', () => {
       ])
     })
 
+    it('borrar una regla a medio enviar no se avisa', async () => {
+      const request = trip.holdSync((commands) =>
+        (commands as Sent[]).some(({ entityType }) => entityType === 'recurringRule'),
+      )
+      await addGym()
+      void trip.syncStore.syncNow()
+      await request.entered
+      const { id } = useRecurringStore().rules.find(
+        ({ description }) => description === 'Gimnasio',
+      )!
+      await useRecurringStore().removeRule(id)
+      request.release()
+
+      await expectClosed('')
+    })
+
     describe('un vínculo', () => {
       beforeEach(async () => {
         await seedLinkMovement(currentDb, trip.userId)
@@ -610,6 +626,24 @@ describe('round trip: restaurar una copia con otro dispositivo en uso', () => {
         await restoreBefore(copy, { entityType: 'transaction', action: 'update' }, linkMovements)
 
         await expectClosed('No se ha guardado un cambio: LINK (la cotización ya no existe).')
+      })
+
+      it('rechazado por otra causa sigue esperando a que la persona lo reintente', async () => {
+        await addLinkInstrument()
+        await trip.reload()
+        trip.setOffline(true)
+        await linkMovements()
+        const command = await vi.waitFor(async () => {
+          const queued = (await trip.pending()) as Array<{ command: { commandId: string } }>
+          expect(queued).toHaveLength(1)
+          return queued[0].command
+        })
+        trip.rejectSyncCommand(command.commandId, 'Rechazada.')
+        trip.setOffline(false)
+        await trip.syncStore.syncNow()
+        await trip.syncStore.syncNow()
+
+        expect(trip.syncStore.failedIntentCount).toBe(1)
       })
 
       it('de un movimiento que ya no está se avisa, y los demás se vinculan', async () => {
