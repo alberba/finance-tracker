@@ -708,6 +708,19 @@ export const useSyncStore = defineStore('sync', () => {
     return readModel?.recurringRules.find((rule) => rule.id === ruleId)?.version
   }
 
+  /** Whether the server's copy on this device has this row, or its `create` is still queued here. */
+  function serverMayHaveEffect(
+    entityType: SyncEntityType,
+    id: string | null | undefined,
+  ): SyncEffect<boolean, ClientStorageError> {
+    return Effect.gen(function* () {
+      if (!readModel || !id) return true
+      const rows = readModel[SYNC_COLLECTIONS[entityType]] as unknown as Array<{ id?: string }>
+      if (rows.some((row) => row.id === id)) return true
+      return (yield* peekPendingCreateEffect(entityType, (data) => data.id === id)) !== null
+    })
+  }
+
   /** Reads the durable intents and their work count without rendering anything. */
   function refreshIntentState(): SyncEffect<void, ClientStorageError> {
     return Effect.gen(function* () {
@@ -813,12 +826,12 @@ export const useSyncStore = defineStore('sync', () => {
           import('../lib/client/recurring-rule-write'),
         ]),
       )
-      yield* resumeInstrumentLinks()
+      yield* resumeInstrumentLinks({ downloaded: options.downloaded === true })
       yield* resumePendingConfirmations({
         publish: options.publishPendingConfirmations !== false,
         downloaded: options.downloaded === true,
       })
-      yield* resumeRecurringRuleWrites()
+      yield* resumeRecurringRuleWrites({ downloaded: options.downloaded === true })
     }).pipe(
       Effect.catchCause((cause): Effect.Effect<void> =>
         Cause.hasInterruptsOnly(cause)
@@ -1623,6 +1636,24 @@ export const useSyncStore = defineStore('sync', () => {
         }),
       ),
     )
+  }
+
+  /**
+   * Forgets an intent that can never be saved, because the server no longer has what it depends on
+   * (a restored backup took it away), and says what was `lost`. False while a request may be on its way.
+   */
+  function abandonIntentEffect(
+    id: string,
+    lost: readonly UnsavedChange[],
+  ): SyncEffect<boolean, ClientStorageError> {
+    return Effect.gen(function* () {
+      const discarded = yield* discardIntentEffect(id)
+      if (!discarded?.finalized) return false
+      unsavedChanges.value = addUnsaved(unsavedChanges.value, lost)
+      yield* deleteIntentEffect(id)
+      yield* renderReadModel()
+      return true
+    })
   }
 
   /**
@@ -2694,6 +2725,8 @@ export const useSyncStore = defineStore('sync', () => {
     seenSettingsEffect,
     peekPendingCreateEffect,
     confirmedRuleVersion,
+    serverMayHaveEffect,
+    abandonIntentEffect,
     peekPendingCreateIdEffect,
     sentCreateIdEffect,
     mergeIntoPendingCreateEffect,
