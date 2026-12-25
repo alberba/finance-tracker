@@ -138,6 +138,13 @@ export function optionalNumber(value: unknown): number | null {
   return typeof value === 'number' && Number.isFinite(value) ? value : null
 }
 
+/** When a row was created; undefined when that is not a date or is still to come. */
+export function pastInstant(value: unknown): string | undefined {
+  if (typeof value !== 'string' || !isValidISODate(value.slice(0, 10))) return undefined
+  const time = Date.parse(value)
+  return time <= Date.now() ? new Date(time).toISOString() : undefined
+}
+
 export function numberOr(value: unknown, fallback: number): number {
   return typeof value === 'number' ? value : fallback
 }

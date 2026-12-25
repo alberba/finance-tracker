@@ -29,6 +29,8 @@ export interface CreateGoalInput {
   monthlyAmount?: number | null
   targetAmount: number
   currency: string
+  /** When a restored goal was created; a new one is created now. */
+  createdAt?: string
 }
 
 export interface UpdateGoalInput {
@@ -105,7 +107,7 @@ export const create = (userId: string, input: CreateGoalInput) =>
         monthlyAmountMinor: monthlyMinor(input.monthlyAmount, input.currency),
         targetAmountMinor: toMinorUnits(input.targetAmount, input.currency),
         currency: input.currency,
-        createdAt: now,
+        createdAt: input.createdAt ?? now,
         updatedAt: now,
       })
       .returning()

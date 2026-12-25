@@ -2,6 +2,7 @@
 import { computed, reactive, ref, watch } from 'vue'
 
 import { useMoneyFormatter } from '../../../composables/useMoneyFormatter'
+import { categoryNamed } from '../../../lib/categories'
 import { formatNumber, formatWholeMoney } from '../../../lib/format'
 import { keepUntouched } from '../../../lib/changed-fields'
 import { roundMoney } from '../../../lib/money'
@@ -97,7 +98,7 @@ const name = computed(() => form.name.trim())
 // A new category takes the goal's name; one by that name already is the same category.
 const existingByName = computed(() =>
   form.categoryId === NEW_CATEGORY
-    ? props.categories.find((category) => category.name === name.value)
+    ? categoryNamed(props.categories, 'saving', name.value)
     : undefined,
 )
 const categoryId = computed(() =>

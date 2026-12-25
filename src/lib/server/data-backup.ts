@@ -368,6 +368,7 @@ export async function restoreBackup(
         type,
         provider: optionalString(row.provider),
         quoteSymbol: optionalString(row.quoteSymbol),
+        name: optionalString(row.name),
         currency: optionalString(row.currency) || 'EUR',
       }),
     )

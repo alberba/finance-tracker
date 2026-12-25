@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 
-import { publishCategoryCreate } from '../lib/client/category-write'
+import { publishCategoryCreate, reuseOrCreateCategory } from '../lib/client/category-write'
 import { goalById } from '../lib/goals'
 import { newId } from '../lib/client/ids'
 import {
@@ -8,7 +8,7 @@ import {
   publishSavingGoalRemove,
   publishSavingGoalUpdate,
 } from '../lib/client/saving-goal-write'
-import type { Category, Goal } from '../scripts/types'
+import type { Goal } from '../scripts/types'
 import { MOVEMENT_TYPES } from '../domain/transactions/movement-types'
 import { confirmSaved, refuseDeleted } from './confirm-saved'
 import { useFinancialStateStore } from './financial-state'
@@ -62,19 +62,12 @@ export const useGoalsStore = defineStore('goals', () => {
 
   /** Mints the saving category a new goal sums, or reuses the one with that name. */
   function createSavingCategory(name: string): { id: string; queued: Promise<boolean> } {
-    const trimmedName = name.trim()
-    const existing = financialStateStore.state.categories.find(
-      (category) => MOVEMENT_TYPES[category.kind].savingsGoal && category.name === trimmedName,
+    const { category, isNew } = reuseOrCreateCategory(
+      financialStateStore.state.categories,
+      'saving',
+      name,
     )
-    if (existing) return { id: existing.id, queued: Promise.resolve(true) }
-    const category: Category = {
-      id: newId(),
-      kind: 'saving',
-      name: trimmedName,
-      sortOrder: financialStateStore.state.categories.filter(
-        (item) => MOVEMENT_TYPES[item.kind].savingsGoal,
-      ).length,
-    }
+    if (!isNew) return { id: category.id, queued: Promise.resolve(true) }
     financialStateStore.commitState((draft) => {
       draft.categories.push(category)
     })
