@@ -148,13 +148,18 @@ describe('launch of the installed app', () => {
     expect(page).toBe('fresh')
   })
 
-  it('with the session over, forgets the stored page and takes the open one to the server', async () => {
+  it('with the session over, forgets every stored page and leaves the open one alone, which may hold a half-written form', async () => {
     const redirect = { type: 'opaqueredirect', ok: false, redirected: false } as Response
-    const { cache, client, work } = await launch(async () => redirect)
+    let answer = (_response: Response) => {}
+    const { cache, client, work } = await launch(() => new Promise((resolve) => (answer = resolve)))
+    const budget = new Request(`${ORIGIN}/presupuesto`)
+    await cache.put(budget, new Response('stored', HTML))
+    answer(redirect)
     await Promise.all(work)
 
     expect(await cache.match(new Request(`${ORIGIN}/`))).toBeUndefined()
-    expect(client.navigate).toHaveBeenCalledWith(`${ORIGIN}/`)
+    expect(await cache.match(budget)).toBeUndefined()
+    expect(client.navigate).not.toHaveBeenCalled()
   })
 })
 

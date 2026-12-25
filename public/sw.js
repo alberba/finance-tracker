@@ -278,10 +278,9 @@ async function refreshLaunchPage(event, cache) {
   const { request } = event
   const response = await fromNetwork(event)
   if (response.type === 'opaqueredirect') {
-    // The session is over: drop the copy and let the open page follow the server to the login.
-    await cache.delete(request, { ignoreVary: true })
-    const client = await self.clients.get(event.resultingClientId)
-    await client?.navigate(request.url)
+    // The session is over: whoever signs in next must not get these pages. The open one stays, since
+    // it may hold a half-written form; its data requests get a 401 and it shows the notice.
+    await forgetPages()
     return
   }
   if (!response.ok || response.redirected) return
