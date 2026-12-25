@@ -92,7 +92,7 @@ export function formatDecimal(
 }
 
 /** "15.850,00 €", "−1.234,50 €". Falls back to "12,00 XX" when the currency code is not valid. */
-export function formatMoney(value: unknown, currency = 'EUR'): string {
+export function formatMoney(value: unknown, currency: string): string {
   const code = currency.toUpperCase()
   const numeric = toNumber(value)
   const formatter = cachedFormatter({ style: 'currency', currency: code, maximumFractionDigits: 2 })
@@ -100,7 +100,7 @@ export function formatMoney(value: unknown, currency = 'EUR'): string {
 }
 
 /** "1,2 mil €", "2,5 M €": where the full amount would not fit. */
-export function formatCompactMoney(value: unknown, currency = 'EUR', maxDigits = 1): string {
+export function formatCompactMoney(value: unknown, currency: string, maxDigits = 1): string {
   const code = currency.toUpperCase()
   const formatter = cachedFormatter({
     style: 'currency',
@@ -116,12 +116,31 @@ export function formatCompactMoney(value: unknown, currency = 'EUR', maxDigits =
  * The marks of a chart axis, compact, with as few decimals as tell them apart: "6,5 mil €" and
  * "7 mil €", but "6,5 mil €" and "6,52 mil €".
  */
-export function formatAxisMoney(values: readonly number[], currency = 'EUR'): string[] {
+export function formatAxisMoney(values: readonly number[], currency: string): string[] {
   const marks = new Set(values).size
   for (let digits = 1; ; digits += 1) {
     const labels = values.map((value) => formatCompactMoney(value, currency, digits))
     if (digits === MAX_AXIS_DIGITS || new Set(labels).size === marks) return labels
   }
+}
+
+const symbols = new Map<string, string>()
+
+/** "€", "US$": the symbol es-ES writes for a currency; the code itself when it has none. */
+export function currencySymbol(currency: string): string {
+  const code = currency.toUpperCase()
+  let symbol = symbols.get(code)
+  if (symbol === undefined) {
+    const parts = cachedFormatter({ style: 'currency', currency: code })?.formatToParts(0)
+    symbol = parts?.find((part) => part.type === 'currency')?.value ?? code
+    symbols.set(code, symbol)
+  }
+  return symbol
+}
+
+/** "18.420 €": a whole amount with its currency. */
+export function formatWholeMoney(value: number, currency: string): string {
+  return `${formatWholeAmount(value)}${NBSP}${currencySymbol(currency)}`
 }
 
 /** "18.420": rounded to whole units, thousands always grouped, for dense tables. */
@@ -136,7 +155,7 @@ export function formatQuotePrice(value: number, currency: string): string {
 }
 
 /** A unit price in its own currency, keeping up to twelve decimals ("0,00001234 €"). */
-export function formatUnitPrice(value: unknown, currency = 'EUR'): string {
+export function formatUnitPrice(value: unknown, currency: string): string {
   const code = currency.toUpperCase()
   const numeric = toNumber(value)
   const formatter = cachedFormatter({
@@ -175,19 +194,20 @@ function averagePriceDigits(magnitude: number): [min: number, max: number] {
 }
 
 /**
- * An average buy price in euros: a calculated figure, so it is rounded where `formatUnitPrice` keeps
+ * An average buy price: a calculated figure, so it is rounded where `formatUnitPrice` keeps
  * the recorded one. "56.789 €" from 1.000 €, "123,46 €" from 100 €, "70,784 €" from 1 €; below, as
  * many decimals as four significant digits need ("0,00001234 €").
  */
-export function formatAveragePrice(value: number): string {
+export function formatAveragePrice(value: number, currency: string): string {
+  const code = currency.toUpperCase()
   const [minimumFractionDigits, maximumFractionDigits] = averagePriceDigits(Math.abs(value))
   const formatter = cachedFormatter({
     style: 'currency',
-    currency: 'EUR',
+    currency: code,
     minimumFractionDigits,
     maximumFractionDigits,
   })
-  return formatter ? withMinus(formatter.format(value)) : formatMoney(value)
+  return formatter ? withMinus(formatter.format(value)) : formatMoney(value, code)
 }
 
 function sign(value: number): string {
@@ -197,7 +217,7 @@ function sign(value: number): string {
 }
 
 /** "+374,59 €" / "−12,00 €": gains and losses read by sign, not only by color. */
-export function formatSignedMoney(value: unknown, currency = 'EUR'): string {
+export function formatSignedMoney(value: unknown, currency: string): string {
   const numeric = Math.round(toNumber(value) * 100) / 100
   return `${sign(numeric)}${formatMoney(Math.abs(numeric), currency)}`
 }

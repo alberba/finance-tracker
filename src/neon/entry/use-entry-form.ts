@@ -3,7 +3,12 @@ import { computed, nextTick, reactive, ref, watch } from 'vue'
 import { useEntrySheet } from '../../composables/useEntrySheet'
 import { useToast } from '../../composables/useToast'
 import { useToday } from '../../composables/useToday'
-import { formatMonthName, formatShortDate, formatWeekdayDate } from '../../lib/format'
+import {
+  formatMonthName,
+  formatShortDate,
+  formatWeekdayDate,
+  currencySymbol as symbolOf,
+} from '../../lib/format'
 import { monthFromDate } from '../../lib/month'
 import { toUnitPriceDecimal } from '../../lib/money'
 import { formatDecimalInput, parseDecimal, parseMoneyInput, parseUnitPrice } from '../../lib/number'
@@ -142,9 +147,7 @@ export function useEntryForm(hooks: EntryFormHooks) {
     if (term.op === '×') return left * right
     return left / right
   })
-  const currencySymbol = computed(() =>
-    financialStateStore.currency === 'EUR' ? '€' : financialStateStore.currency,
-  )
+  const currencySymbol = computed(() => symbolOf(financialStateStore.currency || 'EUR'))
   /** What the pending operation comes to, as money («115», «36,50», «−5»). */
   const calcResultShown = computed(() => {
     const result = calcResult.value

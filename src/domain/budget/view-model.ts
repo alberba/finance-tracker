@@ -1,3 +1,4 @@
+import { baseCurrencyOf } from '../investment/exchange-rates'
 import {
   ALL_MONTHS,
   asMonth,
@@ -60,6 +61,8 @@ export interface BudgetTypeViewModel {
 }
 
 export interface BudgetViewModel {
+  /** The base currency of every plan and amount. */
+  currency: string
   year: number
   /** The month in progress (1-12): 13 for a past year, 0 for a future one. */
   currentMonth: number
@@ -201,6 +204,7 @@ function buildType(state: State, type: BudgetType, current: number): BudgetTypeV
 export function buildBudgetViewModel(state: State, now = new Date()): BudgetViewModel {
   const currentMonth = currentMonthOf(Number(state.year), now)
   return {
+    currency: baseCurrencyOf(state),
     year: Number(state.year),
     currentMonth,
     types: {

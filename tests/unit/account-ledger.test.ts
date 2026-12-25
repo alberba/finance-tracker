@@ -170,15 +170,20 @@ describe('el saldo de una cuenta al cambiar de año', () => {
         objetivos: goals.net.current,
         informe: report.position.net,
         dashboard: dashboard.wealth.value,
-      }).toEqual({ patrimonio: net, objetivos: net, informe: net, dashboard: formatMoney(net) })
+      }).toEqual({
+        patrimonio: net,
+        objetivos: net,
+        informe: net,
+        dashboard: formatMoney(net, 'EUR'),
+      })
       // Los dos gráficos que cruzan el año parten del cierre de diciembre.
       expect(wealthTimeline(state, evolution(wealth), 2027).slice(-2)).toMatchObject([
         { year: 2026, month: 12, value: 5000 },
         { year: 2027, month: 1, value: net },
       ])
       expect(dashboard.wealth.chart.readings.map(({ value }) => value)).toEqual([
-        formatMoney(5000),
-        formatMoney(net),
+        formatMoney(5000, 'EUR'),
+        formatMoney(net, 'EUR'),
       ])
     },
   )

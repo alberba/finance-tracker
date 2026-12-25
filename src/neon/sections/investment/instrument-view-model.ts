@@ -60,28 +60,32 @@ export interface InstrumentDetail {
   years: AssetYear[]
 }
 
-function positionLine(position: AccountPosition, accountName: string): InstrumentPositionLine {
+function positionLine(
+  position: AccountPosition,
+  accountName: string,
+  currency: string,
+): InstrumentPositionLine {
   return {
     accountId: position.accountId,
     accountName,
     units: formatHeldUnits(position.units),
-    value: formatMoney(position.value),
-    invested: formatMoney(position.invested),
-    ...resultFigures(position),
+    value: formatMoney(position.value, currency),
+    invested: formatMoney(position.invested, currency),
+    ...resultFigures(position, currency),
     estimated: !position.priced && !position.conversion,
     conversion: conversionLine(position),
   }
 }
 
 /** The instrument's positions summed over every account, as `groupByInstrument` does. */
-function totalOf(positions: readonly AccountPosition[]): InstrumentTotal | null {
+function totalOf(positions: readonly AccountPosition[], currency: string): InstrumentTotal | null {
   const [group] = groupByInstrument(positions)
   if (!group) return null
   return {
     units: formatHeldUnits(group.units),
-    value: formatMoney(group.value),
-    invested: formatMoney(group.invested),
-    ...resultFigures(group),
+    value: formatMoney(group.value, currency),
+    invested: formatMoney(group.invested, currency),
+    ...resultFigures(group, currency),
   }
 }
 
@@ -116,11 +120,12 @@ export function instrumentDetail(
       positionLine(
         position,
         accountNameOf(state.accounts, position.accountId) || position.accountId,
+        vm.currency,
       ),
     ),
-    total: totalOf(held),
+    total: totalOf(held, vm.currency),
     unpricedNote: held.some((position) => !position.priced) ? UNPRICED_NOTE : null,
     count: `${operations.length} ${operations.length === 1 ? 'operación' : 'operaciones'}`,
-    years: groupByYear(operations),
+    years: groupByYear(operations, vm.currency),
   }
 }

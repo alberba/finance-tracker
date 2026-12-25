@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue'
 
-import { formatNumber } from '../../../lib/format'
+import { useMoneyFormatter } from '../../../composables/useMoneyFormatter'
+import { formatNumber, formatWholeMoney } from '../../../lib/format'
 import { keepUntouched } from '../../../lib/changed-fields'
 import { parseMoneyInput, round2 } from '../../../lib/number'
 
@@ -14,7 +15,6 @@ import {
   monthLabel,
   newGoalFit,
   WHEN_OPTIONS,
-  wholeEuros,
   yearMonth,
   type GoalPlan,
 } from './view-model'
@@ -43,6 +43,7 @@ const emit = defineEmits<{
 }>()
 
 const open = defineModel<boolean>('open', { required: true })
+const { currency, currencySymbol } = useMoneyFormatter()
 
 const FORM_ID = 'neon-goal-form'
 const NEW_CATEGORY = ''
@@ -121,7 +122,9 @@ const whens = computed(() => {
 const remaining = computed(() =>
   Math.max((Number.isFinite(target.value) ? target.value : 0) - (props.goal?.saved ?? 0), 0),
 )
-const fit = computed(() => newGoalFit(remaining.value, form.due - props.now, props.free))
+const fit = computed(() =>
+  newGoalFit(remaining.value, form.due - props.now, props.free, currency.value),
+)
 const valid = computed(
   () =>
     Boolean(name.value) &&
@@ -192,7 +195,9 @@ const labelClass = 'text-muted grid min-w-0 gap-item text-[13px] font-bold'
             placeholder="0"
             class="font-display text-text placeholder:text-faint py-bond min-w-0 flex-1 bg-transparent text-[32px] font-bold tracking-[-0.02em] outline-none"
           />
-          <span class="font-display text-muted text-[20px] font-bold" aria-hidden="true">€</span>
+          <span class="font-display text-muted text-[20px] font-bold" aria-hidden="true">{{
+            currencySymbol
+          }}</span>
         </span>
       </label>
 
@@ -230,7 +235,7 @@ const labelClass = 'text-muted grid min-w-0 gap-item text-[13px] font-bold'
           <span
             class="text-muted inset-e-group pointer-events-none absolute inset-bs-1/2 -translate-y-1/2 text-[16px]"
             aria-hidden="true"
-            >€</span
+            >{{ currencySymbol }}</span
           >
         </span>
       </label>
@@ -284,7 +289,9 @@ const labelClass = 'text-muted grid min-w-0 gap-item text-[13px] font-bold'
         <div v-if="fit" class="border-line gap-item pbs-group grid border-t">
           <p class="font-display text-[20px] leading-[1.3] font-semibold">
             Apartar
-            <span class="font-extrabold whitespace-nowrap">{{ wholeEuros(fit.needed) }}</span>
+            <span class="font-extrabold whitespace-nowrap">{{
+              formatWholeMoney(fit.needed, currency)
+            }}</span>
             al mes
           </p>
           <p class="text-[15px] font-bold" :class="fit.fits ? 'text-text' : 'text-loss'">

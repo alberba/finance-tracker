@@ -174,12 +174,12 @@ describe('periodFigures', () => {
 
 describe('scoreCaption', () => {
   it('dice sobre cuánto se ha ganado', () => {
-    expect(scoreCaption(420, 2400)).toBe('+420,00\u00a0€ sobre 2.400,00\u00a0€')
+    expect(scoreCaption(420, 2400, 'EUR')).toBe('+420,00\u00a0€ sobre 2.400,00\u00a0€')
   })
 
   it('sin aportación positiva dice solo si es ganancia o pérdida', () => {
-    expect(scoreCaption(5420, -2600)).toBe('+5.420,00\u00a0€ de ganancia')
-    expect(scoreCaption(-100, 0)).toBe('−100,00\u00a0€ de pérdida')
+    expect(scoreCaption(5420, -2600, 'EUR')).toBe('+5.420,00\u00a0€ de ganancia')
+    expect(scoreCaption(-100, 0, 'EUR')).toBe('−100,00\u00a0€ de pérdida')
   })
 })
 
@@ -390,7 +390,7 @@ describe('maxDrawdown y dropRows', () => {
 
   it('escribe la caída, lo que supuso en euros sobre el máximo y lo que tardó en recuperarse', () => {
     const drawdown = maxDrawdown([0, 10, 4, -1, 12])
-    expect(dropRows(drawdown, [1000, 1100, 1040, 990, 1120])).toEqual([
+    expect(dropRows(drawdown, [1000, 1100, 1040, 990, 1120], 'EUR')).toEqual([
       { label: 'Peor caída', value: '−10,0\u00a0%', tone: 'loss' },
       { label: 'En euros', value: '−110,00\u00a0€', tone: 'loss' },
       { label: 'Recuperación', value: '3 meses', tone: 'neutral' },
@@ -398,16 +398,16 @@ describe('maxDrawdown y dropRows', () => {
   })
 
   it('una caída sin recuperar lo dice', () => {
-    const rows = dropRows(maxDrawdown([0, 20, 5]), [1000, 1200, 1050])
+    const rows = dropRows(maxDrawdown([0, 20, 5]), [1000, 1200, 1050], 'EUR')
     expect(rows[2]).toEqual({ label: 'Recuperación', value: 'Sin recuperar', tone: 'neutral' })
   })
 
   it('sin caídas ni comisiones no hay tarjeta: lo dice una línea', () => {
     const free = portfolio()
     free.transactions = free.transactions.map((tx) => ({ ...tx, fee: 0 }))
-    const drops = dropRows(maxDrawdown([0, 10, 4, 12]), [1000, 1100, 1040, 1120])
+    const drops = dropRows(maxDrawdown([0, 10, 4, 12]), [1000, 1100, 1040, 1120], 'EUR')
 
-    expect(coverCards(dropRows(null, []), feeRows(free, 3, 2400), 2026)).toEqual({
+    expect(coverCards(dropRows(null, [], 'EUR'), feeRows(free, 3, 2400), 2026)).toEqual({
       cards: [],
       quiet: 'Sin caídas de más del 5 % · Sin comisiones en 2026',
     })

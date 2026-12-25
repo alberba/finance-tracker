@@ -189,7 +189,7 @@ export function holdings(
     return {
       kind: group.kind,
       title: GROUP_TITLE[group.kind],
-      total: formatMoney(groupValue(view, group.kind, month)),
+      total: formatMoney(groupValue(view, group.kind, month), view.currency),
       note: group.rows.some((row) => row.quoted)
         ? `${quotesNote.charAt(0).toUpperCase()}${quotesNote.slice(1)}`
         : null,
@@ -198,7 +198,7 @@ export function holdings(
         kind: group.kind,
         name: row.name,
         note: row.snapshot !== null && !row.quoted ? originOf(row, month) : null,
-        value: formatMoney(values[i]),
+        value: formatMoney(values[i], view.currency),
         amount: values[i],
         empty: values[i] === 0,
       })),
@@ -252,19 +252,19 @@ export function accountDetail(
   return {
     name: row.label,
     group: GROUP_TITLE[kind],
-    value: formatMoney(current),
+    value: formatMoney(current, view.currency),
     delta:
       previous === null
         ? null
         : {
-            text: current === previous ? 'Sin cambios' : formatSignedMoney(current - previous),
+            text: current === previous ? 'Sin cambios' : formatSignedMoney(current - previous, view.currency),
             note: `desde ${formatMonthName(view.history.months[index - 1]).toLowerCase()}`,
             tone: figureTone(round2(current - previous)),
           },
     bars: view.history.months.map((entry, i) => ({
       month: entry,
       label: formatMonthName(entry).slice(0, 3),
-      aria: `${formatMonthName(entry)}: ${formatMoney(values[i])}`,
+      aria: `${formatMonthName(entry)}: ${formatMoney(values[i], view.currency)}`,
       height:
         high > low
           ? Math.round(BAR_FLOOR + ((values[i] - low) / (high - low)) * (100 - BAR_FLOOR))
@@ -289,7 +289,7 @@ export function accountDetail(
       },
       {
         label: 'Saldo inicial',
-        value: formatMoney(GROUP_SIGN[kind] * entity.opening),
+        value: formatMoney(GROUP_SIGN[kind] * entity.opening, view.currency),
         tone: 'plain',
       },
     ],
@@ -325,7 +325,7 @@ export function ledgerGroups(
         id: row.id,
         kind: group.kind,
         name: row.name,
-        prev: before === undefined ? '—' : formatMoney(GROUP_SIGN[group.kind] * before),
+        prev: before === undefined ? '—' : formatMoney(GROUP_SIGN[group.kind] * before, view.currency),
         placeholder: formatNumber(row.calculated, 2),
         aria: `Saldo de ${row.name} en ${monthName}`,
       }
