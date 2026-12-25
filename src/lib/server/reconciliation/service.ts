@@ -63,6 +63,7 @@ import {
   type RecurringOccurrenceCandidate,
   type RecurringOccurrenceProposal,
 } from '../../../domain/reconciliation'
+import { isTrade } from '../../../domain/transactions/movement-types'
 import type {
   ProviderOperationCompatibility,
   ProviderOperationSide,
@@ -1642,11 +1643,14 @@ export function reviewsProposing(
   userId: string,
   transactionId: string,
 ): Effect.Effect<string[], DatabaseError, Database> {
-  return Effect.map(listPendingReconciliationReviews(userId), (reviews) =>
-    reviews
+  return Effect.gen(function* () {
+    // Reading the reviews loads every movement of the user: not for each expense of a bulk delete.
+    const movement = yield* transactionsRepository.get(userId, transactionId)
+    if (!movement || !isTrade(movement.type)) return []
+    return (yield* listPendingReconciliationReviews(userId))
       .filter(({ proposals }) => findManualProposal(proposals, transactionId))
-      .map(({ operation }) => operation.id),
-  )
+      .map(({ operation }) => operation.id)
+  })
 }
 
 /**
