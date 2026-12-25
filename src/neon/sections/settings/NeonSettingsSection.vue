@@ -215,7 +215,8 @@ function confirmDeletion(): void {
           <span class="min-w-0 flex-1 truncate">{{ part.label }}</span>
           <span
             v-if="part.count !== null"
-            class="text-muted text-meta shrink-0 font-bold"
+            class="text-meta shrink-0 font-bold"
+            :class="current !== part.id && 'text-muted'"
             :data-settings-count="part.id"
           >
             {{ part.count }}
