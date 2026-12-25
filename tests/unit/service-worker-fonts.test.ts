@@ -337,6 +337,15 @@ describe('launches around a deploy', () => {
     expect(await (await caches.open('any')).match('/')).toBeUndefined()
   })
 
+  it('a support case is never kept: it is from another person and expires on the server', async () => {
+    const { dispatch, open } = startApp(build('a'))
+    const path = '/soporte/reportes?numero=12'
+    await open(path)
+    await dispatch('message', { data: { type: 'CACHE_RESOURCE_URLS', urls: [path] } })
+
+    expect(await (await caches.open('any')).match(path)).toBeUndefined()
+  })
+
   it('deletes the files of old builds, but not those of the previous one, which open tabs still use', async () => {
     const [a, b, c] = [build('a'), build('b'), build('c')]
     const { server, open, cachedFiles } = startApp(a)

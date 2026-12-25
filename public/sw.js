@@ -70,7 +70,7 @@ self.addEventListener('fetch', (event) => {
 
   if (request.method !== 'GET' || url.origin !== self.location.origin) return
 
-  if (url.pathname.startsWith('/api/') || url.pathname === '/login') {
+  if (url.pathname.startsWith('/api/') || isNeverKept(url)) {
     // Never cached. A navigation still takes the preloaded answer: left alone, the
     // browser asks again, and an OAuth callback or a mailed link only works once.
     if (request.mode === 'navigate') event.respondWith(fromNetwork(event))
@@ -99,6 +99,11 @@ self.addEventListener('message', (event) => {
   event.waitUntil(cacheResourceUrls(event.data.urls))
 })
 
+/** The access, and the support cases, which carry another person's report and expire on the server. */
+function isNeverKept({ pathname }) {
+  return pathname === '/login' || pathname.startsWith('/soporte/')
+}
+
 async function cacheResourceUrls(urls) {
   const cache = await caches.open(CACHE_VERSION)
   const sameOriginUrls = [...new Set(urls)]
@@ -108,7 +113,7 @@ async function cacheResourceUrls(urls) {
       (url) =>
         url.origin === self.location.origin &&
         !url.pathname.startsWith('/api/') &&
-        url.pathname !== '/login' &&
+        !isNeverKept(url) &&
         !url.searchParams.has('invitation'),
     )
 
