@@ -113,7 +113,9 @@ cambio puede quedar en el lado equivocado.
 **Dos ediciones seguidas de la misma fila no chocan entre sí.** Ambas nacen sobre la versión que se
 veía, así que nunca viajan en el mismo envío: al confirmarse la primera, la misma transacción que la
 retira pasa las que esperaban sobre esa versión a la que ha dejado (`appliedEdits`). Si otro
-dispositivo cambia la fila entre medias, el conflicto es real: se reaplica y se avisa. El aviso dice que
+dispositivo cambia la fila entre medias, el conflicto es real: se reaplica y, cuando el servidor lo acepta,
+se avisa (si lo rechaza, solo sale el aviso de lo que no se guardó). Lo que hay que decir viaja en la
+entrada de la cola (`OutboxEntry.reapplied`): avisa la pestaña que la envía, aunque sea tras recargar. El aviso dice que
 se ha combinado solo si la fila del servidor conserva lo que se veía en los campos editados
 (`OutboxEntry.seen`, `stillHolds`); si no, que se ha aplicado sobre una versión más reciente. Los comandos
 de una intención o de un vínculo no se mueven así; los reconstruye su dueño.

@@ -77,12 +77,18 @@ export interface EditContext {
    * from what the other device left. Its `seen` is the whole row, not only the edited fields.
    */
   automatic?: true
+  /**
+   * It is on its way again over a newer version: whether it replaces what another device did or
+   * only goes with it. Said once the server takes it, by whichever tab or page sends it.
+   */
+  reapplied?: 'replaced' | 'combined'
 }
 
 /** The context an entry keeps when its command is written again. */
-export const editContextOf = ({ seen, automatic }: EditContext): EditContext => ({
+export const editContextOf = ({ seen, automatic, reapplied }: EditContext): EditContext => ({
   ...(seen ? { seen } : {}),
   ...(automatic ? { automatic } : {}),
+  ...(reapplied ? { reapplied } : {}),
 })
 
 export interface OutboxEntry extends EditContext {
@@ -578,6 +584,11 @@ export const acknowledge = (
         await txDone(tx)
       })
 
+export interface RebaseTarget extends Pick<EditContext, 'reapplied'> {
+  seq: number
+  baseVersion: number | undefined
+}
+
 /**
  * Readdresses commands that conflicted to the server's current version (ADR
  * 0003), each in its own place in the queue. Taking one out to append it again
@@ -586,14 +597,14 @@ export const acknowledge = (
  * it then overwrote. The `commandId` is new: the server settled the old one.
  */
 export const rebase = (
-  targets: ReadonlyArray<{ seq: number; baseVersion: number | undefined }>,
+  targets: ReadonlyArray<RebaseTarget>,
 ): Effect.Effect<void, ClientStorageError, ClientStorage> =>
   targets.length === 0
     ? Effect.void
     : withOutbox('No se pudo reaplicar el cambio pendiente.', async (db) => {
         const tx = db.transaction(STORE, 'readwrite')
         const store = tx.objectStore(STORE)
-        for (const { seq, baseVersion } of targets) {
+        for (const { seq, baseVersion, reapplied } of targets) {
           const existing = await requestToPromise(
             store.get(seq) as IDBRequest<OutboxEntry | undefined>,
           )
@@ -607,7 +618,7 @@ export const rebase = (
             } as SyncCommandInput,
             enqueuedAt: existing.enqueuedAt,
             attempts: 0,
-            ...editContextOf(existing),
+            ...editContextOf({ ...existing, reapplied }),
           } satisfies OutboxEntry)
         }
         await txDone(tx)
