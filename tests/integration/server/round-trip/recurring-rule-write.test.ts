@@ -231,7 +231,58 @@ describe('regla recurrente durable (#493)', () => {
     expect(await trip.pending()).toEqual([])
   })
 
-  it('pausa, reactiva y refresca sin conexión sin perder ni duplicar ocurrencias', async () => {
+  it('dos pausas sin conexión de una regla ya sincronizada no crean sus vencimientos al recargar', async () => {
+    const dates = () =>
+      useRecurringStore()
+        .pendingMovements.map((item) => item.occurrenceDate)
+        .toSorted()
+    const at = async (today: string, active?: boolean) => {
+      setToday(today)
+      vi.setSystemTime(new Date(`${today}T10:00:00Z`))
+      await trip.reboot()
+      await useRecurringStore().refreshPending()
+      if (active === undefined) return
+      await useRecurringStore().toggleRule(useRecurringStore().rules[0].id, active)
+    }
+    vi.useFakeTimers({ now: new Date('2026-06-05T10:00:00Z'), toFake: ['Date'] })
+    try {
+      setToday('2026-06-05')
+      await useRecurringStore().addRule({
+        type: 'expense',
+        accountId: seeded.accountId,
+        categoryId: seeded.viviendaId,
+        description: 'Limpieza',
+        amount: 40,
+        frequency: 'weekly',
+        interval: 1,
+        startDate: '2026-06-05',
+      })
+      await trip.reload()
+
+      trip.setOffline(true)
+      await at('2026-06-13', false)
+      await at('2026-06-27', true)
+      await at('2026-06-27')
+      expect(dates()).toEqual(['2026-06-05', '2026-06-12'])
+
+      await at('2026-07-04', false)
+      await at('2026-07-25', true)
+      await at('2026-07-25')
+      expect(dates()).toEqual(['2026-06-05', '2026-06-12', '2026-07-03'])
+
+      trip.setOffline(false)
+      const synced = await trip.reload()
+      expect(synced.recurringRules[0]).toMatchObject({
+        active: true,
+        nextOccurrenceDate: '2026-07-31',
+      })
+      expect(dates()).toEqual(['2026-06-05', '2026-06-12', '2026-07-03'])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('pausa, reactiva y refresca sin conexión: conserva las que había, salta las de la pausa y sigue desde hoy', async () => {
     setToday('2026-04-15')
     const recurring = useRecurringStore()
     expect(
@@ -256,9 +307,8 @@ describe('regla recurrente durable (#493)', () => {
     await useRecurringStore().toggleRule(ruleId, false)
     expect(useRecurringStore().rules[0]).toMatchObject({ active: false })
 
-    // A paused rule generates nothing; reactivating and refreshing adds only
-    // the new occurrence, never a second copy of the existing ones.
-    setToday('2026-05-15')
+    // May and June fall due during the pause; July, on the day it is resumed.
+    setToday('2026-07-01')
     await useRecurringStore().refreshPending()
     expect(useRecurringStore().openPendingMovements).toHaveLength(2)
     await useRecurringStore().toggleRule(ruleId, true)
@@ -275,7 +325,7 @@ describe('regla recurrente durable (#493)', () => {
     expect(offline.pendingMovements.map((item) => item.occurrenceDate).sort()).toEqual([
       '2026-03-01',
       '2026-04-01',
-      '2026-05-01',
+      '2026-07-01',
     ])
     expect(generated.every((id) => offline.pendingMovements.some((item) => item.id === id))).toBe(
       true,
@@ -286,7 +336,7 @@ describe('regla recurrente durable (#493)', () => {
     expect(synced.recurringRules).toHaveLength(1)
     expect(synced.recurringRules[0]).toMatchObject({
       active: true,
-      nextOccurrenceDate: '2026-06-01',
+      nextOccurrenceDate: '2026-08-01',
     })
     expect(synced.pendingMovements).toHaveLength(3)
     expect(await trip.pending()).toEqual([])
@@ -583,6 +633,106 @@ describe('regla recurrente durable (#493)', () => {
       expect(trip.commandBatches().length - batchesBefore).toBeLessThanOrEqual(2)
     },
   )
+
+  it.each([
+    ['pausada', [false]],
+    ['pausada y reanudada', [false, true]],
+  ])(
+    '%s sin conexión conserva el importe y las fechas que puso otro dispositivo',
+    async (_, toggles) => {
+      setToday('2026-07-15')
+      await useRecurringStore().addRule({
+        type: 'expense',
+        accountId: seeded.accountId,
+        categoryId: seeded.viviendaId,
+        description: 'Gimnasio',
+        amount: 50,
+        frequency: 'monthly',
+        interval: 1,
+        startDate: '2026-08-01',
+      })
+      await trip.reload()
+      const [rule] = useRecurringStore().rules
+      trip.setOffline(true)
+      await trip.asOtherDevice([
+        {
+          commandId: 'other-device-edit',
+          action: 'update',
+          entityType: 'recurringRule',
+          entityId: rule.id,
+          baseVersion: rule.version,
+          patch: { amount: 77, lastExecutionDate: '2026-08-01', nextRunDate: '2026-09-01' },
+        },
+      ])
+      setToday('2026-08-20')
+      for (const active of toggles) await useRecurringStore().toggleRule(rule.id, active)
+
+      const expected = {
+        active: toggles.at(-1),
+        amount: 77,
+        lastExecutionDate: '2026-08-01',
+        nextOccurrenceDate: '2026-09-01',
+      }
+      // What the screen shows each time something is sent, with the other device's change pulled.
+      const shown: unknown[] = []
+      trip.holdSync(() => {
+        shown.push({ ...useRecurringStore().rules[0] })
+        return false
+      })
+      trip.setOffline(false)
+      await vi.waitFor(async () => {
+        await trip.syncStore.syncNow()
+        expect(await trip.pending()).toEqual([])
+      })
+      expect(useRecurringStore().rules).toMatchObject([expected])
+      const synced = await trip.reload()
+      expect(synced.recurringRules).toMatchObject([expected])
+      expect(shown.length).toBeGreaterThan(0)
+      expect(shown).toMatchObject(shown.map(() => expected))
+      expect(await trip.pending()).toEqual([])
+    },
+  )
+
+  it('una regla en pausa que se reanuda y se vuelve a pausar no crea vencimientos aunque otro dispositivo la edite', async () => {
+    setToday('2026-06-05')
+    await useRecurringStore().addRule({
+      type: 'expense',
+      accountId: seeded.accountId,
+      categoryId: seeded.viviendaId,
+      description: 'Limpieza',
+      amount: 40,
+      frequency: 'weekly',
+      interval: 1,
+      startDate: '2026-06-05',
+    })
+    await useRecurringStore().toggleRule(useRecurringStore().rules[0].id, false)
+    await trip.reload()
+    const [rule] = useRecurringStore().rules
+    trip.setOffline(true)
+    await useRecurringStore().toggleRule(rule.id, true)
+    await trip.asOtherDevice([
+      {
+        commandId: 'other-device-edit',
+        action: 'update',
+        entityType: 'recurringRule',
+        entityId: rule.id,
+        baseVersion: rule.version,
+        patch: { amount: 41 },
+      },
+    ])
+    await useRecurringStore().toggleRule(rule.id, false)
+
+    trip.setOffline(false)
+    await vi.waitFor(async () => {
+      await trip.syncStore.syncNow()
+      expect(await trip.pending()).toEqual([])
+    })
+    expect(useRecurringStore().rules).toMatchObject([{ active: false, amount: 41 }])
+    setToday('2026-06-13')
+    await useRecurringStore().refreshPending()
+    const synced = await trip.reload()
+    expect(synced.pendingMovements.map((item) => item.occurrenceDate)).toEqual(['2026-06-05'])
+  })
 
   it('elimina una regla sin conexión sin encolar pendientes condenados por la cascada', async () => {
     const recurring = useRecurringStore()

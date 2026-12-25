@@ -318,10 +318,15 @@ function loadContext(
     const transactionsById = new Map(transactionRows.map((row) => [row.id, row] as const))
     const linksByTransactionId = new Map(linkRows.map((row) => [row.transactionId, row] as const))
 
+    // A fulfilled occurrence without an external record is looked for on the day it was paid.
+    const executedDate = (row: PendingMovementRow) =>
+      row.transactionId && !linksByTransactionId.has(row.transactionId)
+        ? transactionsById.get(row.transactionId)?.date
+        : undefined
     const matcherOccurrences: RecurringOccurrenceCandidate[] = occurrenceRows.map((row) => ({
       id: row.id,
       ruleId: row.recurringRuleId,
-      dueDate: row.dueDate,
+      dueDate: executedDate(row) ?? row.dueDate,
       accountId: row.accountId,
       type: row.type,
       instrumentId: row.instrumentId,

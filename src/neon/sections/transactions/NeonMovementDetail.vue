@@ -257,12 +257,20 @@ async function save(evenIfShort = false): Promise<void> {
   const movement = props.movement
   if (!movement || !opened || saving.has(movement.id)) return
   if (!locked.value && !datePicker.value?.validate()) return
+  // A rate the app proposed is no change of the person's: it only fills in for the one that was
+  // there, unless another device has saved its own.
+  const proposed = money.isRateProposed()
   const edited = keepUntouchedDated(
-    { ...form, exchangeRate: rate.value, shownIn: shownIn.value },
+    {
+      ...form,
+      exchangeRate: proposed ? opened.exchangeRate : rate.value,
+      shownIn: shownIn.value,
+    },
     opened,
     formOf(movement),
     [OPERATION_FIELDS],
   )
+  if (proposed && edited.exchangeRate === opened.exchangeRate) edited.exchangeRate = rate.value
   const amount = parseMoneyInput(edited.amount)
   const trade = isTradeMovement.value
   const fields = {

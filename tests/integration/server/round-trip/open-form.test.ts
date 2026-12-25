@@ -102,6 +102,22 @@ describe('round trip: llega un cambio de otro dispositivo con el formulario abie
           operation: { instrumentId, side: 'buy', units: 2, unitPrice: 100, fee: 1 },
         }),
       )
+      // Saved before operations kept their exchange.
+      await runWithDb(
+        db,
+        transactions.create(userId, {
+          id: 'dolares',
+          accountId: 'banco',
+          destinationAccountId: 'broker',
+          categoryId: 'fondos',
+          type: 'investment',
+          date: '2026-06-02',
+          description: 'Mi fondo en dólares',
+          amount: 201,
+          currency: 'USD',
+          operation: { instrumentId, side: 'buy', units: 2, unitPrice: 100, fee: 1 },
+        }),
+      )
       const schedule = { frequency: 'monthly' as const, startDate: '2026-08-01' }
       await runWithDb(
         db,
@@ -284,6 +300,30 @@ describe('round trip: llega un cambio de otro dispositivo con el formulario abie
       await wrapper!.get('[name="unitPrice"]').setValue('110')
 
       expect(await save('compra')).toMatchObject({ units: 2, unitPrice: 110, amount: 221 })
+    })
+
+    it('el cambio que propone la app no pisa la operación del otro', async () => {
+      const server = globalThis.fetch
+      vi.stubGlobal('fetch', (url: string, init?: RequestInit) =>
+        url.startsWith('/api/market/operation-rate')
+          ? Promise.resolve(
+              Response.json({ rate: { rate: 0.9, date: '2026-06-02', stale: false } }),
+            )
+          : server(url, init),
+      )
+      await edit('dolares')
+      const rate = wrapper!.get<HTMLInputElement>('[name="exchangeRate"]').element
+      await vi.waitFor(() => expect(rate.value).toBe('0,9'))
+      const operation = { instrumentId, side: 'buy', units: 3, unitPrice: 100, fee: 1 }
+      const exchange = { currency: 'USD', rate: 0.8, shownIn: 'base' }
+      await arrives('transaction', 'dolares', {
+        amount: 240.8,
+        currency,
+        operation: { ...operation, exchange },
+      })
+      await wrapper!.get('[name="description"]').setValue('El fondo')
+
+      expect(await save('dolares')).toMatchObject({ description: 'El fondo', units: 3, exchange })
     })
   })
 

@@ -114,6 +114,11 @@ export class FinanceTrackerPage {
     return this.page.getByRole('dialog', { name: 'Crear reporte' })
   }
 
+  /** What a screen reader hears on entering a page from the menu. */
+  get arrivalNotice(): Locator {
+    return this.page.locator('[data-arrival-notice]')
+  }
+
   get reportsPage(): Locator {
     return this.page.locator('#reports')
   }

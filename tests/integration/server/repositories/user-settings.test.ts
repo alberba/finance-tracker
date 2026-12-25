@@ -23,17 +23,15 @@ describe("user-settings repository", () => {
 
     expect(await runWithDb(db, userSettingsRepo.get(userB.id))).toBeUndefined();
     expect(await runWithDb(db, userSettingsRepo.update(userB.id, { currency: "USD" }))).toBeUndefined();
-    expect(await runWithDb(db, userSettingsRepo.remove(userB.id))).toBe(false);
   });
 
-  it("rejects updates and deletes based on a stale version", async () => {
+  it("rejects updates based on a stale version", async () => {
     const { db } = testDb;
     const user = await seedUser(db);
     const created = await runWithDb(db, userSettingsRepo.create(user.id));
 
     expect(await runWithDb(db, userSettingsRepo.update(user.id, { currency: "USD" }, created.version + 1)))
       .toBeUndefined();
-    expect(await runWithDb(db, userSettingsRepo.remove(user.id, created.version + 1))).toBe(false);
     expect(await runWithDb(db, userSettingsRepo.get(user.id))).toMatchObject({ currency: "EUR", version: 1 });
   });
 });

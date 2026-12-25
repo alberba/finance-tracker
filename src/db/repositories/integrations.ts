@@ -184,29 +184,6 @@ async function updateConnectionSql(
   return row ? toConnectionRow(row) : undefined
 }
 
-async function removeConnectionSql(
-  db: Db,
-  userId: string,
-  id: string,
-  expectedVersion?: number,
-): Promise<boolean> {
-  const existing = await getConnectionSql(db, userId, id)
-  if (!existing) {
-    return false
-  }
-  const deleted = await db
-    .delete(integrationConnections)
-    .where(
-      and(
-        eq(integrationConnections.id, id),
-        eq(integrationConnections.userId, userId),
-        versionGuard(integrationConnections.version, expectedVersion),
-      ),
-    )
-    .returning({ id: integrationConnections.id })
-  return deleted.length > 0
-}
-
 // -- connection lease and range closure --------------------------------------
 
 async function acquireConnectionLeaseSql(
@@ -1005,7 +982,6 @@ export const listConnectionsByUser = lift(listConnectionsByUserSql)
 export const getConnection = lift(getConnectionSql)
 export const createConnection = lift(createConnectionSql)
 export const updateConnection = lift(updateConnectionSql)
-export const removeConnection = lift(removeConnectionSql)
 export const acquireConnectionLease = lift(acquireConnectionLeaseSql)
 export const renewConnectionLease = lift(renewConnectionLeaseSql)
 export const releaseConnectionLease = lift(releaseConnectionLeaseSql)

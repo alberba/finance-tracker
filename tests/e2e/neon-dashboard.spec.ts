@@ -275,6 +275,8 @@ test('va a una sección desde el enlace de un bloque y vuelve con atrás, con el
   await menuEntry.press('Enter')
   await expect(page.locator('#goals')).toBeVisible()
   await expect(menuEntry).toBeFocused()
+  // Nothing else says the page has changed.
+  await expect(tracker.arrivalNotice).toHaveText('Objetivos · Finance Tracker')
 })
 
 test('guarda el tamaño y los widgets del inicio y permite restablecerlos tras recargar', async ({

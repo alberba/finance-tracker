@@ -296,6 +296,13 @@ test.describe('Mini modal de alta', () => {
     await expect(amount).toHaveValue('1.250,50')
     await paste('Total: 99 €')
     await expect(amount).toHaveValue('1.250,50')
+    // A bank statement signs what goes out and may name the currency.
+    await paste('−45,30 €')
+    await expect(amount).toHaveValue('45,30')
+    await paste('EUR 99,10')
+    await expect(amount).toHaveValue('99,10')
+    await paste('-1.250,50 EUR')
+    await expect(amount).toHaveValue('1.250,50')
 
     await sheet(page).getByLabel('Nota').fill('Importe pegado')
     const saved = expectSyncCommand(

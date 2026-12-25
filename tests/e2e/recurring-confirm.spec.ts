@@ -1,4 +1,6 @@
-import { editScenarioState } from './seed-sync'
+import { editScenarioState, readScenarioState } from './seed-sync'
+import type { Page } from '@playwright/test'
+import type { RecurringRule } from '../../src/scripts/types'
 import { test, expect } from './fixtures'
 import { blockSyncApi, expectSyncCommand } from './pages/sync'
 
@@ -15,45 +17,59 @@ import { blockSyncApi, expectSyncCommand } from './pages/sync'
 const DUE_DATE = '2026-11-05'
 const STAMP = '2026-11-01T00:00:00.000Z'
 
-test.describe('confirmación recurrente tras recargar (#492)', () => {
-  // «Por confirmar» sits in the mobile frame's app bar (the Dashboard card on desktop).
-  test.use({ fixedTime: '2026-11-12T10:00:00Z', viewport: { width: 393, height: 780 } })
-
-  test('recupera la confirmación editada y crea un solo movimiento', async ({ page, tracker }) => {
-    await editScenarioState(page, (state) => {
-      const account = state.accounts[0]
-      const categoryId = state.categories.find((c) => c.kind === 'expense')!.id
-      state.recurringRules.push({
-        id: 'e2e-confirm-rule',
-        type: 'expense',
-        accountId: account.id,
-        categoryId,
-        description: 'Alquiler E2E',
-        amount: 900,
-        frequency: 'monthly',
-        interval: 1,
-        startDate: '2026-10-05',
-        endDate: null,
-        active: true,
-        lastExecutionDate: '2026-10-05',
-        nextOccurrenceDate: DUE_DATE,
-      })
+/** A monthly rent on the 5th with the given calendar and its open pendings. */
+async function seedRent(
+  page: Page,
+  calendar: Partial<RecurringRule>,
+  open: Array<{ date: string; description?: string }>,
+): Promise<void> {
+  await editScenarioState(page, (state) => {
+    const account = state.accounts[0]
+    const categoryId = state.categories.find((c) => c.kind === 'expense')!.id
+    const template = {
+      type: 'expense' as const,
+      accountId: account.id,
+      categoryId,
+      description: 'Alquiler E2E',
+      amount: 900,
+    }
+    state.recurringRules.push({
+      ...template,
+      id: 'e2e-confirm-rule',
+      frequency: 'monthly',
+      interval: 1,
+      startDate: '2026-08-05',
+      endDate: null,
+      active: true,
+      lastExecutionDate: null,
+      nextOccurrenceDate: null,
+      ...calendar,
+    })
+    for (const { date, description = template.description } of open) {
       state.pendingMovements.push({
-        id: 'e2e-confirm-pending',
-        occurrenceKey: 'e2e-confirm-rule:2026-11-05',
+        ...template,
+        id: `e2e-confirm-pending-${date}`,
+        occurrenceKey: `e2e-confirm-rule:${date}`,
         ruleId: 'e2e-confirm-rule',
-        occurrenceDate: DUE_DATE,
-        type: 'expense',
-        accountId: account.id,
-        categoryId,
-        description: 'Alquiler E2E',
-        amount: 900,
+        occurrenceDate: date,
+        description,
         status: 'pending',
         createdAt: STAMP,
         updatedAt: STAMP,
         transactionId: null,
       })
-    })
+    }
+  })
+}
+
+test.describe('confirmación recurrente tras recargar (#492)', () => {
+  // «Por confirmar» sits in the mobile frame's app bar (the Dashboard card on desktop).
+  test.use({ fixedTime: '2026-11-12T10:00:00Z', viewport: { width: 393, height: 780 } })
+
+  test('recupera la confirmación editada y crea un solo movimiento', async ({ page, tracker }) => {
+    await seedRent(page, { lastExecutionDate: '2026-10-05', nextOccurrenceDate: DUE_DATE }, [
+      { date: DUE_DATE },
+    ])
     await expect(tracker.pendingTrigger).toHaveAccessibleName('Por confirmar, 1 pendiente')
 
     // The sync API is unreachable from now on (`/api/session` stays reachable
@@ -101,5 +117,59 @@ test.describe('confirmación recurrente tras recargar (#492)', () => {
     await tracker.openTransactions()
     await expect(tracker.transactionRows.filter({ hasText: 'Alquiler E2E editado' })).toHaveCount(1)
     await expect(tracker.pendingTrigger).toHaveAccessibleName('Por confirmar')
+  })
+
+  test('confirmar uno con la fecha de otro deja el otro por confirmar', async ({
+    page,
+    tracker,
+  }) => {
+    await seedRent(page, { lastExecutionDate: DUE_DATE, nextOccurrenceDate: '2026-12-05' }, [
+      { date: '2026-10-05', description: 'Alquiler de octubre' },
+      { date: DUE_DATE },
+    ])
+    await expect(tracker.pendingTrigger).toHaveAccessibleName('Por confirmar, 2 pendientes')
+
+    await tracker.openPendingEdit('Alquiler de octubre')
+    const sheet = tracker.pendingEditSheet
+    await sheet.getByRole('button', { name: /^Calendario/ }).click()
+    const typedDate = sheet.getByRole('textbox', { name: 'Fecha', exact: true })
+    await typedDate.fill('05/11/2026')
+    await typedDate.press('Enter')
+    await sheet.getByRole('button', { name: 'Guardar y confirmar' }).click()
+    await expect(sheet).toBeHidden()
+
+    await tracker.waitForSync()
+    await tracker.reload()
+    await expect(tracker.pendingTrigger).toHaveAccessibleName('Por confirmar, 1 pendiente')
+    const state = await readScenarioState(page)
+    expect(
+      state.pendingMovements.map((item) => [item.occurrenceDate, item.status]).toSorted(),
+    ).toEqual([
+      ['2026-10-05', 'confirmed'],
+      [DUE_DATE, 'pending'],
+    ])
+  })
+})
+
+test.describe('reanudar una regla en pausa', () => {
+  test.use({ fixedTime: '2026-11-12T10:00:00Z' })
+
+  test('no crea los vencimientos que pasaron durante la pausa', async ({ page, tracker }) => {
+    await seedRent(
+      page,
+      { active: false, lastExecutionDate: '2026-08-05', nextOccurrenceDate: '2026-09-05' },
+      [],
+    )
+    await tracker.openSettings()
+    const row = tracker.recurringRuleRows.filter({ hasText: 'Alquiler E2E' })
+    await row.getByRole('switch', { name: 'Regla Alquiler E2E activa' }).click()
+    await expect(row).toContainText('5 dic')
+    await tracker.waitForSync()
+
+    await tracker.reload()
+    await tracker.openSettings()
+    await expect(row.getByRole('switch')).toBeChecked()
+    await expect(row).toContainText('5 dic')
+    expect((await readScenarioState(page)).pendingMovements).toEqual([])
   })
 })
