@@ -956,6 +956,43 @@ describe('un cierre que guarda qué tenía la cuenta', () => {
     expect(febClosed(5000, { holdings: {}, other: 5000 }, moves, 5000)).toBe(4700)
   })
 
+  it.each([
+    ['ETF solo', 2000, { holdings: { etf: 2000 } }, [], 0, []],
+    ['ETF y dinero', 7000, { holdings: { etf: 2000 }, other: 5000 }, [], 5000, []],
+    ['ETF y PLAN', 3000, { holdings: { etf: 2000, plan: null } }, ['plan'], 0, []],
+    ['los tres', 8000, { holdings: { etf: 2000, plan: null }, other: 5000 }, ['plan'], 5000, []],
+    [
+      'ETF y dinero de un cierre anterior',
+      7000,
+      { holdings: { etf: 2000 }, other: 5000 },
+      [],
+      0,
+      [close(1, 5000)],
+    ],
+  ])(
+    'pasar los movimientos a otro instrumento no cambia la cuenta: %s',
+    (_, value, parts, rest, balance, earlier) => {
+      const held = (id: string) => {
+        const state = mixed(
+          { etf: 200, other: 200 },
+          {
+            transactions: [id, ...rest].map((each) => trade(each, '2026-01-10', each, 10, 100)),
+            wealthSnapshots: [...earlier, { ...close(2, value), parts: { broker: parts } }],
+          },
+        )
+        state.accounts.find((account) => account.id === 'broker')!.openingBalance = balance
+        return state
+      }
+      expect([held('etf'), held('other')].map((state) => brokerToday(state).value)).toEqual([
+        value,
+        value,
+      ])
+      // Sin cotización, hereda lo que valía el anterior.
+      const unpriced = { ...held('other'), quotes: {} }
+      expect(brokerToday(unpriced).value).toBe(value)
+    },
+  )
+
   describe('una apertura escrita después de cerrar', () => {
     const bought = trade('e1', '2026-02-10', 'etf', 10, 100)
     const opened = (id: string, units = 25) => trade('a1', '2026-01-01', id, units, 200, 'opening')

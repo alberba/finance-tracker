@@ -136,13 +136,31 @@ export function soldUnwritten(
 export const sum = (values: Iterable<number>) =>
   [...values].reduce((total, value) => total + value, 0)
 
+/**
+ * What the close kept, once its movements went over to another instrument: when it names just
+ * one with no movements and just one it held has no name, the second takes the part of the first.
+ */
+function renamedParts(
+  parts: CloseParts,
+  moves: readonly AccountMove[],
+  heldAtClose: ReadonlyMap<string, number>,
+): CloseParts {
+  const moved = new Set(moves.map(({ instrumentId }) => instrumentId))
+  const gone = Object.keys(parts.holdings).filter((id) => !moved.has(id))
+  const unnamed = [...heldAtClose.keys()].filter((id) => !(id in parts.holdings))
+  if (gone.length !== 1 || unnamed.length !== 1) return parts
+  const { [gone[0]]: value, ...holdings } = parts.holdings
+  return { ...parts, holdings: { ...holdings, [unnamed[0]]: value } }
+}
+
 export function unquotedValues({
   startingCash,
   close,
   moves,
   unquoted,
 }: UnquotedInput): UnquotedValues {
-  const { parts } = close
+  const heldAtClose = costOfHeld(moves, close.at)
+  const parts = close.parts && renamedParts(close.parts, moves, heldAtClose)
   const partOf = (id: string) => parts?.holdings[id] ?? null
   const before = costOfHeld(moves, close.at - 1)
   // What the close does not name came after it, even in the same month, and is worth its cost;
@@ -150,7 +168,6 @@ export function unquotedValues({
   const later = (id: string) => parts !== undefined && !(id in parts.holdings) && !before.has(id)
   const costs = valuesAtCost({ startingCash, moves, unquoted }).byInstrument
   // What had a value keeps it: the rest is shared between what had none.
-  const heldAtClose = costOfHeld(moves, close.at)
   const held = new Map([...heldAtClose].filter(([id]) => !later(id) && partOf(id) === null))
   // What was written down later was in the close with no name: nobody knows how much of the
   // money with no instrument it was.
