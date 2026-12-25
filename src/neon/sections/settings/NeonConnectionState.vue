@@ -67,7 +67,7 @@ const timeZone = computed(() => connectionTimeZone(props.connection))
         <dd class="font-display text-end">{{ connectionStamp(connection.lastAttemptAt) }}</dd>
       </template>
     </dl>
-    <p v-if="!connection.needsAttention" class="text-muted text-note">
+    <p v-if="connection.syncsAutomatically" class="text-muted text-note">
       Se sincroniza sola cada {{ AUTOMATIC_SYNC_MINUTES }} minutos.
     </p>
     <NeonButton

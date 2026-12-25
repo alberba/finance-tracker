@@ -1008,6 +1008,30 @@ describe('conciliación común en sync y vista previa (#663)', () => {
   })
 })
 
+describe('automatic sync announced to the panel', () => {
+  const announced = async (userId: string) =>
+    (await run(getBitvavoConnectionState(userId))).connection?.syncsAutomatically
+
+  it('is announced after the first import and not without a stored key', async () => {
+    const { user, account } = await createUser()
+    await configure(user.id, account.id)
+    expect(await announced(user.id)).toBe(false)
+    const preview = await run(previewBitvavo(user.id, env))
+    await run(confirmBitvavo(user.id, preview.id, []))
+    expect(await announced(user.id)).toBe(true)
+
+    // As a connection restored from an export.
+    await db(credentials.removeByUser(user.id))
+    expect(await announced(user.id)).toBe(false)
+  })
+
+  it('is not announced while the linked account is archived', async () => {
+    const { user, account } = await importedUser()
+    await db(accounts.update(user.id, account.id, { isArchived: true }))
+    expect(await announced(user.id)).toBe(false)
+  })
+})
+
 describe('instrument of an imported operation', () => {
   const newCoin = {
     ...purchase,

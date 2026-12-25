@@ -12,6 +12,7 @@ const base: IntegrationConnectionState = {
   settings: { startDate: '2019-01-01', timeZone: 'Europe/Madrid' },
   cursor: '2020-01-01T00:01:00.000Z',
   imported: true,
+  syncsAutomatically: true,
   needsAttention: false,
   lastAttemptAt: '2026-09-26T08:42:00.000Z',
   lastAttemptStatus: 'success',

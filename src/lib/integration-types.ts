@@ -85,6 +85,8 @@ export interface ProviderOperation {
 export interface IntegrationConnectionState extends IntegrationConnection {
   /** The first import completed: later runs synchronize incrementally. */
   imported: boolean
+  /** The server syncs it on its own; it does not without a key or with its account archived. */
+  syncsAutomatically: boolean
   skipped: ProviderOperation[]
 }
 

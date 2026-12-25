@@ -8,7 +8,7 @@
 
 import { Cause, Effect } from 'effect'
 import { AUTOMATIC_SYNC_MINUTES } from '../../../config/automatic-sync'
-import { DatabaseError } from '../../../db/database'
+import { DatabaseError, type Database } from '../../../db/database'
 import * as repository from '../../../db/repositories/integrations'
 import { RejectedCommandError, type Db } from '../../../db/repositories/shared'
 import type { DataEncryptionEnv } from '../crypto/data-encryption'
@@ -28,6 +28,7 @@ import {
   IntegrationStateError,
   IntegrationValidationError,
 } from './errors'
+import { hasProviderAdapter } from './registry'
 
 /** Leaves the server time to answer its first requests; a deploy that is rolled back never syncs. */
 export const AUTOMATIC_SYNC_FIRST_DELAY_MS = 60_000
@@ -55,6 +56,17 @@ function reportUnexpected(cause: Cause.Cause<unknown>): Effect.Effect<void> {
   })
 }
 
+/** The connections a pass syncs. The panel announces the automatic sync from this same list. */
+export function listAutomaticSyncConnections(): Effect.Effect<
+  repository.AutomaticSyncConnection[],
+  DatabaseError,
+  Database
+> {
+  return repository
+    .listAutomaticSyncConnections()
+    .pipe(Effect.map((rows) => rows.filter((row) => hasProviderAdapter(row.provider))))
+}
+
 /** Syncs every connection that can go unattended, in sequence: one failing does not stop the rest. */
 export function runAutomaticSyncPass(
   env: DataEncryptionEnv,
@@ -64,7 +76,7 @@ export function runAutomaticSyncPass(
     for (;;) {
       // Listed again before each one: the person may have disconnected it, or its
       // key may have been rejected, while the previous ones were syncing.
-      const next = (yield* repository.listAutomaticSyncConnections()).find(
+      const next = (yield* listAutomaticSyncConnections()).find(
         (connection) => !attempted.has(connection.id),
       )
       if (!next) return

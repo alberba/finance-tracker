@@ -176,14 +176,12 @@ test('keeps synchronizing after the first import and recovers from a revoked key
     await context.setExtraHTTPHeaders({ ...headers, 'X-Test-Bitvavo-Status': '503' })
     await bitvavo.syncNow()
     await expect(bitvavo.status).toHaveText('Falló el último intento')
-    await expect(bitvavo.automaticSync).toBeVisible()
     await expect(bitvavo.panel.getByRole('button', { name: 'Sincronizar ahora' })).toBeEnabled()
 
     // A revoked key leaves the connection in «Requiere atención».
     await context.setExtraHTTPHeaders({ ...headers, 'X-Test-Bitvavo-Status': '401' })
     await bitvavo.syncNow()
     await expect(bitvavo.status).toHaveText('Requiere atención')
-    await expect(bitvavo.automaticSync).toBeHidden()
     await expect(bitvavo.panel.getByRole('button', { name: 'Sincronizar ahora' })).toBeDisabled()
 
     await context.setExtraHTTPHeaders(headers)

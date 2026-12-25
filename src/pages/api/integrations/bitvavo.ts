@@ -2,6 +2,7 @@ import { bitvavoHttpForRequest } from '../../../lib/server/bitvavo/test-http'
 import * as accounts from '../../../db/repositories/accounts'
 import * as market from '../../../db/repositories/market'
 import type { APIRoute } from 'astro'
+import type { IntegrationConnectionState } from '../../../lib/integration-types'
 import { z } from 'zod'
 import { getDb } from '../../../db/client'
 import { RejectedCommandError } from '../../../db/repositories/shared'
@@ -114,7 +115,7 @@ export const GET: APIRoute = async ({ locals }) =>
           account.currency === 'EUR' && account.kind !== 'liability' && !account.isArchived,
       )
       .map((account) => ({ id: account.id, name: account.name }))
-    const state = connection
+    const state: IntegrationConnectionState | null = connection
       ? {
           ...connection,
           imported: connection.lastSuccessAt != null,
