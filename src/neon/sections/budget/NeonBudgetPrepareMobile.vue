@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, ref, useTemplateRef } from 'vue'
 
+import { useMoneyFormatter } from '../../../composables/useMoneyFormatter'
 import { useInView } from '../../../composables/useInView'
-import { formatMoney } from '../../../lib/format'
 import { formatDecimalInput } from '../../../lib/number'
 import NeonButton from '../../ui/NeonButton.vue'
 import NeonDetailPanel from '../../ui/NeonDetailPanel.vue'
@@ -27,6 +27,7 @@ import {
 // a sheet with its categories, and «Guardar» docked at the bottom. The values
 // and the saving are the desktop screen's.
 const screens = useNeonBudgetScreens()
+const { formatMoney, currency, currencySymbol } = useMoneyFormatter()
 const {
   target,
   groups,
@@ -326,16 +327,16 @@ const iconButton =
             </button>
           </span>
           <span
-            v-if="rowNote(row, values[row.key] ?? 0, currentName)"
+            v-if="rowNote(row, values[row.key] ?? 0, currentName, currency)"
             class="text-muted text-[13px]"
-            >{{ rowNote(row, values[row.key] ?? 0, currentName) }}</span
+            >{{ rowNote(row, values[row.key] ?? 0, currentName, currency) }}</span
           >
         </span>
         <span class="gap-sibling flex items-center">
           <button
             type="button"
             :class="iconButton"
-            :aria-label="`Restar ${stepFor(row.type, values[row.key] ?? 0)} € a ${row.category}`"
+            :aria-label="`Restar ${stepFor(row.type, values[row.key] ?? 0)} ${currencySymbol} a ${row.category}`"
             @click="setValue(row.key, stepValue(row.type, values[row.key] ?? 0, -1))"
           >
             <svg
@@ -361,12 +362,12 @@ const iconButton =
               @input="onInput(row.key, $event)"
               @blur="onBlur(row.key)"
             />
-            <span class="text-muted text-base" aria-hidden="true">€</span>
+            <span class="text-muted text-base" aria-hidden="true">{{ currencySymbol }}</span>
           </label>
           <button
             type="button"
             :class="iconButton"
-            :aria-label="`Sumar ${stepFor(row.type, values[row.key] ?? 0)} € a ${row.category}`"
+            :aria-label="`Sumar ${stepFor(row.type, values[row.key] ?? 0)} ${currencySymbol} a ${row.category}`"
             @click="setValue(row.key, stepValue(row.type, values[row.key] ?? 0, 1))"
           >
             <svg

@@ -78,7 +78,7 @@ recoge las decisiones de seguridad y los pasos del operador.
 
 `bun run test:e2e:auth` ejercita WebAuthn real con autenticador virtual, con correo y
 OAuth simulados. Sus flags solo actúan si `BETTER_AUTH_URL` es loopback, pero nunca deben llegar
-a producción: `TEST_AUTH_ENABLED`, `TEST_RESEND_URL` y `AUTH_E2E_NETWORK`.
+a producción: `TEST_AUTH_ENABLED` y `TEST_RESEND_URL`.
 
 ## Fuentes consultadas
 

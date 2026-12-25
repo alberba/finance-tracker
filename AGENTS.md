@@ -24,7 +24,8 @@
 - Where am I, is this worktree's dev server up, how do I log in: `bun run dev:status` (read-only;
   the SessionStart hook prints it). Never start dev in the main checkout from a worktree session.
 - See a UI change: `bun run shot <ruta…>` (1512 and 390 px, demo data, `--account` or `--empty` for a
-  user with no data, dark theme, no entry animation; starts, and stops, this worktree's server if needed) writes
+  user with no data, dark theme, no entry animation; without a dev server it serves the build the E2E
+  share; ask for every route in one call) writes
   PNGs to `.scratch/shots/`. For a sheet or dialog, open it with `--click "<button name>"` or
   repeatable `--step` (`click:<nombre>`, `drag:x1,y1>x2,y2`, `wait:<ms>`); for interaction evidence
   record `--video captures/x.webm` (recipe in [dev-local](docs/operations/dev-local.md#evidencia-visual-antes-y-despues)).
@@ -71,7 +72,8 @@ During `/implement`, run typecheck and targeted tests often; the final verificat
 
 - Targeted loop: `bunx vitest run <file>`, `bun run test:changed`, `bun run check:vue`; one E2E spec:
   `bun run test:e2e tests/e2e/<spec>.spec.ts --project=chromium --reporter=line` (~10 s; `*-mobile`
-  specs use `--project=mobile-chrome`). The full gate or E2E suite only at the end, never two at once.
+  specs use `--project=mobile-chrome`). After a failure add `--last-failed`, and run the whole spec
+  once when it passes. The full gate or E2E suite only at the end, never two at once.
 - Dev server: run by an agent, `bun run dev:worktree` returns once the server is up and leaves it in
   the background. No `&`, `nohup` or `until curl` loops; stop it with `bunx astro dev stop`. In T3 it
   dies when your turn ends: for the user, ask them to start it.

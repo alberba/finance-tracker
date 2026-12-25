@@ -1,5 +1,5 @@
 import type { BudgetRow, BudgetViewModel, PlanWrite } from '../../../domain/budget/view-model'
-import { formatMoney, formatMonthName, formatNumber } from '../../../lib/format'
+import { currencySymbol, formatMoney, formatMonthName, formatNumber } from '../../../lib/format'
 import { asMonth, atMonth, monthIndex, type Month } from '../../../lib/month'
 import { parseMoneyInput, round2 } from '../../../lib/number'
 
@@ -115,8 +115,8 @@ function ceilToStep(value: number, step: number): number {
   return Math.ceil(round2(value) / step - 1e-9) * step
 }
 
-function wholeEuros(value: number): string {
-  return `${formatNumber(Math.round(value))} €`
+function wholeAmount(value: number, currency: string): string {
+  return `${formatNumber(Math.round(value))} ${currencySymbol(currency)}`
 }
 
 /**
@@ -124,10 +124,15 @@ function wholeEuros(value: number): string {
  * When the months to come already have another amount (`next`), the budget is not a monthly one, or
  * it is already changed: there is nothing to suggest.
  */
-export function suggest(plan: number, average: number | null, next = plan): Suggestion {
+export function suggest(
+  plan: number,
+  average: number | null,
+  currency: string,
+  next = plan,
+): Suggestion {
   if (average === null) return { mode: 'keep', amount: plan, text: '' }
   if (Math.abs(next - plan) >= 0.005) {
-    return { mode: 'keep', amount: plan, text: `Media ${wholeEuros(average)}` }
+    return { mode: 'keep', amount: plan, text: `Media ${wholeAmount(average, currency)}` }
   }
   const step = amountStep(plan)
   if (average > plan * 1.05) {
@@ -135,7 +140,7 @@ export function suggest(plan: number, average: number | null, next = plan): Sugg
     return {
       mode: 'up',
       amount,
-      text: `Sugerencia: ${wholeEuros(amount)} · media ${wholeEuros(average)}`,
+      text: `Sugerencia: ${wholeAmount(amount, currency)} · media ${wholeAmount(average, currency)}`,
     }
   }
   if (average < plan * 0.8) {
@@ -143,25 +148,25 @@ export function suggest(plan: number, average: number | null, next = plan): Sugg
     return {
       mode: 'down',
       amount,
-      text: `Sugerencia: ${wholeEuros(amount)} · media ${wholeEuros(average)}`,
+      text: `Sugerencia: ${wholeAmount(amount, currency)} · media ${wholeAmount(average, currency)}`,
     }
   }
-  return { mode: 'keep', amount: plan, text: `Media ${wholeEuros(average)}` }
+  return { mode: 'keep', amount: plan, text: `Media ${wholeAmount(average, currency)}` }
 }
 
-export function deviationText(diff: number): string {
-  if (diff > 0.005) return `+${formatMoney(diff)} de más`
-  if (diff < -0.005) return `${formatMoney(-diff)} de sobra`
+export function deviationText(diff: number, currency: string): string {
+  if (diff > 0.005) return `+${formatMoney(diff, currency)} de más`
+  if (diff < -0.005) return `${formatMoney(-diff, currency)} de sobra`
   return 'Justo en el presupuesto'
 }
 
 /** Accessible description of a category's bars, the closed month last. */
-export function barsLabel(category: ReviewCategory, monthName: string): string {
+export function barsLabel(category: ReviewCategory, monthName: string, currency: string): string {
   const { overCount, bars } = category
   const over = overCount
     ? `por encima ${overCount} de ${bars.length} meses`
     : 'ningún mes por encima del presupuesto'
-  return `${category.category}: ${formatMoney(category.actual)} de ${formatMoney(category.plan)} en ${monthName}; ${over}`
+  return `${category.category}: ${formatMoney(category.actual, currency)} de ${formatMoney(category.plan, currency)} en ${monthName}; ${over}`
 }
 
 /**
@@ -171,6 +176,7 @@ export function barsLabel(category: ReviewCategory, monthName: string): string {
 export function reviewCategories(
   rows: BudgetRow[],
   position: ReviewPosition,
+  currency: string,
   plans: ReadonlyMap<string, readonly number[]> = plansOf(rows),
 ): ReviewCategory[] {
   const { closed, applyFrom } = position
@@ -188,7 +194,7 @@ export function reviewCategories(
     const coming = applyFrom
       ? (plans.get(row.categoryId)?.slice(monthIndex(applyFrom)) ?? [])
       : [plan]
-    const suggestion = suggest(plan, average, coming[0])
+    const suggestion = suggest(plan, average, currency, coming[0])
     const max = Math.max(plan, ...actuals, ...months.map((c) => c.planned)) * 1.08
     const pct = (value: number) => Math.round((value / max) * 1000) / 10
     return [
@@ -198,7 +204,7 @@ export function reviewCategories(
         plan,
         actual,
         diff,
-        deviation: deviationText(diff),
+        deviation: deviationText(diff, currency),
         overBudget: diff > 0.005,
         bars: months.map((c): ReviewBar => {
           const value = c.actual ?? 0
@@ -248,6 +254,7 @@ export interface ReviewChange {
 export function reviewChanges(
   categories: ReviewCategory[],
   decisions: Record<string, Decision | undefined>,
+  currency: string,
 ): ReviewChange[] {
   return categories.flatMap((category) => {
     const after = decisionAmount(category, decisions[category.categoryId])
@@ -258,7 +265,7 @@ export function reviewChanges(
         category: category.category,
         before: category.plan,
         after,
-        text: `${formatMoney(category.plan)} → ${formatMoney(after)} al mes`,
+        text: `${formatMoney(category.plan, currency)} → ${formatMoney(after, currency)} al mes`,
       },
     ]
   })
@@ -296,7 +303,7 @@ export interface ReviewSummary {
 }
 
 /** The closed month in one line, computed from the categories under review. */
-export function reviewSummary(categories: ReviewCategory[]): ReviewSummary {
+export function reviewSummary(categories: ReviewCategory[], currency: string): ReviewSummary {
   const spent = round2(categories.reduce((sum, c) => sum + c.actual, 0))
   const planned = round2(categories.reduce((sum, c) => sum + c.plan, 0))
   const diff = round2(spent - planned)
@@ -306,7 +313,7 @@ export function reviewSummary(categories: ReviewCategory[]): ReviewSummary {
     gap:
       Math.abs(diff) < 0.005
         ? 'justo lo previsto'
-        : `${formatMoney(Math.abs(diff))} por ${diff < 0 ? 'debajo' : 'encima'}`,
+        : `${formatMoney(Math.abs(diff), currency)} por ${diff < 0 ? 'debajo' : 'encima'}`,
     overBudget: diff > 0.005,
     over: categories.filter((c) => c.overBudget).map((c) => c.category),
   }
@@ -342,27 +349,33 @@ export function undoPlan({ before, after }: PlanWrite, current: readonly number[
 }
 
 /** «Septiembre cerró 45,68 € por debajo del presupuesto»: the closed month against its budget. */
-export function closeVerdict(categories: ReviewCategory[], monthName: string): string {
+export function closeVerdict(
+  categories: ReviewCategory[],
+  monthName: string,
+  currency: string,
+): string {
   const diff = round2(categories.reduce((sum, category) => sum + category.diff, 0))
-  if (diff > 0.005) return `${monthName} cerró ${formatMoney(diff)} por encima del presupuesto`
-  if (diff < -0.005) return `${monthName} cerró ${formatMoney(-diff)} por debajo del presupuesto`
+  if (diff > 0.005)
+    return `${monthName} cerró ${formatMoney(diff, currency)} por encima del presupuesto`
+  if (diff < -0.005)
+    return `${monthName} cerró ${formatMoney(-diff, currency)} por debajo del presupuesto`
   return `${monthName} cerró justo en el presupuesto`
 }
 
 /** «60 → 40 €»: what a suggestion would do to a budget. */
-export function suggestionChange(category: ReviewCategory): string {
-  return `${plainAmount(category.plan)} → ${plainAmount(category.suggestion.amount)} €`
+export function suggestionChange(category: ReviewCategory, currency: string): string {
+  return `${plainAmount(category.plan)} → ${plainAmount(category.suggestion.amount)} ${currencySymbol(currency)}`
 }
 
 /** How many suggestions the close card spells out before «y N más». */
 const LINE_LIMIT = 2
 
 /** «Salud: 60 → 40 €»: what the first suggestions that are a change would do, then how many more. */
-export function suggestionLine(categories: ReviewCategory[]): string {
+export function suggestionLine(categories: ReviewCategory[], currency: string): string {
   const changes = categories.filter((category) => category.suggestion.mode !== 'keep')
   const spelled = changes
     .slice(0, LINE_LIMIT)
-    .map((category) => `${category.category}: ${suggestionChange(category)}`)
+    .map((category) => `${category.category}: ${suggestionChange(category, currency)}`)
   const more = changes.length - LINE_LIMIT
   return (more > 0 ? [...spelled, `y ${more} más`] : spelled).join(' · ')
 }

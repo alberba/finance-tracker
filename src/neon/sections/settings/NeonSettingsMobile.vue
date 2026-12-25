@@ -5,7 +5,8 @@ import { computed, nextTick, onMounted, provide, ref, shallowRef, watch } from '
 import { useAccountRequirement } from '../../../composables/useAccountRequirement'
 import { useMovementDetailRequest } from '../../../composables/useMovementDetailRequest'
 import { useSectionNavigation } from '../../../composables/useSectionNavigation'
-import { formatMoney } from '../../../lib/format'
+import { baseCurrencyOf } from '../../../domain/investment/exchange-rates'
+import { useMoneyFormatter } from '../../../composables/useMoneyFormatter'
 import { isDemoMode } from '../../../scripts/demo-mode'
 import type { BudgetType } from '../../../scripts/types'
 import { useFinancialStateStore } from '../../../stores/financial-state'
@@ -63,6 +64,7 @@ provide(BARE_BLOCK, true)
 const { viewModel } = storeToRefs(useSettingsStore())
 const financialStateStore = useFinancialStateStore()
 const recurringStore = useRecurringStore()
+const { formatMoney } = useMoneyFormatter()
 const { needsAccount } = useAccountRequirement()
 const { request: requestMovementDetail } = useMovementDetailRequest()
 const { navigateTo } = useSectionNavigation()
@@ -188,6 +190,7 @@ const investmentRuleRows = computed(() =>
     recurringStore.rules,
     financialStateStore.state.accounts,
     financialStateStore.state.categories,
+    baseCurrencyOf(financialStateStore.state),
   ).map((row) => ({
     id: row.id,
     title: row.name,

@@ -52,17 +52,35 @@ const planCategoryId = ref<string | null>(null)
 const current = computed(() => viewModel.value.types[type.value])
 const needsCategories = computed(() => budgetStore.getCategoriesForType(type.value).length === 0)
 const summary = computed(() =>
-  yearSummary(type.value, current.value, viewModel.value.year, viewModel.value.currentMonth),
+  yearSummary(
+    type.value,
+    current.value,
+    viewModel.value.year,
+    viewModel.value.currentMonth,
+    viewModel.value.currency,
+  ),
 )
 const nav = computed(() =>
   view.value === 'year' ? null : navigation(view.value, cursor.value, viewModel.value.year),
 )
 const months = computed(() => windowMonths(view.value, cursor.value))
 const grid = computed(() =>
-  buildGrid(type.value, current.value, months.value, viewModel.value.currentMonth),
+  buildGrid(
+    type.value,
+    current.value,
+    months.value,
+    viewModel.value.currentMonth,
+    viewModel.value.currency,
+  ),
 )
 const monthList = computed(() =>
-  buildMonthList(type.value, current.value, cursor.value.month, viewModel.value.currentMonth),
+  buildMonthList(
+    type.value,
+    current.value,
+    cursor.value.month,
+    viewModel.value.currentMonth,
+    viewModel.value.currency,
+  ),
 )
 const planRow = computed(
   () => current.value.rows.find((row) => row.categoryId === planCategoryId.value) ?? null,
@@ -257,7 +275,7 @@ async function savePlan(plan: number[]): Promise<boolean> {
           </template>
           <p class="text-soft text-[14px]">{{ gridLegend(type, view) }}</p>
           <p class="text-soft mbs-item text-[14px]">
-            El presupuesto del año sale a {{ monthlyPlan(current) }} al mes.
+            El presupuesto del año sale a {{ monthlyPlan(current, viewModel.currency) }} al mes.
           </p>
         </NeonPopover>
       </div>

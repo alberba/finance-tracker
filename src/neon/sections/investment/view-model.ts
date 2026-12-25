@@ -1,3 +1,4 @@
+import { baseCurrencyOf } from '../../../domain/investment/exchange-rates'
 import { isTrade } from '../../../domain/transactions/movement-types'
 import { accountingYear } from '../../../domain/transactions/registry'
 import { convertedFee } from '../../../domain/investment/operation-exchange'
@@ -8,6 +9,7 @@ import type {
   ReturnMode,
 } from '../../../domain/investment/view-model'
 import {
+  currencySymbol,
   formatMoney,
   formatMonthName,
   formatNumber,
@@ -37,13 +39,16 @@ export function toneOf(value: number): Tone {
 }
 
 /**
- * The result of a holding as text: the gain in euros, its return over what
+ * The result of a holding as text: the gain, its return over what
  * went in (blank when nothing went in: there is no return to speak of) and the
  * tone. One formatter for every list that shows a result.
  */
-export function resultFigures(figures: { gain: number; invested: number; returnPct: number }) {
+export function resultFigures(
+  figures: { gain: number; invested: number; returnPct: number },
+  currency: string,
+) {
   return {
-    gain: formatSignedMoney(figures.gain),
+    gain: formatSignedMoney(figures.gain, currency),
     ret: figures.invested > 0 ? signedPct(figures.returnPct) : '',
     tone: toneOf(figures.gain),
   }
@@ -115,9 +120,9 @@ function returnTone(gain: number, invested: number): Tone {
 }
 
 /** Under the simple return: the gain and what it is on, or the gain alone when nothing went in. */
-export function scoreCaption(gain: number, invested: number): string {
-  const amount = formatSignedMoney(gain)
-  if (invested > 0) return `${amount} sobre ${formatMoney(invested)}`
+export function scoreCaption(gain: number, invested: number, currency: string): string {
+  const amount = formatSignedMoney(gain, currency)
+  if (invested > 0) return `${amount} sobre ${formatMoney(invested, currency)}`
   return `${amount} de ${toneOf(gain) === 'loss' ? 'pérdida' : 'ganancia'}`
 }
 
@@ -147,20 +152,20 @@ export function periodFigures(
       key: 'return',
       label: isSimple ? 'Rentabilidad' : 'Rentabilidad TWR',
       value: isSimple ? returnText(vm.displayReturn, vm.investedCapital) : signedPct(twr),
-      sub: isSimple ? formatSignedMoney(vm.gain) : '',
+      sub: isSimple ? formatSignedMoney(vm.gain, vm.currency) : '',
       tone: isSimple ? returnTone(vm.gain, vm.investedCapital) : toneOf(twr),
     },
     {
       key: 'value',
       label: latest ? 'Vale hoy' : `Valía a ${formatShortDate(vm.asOf)}`,
-      value: formatMoney(vm.portfolioValue),
+      value: formatMoney(vm.portfolioValue, vm.currency),
       sub: '',
       tone: 'neutral',
     },
     {
       key: 'invested',
       label: 'Has puesto',
-      value: formatMoney(vm.investedCapital),
+      value: formatMoney(vm.investedCapital, vm.currency),
       sub: '',
       tone: 'neutral',
     },
@@ -255,9 +260,9 @@ export const END_LABEL_LEFT = share(CHART_WIDTH - PAD.right + 14, CHART_WIDTH)
 const stepDigits = (step: number) =>
   [0, 1, 2].find((digits) => Number.isInteger(round8(step * 10 ** digits))) ?? 3
 
-function axisText(value: number, digits: number, method: ReturnMode): string {
+function axisText(value: number, digits: number, method: ReturnMode, currency: string): string {
   return method === 'simple'
-    ? `${formatNumber(value, digits)}${NBSP}€`
+    ? `${formatNumber(value, digits)}${NBSP}${currencySymbol(currency)}`
     : formatPercent(value, { digits, signed: true })
 }
 
@@ -312,7 +317,7 @@ export function portfolioChart(
     grid.push({
       value: rounded,
       top: share(y(rounded), CHART_HEIGHT),
-      text: axisText(rounded, digits, method),
+      text: axisText(rounded, digits, method, vm.currency),
     })
   }
 
@@ -320,7 +325,7 @@ export function portfolioChart(
   const ends: Array<{ name: string; figure: string; y: number; tone: EndTone }> = [
     {
       name: 'Tu cartera',
-      figure: isSimple ? formatMoney(vm.portfolioValue) : signedPct(value[last]),
+      figure: isSimple ? formatMoney(vm.portfolioValue, vm.currency) : signedPct(value[last]),
       y: y(value[last]),
       tone: 'value',
     },
@@ -329,7 +334,7 @@ export function portfolioChart(
     const end = index.length - 1
     ends.push({
       name: benchmark.name,
-      figure: isSimple ? formatMoney(index[end]) : signedPct(index[end]),
+      figure: isSimple ? formatMoney(index[end], vm.currency) : signedPct(index[end]),
       y: y(index[end]),
       tone: 'benchmark',
     })
@@ -337,7 +342,7 @@ export function portfolioChart(
   if (invested && !index) {
     ends.push({
       name: 'Has puesto',
-      figure: formatMoney(vm.investedCapital),
+      figure: formatMoney(vm.investedCapital, vm.currency),
       y: y(invested[last]),
       tone: 'invested',
     })
@@ -416,7 +421,7 @@ function chartLabel(
 ): string {
   const date = formatShortDate(vm.asOf)
   return method === 'simple'
-    ? `Lo que vale tu cartera frente a lo que has puesto. A ${date} vale ${formatMoney(vm.portfolioValue)}.`
+    ? `Lo que vale tu cartera frente a lo que has puesto. A ${date} vale ${formatMoney(vm.portfolioValue, vm.currency)}.`
     : `Rentabilidad TWR acumulada de tu cartera a ${date}: ${signedPct(value[value.length - 1])}.`
 }
 
@@ -515,7 +520,8 @@ export interface LeadFigure {
   when: string | null
 }
 
-const wholeMoney = (value: number) => `${formatNumber(value, 0)}${NBSP}€`
+const wholeMoney = (value: number, currency: string) =>
+  `${formatNumber(value, 0)}${NBSP}${currencySymbol(currency)}`
 
 /**
  * The lead figure of the mobile cover: what the portfolio is worth, and its
@@ -545,9 +551,9 @@ export function leadFigure(
   }
   const shown = isSimple ? gain : ret
   return {
-    value: wholeMoney(worth),
+    value: wholeMoney(worth, vm.currency),
     gain: isSimple
-      ? `${gain > 0.005 ? '+' : gain < -0.005 ? MINUS : ''}${wholeMoney(Math.abs(gain))}`
+      ? `${gain > 0.005 ? '+' : gain < -0.005 ? MINUS : ''}${wholeMoney(Math.abs(gain), vm.currency)}`
       : '',
     ret: isSimple ? returnText(ret, invested) : signedPct(ret),
     tone: toneOf(shown),
@@ -602,14 +608,18 @@ export interface Card {
 }
 
 /** «Caídas máximas»: the worst fall, what it meant in euros on the peak and its recovery; empty without one. */
-export function dropRows(drawdown: Drawdown | null, values: readonly number[]): CardRow[] {
+export function dropRows(
+  drawdown: Drawdown | null,
+  values: readonly number[],
+  currency: string,
+): CardRow[] {
   if (!drawdown) return []
   const months = drawdown.recovery === null ? null : drawdown.recovery - drawdown.peak
   return [
     { label: 'Peor caída', value: signedPct(drawdown.depth * 100), tone: 'loss' },
     {
       label: 'En euros',
-      value: formatSignedMoney((values[drawdown.peak] ?? 0) * drawdown.depth),
+      value: formatSignedMoney((values[drawdown.peak] ?? 0) * drawdown.depth, currency),
       tone: 'loss',
     },
     {
@@ -694,8 +704,8 @@ export function accountRows(vm: InvestmentDashboardViewModel): AccountRow[] {
       holdings: count ? `${count} ${count === 1 ? 'posición' : 'posiciones'}` : null,
       weight: formatPercent(account.weight, { digits: 1 }),
       weightPct: account.weight,
-      value: formatMoney(account.value),
-      ...resultFigures(account),
+      value: formatMoney(account.value, vm.currency),
+      ...resultFigures(account, vm.currency),
       spark: sparkPath(values.map((value, index) => value - invested[index])),
       change,
       changeTone: toneOf(changeValue ?? 0),
@@ -784,7 +794,11 @@ export function feeRows(state: State, month: Month, investedCapital: number): Ca
     .reduce((sum, tx) => sum + convertedFee(tx), 0)
   if (round2(fees) === 0) return []
   return [
-    { label: `Pagadas en ${state.year}`, value: formatMoney(round2(fees)), tone: 'neutral' },
+    {
+      label: `Pagadas en ${state.year}`,
+      value: formatMoney(round2(fees), baseCurrencyOf(state)),
+      tone: 'neutral',
+    },
     {
       label: 'Sobre lo aportado',
       value: investedCapital > 0 ? formatPercent((fees / investedCapital) * 100) : '—',

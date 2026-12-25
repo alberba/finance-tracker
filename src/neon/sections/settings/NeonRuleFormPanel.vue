@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useMoneyFormatter } from '../../../composables/useMoneyFormatter'
 import { computed, reactive, ref, watch } from 'vue'
 
 import { hasCashDestination } from '../../../domain/transactions/movement-types'
@@ -99,6 +100,7 @@ const valid = computed(
     (!needsDestination.value || Boolean(form.destinationAccountId)),
 )
 
+const { currencySymbol } = useMoneyFormatter()
 const saving = ref(false)
 
 async function save(): Promise<void> {
@@ -173,7 +175,9 @@ const labelClass = 'text-muted grid min-w-0 gap-item text-[13px] font-bold'
             placeholder="0,00"
             class="font-display text-text placeholder:text-faint py-bond min-w-0 flex-1 bg-transparent text-[32px] font-bold tracking-[-0.02em] outline-none"
           />
-          <span class="font-display text-muted text-[20px] font-bold" aria-hidden="true">€</span>
+          <span class="font-display text-muted text-[20px] font-bold" aria-hidden="true">{{
+            currencySymbol
+          }}</span>
         </span>
       </label>
 

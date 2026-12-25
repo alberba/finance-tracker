@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 
-import { formatMoney } from '../../../lib/format'
+import { useMoneyFormatter } from '../../../composables/useMoneyFormatter'
 import { useSettingsStore } from '../../../stores/settings'
 import NeonButton from '../../ui/NeonButton.vue'
 import type { PendingDeletion } from './deletion'
@@ -21,6 +21,7 @@ const props = defineProps<{ table: AssetsTable }>()
 const emit = defineEmits<{ ask: [deletion: PendingDeletion] }>()
 
 const settingsStore = useSettingsStore()
+const { formatMoney } = useMoneyFormatter()
 const actions = useEntityActions('investment')
 // A proposal for each asset whose movements carry a symbol but that has none to be quoted by.
 const suggestions = useTickerSuggestions(() =>
