@@ -160,6 +160,9 @@ function findPendingConfirmationView(
 export const PARTIAL_CONFIRMATION_MESSAGE =
   'El movimiento se guardó sin enlazar con su pendiente; reintenta, no se duplicará.'
 
+/** How the server refused a confirmation dated on another due date, before it kept its own. */
+const DUE_DATE_TAKEN_MESSAGE = 'Ya existe una ocurrencia para esa regla y fecha.'
+
 interface StoredDecision {
   pendingId: string
   ruleId: string
@@ -340,7 +343,9 @@ export function resumePendingConfirmations(
       // still report the pending row open (its update was the rejected step),
       // and reopening it locally would offer a second confirmation. The
       // reservation remains either way.
-      if (view.intent.failure || view.intent.discardRequested) {
+      if (refusedForItsDate(view, decision)) {
+        yield* syncStore.retryIntentEffect(view.intent.id)
+      } else if (view.intent.failure || view.intent.discardRequested) {
         if (stepOf(view, MOVEMENT_STEP)?.state === 'confirmed') reconcileConfirmedLink(decision)
         continue
       }
@@ -532,15 +537,13 @@ type ProjectionOutcome =
 
 function findDraftPending<T extends { id: string; ruleId: string; occurrenceDate: string }>(
   pendingMovements: T[],
-  decision: Pick<StoredDecision, 'pendingId' | 'ruleId' | 'originalOccurrenceDate' | 'resolved'>,
+  decision: Pick<StoredDecision, 'pendingId' | 'ruleId' | 'originalOccurrenceDate'>,
 ): T | undefined {
   const direct = pendingMovements.find((item) => item.id === decision.pendingId)
   if (direct) return direct
-  const dates = new Set(
-    [decision.originalOccurrenceDate, decision.resolved.occurrenceDate].filter(Boolean),
-  )
   return pendingMovements.find(
-    (item) => item.ruleId === decision.ruleId && dates.has(item.occurrenceDate),
+    (item) =>
+      item.ruleId === decision.ruleId && item.occurrenceDate === decision.originalOccurrenceDate,
   )
 }
 
@@ -698,7 +701,7 @@ function buildAdoptedLocalEditPlan(
     const occurrence = yield* syncStore.serverPendingMovementEffect(
       canonicalOccurrenceId,
       decision.ruleId,
-      [decision.originalOccurrenceDate, decision.resolved.occurrenceDate],
+      decision.originalOccurrenceDate,
     )
     if (!occurrence || occurrence.id !== canonicalOccurrenceId) return null
     const resolved = decision.resolved
@@ -795,9 +798,6 @@ function buildAdoptedLocalEditPlan(
         occurrencePatch.categoryId = resolved.categoryId
       }
       if (occurrence.type !== resolved.type) occurrencePatch.type = resolved.type
-      if (occurrence.occurrenceDate !== resolved.occurrenceDate) {
-        occurrencePatch.dueDate = resolved.occurrenceDate
-      }
       if ((occurrence.description ?? '') !== resolved.description) {
         occurrencePatch.description = resolved.description
       }
@@ -869,7 +869,7 @@ function adoptIfServerConfirmed(
     const confirmed = yield* syncStore.serverPendingMovementEffect(
       decision.pendingId,
       decision.ruleId,
-      [decision.originalOccurrenceDate, decision.resolved.occurrenceDate],
+      decision.originalOccurrenceDate,
     )
     if (!confirmed || confirmed.status !== 'confirmed' || !confirmed.transactionId) return false
     yield* adoptPendingConfirmation(intentId, decision, {
@@ -1126,7 +1126,6 @@ function buildPendingConfirmationCommand(
         categoryId,
         amount: decision.resolved.amount,
         currency: useFinancialStateStore().currency,
-        dueDate: decision.resolved.occurrenceDate,
         accountingMonth: decision.resolved.accountingMonth ?? null,
         type: decision.resolved.type,
         description: decision.resolved.description,
@@ -1266,6 +1265,20 @@ function decodeDecision(payload: IntentPayload): StoredDecision | null {
     adoptedEditApplied: payload.adoptedEditApplied === true,
     resolutionNotice,
   }
+}
+
+/**
+ * A confirmation of an earlier version, stuck because it took its movement's date as due date.
+ * It no longer sends it, so it goes through now, also if the person had tried to discard it.
+ */
+function refusedForItsDate(view: DurableIntentView, decision: StoredDecision): boolean {
+  return (
+    !view.intent.discardRequested &&
+    decision.originalOccurrenceDate !== decision.resolved.occurrenceDate &&
+    stepOf(view, MOVEMENT_STEP)?.state === 'confirmed' &&
+    (view.intent.failure === DUE_DATE_TAKEN_MESSAGE ||
+      view.intent.failure === PARTIAL_CONFIRMATION_MESSAGE)
+  )
 }
 
 function needsExplicitRetry(view: DurableIntentView): boolean {

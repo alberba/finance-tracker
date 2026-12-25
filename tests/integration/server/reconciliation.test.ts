@@ -360,6 +360,41 @@ describe('reconciliation service (#662)', () => {
     expect(await scenario.changes()).toHaveLength(settledChanges.length)
   })
 
+  it('matches a fulfilled occurrence by the date of its Movement, however far from the due date', async () => {
+    const scenario = await setup()
+    const rule = await scenario.createRule()
+    const movement = await runWithDb(
+      testDb.db,
+      transactionsRepository.create(scenario.user.id, {
+        accountId: scenario.investment.id,
+        categoryId: scenario.category.id,
+        destinationAccountId: scenario.investment.id,
+        type: 'investment',
+        date: '2026-03-12',
+        description: 'Compra mensual ABC',
+        amount: 101,
+        currency: 'EUR',
+        operation: {
+          instrumentId: scenario.instrument.id,
+          side: 'buy',
+          units: 2,
+          unitPrice: 50,
+          fee: 1,
+        },
+      }),
+    )
+    await scenario.createOccurrence(rule.id, {
+      dueDate: '2026-03-01',
+      status: 'confirmed',
+      transactionId: movement.id,
+    })
+
+    const result = await scenario.reconcile()
+    expect(result.outcome).toBe('linked')
+    expect(result.movement?.id).toBe(movement.id)
+    expect(await scenario.movements()).toHaveLength(1)
+  })
+
   it('corrects a linked operation only in provider fields, preserving local metadata and never duplicating the Movement', async () => {
     const scenario = await setup()
     const rule = await scenario.createRule()

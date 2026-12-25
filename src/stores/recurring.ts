@@ -332,7 +332,7 @@ export const useRecurringStore = defineStore('recurring', () => {
     if (!pending) return false
     const fields = resolvePendingEdit(pending, edit)
     if (!fields) return false
-    const draft = { ...pending }
+    const draft = { ...pending, occurrenceDate: fields.occurrenceDate }
     applyPendingEdit(draft, fields, new Date().toISOString())
     const saved = await syncStore.runIntention(savePendingMovementWrite(draft), { accepted: false })
     if (!saved.accepted) {

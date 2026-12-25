@@ -5,6 +5,9 @@ import { useMovementsStore } from '../../../../src/stores/movements'
 import { useRecurringStore } from '../../../../src/stores/recurring'
 import { startRoundTrip, type RoundTrip } from './harness'
 import { runWithDb } from '../../../../src/db/database'
+import * as pendingMovements from '../../../../src/db/repositories/pending-movements'
+import * as rules from '../../../../src/db/repositories/recurring-rules'
+import type { State } from '../../../../src/scripts/types'
 import { seedRentPending } from './harness'
 import { materializeDueOccurrences } from '../../../../src/lib/server/recurring/occurrences'
 
@@ -386,6 +389,227 @@ describe('round trip: recurring rules and pending movements', () => {
       id: 'canonical-occurrence',
       status: 'confirmed',
       transactionId: 'dup-transaction',
+    })
+  })
+
+  describe('confirmar un pendiente con otra fecha', () => {
+    /** A confirmation's patch as earlier versions sent it, or an occurrence to create. */
+    const rentOn = (dueDate: string, extra: Record<string, unknown> = {}) => ({
+      accountId: 'cash-rent',
+      categoryId: useRecurringStore().rules[0].categoryId,
+      amount: 900,
+      currency: 'EUR',
+      dueDate,
+      type: 'expense',
+      description: 'Alquiler',
+      status: 'pending',
+      ...extra,
+    })
+    const occurrences = (state: State) =>
+      state.pendingMovements
+        .map((item) => [item.occurrenceDate, item.status])
+        .toSorted((left, right) => left[0].localeCompare(right[0]))
+    const movementDates = (state: State) => state.transactions.map((item) => item.date)
+
+    /** The rent rule with its 2026-02-01 occurrence open; the calendar is at `today`. */
+    async function openRent(today: string): Promise<RoundTrip> {
+      Object.assign(window, { __FINANCE_TODAY__: today })
+      return startRoundTrip(async (db, userId) => {
+        await seedRentPending(db, userId, 'cash-rent')
+        await runWithDb(
+          db,
+          rules.update(userId, 'rule-rent', {
+            lastExecutionDate: '2026-02-01',
+            nextRunDate: '2026-03-01',
+          }),
+        )
+      })
+    }
+
+    it('con la de otro abierto cumple el suyo, no el otro, y borrar el gasto lo reabre', async () => {
+      trip = await openRent('2026-03-02')
+      await useRecurringStore().refreshPending()
+      await trip.reload()
+
+      await useRecurringStore().confirmPending('pending-rent', { date: '2026-03-01' })
+      const confirmed = await trip.reload()
+      const rows = await runWithDb(trip.testDb.db, pendingMovements.listByUser(trip.userId))
+      expect(rows.map((row) => [row.dueDate, row.status]).toSorted()).toEqual([
+        ['2026-02-01', 'confirmed'],
+        ['2026-03-01', 'pending'],
+      ])
+      expect(movementDates(confirmed)).toEqual(['2026-03-01'])
+      expect(trip.syncStore.failedIntentCount).toBe(0)
+
+      expect(await useMovementsStore().deleteTransaction(confirmed.transactions[0].id)).toBe(true)
+      expect(occurrences(await trip.reload())).toEqual([
+        ['2026-02-01', 'pending'],
+        ['2026-03-01', 'pending'],
+      ])
+    })
+
+    it('con la del siguiente vencimiento, el siguiente aparece cuando llega', async () => {
+      trip = await openRent('2026-02-20')
+      await useRecurringStore().confirmPending('pending-rent', { date: '2026-03-01' })
+      await trip.reload()
+
+      Object.assign(window, { __FINANCE_TODAY__: '2026-03-01' })
+      await useRecurringStore().refreshPending()
+      expect(occurrences(await trip.reload())).toEqual([
+        ['2026-02-01', 'confirmed'],
+        ['2026-03-01', 'pending'],
+      ])
+    })
+
+    it.each(['sin tocarla', 'tras pulsar «Descartar»'])(
+      'una confirmación que ya se quedó atascada se completa sola al abrir la aplicación, %s',
+      async (state) => {
+        trip = await openRent('2026-03-02')
+        await useRecurringStore().refreshPending()
+        await trip.reload()
+        const held = trip.holdSync((commands) =>
+          (commands as Array<{ entityType?: string }>).some(
+            (command) => command.entityType === 'pendingMovement',
+          ),
+        )
+        await useRecurringStore().confirmPending('pending-rent', { date: '2026-03-01' })
+        void trip.syncStore.syncNow()
+        await held.entered
+        const [queued] = (await trip.pending()) as Array<{ command: { commandId: string } }>
+        trip.rejectSyncCommand(queued.command.commandId, 'Rechazada.')
+        held.release()
+        await vi.waitFor(() => expect(trip!.syncStore.failedIntentCount).toBe(1))
+        // What earlier versions left stored: the server's refusal, or the discard over it.
+        if (state === 'sin tocarla') {
+          const { intent } = (await trip.intents()).find(
+            (view) => view.intent.kind === 'pendingConfirmation',
+          )!
+          await trip.syncStore.failIntent(
+            intent.id,
+            'Ya existe una ocurrencia para esa regla y fecha.',
+          )
+        } else {
+          await useRecurringStore().discardConfirmation('pending-rent')
+        }
+
+        await trip.reboot()
+        const recovered = await trip.reload()
+        expect(trip.syncStore.failedIntentCount).toBe(0)
+        expect(occurrences(recovered)).toEqual([
+          ['2026-02-01', 'confirmed'],
+          ['2026-03-01', 'pending'],
+        ])
+        expect(movementDates(recovered)).toEqual(['2026-03-01'])
+        const row = await runWithDb(
+          trip.testDb.db,
+          pendingMovements.get(trip.userId, 'pending-rent'),
+        )
+        expect(row).toMatchObject({
+          status: 'confirmed',
+          transactionId: recovered.transactions[0].id,
+        })
+      },
+    )
+
+    it('desde un dispositivo sin actualizar, que manda su fecha como vencimiento, tampoco lo mueve', async () => {
+      trip = await openRent('2026-03-02')
+      await useRecurringStore().refreshPending()
+      await trip.reload()
+      const confirmation = rentOn('2026-03-01', {
+        status: 'confirmed',
+        transactionId: 'old-client-tx',
+      })
+      await trip.asOtherDevice([
+        {
+          commandId: 'old-client-movement',
+          action: 'create',
+          entityType: 'transaction',
+          data: {
+            id: 'old-client-tx',
+            accountId: 'cash-rent',
+            categoryId: confirmation.categoryId,
+            type: 'expense',
+            date: '2026-03-01',
+            description: 'Alquiler',
+            amount: 900,
+            currency: 'EUR',
+          },
+        },
+        {
+          commandId: 'old-client-confirmation',
+          action: 'update',
+          entityType: 'pendingMovement',
+          entityId: 'pending-rent',
+          baseVersion: 1,
+          patch: confirmation,
+        },
+      ])
+
+      expect(occurrences(await trip.reload())).toEqual([
+        ['2026-02-01', 'confirmed'],
+        ['2026-03-01', 'pending'],
+      ])
+    })
+
+    it('sin red, no toma por suyo el vencimiento de esa fecha que confirmó otro dispositivo', async () => {
+      trip = await openRent('2026-03-02')
+      const [february] = useRecurringStore().openPendingMovements
+      await useRecurringStore().confirmPending(february.id)
+      await useRecurringStore().refreshPending()
+      await trip.reload()
+      Object.assign(window, { __FINANCE_TODAY__: '2026-05-02' })
+      trip.setOffline(true)
+      await useRecurringStore().refreshPending()
+      const april = useRecurringStore().openPendingMovements.find(
+        (item) => item.occurrenceDate === '2026-04-01',
+      )!
+      await useRecurringStore().confirmPending(april.id, { date: '2026-05-01' })
+      await trip.reloadOffline()
+
+      await trip.asOtherDevice([
+        {
+          commandId: 'other-may-movement',
+          action: 'create',
+          entityType: 'transaction',
+          data: {
+            id: 'other-may-tx',
+            accountId: 'cash-rent',
+            categoryId: april.categoryId,
+            type: 'expense',
+            date: '2026-05-01',
+            description: 'Alquiler de mayo',
+            amount: 900,
+            currency: 'EUR',
+          },
+        },
+        {
+          commandId: 'other-may',
+          action: 'create',
+          entityType: 'pendingMovement',
+          data: rentOn('2026-05-01', {
+            id: 'other-may',
+            recurringRuleId: 'rule-rent',
+            status: 'confirmed',
+            transactionId: 'other-may-tx',
+          }),
+        },
+        {
+          commandId: 'other-april',
+          action: 'create',
+          entityType: 'pendingMovement',
+          data: rentOn('2026-04-01', { id: 'other-april', recurringRuleId: 'rule-rent' }),
+        },
+      ])
+      trip.setOffline(false)
+
+      const synced = await trip.reload()
+      expect(occurrences(synced)).toEqual([
+        ['2026-02-01', 'confirmed'],
+        ['2026-03-01', 'pending'],
+        ['2026-04-01', 'confirmed'],
+        ['2026-05-01', 'confirmed'],
+      ])
+      expect(movementDates(synced).toSorted()).toEqual(['2026-02-01', '2026-05-01', '2026-05-01'])
     })
   })
 })

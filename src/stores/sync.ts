@@ -700,14 +700,13 @@ export const useSyncStore = defineStore('sync', () => {
   function serverPendingMovementEffect(
     pendingId: string,
     ruleId: string,
-    dueDates: readonly string[],
+    dueDate: string,
   ): SyncEffect<DecodedPendingMovement | null> {
     return Effect.sync(() => {
       const rows = readModel?.pendingMovements ?? []
       const direct = rows.find((row) => row.id === pendingId)
       if (direct) return direct
-      const dates = new Set(dueDates.filter(Boolean))
-      return rows.find((row) => row.ruleId === ruleId && dates.has(row.occurrenceDate)) ?? null
+      return rows.find((row) => row.ruleId === ruleId && row.occurrenceDate === dueDate) ?? null
     })
   }
 

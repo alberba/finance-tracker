@@ -334,14 +334,16 @@ export function confirmFieldsFromPending(pending: PendingMovement): ResolvedPend
   }
 }
 
-/** Projects the accepted edit onto the pending row, keeping its own timestamps. */
+/**
+ * Projects the accepted edit onto the pending row, keeping its own timestamps. The date is the
+ * caller's: confirming with another one dates the movement, not the occurrence.
+ */
 export function applyPendingEdit(
   current: PendingMovement,
   fields: ResolvedPendingEdit,
   updatedAt: string,
 ): void {
   current.type = fields.type
-  current.occurrenceDate = fields.occurrenceDate
   if (fields.accountingMonth) current.accountingMonth = fields.accountingMonth
   else delete current.accountingMonth
   current.accountId = fields.accountId
