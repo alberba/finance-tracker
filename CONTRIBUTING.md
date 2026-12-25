@@ -69,19 +69,21 @@ bun run gate                   # dependencias, docs, lint, tipos y Vitest, en es
 bun run test:e2e:smoke          # recorridos críticos
 ```
 
-El CI de cada PR ejecuta lint, tipos (`astro check` + `vue-tsc`), `bun run test`, comprueba que las
-migraciones aplican limpias sobre una SQLite nueva y ejecuta `bun run build`. Vitest se reparte en dos
-jobs y los recorridos `@smoke` en tres (app, autenticación y sync), automáticamente y sin labels. Una PR que solo cambia
-ficheros `.md` ejecuta en su lugar `check:docs` y los tests de enlaces y rutas de la documentación;
-al mezclarla, el push a `main` pasa los checks de respaldo.
+El CI de cada PR es un job, **Checks**. Pasa lint, tipos (`astro check` + `vue-tsc`) y los tests de
+Vitest que el cambio puede romper (`scripts/test-affected.mjs`: los que lo importan, más los que leen
+ficheros; si cambia el lockfile, la configuración o una migración, todos). A la vez compila la app de
+producción, aplica las migraciones sobre una SQLite nueva y comprueba los recorridos `@smoke` de la app,
+de autenticación y de sync; si esa misma app ya pasó en la PR, no los repite. Una PR que solo cambia
+ficheros `.md` ejecuta `check:docs` y los tests de enlaces y rutas de la documentación; al mezclarla, el
+push a `main` pasa los checks de respaldo.
 Al empujar a `main`, un job breve busca el CI verde de la PR que produjo el merge y compara
 el árbol Git del push con el árbol que realmente se probó. Si coinciden, reutiliza la validación
-sin repetir checks. Si difieren, es un push directo o no se puede verificar la evidencia, ejecuta
-lint/tipos, Vitest y migraciones. El build de CI solo corre en PR y ejecuciones manuales:
+y solo pasa Vitest completo, porque la PR ejecutó una selección. Si difieren, es un push directo o no se puede verificar la evidencia, ejecuta
+lint/tipos y Vitest completo. El build de CI solo corre en PR:
 el despliegue construye la imagen Docker del commit mezclado. La evidencia caduca a los siete días;
 su ausencia siempre activa los checks de respaldo.
 La suite completa (Vitest, auth, funcional y sync) se ejecuta con `bun run test:all`.
-**Browser regression** comprueba las mismas capas en CI:
+**Browser regression** comprueba las mismas capas en CI, sin selección ni caché:
 se ejecuta los lunes a las 05:00 UTC o a mano sobre la rama elegida. No bloquea entregas ni dispara
 despliegues. Para una PR de riesgo, ejecútala manualmente antes de mezclar.
 

@@ -33,7 +33,7 @@ import { accountsOfKind } from '../lib/accounts'
 import { categoriesOfKind } from '../lib/categories'
 import type { Account, AccountKind, BudgetType, Category, State } from '../scripts/types'
 import { parseFloatSafe, round2, slug } from '../scripts/utils'
-import { confirmSaved } from './confirm-saved'
+import { confirmSaved, refuseDeleted } from './confirm-saved'
 import { useFinancialStateStore } from './financial-state'
 import { useSyncStore } from './sync'
 
@@ -282,7 +282,7 @@ export const useSettingsStore = defineStore('settings', () => {
   /** Saves the name and opening balance of an account's card at once. */
   async function saveEntity(id: string, name: string, openingBalance: number): Promise<boolean> {
     const account = liveAccount(id)
-    if (!account) return false
+    if (!account) return refuseDeleted()
     const trimmedName = usableName(account.kind, name, id)
     if (!trimmedName) {
       observeReportOutcome('settings', 'settings-rejected', ENTITY_SUBVIEW[account.kind])

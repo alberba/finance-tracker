@@ -62,7 +62,9 @@ describe('CI de una PR solo de documentación', () => {
   it('no sube el árbol validado, que el push a main tomaría por un CI completo', () => {
     const uploads = Object.values(jobs).filter((job) => job.includes('name: validated-tree'))
     expect(uploads).toHaveLength(1)
-    expect(uploads[0]).toMatch(/^ {4}needs: \[reuse, scope\]$/m)
-    expect(uploads[0]).toMatch(/^ {4}if: .*&& needs\.scope\.outputs\.docs_only != 'true'/m)
+    const upload = uploads[0]!
+      .split(/^(?= {6}- )/m)
+      .find((step) => step.includes('validated-tree\n'))
+    expect(upload).toMatch(/^ {8}if: .*&& steps\.scope\.outputs\.docs_only != 'true'/m)
   })
 })

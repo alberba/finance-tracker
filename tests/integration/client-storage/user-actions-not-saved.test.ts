@@ -534,3 +534,37 @@ it('lo que fall처 sigue sin darse por guardado aunque otra edici처n posterior s�
 
   expect(await Promise.all([later, repeated])).toEqual([true, false])
 })
+
+it.each<[string, () => Promise<boolean>]>([
+  [
+    'un movimiento',
+    () => {
+      const [movement] = useFinancialStateStore().transactions
+      return useMovementsStore().saveEdit('borrado', { ...movement, amount: '45' })
+    },
+  ],
+  ['una cuenta', () => useSettingsStore().saveEntity('borrado', 'Ahorros', 10)],
+  [
+    'un objetivo',
+    () =>
+      useGoalsStore().updateSavingGoal('borrado', {
+        name: 'Coche',
+        categoryId: 'coche',
+        targetAmount: 1000,
+      }),
+  ],
+  [
+    'una suscripci처n',
+    () => {
+      const [subscription] = useFinancialStateStore().subscriptions
+      return useMovementsStore().updateSubscription('borrado', subscription)
+    },
+  ],
+  [
+    'la pausa de una suscripci처n',
+    () => useMovementsStore().setSubscriptionActive('borrado', false),
+  ],
+])('guardar %s que se borr처 en otro dispositivo dice que ya no existe', async (_what, save) => {
+  expect(await save()).toBe(false)
+  expect(toasts).toEqual(['Ya no existe: se borr처 en otro dispositivo.'])
+})

@@ -6,8 +6,7 @@
 # Lánzalo en segundo plano (run_in_background) para no bloquear el turno.
 set -uo pipefail
 pr="${1:-}"
-# El --watch también termina si se corta la red o el límite de la API, o entre `scope` y los jobs que
-# dependen de él, cuando aún no hay checks pendientes. Verde exige uno de los dos checks finales de
+# El --watch también termina si se corta la red o el límite de la API, o cuando aún no hay checks pendientes. Verde exige «Checks», de
 # playwright.yml; mientras no lo haya, se reanuda.
 green=false
 for attempt in 1 2 3 4 5; do
@@ -18,7 +17,7 @@ for attempt in 1 2 3 4 5; do
   failed="$(jq -r '.[] | select(.bucket == "fail" or .bucket == "cancel") | "\(.name)\t\(.link)"' <<<"$checks")"
   [[ -n "$failed" ]] && break
   green="$(jq 'all(.[]; .bucket != "pending") and
-    any(.[]; .bucket == "pass" and (.name | startswith("Vitest tests") or . == "Documentation"))' <<<"$checks")"
+    any(.[]; .bucket == "pass" and .name == "Checks")' <<<"$checks")"
   [[ "$green" == true ]] && break
 done
 [[ -n "$checks" ]] || {

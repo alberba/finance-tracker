@@ -6,6 +6,7 @@ import { useToday } from '../../../composables/useToday'
 import { parseMoneyInput } from '../../../lib/number'
 import type { Subscription, SubscriptionFrequency } from '../../../scripts/types'
 import { categoryNameOf } from '../../../lib/categories'
+import { keepUntouched } from '../../../lib/changed-fields'
 import { todayISO } from '../../../scripts/utils'
 import { useFinancialStateStore } from '../../../stores/financial-state'
 import { useMovementsStore } from '../../../stores/movements'
@@ -133,20 +134,27 @@ function openNew(): void {
   panelOpen.value = true
 }
 
+/** The form a saved subscription fills. */
+function formOf(subscription: Subscription) {
+  return {
+    name: subscription.name,
+    amount: String(subscription.amount).replace('.', ','),
+    accountId: subscription.accountId,
+    categoryId: subscription.categoryId ?? '',
+    frequency: subscription.frequency,
+    nextChargeDate: subscription.nextChargeDate,
+  }
+}
+
 function startEdit(): void {
   const subscription = selected.value
   if (!subscription) return
-  form.name = subscription.name
-  form.amount = String(subscription.amount).replace('.', ',')
-  form.accountId = subscription.accountId
-  form.categoryId = subscription.categoryId ?? ''
-  form.frequency = subscription.frequency
-  form.nextChargeDate = subscription.nextChargeDate
+  Object.assign(form, formOf(subscription))
   mode.value = 'edit'
 }
 
-function amount(): number {
-  const value = parseMoneyInput(form.amount)
+function parsedAmount(text: string): number {
+  const value = parseMoneyInput(text)
   return Number.isFinite(value) ? value : 0
 }
 
@@ -162,7 +170,7 @@ async function submit(): Promise<void> {
   if (mode.value === 'new') {
     const added = await movementsStore.addSubscription({
       name: form.name,
-      amount: amount(),
+      amount: parsedAmount(form.amount),
       accountId: form.accountId,
       categoryId: form.categoryId || null,
       frequency: form.frequency,
@@ -173,13 +181,16 @@ async function submit(): Promise<void> {
   }
   const subscription = selected.value
   if (!subscription) return
+  const current = movementsStore.subscriptions.find((item) => item.id === subscription.id)
+  const { firstChargeDate: _onlyWhenNew, ...typed } = form
+  // The charge dates follow from the frequency, so they are kept together.
+  const edited = keepUntouched(typed, formOf(subscription), formOf(current ?? subscription), [
+    ['frequency', 'nextChargeDate'],
+  ])
   const updated = await movementsStore.updateSubscription(subscription.id, {
-    name: form.name,
-    amount: amount(),
-    accountId: form.accountId,
-    categoryId: form.categoryId || null,
-    frequency: form.frequency,
-    nextChargeDate: form.nextChargeDate,
+    ...edited,
+    amount: parsedAmount(edited.amount),
+    categoryId: edited.categoryId || null,
   })
   if (!updated) return
   refreshSelected(subscription.id)

@@ -47,8 +47,9 @@ mercado no exista en la SQLite local se omiten. Producción no se toca.
   sin la animación de entrada (`--help` para tema, anchos, alto y página completa). `--empty` entra con
   un usuario nuevo sin datos y `--click "<nombre>"`, repetible, pulsa un control antes de capturar (una
   hoja, un diálogo), también si el nombre accesible lleva un contador («Conexiones 2»). Si no hay
-  servidor lo arranca y lo para al acabar; para varias capturas seguidas, deja uno con
-  `bun run dev:worktree`. Para interacciones, `--step` repetible (`click:<nombre>`,
+  servidor, sirve la compilación del código actual, la misma que usan los E2E, y la para al acabar: la
+  primera captura tras un cambio compila y las siguientes la reutilizan. Pide todas las rutas en una
+  sola llamada. Para interacciones, `--step` repetible (`click:<nombre>`,
   `drag:x1,y1>x2,y2` o `wait:<ms>`) y `--video captures/x.webm` graba un WebM con el puntero visible.
 - `bun run db:query "<sql>"` consulta en solo lectura la SQLite local de este worktree (sin SQL, lista
   las tablas).

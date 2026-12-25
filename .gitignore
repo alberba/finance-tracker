@@ -21,6 +21,8 @@ package-lock.json
 /blob-report/
 /blob-report-sync/
 /playwright-report-sync*/
+/playwright-report-smoke*/
+/.smoke-passed
 /playwright/.cache/
 /playwright/.auth/
 backup.sql
