@@ -59,7 +59,7 @@ export const useDataStore = defineStore('data', () => {
   /** The JSON backup lives on the server and a restore replaces what is there. */
   const backsUpServerData = !isDemoMode()
 
-  function downloadServerBackup(backup: string): void {
+  function downloadBackup(backup: string): void {
     downloadBlob(backup, 'application/json', `finance-tracker-${todayISO()}.json`)
   }
 
@@ -71,16 +71,11 @@ export const useDataStore = defineStore('data', () => {
         showToast(`No se pudo exportar: ${result.error}`)
         return false
       }
-      downloadServerBackup(result.value)
+      downloadBackup(result.value)
       showToast('JSON exportado.')
       return true
     }
-    const state = financialStateStore.state
-    downloadBlob(
-      JSON.stringify(state, null, 2),
-      'application/json',
-      `finance-tracker-${state.year}.json`,
-    )
+    downloadBackup(JSON.stringify(financialStateStore.state, null, 2))
     showToast('JSON exportado.')
     return true
   }
@@ -193,7 +188,7 @@ export const useDataStore = defineStore('data', () => {
       showToast('No se pudo descargar la copia.')
       return null
     }
-    downloadServerBackup(backup.value)
+    downloadBackup(backup.value)
     return revision
   }
 
