@@ -7,6 +7,7 @@ import type { BudgetType } from '../../../scripts/types'
 import { useSettingsStore } from '../../../stores/settings'
 import NeonButton from '../../ui/NeonButton.vue'
 import { blockedDeletion, type PendingDeletion } from './deletion'
+import { useFormDraft } from './form-draft'
 import NeonCategoryAdd from './NeonCategoryAdd.vue'
 import NeonDeleteButton from './NeonDeleteButton.vue'
 import NeonSettingsField from './NeonSettingsField.vue'
@@ -42,11 +43,20 @@ type Field = InstanceType<typeof NeonSettingsField>
 // Only the unfolded row has it, so the list holds one at most.
 const renameField = useTemplateRef<Field[]>('renameField')
 
+const draft = useFormDraft(() =>
+  editing.value ? { name: newName.value, emoji: emoji.value } : null,
+)
+// The row that was being written comes back unfolded.
+const unfinished = props.tags.find((tag) => draft.has(tag.id))
+if (unfinished) edit(unfinished)
+
 function edit(tag: CategoryTagViewModel): void {
   editing.value = editing.value === tag.id ? null : tag.id
+  if (!editing.value) return
   opened = { name: tag.name, emoji: tag.emoji }
-  emoji.value = opened.emoji
-  newName.value = opened.name
+  const form = draft.open(tag.id, opened)
+  emoji.value = form.emoji
+  newName.value = form.name
 }
 
 async function move(tag: CategoryTagViewModel, direction: 'up' | 'down', event: MouseEvent) {

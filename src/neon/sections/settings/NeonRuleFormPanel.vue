@@ -10,6 +10,7 @@ import { useMovementsStore } from '../../../stores/movements'
 import { useRecurringStore } from '../../../stores/recurring'
 import NeonButton from '../../ui/NeonButton.vue'
 import NeonDetailPanel from '../../ui/NeonDetailPanel.vue'
+import { useFormDraft } from './form-draft'
 import { parseAmount } from './view-model'
 
 // «Nueva regla»: the income, expense or saving that repeats, and every date it
@@ -69,11 +70,13 @@ function settle(): void {
 // this one when the rule could not be saved after its new category.
 watch([() => form.type, () => form.accountId, categories, destinations], settle)
 
+const draft = useFormDraft(() => (open.value ? form : null))
+
 watch(
   open,
   (isOpen) => {
     if (!isOpen) return
-    Object.assign(form, {
+    const fresh: typeof form = {
       type: 'expense',
       description: '',
       categoryId: '',
@@ -83,7 +86,8 @@ watch(
       frequency: 'monthly',
       interval: '1',
       startDate: todayISO(),
-    })
+    }
+    Object.assign(form, draft.open('rule', fresh))
     settle()
   },
   { immediate: true },

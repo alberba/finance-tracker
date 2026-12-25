@@ -10,6 +10,7 @@ import NeonFieldError from '../../ui/NeonFieldError.vue'
 import { useFieldError } from '../../ui/field-error'
 import { useEntityActions, type EntityKind } from './entity-actions'
 import type { PendingDeletion } from './deletion'
+import { useFormDraft } from './form-draft'
 import { useTickerSuggestions } from './ticker-suggestions'
 import type { AssetRow } from './view-model'
 
@@ -51,6 +52,10 @@ const formOf = (row: { name: string; openingBalance: number }) => ({
   balance: formatMoney(row.openingBalance),
 })
 
+const draft = useFormDraft(() =>
+  open.value ? { name: name.value, balance: balance.value, symbol: symbol.value } : null,
+)
+
 // Mounted already open the first time, so it fills in from the start too.
 watch(
   open,
@@ -58,9 +63,13 @@ watch(
     if (!isOpen) return
     fieldError.clear()
     const saved = props.row ? formOf(props.row) : { name: '', balance: '' }
-    name.value = saved.name
-    balance.value = saved.balance
-    symbol.value = props.row?.ticker ?? ''
+    const form = draft.open(`${props.kind}-${props.row?.id ?? 'new'}`, {
+      ...saved,
+      symbol: props.row?.ticker ?? '',
+    })
+    name.value = form.name
+    balance.value = form.balance
+    symbol.value = form.symbol
   },
   { immediate: true },
 )
