@@ -33,6 +33,7 @@ const {
   showCategory,
   detail,
   formatMoney,
+  currency,
   screens,
 } = useMonthCover()
 const review = useReviewSession()
@@ -46,8 +47,8 @@ const closing = computed(() =>
   review.position.value && !review.applied.value && review.exceptions.value.length
     ? {
         kicker: `${review.monthName.value} cerrado`,
-        verdict: closeVerdict(review.categories.value, review.monthName.value),
-        line: suggestionLine(review.exceptions.value),
+        verdict: closeVerdict(review.categories.value, review.monthName.value, currency.value),
+        line: suggestionLine(review.exceptions.value, currency.value),
         skipsMonths: review.exceptions.value.some((category) => category.skipsMonths),
       }
     : null,
@@ -218,7 +219,7 @@ function dash(fill: number): string {
           class="text-text outline-accent gap-sibling py-item grid min-h-16 w-full grid-cols-[40px_minmax(0,1fr)_auto] items-center text-start focus-visible:outline-2 focus-visible:-outline-offset-2 motion-safe:transition-transform motion-safe:duration-140 motion-safe:active:scale-[0.99]"
           aria-haspopup="dialog"
           :aria-expanded="openCategory === category.categoryId"
-          :aria-label="categoryAria(category)"
+          :aria-label="categoryAria(category, currency)"
           :data-budget-category="category.category"
           @click="showCategory(category.categoryId)"
         >

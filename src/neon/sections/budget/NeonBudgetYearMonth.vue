@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 
+import { useMoneyFormatter } from '../../../composables/useMoneyFormatter'
 import type { Month } from '../../../lib/month'
 import type { BudgetType } from '../../../scripts/types'
 import NeonBudgetPlanEditor from './NeonBudgetPlanEditor.vue'
@@ -27,6 +28,7 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ plan: [categoryId: string] }>()
 
+const { currencySymbol } = useMoneyFormatter()
 const editing = ref<string | null>(null)
 
 async function save(categoryId: string, value: number): Promise<boolean> {
@@ -103,7 +105,7 @@ function toneClass(tone: 'gain' | 'loss' | null): string {
                 :aria-label="line.editLabel"
                 @click="editing = line.categoryId"
               >
-                de {{ whole(line.plan) }} €
+                de {{ whole(line.plan) }} {{ currencySymbol }}
               </button>
             </span>
             <span
@@ -121,7 +123,7 @@ function toneClass(tone: 'gain' | 'loss' | null): string {
             >
             <NeonBudgetYearBar :bar="list.total.bar" :excess="excessTone(type)" large />
             <span class="text-muted text-[15px] font-semibold"
-              >de {{ whole(list.total.plan) }} €</span
+              >de {{ whole(list.total.plan) }} {{ currencySymbol }}</span
             >
             <span
               class="text-right text-[15px] font-extrabold whitespace-nowrap"
