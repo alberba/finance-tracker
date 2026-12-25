@@ -73,6 +73,11 @@ export interface ConfigureIntegrationInput {
 export interface SyncIntegrationOptions {
   /** Re-query from the earliest incompatible record of this connection. */
   retryIncompatible?: boolean
+  /**
+   * Run by the server on its own: without news it only moves the attempt dates,
+   * so that a pass every few minutes does not fill the sync log and the audit.
+   */
+  automatic?: boolean
 }
 
 export interface SyncIntegrationResult {
@@ -143,21 +148,42 @@ function describeFailure(error: unknown): { status: 'failed' | 'attention'; erro
   return { status: 'failed', error: 'No se pudo completar la sincronización.' }
 }
 
+/** What an automatic run has done so far, to tell at the end whether it leaves a trace. */
+interface AutomaticRun {
+  credentialRead: boolean
+  /** Some record was created, updated or newly skipped. */
+  changed: boolean
+}
+
 function recordAttemptFailure(
   userId: string,
   connection: IntegrationConnectionRow,
   error: unknown,
+  automaticRun?: AutomaticRun,
 ): Effect.Effect<void, never, IntegrationServices> {
   const failure = describeFailure(error)
   const at = new Date().toISOString()
+  // A rejected key never repeats: the connection waits for another one.
+  const repeated =
+    failure.status === 'failed' &&
+    connection.lastAttemptStatus === 'failed' &&
+    connection.lastError === failure.error
+  const silent = automaticRun !== undefined && repeated && !automaticRun.changed
   return Effect.all([
     repository.recordConnectionFailure(userId, connection.id, { ...failure, at }),
-    repository.recordIntegrationAudit(userId, {
-      provider: connection.provider,
-      action: 'sync',
-      outcome: failure.status,
-      detail: { error: failure.error },
-    }),
+    ...(silent
+      ? []
+      : [
+          ...(automaticRun?.credentialRead
+            ? [auditCredentialRead(userId, connection.provider, { automatic: true })]
+            : []),
+          repository.recordIntegrationAudit(userId, {
+            provider: connection.provider,
+            action: 'sync',
+            outcome: failure.status,
+            detail: { error: failure.error, ...(automaticRun ? { automatic: true } : {}) },
+          }),
+        ]),
   ]).pipe(Effect.ignore)
 }
 
@@ -175,10 +201,25 @@ function auditConfigureFailure(
     .pipe(Effect.ignore)
 }
 
+function auditCredentialRead(
+  userId: string,
+  provider: string,
+  detail?: repository.IntegrationAuditDetail,
+): Effect.Effect<void, DatabaseError, Database> {
+  return repository.recordIntegrationAudit(userId, {
+    provider,
+    action: 'credential_read',
+    outcome: 'success',
+    ...(detail ? { detail } : {}),
+  })
+}
+
+/** An automatic run notes the read instead, and audits it only if the run leaves a trace. */
 function readCredential(
   userId: string,
   provider: string,
   env: DataEncryptionEnv,
+  automaticRun?: AutomaticRun,
 ): Effect.Effect<string, IntegrationStateError | DatabaseError | DataEncryptionError, Database> {
   return Effect.gen(function* () {
     const stored = yield* credentials.getByProvider(userId, provider, env)
@@ -187,11 +228,8 @@ function readCredential(
         new IntegrationStateError({ message: 'La conexión no tiene credenciales guardadas.' }),
       )
     }
-    yield* repository.recordIntegrationAudit(userId, {
-      provider,
-      action: 'credential_read',
-      outcome: 'success',
-    })
+    if (automaticRun) automaticRun.credentialRead = true
+    else yield* auditCredentialRead(userId, provider)
     return stored.secret
   })
 }
@@ -1023,6 +1061,9 @@ export function syncIntegration(
       )
     }
     const adapter = yield* resolveProviderAdapter(connection.provider)
+    const automaticRun: AutomaticRun | undefined = options.automatic
+      ? { credentialRead: false, changed: false }
+      : undefined
     const token = yield* acquireLease(userId, connection.id)
     return yield* Effect.gen(function* () {
       const active = yield* repository.getConnection(userId, connection.id)
@@ -1032,7 +1073,7 @@ export function syncIntegration(
         )
       }
       const settings = yield* adapter.parseSettings(active.settings)
-      const secret = yield* readCredential(userId, active.provider, env)
+      const secret = yield* readCredential(userId, active.provider, env, automaticRun)
       const parsedCredentials = yield* adapter.parseCredentials(secret)
       const now = Date.now()
       const start = adapter.initialFrom(settings, now)
@@ -1073,6 +1114,7 @@ export function syncIntegration(
           SYNC_RETRY,
         )
         countReconciliationResult(counts, applied)
+        if (automaticRun && applied.revision !== undefined) automaticRun.changed = true
       }
       const skipped = yield* resumable(
         repository.listSkippedProviderOperations(userId, active.id),
@@ -1099,16 +1141,26 @@ export function syncIntegration(
           new IntegrationLeaseError({ message: 'La reserva de la conexión ha caducado.' }),
         )
       }
+      if (automaticRun && !automaticRun.changed && status === active.lastAttemptStatus) {
+        return { status, counts }
+      }
       yield* resumable(publishConnection(userId, finished, false), SYNC_RETRY)
+      if (automaticRun) {
+        yield* auditCredentialRead(userId, active.provider, { automatic: true })
+      }
       yield* repository.recordIntegrationAudit(userId, {
         provider: active.provider,
         action: 'sync',
         outcome: status,
-        detail: { ...counts, retryIncompatible: Boolean(options.retryIncompatible) },
+        detail: {
+          ...counts,
+          retryIncompatible: Boolean(options.retryIncompatible),
+          ...(automaticRun ? { automatic: true } : {}),
+        },
       })
       return { status, counts }
     }).pipe(
-      Effect.tapError((error) => recordAttemptFailure(userId, connection, error)),
+      Effect.tapError((error) => recordAttemptFailure(userId, connection, error, automaticRun)),
       Effect.ensuring(releaseLease(userId, connection.id, token).pipe(Effect.ignore)),
     )
   })

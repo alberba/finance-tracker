@@ -6,11 +6,12 @@
  * import do, through this module.
  */
 
-import { and, eq, getTableColumns, isNull, lte, or, sql } from 'drizzle-orm'
+import { and, eq, getTableColumns, isNotNull, isNull, lte, or, sql } from 'drizzle-orm'
 import { lift } from '../database'
 import {
   integrationAuditEvents,
   integrationConnections,
+  integrationCredentials,
   integrationPreviews,
   marketInstruments,
   movementLinks,
@@ -102,6 +103,37 @@ async function getConnectionSql(
     .from(integrationConnections)
     .where(and(eq(integrationConnections.id, id), eq(integrationConnections.userId, userId)))
   return row ? toConnectionRow(row) : undefined
+}
+
+export type AutomaticSyncConnection = Pick<IntegrationConnectionRow, 'id' | 'userId' | 'provider'>
+
+/**
+ * Connections of every user that can sync unattended: first import complete,
+ * linked account, stored credential and no key waiting to be replaced.
+ */
+async function listAutomaticSyncConnectionsSql(db: Db): Promise<AutomaticSyncConnection[]> {
+  return db
+    .select({
+      id: integrationConnections.id,
+      userId: integrationConnections.userId,
+      provider: integrationConnections.provider,
+    })
+    .from(integrationConnections)
+    .innerJoin(
+      integrationCredentials,
+      and(
+        eq(integrationCredentials.userId, integrationConnections.userId),
+        eq(integrationCredentials.provider, integrationConnections.provider),
+      ),
+    )
+    .where(
+      and(
+        isNotNull(integrationConnections.lastSuccessAt),
+        isNotNull(integrationConnections.accountId),
+        eq(integrationConnections.needsAttention, false),
+      ),
+    )
+    .orderBy(integrationConnections.createdAt, integrationConnections.id)
 }
 
 async function createConnectionSql(
@@ -844,6 +876,7 @@ async function createMovementLinkSql(
 }
 
 export const listConnectionsByUser = lift(listConnectionsByUserSql)
+export const listAutomaticSyncConnections = lift(listAutomaticSyncConnectionsSql)
 export const getConnection = lift(getConnectionSql)
 export const createConnection = lift(createConnectionSql)
 export const updateConnection = lift(updateConnectionSql)
