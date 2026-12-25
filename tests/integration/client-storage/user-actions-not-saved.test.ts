@@ -551,6 +551,7 @@ it.each<[string, () => Promise<boolean>]>([
   ['el reparto del ahorro', () => useGoalsStore().setSavingGoalMonthlyAmounts({ g1: 50 })],
   ['una suscripción', editedSubscription],
   ['un mes de Patrimonio', closedMonth],
+  ['un movimiento', editedMovement],
   ['una cuenta', renamedAccount],
   ['el tipo de una cuenta', () => useSettingsStore().changeEntityKind('nomina', 'investment')],
 ])('repetir la edición de %s mientras se escribe no dice guardado si falla', async (_row, act) => {

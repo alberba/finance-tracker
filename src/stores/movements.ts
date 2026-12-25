@@ -1,4 +1,5 @@
 import { ALL_MONTHS, monthFromDate, type Month } from '../lib/month'
+import { Effect } from 'effect'
 import { defineStore } from 'pinia'
 
 import { computed, watch } from 'vue'
@@ -9,6 +10,7 @@ import { getOrderedCategoriesForType } from '../domain/transactions/categories'
 import { accountIndex } from '../lib/accounts'
 import { categoryById, categoryNameOf } from '../lib/categories'
 import { newId } from '../lib/client/ids'
+import { UnsavedRows } from '../lib/client/unsaved-rows'
 import {
   publishSubscriptionCreate,
   publishSubscriptionRemove,
@@ -205,8 +207,8 @@ export const useMovementsStore = defineStore('movements', () => {
     publication: ReturnType<typeof publishMovementCreate>,
   ): Promise<boolean> {
     const syncStore = useSyncStore()
-    return syncStore.queueShown('transactions', ids, () =>
-      syncStore.runIntention(publication, false),
+    return syncStore.queueShown('transactions', ids, (unsaved) =>
+      syncStore.runIntention(publication.pipe(Effect.provideService(UnsavedRows, unsaved)), false),
     )
   }
 
