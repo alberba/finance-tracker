@@ -1060,7 +1060,8 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
           if (destinationAccountId === undefined) return null
           const type = stringOr(row.type, '')
           const instrumentId = isTrade(type) ? yield* decodeBackupInstrumentId(row, refs) : null
-          if (isTrade(type) && !instrumentId) return null
+          // Old rows may lack either; the repository refuses them.
+          if (isTrade(type) && (!instrumentId || !destinationAccountId)) return null
           return {
             id: undefined,
             name: stringOr(row.name, ''),
@@ -1291,7 +1292,8 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
           const accountingMonth = asMonth(row.accountingMonth)
           const type = optionalString(row.type)
           const instrumentId = isTrade(type) ? yield* decodeBackupInstrumentId(row, refs) : null
-          if (isTrade(type) && !instrumentId) return null
+          // Old rows may lack either; the repository refuses them.
+          if (isTrade(type) && (!instrumentId || !destinationAccountId)) return null
           const status = typeof row.status === 'string' ? row.status : undefined
           const hasRuleRef =
             typeof row.recurringRuleId === 'string' && row.recurringRuleId.length > 0

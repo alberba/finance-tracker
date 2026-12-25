@@ -843,6 +843,45 @@ describe('GET /api/data/export + POST /api/data/import', () => {
     },
   )
 
+  it.each([
+    ['a la regla', 'recurring_rules', 'recurringRules'],
+    ['al pendiente', 'pending_movements', 'pendingMovements'],
+  ])(
+    'si %s de inversión le falta la cuenta destino, la copia se restaura sin esa fila y con el movimiento',
+    async (_, table, collection) => {
+      const { assertBackupRestorable } = await import('../../../../src/lib/server/data-backup')
+      await seedFullDataset(testDb.db, principal.userId)
+      // As migration 0004 left the ones from before the account was required.
+      testDb.sqlite.exec(
+        `UPDATE ${table} SET destination_account_id = NULL WHERE type = 'investment'`,
+      )
+      await assertBackupRestorable(testDb.db, principal.userId)
+      const { GET } = await import('../../../../src/pages/api/data/export')
+      const exportData = async () =>
+        (await (await GET({ locals: { principal } } as never)).json()) as Record<string, Row[]>
+      const before = await exportData()
+
+      const { POST } = await import('../../../../src/pages/api/data/import')
+      const url = new URL('https://example.test/api/data/import?mode=replace')
+      const response = await POST({
+        request: postJson(url.href, before),
+        locals: { principal },
+        url,
+      } as never)
+
+      expect((await response.json()).skipped).toEqual({ [collection]: 1 })
+      const after = await exportData()
+      expect(after.transactions).toHaveLength(before.transactions.length)
+      const purchase = after.transactions.find(({ description }) => description === 'Compra')!
+      // The fulfilled occurrence outlives its rule, still pointing at its movement.
+      expect(after.pendingMovements.filter(({ type }) => type === 'investment')).toMatchObject(
+        collection === 'recurringRules'
+          ? [{ recurringRuleId: null, transactionId: purchase.id }]
+          : [],
+      )
+    },
+  )
+
   it('un instrumento de la copia sin moneda entra en euros, no con una moneda vacía ilegible', async () => {
     const { POST } = await import('../../../../src/pages/api/data/import')
     const url = new URL('https://example.test/api/data/import')
