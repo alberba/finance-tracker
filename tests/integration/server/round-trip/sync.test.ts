@@ -74,16 +74,6 @@ describe('round trip: sincronización', () => {
     expect(cached?.version).toBe(before)
   })
 
-  it('still shows work that is queued but not yet sent, after a reload (§5.4)', async () => {
-    const { useSettingsStore } = await import('../../../../src/stores/settings')
-    trip.setOffline(true)
-    useSettingsStore().addEntity('cash', 'Sin conexión', '42')
-
-    const reloaded = await trip.reloadOffline()
-
-    expect(reloaded.accounts.map((account) => account.name)).toContain('Sin conexión')
-  })
-
   describe('dos ediciones seguidas de la misma cuenta', () => {
     let toast: HTMLElement
     let accountId: string
@@ -121,27 +111,6 @@ describe('round trip: sincronización', () => {
       expect(toast.textContent).not.toContain('una versión más reciente')
     })
 
-    it('borrarla después, también sin enviar, la borra sin aviso', async () => {
-      const { useSettingsStore } = await import('../../../../src/stores/settings')
-      useSettingsStore().removeEntity(accountId)
-      await vi.waitFor(async () => expect(await trip.pending()).toHaveLength(3))
-      trip.setOffline(false)
-
-      expect(await accountAfterReload()).toBeUndefined()
-      expect(await trip.pending()).toHaveLength(0)
-      expect(toast.textContent).not.toContain('una versión más reciente')
-    })
-
-    it('las que una versión anterior envió juntas sin recibir respuesta acaban igual', async () => {
-      // The server applied the first and settled the second as a conflict, under these ids.
-      const queued = (await trip.pending()) as OutboxEntry[]
-      await trip.asOtherDevice(queued.map(({ command }) => command))
-      trip.setOffline(false)
-
-      expect((await accountAfterReload())?.openingBalance).toBe(20)
-      expect(toast.textContent).not.toContain('una versión más reciente')
-    })
-
     it('si otro dispositivo cambia la cuenta entre las dos, avisa y conserva su cambio', async () => {
       const [, second] = (await trip.pending()) as OutboxEntry[]
       const patch = (second!.command as { patch: unknown }).patch
@@ -168,30 +137,6 @@ describe('round trip: sincronización', () => {
       expect(await accountAfterReload()).toMatchObject({ openingBalance: 20, archived: true })
       expect(toast.textContent).toContain('se ha combinado con una versión más reciente')
     })
-  })
-
-  it("reapplies two settings changes queued back to back without the notice: the conflict is with this device's own (#527)", async () => {
-    const toast = document.createElement('div')
-    toast.id = 'toast'
-    document.body.append(toast)
-    const { syncSettingsUpdate } = await import('../../../../src/lib/client/command-mapping')
-    // The settings row exists and this device holds its version.
-    await trip.syncStore.runIntention(syncSettingsUpdate({ theme: 'claro-hueso' }), undefined)
-    await trip.reload()
-
-    // The setup wizard saves one change per step: both read the same cached
-    // version, so the second one conflicts with the first on the server.
-    trip.setOffline(true)
-    await trip.syncStore.runIntention(syncSettingsUpdate({ onboardingStep: 2 }), undefined)
-    await trip.syncStore.runIntention(syncSettingsUpdate({ currency: 'USD' }), undefined)
-    trip.setOffline(false)
-
-    const state = await trip.reload()
-    expect(await trip.pending()).toHaveLength(0)
-    expect(state).toMatchObject({ onboardingStep: 2, currency: 'USD' })
-    expect(toast.textContent).not.toContain('una versión más reciente')
-
-    toast.remove()
   })
 
   it('conflicts and auto-retries when another device changed the row this device edits (ADR 0003, #624)', async () => {

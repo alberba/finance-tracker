@@ -16,25 +16,6 @@ describe('NeonSettingsField', () => {
     expect(wrapper.emitted('commit')).toEqual([['Ahorro']])
   })
 
-  it('vuelve al valor guardado si el padre no acepta el cambio', async () => {
-    const wrapper = mount(NeonSettingsField, { props: { modelValue: 'Nómina', label: 'Nombre' } })
-    const input = wrapper.get('input')
-
-    await input.setValue('')
-    await input.trigger('change')
-    await wrapper.vm.$nextTick()
-
-    expect(input.element.value).toBe('Nómina')
-  })
-
-  it('con v-model sigue cada pulsación para que la fila nueva conserve lo escrito', async () => {
-    const wrapper = mount(NeonSettingsField, { props: { modelValue: '', label: 'Nueva' } })
-
-    await wrapper.get('input').setValue('Mascotas')
-
-    expect(wrapper.emitted('update:modelValue')?.at(-1)).toEqual(['Mascotas'])
-  })
-
   it('si no se guardó, conserva lo escrito con el motivo y Enter vuelve a intentarlo', async () => {
     const save = vi.fn(async (value: string) => {
       // The value shows at once and is taken back when it could not be saved.

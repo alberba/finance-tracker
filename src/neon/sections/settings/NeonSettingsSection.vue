@@ -261,6 +261,7 @@ function confirmDeletion(): void {
       :title="shown?.title ?? ''"
       :confirm-label="shown?.confirmLabel"
       :uses="shown?.uses"
+      :safe="shown?.safe"
       @confirm="confirmDeletion"
     >
       {{ shown?.message }}

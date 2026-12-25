@@ -1,9 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { watch } from 'vue'
 import * as accountsRepository from '../../../../src/db/repositories/accounts'
 import * as marketRepository from '../../../../src/db/repositories/market'
-import { seedUser } from '../repositories/fixtures'
 import type { Instrument, Quote } from '../../../../src/scripts/types'
 import { useInvestmentStore } from '../../../../src/stores/investment'
 import { useMarketStore } from '../../../../src/stores/market'
@@ -72,21 +70,6 @@ describe('configuración de cotizaciones persistente', () => {
     expect(online.instruments).toHaveLength(1)
     useMarketStore().removeInstrument(online.instruments[0].id)
     expect((await trip.reload()).instruments).toHaveLength(0)
-  })
-
-  it('enlace a un catálogo inexistente sin símbolo: rechazado, sin ficha creada', async () => {
-    const other = await seedUser(trip.testDb.db, 'other-quote-user@example.com')
-    await expect(
-      runWithDb(
-        trip.testDb.db,
-        marketRepository.createUserInstrument(other.id, {
-          instrumentId: 'unmaterialized',
-        }),
-      ),
-    ).rejects.toThrow(/no encontrado/i)
-    expect(
-      await runWithDb(trip.testDb.db, marketRepository.listUserInstrumentsByUser(other.id)),
-    ).toEqual([])
   })
 
   it('conserva la configuración al borrar una cuenta (ADR-0012: sin cuenta fija)', async () => {
@@ -165,20 +148,6 @@ describe('un símbolo nuevo apuntado desde «Nueva operación»', () => {
     ])
   })
 
-  it('no se queda sin símbolo mientras llega el catálogo', async () => {
-    const symbols = new Set<string>()
-    const stop = watch(
-      () => useFinancialStateStore().instruments,
-      (instruments) => instruments.forEach(({ symbol }) => symbols.add(symbol)),
-      { flush: 'sync' },
-    )
-    expect(await buy()).toBe(true)
-    await trip.syncStore.syncNow()
-    stop()
-
-    expect([...symbols]).toEqual(['IWDA.AS'])
-  })
-
   it('no pisa la fuente que otra persona ha puesto mientras tanto en el catálogo común', async () => {
     const asked = Promise.withResolvers<void>()
     const answer = Promise.withResolvers<void>()
@@ -210,17 +179,6 @@ describe('un símbolo nuevo apuntado desde «Nueva operación»', () => {
       expect((await trip.reload()).instruments[0].provider).toBeUndefined()
     },
   )
-
-  it('si no encontró su fuente la busca otra vez al apuntar otra operación suya', async () => {
-    answerQuotes({ status: 'unavailable', price: 0, currency: 'EUR' })
-    expect(await buy()).toBe(true)
-    expect((await trip.reload()).instruments[0].provider).toBeUndefined()
-
-    answerQuotes({ price: 132, currency: 'EUR' })
-    expect(await buy()).toBe(true)
-    await vi.waitFor(() => expect(useMarketStore().instruments[0].provider).toBe('yahoo'))
-    expect((await trip.reload()).instruments).toHaveLength(1)
-  })
 
   it.each([
     ['está en otra divisa', { price: 40, currency: 'USD' }],

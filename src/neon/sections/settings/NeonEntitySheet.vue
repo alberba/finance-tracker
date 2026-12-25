@@ -9,7 +9,9 @@ import NeonDetailPanel from '../../ui/NeonDetailPanel.vue'
 import NeonFieldError from '../../ui/NeonFieldError.vue'
 import { useFieldError } from '../../ui/field-error'
 import { useEntityActions, type EntityKind } from './entity-actions'
+import type { PendingDeletion } from './deletion'
 import { useTickerSuggestions } from './ticker-suggestions'
+import type { AssetRow } from './view-model'
 
 // The panel of one account, asset or liability: name, starting balance and, for
 // an asset, the ticker it is quoted by. Without a row it creates one, in both
@@ -26,9 +28,12 @@ const props = defineProps<{
     instrumentId?: string | null
     quoted?: string
     symbol?: string
+    warning?: string
+    link?: AssetRow['link']
   } | null
 }>()
 const open = defineModel<boolean>('open', { required: true })
+const emit = defineEmits<{ ask: [linking: PendingDeletion] }>()
 
 const actions = useEntityActions(props.kind)
 const words = actions.words
@@ -67,6 +72,20 @@ const suggestions = useTickerSuggestions(() =>
     : [],
 )
 const suggestion = computed(() => (props.row?.symbol ? suggestions.value[props.row.symbol] : ''))
+
+// What the sheet shows is from before linking: it closes with it.
+function askLink(link: NonNullable<AssetRow['link']>): void {
+  const linking = actions.linking(link)
+  if (!linking) return
+  const { run } = linking
+  emit('ask', {
+    ...linking,
+    run: () => {
+      run?.()
+      open.value = false
+    },
+  })
+}
 
 const title = computed(() => (props.row ? words.edit : words.fresh))
 const withSymbol = computed(() => props.kind === 'investment')
@@ -151,6 +170,10 @@ const labelClass = 'text-muted grid min-w-0 gap-item text-meta font-bold'
           Usar {{ suggestion }}
         </button>
       </label>
+      <p v-if="row?.link" class="text-accent-text text-note gap-item flex items-center">
+        {{ row.warning }}
+        <NeonButton @click="askLink(row.link)">Vincular</NeonButton>
+      </p>
     </form>
 
     <template #footer>

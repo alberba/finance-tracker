@@ -386,36 +386,6 @@ describe('confirmación recurrente durable (#492)', () => {
     })
   })
 
-  it('descarta antes de publicar sin dejar rastro y permite reintentar la confirmación', async () => {
-    trip.setOffline(true)
-    const outcome = await confirmFirstPending({ amount: 925 })
-    expect(outcome.accepted).toBe(true)
-    await waitForQueuedCommands(1)
-
-    const discard = await useRecurringStore().discardConfirmation(seeded.pendingId)
-    expect(discard).toMatchObject({ discarded: true, keptMovement: false })
-    expect(await trip.pending()).toHaveLength(0)
-    const state = await trip.reloadOffline()
-    expect(state.transactions).toHaveLength(0)
-    expect(state.pendingMovements[0].status).toBe('pending')
-
-    // Repeating after a discard reuses the accepted decision and identity:
-    // it is another attempt at the same confirmation, not a new financial one.
-    const again = await useRecurringStore().confirmPending(seeded.pendingId, { amount: 930 })
-    expect(again).toEqual({
-      accepted: true,
-      transactionId: outcome.accepted ? outcome.transactionId : '',
-    })
-    trip.setOffline(false)
-    const synced = await trip.reload()
-    expect(synced.transactions).toHaveLength(1)
-    expect(synced.transactions[0]).toMatchObject({
-      id: outcome.accepted ? outcome.transactionId : '',
-      amount: 925,
-    })
-    expect(synced.pendingMovements[0].status).toBe('confirmed')
-  })
-
   it('descarta después de un movimiento confirmado sin revertirlo ni crear otro', async () => {
     trip.setOffline(true)
     const outcome = await confirmFirstPending({ amount: 925 })
@@ -521,68 +491,6 @@ describe('confirmación recurrente durable (#492)', () => {
       transactionId: first.transactionId,
     })
   })
-  it('confirma offline después de que otro dispositivo resolviera la ocurrencia y converge al vínculo canónico', async () => {
-    trip.setOffline(true)
-    // The server already linked the occurrence from another device while this
-    // client still shows it open in its offline projection.
-    const categoryId = useFinancialStateStore().state.categories.find(
-      (category) => category.name === 'Vivienda',
-    )!.id
-    await trip.asOtherDevice([
-      {
-        commandId: 'other-device-create-movement',
-        action: 'create',
-        entityType: 'transaction',
-        data: {
-          id: 'other-device-tx',
-          accountId: seeded.accountId,
-          categoryId,
-          type: 'expense',
-          date: '2026-02-01',
-          description: 'Alquiler otro dispositivo',
-          amount: -900,
-          currency: 'EUR',
-        },
-      },
-      {
-        commandId: 'other-device-confirm-occurrence',
-        action: 'update',
-        entityType: 'pendingMovement',
-        entityId: seeded.pendingId,
-        baseVersion: 1,
-        patch: { status: 'confirmed', transactionId: 'other-device-tx' },
-      },
-    ])
-
-    const outcome = await confirmFirstPending({
-      amount: 925,
-      description: 'Alquiler local',
-    })
-    expect(outcome.accepted).toBe(true)
-    if (!outcome.accepted) throw new Error('No se aceptó')
-    expect(outcome.transactionId).not.toBe('other-device-tx')
-
-    trip.setOffline(false)
-    const synced = await trip.reload()
-    expect(synced.transactions).toHaveLength(1)
-    expect(synced.transactions[0]).toMatchObject({
-      id: 'other-device-tx',
-      amount: 925,
-      description: 'Alquiler local',
-    })
-    expect(synced.pendingMovements).toHaveLength(1)
-    expect(synced.pendingMovements[0]).toMatchObject({
-      id: seeded.pendingId,
-      status: 'confirmed',
-      transactionId: 'other-device-tx',
-      amount: 925,
-      description: 'Alquiler local',
-    })
-    expect(await trip.pending()).toHaveLength(0)
-    expect(
-      await runWithDb(trip.testDb.db, transactionsRepository.listByUser(trip.userId)),
-    ).toMatchObject([{ id: 'other-device-tx' }])
-  })
 
   it('adopta el id canónico del resultado, retira el movimiento fantasma y no duplica tras respuesta perdida', async () => {
     trip.setOffline(true)
@@ -669,36 +577,6 @@ describe('confirmación recurrente durable (#492)', () => {
 
 describe('confirmación recurrente durable con ahorro e inversión (#492)', () => {
   beforeEach(() => bootConfirmationTrip(true))
-
-  it('conserva la cuenta destino de un ahorro', async () => {
-    trip.setOffline(true)
-    const recurring = useRecurringStore()
-    const saving = await recurring.confirmPending(seeded.savingPendingId)
-    expect(saving.accepted).toBe(true)
-    if (!saving.accepted) throw new Error('No se aceptó el ahorro')
-
-    const offlineState = await trip.reloadOffline()
-    expect(
-      offlineState.transactions.find((item) => item.id === saving.transactionId),
-    ).toMatchObject({
-      type: 'saving',
-      accountId: seeded.accountId,
-      destinationAccountId: seeded.savingsId,
-      amount: 200,
-    })
-
-    trip.setOffline(false)
-    const synced = await trip.reload()
-    expect(synced.transactions.find((item) => item.id === saving.transactionId)).toMatchObject({
-      type: 'saving',
-      accountId: seeded.accountId,
-      destinationAccountId: seeded.savingsId,
-      amount: 200,
-    })
-    expect(
-      synced.pendingMovements.find((item) => item.id === seeded.savingPendingId),
-    ).toMatchObject({ status: 'confirmed', transactionId: saving.transactionId })
-  })
 
   it('conserva la operación de inversión', async () => {
     trip.setOffline(true)

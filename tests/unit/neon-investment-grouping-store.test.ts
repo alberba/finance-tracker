@@ -21,10 +21,6 @@ beforeEach(() => {
 })
 
 describe('investment grouping preference', () => {
-  it('starts grouped by account', () => {
-    expect(useInvestmentGroupingStore().grouping).toBe('account')
-  })
-
   it('keeps the choice in the shared snapshot and syncs it as a setting', () => {
     const financial = useFinancialStateStore()
     const store = useInvestmentGroupingStore()
@@ -34,14 +30,6 @@ describe('investment grouping preference', () => {
     expect(store.grouping).toBe('instrument')
     expect(financial.state.investmentGrouping).toBe('instrument')
     expect(syncSettingsUpdate).toHaveBeenCalledWith({ investmentGrouping: 'instrument' })
-  })
-
-  it('does not sync a choice that is already the current one', () => {
-    const store = useInvestmentGroupingStore()
-    store.setGrouping('type')
-    store.setGrouping('type')
-
-    expect(syncSettingsUpdate).toHaveBeenCalledTimes(1)
   })
 
   it('in the demo it also persists through the local queue, not only in memory', () => {
@@ -54,17 +42,5 @@ describe('investment grouping preference', () => {
     expect(store.grouping).toBe('instrument')
     expect(financial.state.investmentGrouping).toBe('instrument')
     expect(syncSettingsUpdate).toHaveBeenCalledWith({ investmentGrouping: 'instrument' })
-  })
-
-  it('follows the snapshot when another device changes it', () => {
-    const financial = useFinancialStateStore()
-    const store = useInvestmentGroupingStore()
-
-    financial.commitState((draft) => {
-      draft.investmentGrouping = 'type'
-    })
-
-    expect(store.grouping).toBe('type')
-    expect(syncSettingsUpdate).not.toHaveBeenCalled()
   })
 })

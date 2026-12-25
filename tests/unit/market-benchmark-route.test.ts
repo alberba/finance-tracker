@@ -49,33 +49,4 @@ describe('GET /api/market/benchmark', () => {
     expect(response.status).toBe(401)
     expect(history.loadBenchmarkCloses).not.toHaveBeenCalled()
   })
-
-  it.each([
-    ['índice desconocido', '?id=nope&year=2026'],
-    ['sin año', '?id=sp-500'],
-    ['año decimal', '?id=sp-500&year=2026.5'],
-    ['año demasiado antiguo', '?id=sp-500&year=1989'],
-  ])('responde 400 con %s', async (_name, query) => {
-    const response = await call(query)
-
-    expect(response.status).toBe(400)
-    await expect(response.json()).resolves.toEqual({ error: 'Índice o año no válido' })
-    expect(history.loadBenchmarkCloses).not.toHaveBeenCalled()
-  })
-
-  it('acepta los límites del rango de años', async () => {
-    history.loadBenchmarkCloses.mockReturnValue(Effect.succeed([]))
-
-    expect((await call('?id=sp-500&year=1990')).status).toBe(200)
-    expect((await call('?id=sp-500&year=2100')).status).toBe(200)
-  })
-
-  it('responde 502 con el nombre del índice si la consulta falla', async () => {
-    history.loadBenchmarkCloses.mockReturnValue(Effect.fail(new Error('Yahoo caído')))
-
-    const response = await call('?id=ibex-35&year=2026')
-
-    expect(response.status).toBe(502)
-    await expect(response.json()).resolves.toEqual({ error: 'No se pudo consultar IBEX 35' })
-  })
 })

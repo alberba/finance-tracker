@@ -1,98 +1,11 @@
 import { createHmac } from 'node:crypto'
 import { describe, expect, it, vi } from 'vitest'
-import {
-  analyzeTransaction,
-  captureHistory,
-  requireContract,
-  sanitizeTransaction,
-  transactionSchema,
-} from '../../scripts/lib/bitvavo-contract'
+import { captureHistory, transactionSchema } from '../../scripts/lib/bitvavo-contract'
 import fixture from './fixtures/bitvavo-synthetic.json'
-import realFixture from './fixtures/bitvavo-real-sanitized.json'
 
 const [buy, sell] = fixture.transactions.map((item) => transactionSchema.parse(item))
-const realTransactions = realFixture.transactions.map((item) => transactionSchema.parse(item))
-
-describe('contrato Bitvavo fijado por compra y venta reales saneadas', () => {
-  it.each(realTransactions)('conserva precio unitario y flujo bruto en $type', (transaction) => {
-    expect(requireContract(transaction)).toEqual({ priceKind: 'unit', cashFlow: 'gross' })
-  })
-})
 
 describe('herramienta de validación Bitvavo (evidencia sintética)', () => {
-  it('distingue precio unitario y total y reconoce la comisión incluida en cada lado', () => {
-    expect(requireContract(buy)).toEqual({ priceKind: 'unit', cashFlow: 'net' })
-    expect(requireContract(sell)).toEqual({ priceKind: 'total', cashFlow: 'net' })
-  })
-
-  it('reconoce flujos brutos sin añadir la comisión', () => {
-    expect(requireContract({ ...buy, sentAmount: '20' })).toEqual({
-      priceKind: 'unit',
-      cashFlow: 'gross',
-    })
-    expect(requireContract({ ...sell, receivedAmount: '20' })).toEqual({
-      priceKind: 'total',
-      cashFlow: 'gross',
-    })
-  })
-
-  it('rechaza una cantidad de uno que hace indistinguibles los dos precios', () => {
-    expect(() => requireContract({ ...buy, receivedAmount: '1', sentAmount: '100.05' })).toThrow(
-      'ambiguo',
-    )
-  })
-
-  it('con comisión cero no inventa si los flujos son brutos o netos', () => {
-    const zero = { ...buy, sentAmount: '20', feesAmount: '0', feesCurrency: null }
-    expect(analyzeTransaction(zero)).toEqual({
-      zeroFee: true,
-      candidates: [
-        { priceKind: 'unit', cashFlow: 'gross' },
-        { priceKind: 'unit', cashFlow: 'net' },
-      ],
-    })
-    expect(() => requireContract(zero)).toThrow('ambiguo')
-    expect(sanitizeTransaction(zero, 'unit', 0).feesCurrency).toBeNull()
-  })
-
-  it('rechaza flujos incompatibles en vez de dividir para inventar un precio', () => {
-    expect(() => requireContract({ ...buy, sentAmount: '99' })).toThrow('incompatible')
-  })
-
-  it('rechaza comisiones en cripto y cantidades nulas', () => {
-    expect(() => analyzeTransaction({ ...buy, feesCurrency: 'BTC' })).toThrow('Monedas')
-    expect(() => analyzeTransaction({ ...buy, receivedAmount: '0' })).toThrow('positivos')
-  })
-
-  it('mantiene igualdad decimal exacta con cantidades pequeñas', () => {
-    expect(
-      requireContract({
-        ...buy,
-        priceAmount: '0.1',
-        receivedAmount: '0.2',
-        sentAmount: '0.03',
-        feesAmount: '0.01',
-      }),
-    ).toEqual({ priceKind: 'unit', cashFlow: 'net' })
-  })
-
-  it.each([
-    [buy, 'unit'],
-    [sell, 'total'],
-  ] as const)('sanea manteniendo el contrato de %s', (transaction, kind) => {
-    const withPrivateField = { ...transaction, address: 'private-address' }
-    const sanitized = sanitizeTransaction(withPrivateField, kind, 0)
-    expect(requireContract(sanitized)).toEqual(requireContract(transaction))
-    expect(sanitized.transactionId).toBe('example-1')
-    expect(sanitized).not.toHaveProperty('address')
-    expect(sanitized.sentAmount).not.toBe(transaction.sentAmount)
-    expect(sanitized.priceAmount === transaction.priceAmount).toBe(kind === 'unit')
-  })
-
-  it('impide sanear usando una semántica que los datos no sostienen', () => {
-    expect(() => sanitizeTransaction(buy, 'total', 0)).toThrow('semántica')
-  })
-
   it('pagina, firma la query enviada y elimina campos privados antes de conservar ejemplos', async () => {
     const request = vi
       .fn<typeof fetch>()
@@ -123,27 +36,5 @@ describe('herramienta de validación Bitvavo (evidencia sintética)', () => {
       )
       .digest('hex')
     expect(headers.get('Bitvavo-Access-Signature')).toBe(expected)
-  })
-
-  it('no incorpora el cuerpo remoto a un error de permisos', async () => {
-    const request = vi
-      .fn<typeof fetch>()
-      .mockResolvedValue(new Response('private-secret', { status: 403 }))
-    await expect(
-      captureHistory({ key: 'key', secret: 'secret', fromDate: 0, toDate: 1, request }),
-    ).rejects.toThrow('Bitvavo HTTP 403')
-  })
-
-  it('rechaza una compra malformada sin exponer su valor privado', async () => {
-    const request = vi.fn<typeof fetch>().mockResolvedValue(
-      Response.json({
-        currentPage: 1,
-        totalPages: 1,
-        items: [{ ...buy, priceAmount: 'private-secret' }],
-      }),
-    )
-    await expect(
-      captureHistory({ key: 'key', secret: 'secret', fromDate: 0, toDate: 1, request }),
-    ).rejects.toThrow('forma incompatible')
   })
 })

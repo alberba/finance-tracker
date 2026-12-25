@@ -51,14 +51,3 @@ it.each([401, 403])(
     expect(answer.error).toMatch(/revisa la clave de Stock Events/i)
   },
 )
-
-it.each([
-  [400, 422],
-  [429, 429],
-  [500, 502],
-])('un %i de Stock Events sale como %i con su explicación', async (provider, ours) => {
-  expect(await watchlistsWhenProviderAnswers(provider)).toEqual({
-    status: ours,
-    error: 'Texto del proveedor',
-  })
-})

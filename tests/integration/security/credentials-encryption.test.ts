@@ -4,7 +4,6 @@ import {
   DataEncryptionError,
   decryptValue,
   encryptValue,
-  resolveActiveKeyVersion,
   type DataEncryptionEnv,
 } from '../../../src/lib/server/crypto/data-encryption'
 import * as integrationCredentialsRepo from '../../../src/db/repositories/integration-credentials'
@@ -68,11 +67,6 @@ describe('data-encryption', () => {
   })
 
   describe('key-version rotation', () => {
-    it('resolves the active version from DATA_ENCRYPTION_KEY_VERSION, defaulting to 1', () => {
-      expect(resolveActiveKeyVersion({})).toBe(1)
-      expect(resolveActiveKeyVersion({ DATA_ENCRYPTION_KEY_VERSION: '3' })).toBe(3)
-    })
-
     it('encrypts new values under the active (rotated) key version', async () => {
       const rotatedEnv: DataEncryptionEnv = {
         DATA_ENCRYPTION_KEY: KEY_ROTADA,

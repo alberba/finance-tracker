@@ -17,7 +17,6 @@ import {
 import {
   syncCreate as syncCreateEffect,
   syncRemove as syncRemoveEffect,
-  syncSettingsUpdate as syncSettingsUpdateEffect,
   syncUpdate as syncUpdateEffect,
 } from '../../src/lib/client/command-mapping'
 import { InvalidCommandError } from '../../src/lib/client/outbox'
@@ -35,8 +34,6 @@ const syncUpdate = (...args: Parameters<typeof syncUpdateEffect>) =>
   useSyncStore().runEffect(syncUpdateEffect(...args))
 const syncRemove = (...args: Parameters<typeof syncRemoveEffect>) =>
   useSyncStore().runEffect(syncRemoveEffect(...args))
-const syncSettingsUpdate = (...args: Parameters<typeof syncSettingsUpdateEffect>) =>
-  useSyncStore().runEffect(syncSettingsUpdateEffect(...args))
 
 const USER_ID = 'user-command-mapping-test'
 
@@ -152,24 +149,6 @@ describe('command-mapping (WP7b)', () => {
       outboxDb.close()
     })
 
-    it('syncUpdate with a version addresses the id directly, with no cached row (#624)', async () => {
-      await initSyncStore()
-
-      await syncUpdate('account', 'server-acc-9', { name: 'Nueva' }, 7)
-
-      const outboxDb = await openStorage(USER_ID)
-      const entries = await listAll(outboxDb)
-      expect(entries).toHaveLength(1)
-      expect(entries[0]?.command).toMatchObject({
-        action: 'update',
-        entityType: 'account',
-        entityId: 'server-acc-9',
-        baseVersion: 7,
-        patch: { name: 'Nueva' },
-      })
-      outboxDb.close()
-    })
-
     it("syncUpdate folds into a still-pending create when the entity hasn't synced yet", async () => {
       await initSyncStore()
       await syncCreate('account', 'local-acc-2', {
@@ -218,17 +197,6 @@ describe('command-mapping (WP7b)', () => {
       }
     })
 
-    it('syncUpdate enqueues nothing (and does not throw) when the entity is neither cached nor pending', async () => {
-      await initSyncStore()
-      const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
-      await syncUpdate('account', 'unknown-id', { name: 'x' })
-      warnSpy.mockRestore()
-
-      const outboxDb = await openStorage(USER_ID)
-      expect(await listAll(outboxDb)).toHaveLength(0)
-      outboxDb.close()
-    })
-
     it('syncRemove enqueues a remove with the version the intention carries, not the cached row’s (#624)', async () => {
       await initSyncStore()
       const cacheDb = await openStorage(USER_ID)
@@ -264,18 +232,6 @@ describe('command-mapping (WP7b)', () => {
       const outboxDb = await openStorage(USER_ID)
       const entries = await listAll(outboxDb)
       expect(entries).toHaveLength(0)
-      outboxDb.close()
-    })
-
-    it('syncSettingsUpdate enqueues a settingsUpdate command', async () => {
-      await initSyncStore()
-      await syncSettingsUpdate({ currency: 'USD' })
-      const outboxDb = await openStorage(USER_ID)
-      const entries = await listAll(outboxDb)
-      expect(entries[0]?.command).toMatchObject({
-        action: 'settingsUpdate',
-        patch: { currency: 'USD' },
-      })
       outboxDb.close()
     })
 

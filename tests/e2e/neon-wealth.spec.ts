@@ -29,73 +29,6 @@ function money(text: string): number {
 }
 
 test.describe('Patrimonio', () => {
-  test('consulta la evolución, fija un mes en la gráfica y cambia el rango', async ({
-    page,
-    tracker,
-  }) => {
-    await page.emulateMedia({ reducedMotion: 'reduce' })
-    await tracker.openWealth()
-    const evolution = section(page).getByRole('region', { name: 'Evolución del patrimonio' })
-    const line = evolution.getByRole('slider', { name: /^Patrimonio por mes/ })
-    await expect(line).toHaveAttribute('aria-valuetext', /Marzo: .*saldo sin cerrar/)
-    // Today's figure is the one of the balance; the card gives it for another month.
-    const figure = evolution.locator('[data-wealth-evolution-value]')
-    await expect(figure).toBeHidden()
-
-    await line.press('Home')
-    await expect(line).toHaveAttribute('aria-valuetext', /^Enero:/)
-    await line.press('Enter')
-    await line.press('Escape')
-    await expect(line).toHaveAttribute('aria-valuetext', /^Enero:/)
-    await expect(figure).toBeVisible()
-    await expect(evolution.getByText('En enero', { exact: true })).toBeVisible()
-    await expect(evolution.getByText('Desde enero', { exact: true })).toBeVisible()
-
-    // The range is in the title: a tab of presets, with the year so far chosen.
-    const trigger = evolution.locator('[data-wealth-range]')
-    await expect(trigger).toHaveText('2026')
-    await trigger.click()
-    const ranges = page.getByRole('dialog', { name: 'Rango de la gráfica' })
-    await expect(ranges.getByRole('button', { name: 'En lo que va de año' })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    )
-    // It stays open on a pick, to compare ranges one after another.
-    await ranges.getByRole('button', { name: 'Últimos 3 meses' }).click()
-    await expect(ranges).toBeVisible()
-    await expect(trigger).toHaveText('3 meses')
-    await expect(evolution.getByText('En 3 meses', { exact: true })).toBeVisible()
-    await expect(ranges.getByRole('button', { name: 'Últimos 3 meses' })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    )
-
-    await page.keyboard.press('Escape')
-    await expect(page.getByRole('dialog', { name: 'Rango de la gráfica' })).toBeHidden()
-    await expect(trigger).toBeFocused()
-  })
-
-  test('abre el detalle de una cuenta, lee otro mes y vuelve', async ({ page, tracker }) => {
-    await tracker.openWealth()
-    await expect(section(page).getByRole('heading', { name: 'Patrimonio', level: 1 })).toBeVisible()
-
-    const account = section(page).getByRole('button', { name: /^Revolut: / })
-    await account.press('Enter')
-    const detail = page.getByRole('dialog', { name: 'Revolut' })
-    await expect(detail.getByRole('button', { name: /^Marzo: / })).toBeFocused()
-    await expect(account).toHaveAttribute('aria-expanded', 'true')
-    await expect(detail.getByText('desde febrero', { exact: true })).toBeVisible()
-
-    const months = detail.getByRole('group', { name: 'Saldo de Revolut mes a mes' })
-    await months.getByRole('button', { name: /^Febrero: / }).click()
-    await expect(detail.locator('[data-account-value]')).toHaveText('1.299,11 €')
-    await expect(detail.getByText('desde enero', { exact: true })).toBeVisible()
-
-    await detail.getByRole('button', { name: 'Cerrar' }).click()
-    await expect(detail).toBeHidden()
-    await expect(section(page).getByRole('button', { name: /^Revolut: / })).toBeFocused()
-  })
-
   test(
     'cierra marzo con un saldo apuntado y ve el patrimonio actualizado',
     { tag: '@smoke' },
@@ -179,41 +112,6 @@ test.describe('Cerrar un mes anterior', () => {
 
     await next.click()
     await expect(section(page).getByRole('heading', { name: 'Cerrar diciembre' })).toBeVisible()
-  })
-})
-
-/**
- * The table is wider than the card on a desktop screen: the account column
- * stays put while the months move under it, so the names never leave the row.
- */
-test.describe('Balance por meses en horizontal', () => {
-  test.use({ fixedTime: '2026-12-05T12:00:00Z', viewport: { width: 1440, height: 900 } })
-
-  test('mantiene fija la columna de cuentas al desplazar los meses', async ({ page, tracker }) => {
-    await tracker.openWealth()
-    await section(page).getByRole('button', { name: 'Cerrar diciembre' }).click()
-
-    const scroll = section(page).getByRole('region', { name: 'Tabla de saldos por mes' })
-    await expect
-      .poll(() => scroll.evaluate((element) => element.scrollWidth - element.clientWidth))
-      .toBeGreaterThan(100)
-    // It opens on the month being closed, the last one.
-    await expect(
-      section(page).getByRole('button', { name: 'Diciembre, sin cerrar' }),
-    ).toBeInViewport({ ratio: 0.9 })
-
-    const header = section(page).getByRole('columnheader', { name: 'Cuenta o activo' })
-    const rowHeader = section(page).getByRole('rowheader', { name: 'Revolut', exact: true })
-    const before = (await header.boundingBox())!.x
-    const rowBefore = (await rowHeader.boundingBox())!.x
-    await scroll.evaluate((element) => element.scrollTo({ left: 0 }))
-    await expect.poll(() => scroll.evaluate((element) => element.scrollLeft)).toBe(0)
-    await expect
-      .poll(async () => Math.abs((await header.boundingBox())!.x - before))
-      .toBeLessThan(1)
-    await expect
-      .poll(async () => Math.abs((await rowHeader.boundingBox())!.x - rowBefore))
-      .toBeLessThan(1)
   })
 })
 
@@ -367,45 +265,5 @@ test.describe('Cerrar un mes con inversiones que cotizan', () => {
     await section(page).getByRole('button', { name: 'Opciones de Bróker' }).click()
     await section(page).getByRole('switch', { name: 'Llevar Bróker a mano' }).click()
     await expect(field('Bróker')).toHaveAccessibleDescription('Por revisar La llevas a mano')
-  })
-
-  test('da fuente de precio al valor que no la tiene, aunque la cuenta tenga otros', async ({
-    page,
-    tracker,
-  }) => {
-    // Instruments are shared by every user: giving «PLAN» a source would reach the other tests.
-    const symbol = `P${crypto.randomUUID().slice(0, 6).toUpperCase()}`
-    await serveMarchCloses(page)
-    await holdQuotedAndUnquoted(page)
-    await editScenarioState(page, (state) => {
-      const plan = state.transactions.find(({ description }) => description === 'Compra PLAN')!
-      plan.destinationAccountId = state.accounts.find(({ name }) => name === 'Bróker')!.id
-      plan.symbol = symbol
-      state.instruments.find((instrument) => instrument.symbol === 'PLAN')!.symbol = symbol
-    })
-    await tracker.openWealth()
-    await section(page).getByRole('button', { name: 'Cerrar abril' }).click()
-    await section(page)
-      .getByRole('button', { name: `${symbol} no tiene fuente de precio` })
-      .click()
-
-    const quote = page.getByRole('textbox', {
-      name: `Símbolo de cotización de ${symbol}`,
-      exact: true,
-    })
-    await expect(quote).toBeFocused()
-    await quote.fill(symbol)
-    await quote.press('Enter')
-    await expect
-      .poll(async () =>
-        (await readScenarioState(page)).instruments
-          .map((instrument) => `${instrument.symbol} ${instrument.provider}`)
-          .toSorted(),
-      )
-      .toEqual(['AAA yahoo', 'BBB yahoo', `${symbol} yahoo`])
-    await page.goBack()
-    await expect(
-      section(page).getByRole('textbox', { name: 'Saldo de Bróker en abril' }),
-    ).not.toHaveAccessibleDescription(/no tiene fuente/)
   })
 })

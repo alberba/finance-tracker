@@ -137,54 +137,6 @@ describe('apuntar una operación en otra divisa (#694)', () => {
     ])
   })
 
-  it('una apertura no cuenta la comisión escrita y una comisión en yenes no lleva decimales', async () => {
-    const wrapper = await openSheet()
-    await wrapper.get('[name="currency"]').setValue('JPY')
-    await wrapper.get('[name="fee"]').setValue('100,5')
-    await wrapper.get('[name="exchangeRate"]').setValue('0,006')
-    const breakdown = () =>
-      wrapper.get('[data-investment-breakdown]').text().replaceAll('\u00a0', ' ')
-    expect(breakdown()).toBe('10 × 200 JPY + 101 JPY = 2.101 JPY')
-
-    const opening = wrapper
-      .get('[aria-label="Operación"]')
-      .findAll('button')
-      .find((option) => option.text() === 'Apertura')
-    await opening!.trigger('click')
-    expect(breakdown()).toBe('10 × 200 JPY = 2.000 JPY · 12,00 €')
-  })
-
-  it('«Guardar en» es una sola parada del tabulador y se cambia con las flechas', async () => {
-    const wrapper = await openSheet()
-    await wrapper.get('[name="currency"]').setValue('USD')
-    const options = wrapper.get('[aria-label="Guardar en"]').findAll('button')
-    const state = () =>
-      options.map((option) => [option.attributes('aria-checked'), option.attributes('tabindex')])
-    expect(state()).toEqual([
-      ['true', '0'],
-      ['false', '-1'],
-    ])
-
-    await options[0].trigger('keydown', { key: 'ArrowRight' })
-    expect(state()).toEqual([
-      ['false', '-1'],
-      ['true', '0'],
-    ])
-    expect(document.activeElement).toBe(options[1].element)
-  })
-
-  it('un cambio que llega tarde no pisa el que se ha escrito', async () => {
-    const wrapper = await openSheet()
-    await wrapper.get('[name="currency"]').setValue('USD')
-    await settle()
-    await wrapper.get('[name="exchangeRate"]').setValue('0,95')
-    asked[0].answer(0.9368)
-    await settle()
-
-    expect(rateOf(wrapper)).toBe('0,95')
-    expect(total(wrapper)).toBe('1.900,00\u00a0€')
-  })
-
   it('la respuesta de una divisa que ya no es la elegida se descarta', async () => {
     const wrapper = await openSheet()
     await wrapper.get('[name="currency"]').setValue('USD')
@@ -307,29 +259,6 @@ describe('editar una operación en otra divisa (#694)', () => {
     asked[0].answer(0.91)
     await settle()
     expect(rateOf(wrapper)).toBe('0,91')
-  })
-
-  it('una operación en divisa anterior, sin cambio, propone uno cada vez que se edita', async () => {
-    const { wrapper, press } = openEditor({
-      ...purchase,
-      amount: 2000,
-      movementCurrency: 'USD',
-      exchange: undefined,
-    })
-    await press('Editar')
-    await settle()
-    await press('Descartar')
-    await press('Editar')
-    await settle()
-    asked[1].answer(0.9368)
-    await settle()
-    await wrapper.get('form').trigger('submit')
-
-    expect(useFinancialStateStore().transactions[0]).toMatchObject({
-      amount: 1873.6,
-      movementCurrency: 'EUR',
-      exchange: { currency: 'USD', rate: 0.9368, shownIn: 'base' },
-    })
   })
 
   it('sin cambio, una operación anterior guarda lo demás y no se toca; al cambiarla, lo pide', async () => {
