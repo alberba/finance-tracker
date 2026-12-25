@@ -11,6 +11,7 @@ const asset = (symbol: string) => ({
   openingBalance: 0,
   detail: '',
   warning: '',
+  link: null,
   ticker: '',
   instrumentId: null,
   quoted: symbol,
