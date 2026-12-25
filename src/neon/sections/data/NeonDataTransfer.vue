@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { storeToRefs } from 'pinia'
-import { computed, ref, useTemplateRef } from 'vue'
+import { computed, nextTick, ref, useTemplateRef } from 'vue'
 
+import { recoverFocus } from '../../../lib/client/focus'
 import { lastReportOutcome, observeReportOutcome } from '../../../lib/client/report-observations'
 import { useScreenDiagnostic } from '../../reports/use-report-diagnostic'
 import { canSyncNow } from '../../../lib/sync-status'
@@ -29,6 +30,8 @@ const backsUpServerData = dataStore.backsUpServerData
 const { pendingCount, syncStatus, connection } = storeToRefs(syncStore)
 
 const fileInput = useTemplateRef<HTMLInputElement>('fileInput')
+const rowList = useTemplateRef<HTMLElement>('rowList')
+const importFlow = useTemplateRef<InstanceType<typeof NeonDataImportFlow>>('importFlow')
 
 const importOpen = ref(false)
 const origin = ref<ImportOrigin | null>(null)
@@ -51,13 +54,21 @@ useScreenDiagnostic('data', () => ({
 }))
 
 function toggleImport(): void {
-  if (importOpen.value) closeImport()
+  if (importOpen.value) void closeImport()
   else importOpen.value = true
 }
 
-function closeImport(): void {
+async function closeImport(): Promise<void> {
   importOpen.value = false
   reset()
+  await nextTick()
+  recoverFocus(rowList.value?.querySelector<HTMLElement>('[data-import-toggle]'))
+}
+
+async function chooseOrigin(): Promise<void> {
+  reset()
+  await nextTick()
+  recoverFocus(importFlow.value?.$el.querySelector('[data-origin]'))
 }
 
 function reset(): void {
@@ -158,7 +169,7 @@ function syncNow(): void {
     title-id="data-transfer-title"
     class="motion-safe:animate-rise motion-safe:[animation-delay:70ms]"
   >
-    <ul class="flex list-none flex-col">
+    <ul ref="rowList" class="flex list-none flex-col">
       <li v-for="row in rows" :key="row.id" class="border-line border-t last:border-b">
         <button
           :id="row.id"
@@ -223,6 +234,7 @@ function syncNow(): void {
 
     <NeonDataImportFlow
       v-if="importOpen"
+      ref="importFlow"
       :step="step"
       :origin="origin"
       :server-import="backsUpServerData"
@@ -234,11 +246,11 @@ function syncNow(): void {
       :done="done"
       @close="closeImport"
       @pick="pick"
-      @back="reset"
+      @back="chooseOrigin"
       @choose-file="fileInput?.click()"
       @confirm-json="confirmJson"
       @sync="syncNow"
-      @reset="reset"
+      @reset="chooseOrigin"
       @provider-done="onProviderDone"
     />
   </NeonCard>

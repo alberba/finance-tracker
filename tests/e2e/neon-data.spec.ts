@@ -271,6 +271,40 @@ test.describe('Datos', () => {
     })
   }
 
+  test('con teclado, sincronizar y salir del flujo de importar no pierden el foco', async ({
+    page,
+    tracker,
+  }) => {
+    await tracker.goto()
+    await tracker.openData()
+    let answer = () => {}
+    const held = new Promise<void>((resolve) => (answer = resolve))
+    await page.route('**/api/changes?*', async (route) => {
+      await held
+      await route.continue()
+    })
+    const sync = section(page).locator('[data-data-sync]').getByRole('button')
+    await sync.press('Enter')
+    await expect(sync).toHaveAccessibleName('Sincronizando…')
+    await expect(sync).toBeFocused()
+    answer()
+    await expect(sync).toHaveAccessibleName('Sincronizar ahora')
+
+    const toggle = section(page).locator('[data-import-toggle]')
+    await toggle.press('Enter')
+    await section(page)
+      .locator('#import-json')
+      .setInputFiles({
+        name: 'copia.json',
+        mimeType: 'application/json',
+        buffer: Buffer.from('{}'),
+      })
+    await section(page).getByRole('button', { name: 'Cambiar origen' }).press('Enter')
+    await expect(section(page).locator('[data-origin]').first()).toBeFocused()
+    await section(page).getByRole('button', { name: 'Cerrar' }).press('Enter')
+    await expect(toggle).toBeFocused()
+  })
+
   test('muestra lo que espera en la cola sin conexión y lo envía al sincronizar', async ({
     page,
     context,
