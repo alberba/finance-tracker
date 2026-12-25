@@ -3,15 +3,16 @@ import { computed, reactive, ref, watch } from 'vue'
 
 import { useMoneyFormatter } from '../../../composables/useMoneyFormatter'
 import { categoryNamed } from '../../../lib/categories'
-import { formatNumber, formatWholeMoney } from '../../../lib/format'
+import { formatWholeMoney } from '../../../lib/format'
 import { keepUntouched } from '../../../lib/changed-fields'
 import { roundMoney } from '../../../lib/money'
-import { parseMoneyInput, round2 } from '../../../lib/number'
+import { parseMoneyInput } from '../../../lib/number'
 
 import type { Category, Goal } from '../../../scripts/types'
 import NeonButton from '../../ui/NeonButton.vue'
 import NeonDetailPanel from '../../ui/NeonDetailPanel.vue'
 import {
+  amountText,
   MAX_MONTHLY,
   MAX_TARGET,
   monthLabel,
@@ -55,16 +56,12 @@ const DEFAULT_MONTHS = 18
 const form = reactive({ name: '', amount: '', monthly: '', due: 0, categoryId: NEW_CATEGORY })
 const categoryOpen = ref(false)
 
-function moneyText(value: number): string {
-  return formatNumber(round2(value), Number.isInteger(value) ? 0 : 2)
-}
-
 /** The form a saved goal fills. */
 function formOf(goal: GoalPlan) {
   return {
     name: goal.name,
-    amount: moneyText(goal.target),
-    monthly: moneyText(goal.monthly),
+    amount: amountText(goal.target),
+    monthly: amountText(goal.monthly),
     due: goal.due ?? props.now + DEFAULT_MONTHS,
     categoryId: goal.categoryId ?? NEW_CATEGORY,
   }

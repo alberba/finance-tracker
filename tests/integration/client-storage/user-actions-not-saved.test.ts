@@ -11,6 +11,7 @@ import { useFinancialStateStore } from '../../../src/stores/financial-state'
 import { useGoalsStore } from '../../../src/stores/goals'
 import { useInvestmentStore } from '../../../src/stores/investment'
 import { useMovementsStore } from '../../../src/stores/movements'
+import { useRecurringStore } from '../../../src/stores/recurring'
 import { useSettingsStore } from '../../../src/stores/settings'
 import { useStockEventsStore } from '../../../src/stores/stockevents'
 import { useSyncStore } from '../../../src/stores/sync'
@@ -180,6 +181,7 @@ const movement = {
   amount: 12,
 }
 const MOVEMENT = 'No se pudo guardar el movimiento. Inténtalo de nuevo.'
+const NOT_ON_DEVICE = 'No se pudo guardar la vinculación en este dispositivo.'
 const select = (ids: string[]) => (useUiStore().ui.txSelectedIds = ids)
 
 const buyNewSymbol = () =>
@@ -709,4 +711,106 @@ it.each<[string, () => Promise<boolean>]>([
 ])('guardar %s que se borró en otro dispositivo dice que ya no existe', async (_what, save) => {
   expect(await save()).toBe(false)
   expect(toasts).toEqual(['Ya no existe: se borró en otro dispositivo.'])
+})
+
+it.each<[string, Date, () => Promise<unknown>]>([
+  ['al abrir', new Date(2026, 2, 20), () => useRecurringStore().refreshPending()],
+  ['al cambiar de día', new Date(2026, 3, 16), () => useSyncStore().syncNow()],
+])(
+  'el vencimiento de una regla que no se pudo guardar %s se crea una vez en la siguiente pasada',
+  async (_when, today, generate) => {
+    const rule = {
+      id: 'alquiler',
+      name: 'Alquiler',
+      type: 'expense',
+      accountId: 'nomina',
+      destinationAccountId: null,
+      categoryId: 'ocio',
+      amount: 900,
+      currency: 'EUR',
+      frequency: 'monthly',
+      interval: 1,
+      startDate: '2026-03-15',
+      endDate: null,
+      lastExecutionDate: today.getMonth() === 2 ? null : '2026-03-15',
+      nextRunDate: today.getMonth() === 2 ? '2026-03-15' : '2026-04-15',
+      status: 'active',
+      version: 1,
+    }
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        if (url === '/api/bootstrap') return Response.json({ ...BOOTSTRAP, recurringRules: [rule] })
+        if (url.startsWith('/api/changes')) return Response.json({ revision: 1, changes: [] })
+        throw new TypeError('sin red')
+      }),
+    )
+    await restart(`user-actions-not-saved-${(users += 1)}`)
+    vi.setSystemTime(today)
+    breakQueue()
+    await generate()
+    await useSyncStore().syncNow()
+    await useSyncStore().syncNow()
+    expect(toasts.filter((message) => message.includes(NOT_ON_DEVICE))).toHaveLength(1)
+    expect(shown().pendingMovements).toEqual([])
+    vi.mocked(IDBDatabase.prototype.transaction).mockRestore()
+
+    await useSyncStore().syncNow()
+    await useSyncStore().syncNow()
+
+    const created = (await pending()).filter(
+      ({ command }) => command.action === 'create' && command.entityType === 'pendingMovement',
+    )
+    expect(created).toHaveLength(1)
+    expect(shown().pendingMovements).toHaveLength(1)
+  },
+)
+
+it('un cambio a medias que no se puede guardar avisa una vez al día, hasta que un guardado funcione', async () => {
+  const told = () => toasts.filter((message) => message.startsWith('No se pudo encolar')).length
+  const cycles = async () => {
+    for (let cycle = 0; cycle < 3; cycle += 1) await useSyncStore().syncNow()
+  }
+
+  // The rule is accepted, and what it generates cannot be stored after it.
+  const { transaction } = IDBDatabase.prototype
+  let writes = 0
+  vi.spyOn(IDBDatabase.prototype, 'transaction').mockImplementation(function (
+    this: IDBDatabase,
+    stores,
+    mode,
+  ) {
+    if (mode === 'readwrite' && this.name.includes('outbox') && (writes += 1) > 1)
+      throw new DOMException('Sin espacio', 'QuotaExceededError')
+    return transaction.call(this, stores, mode)
+  })
+  const added = await useRecurringStore().addRule({
+    type: 'expense',
+    accountId: 'nomina',
+    categoryId: 'ocio',
+    description: 'Alquiler',
+    amount: 900,
+    frequency: 'yearly',
+    interval: 1,
+    startDate: '2026-03-15',
+  })
+  expect(added).toBe(true)
+  await cycles()
+  expect(told()).toBe(1)
+
+  vi.setSystemTime(new Date(2026, 2, 21))
+  await cycles()
+  expect(told()).toBe(2)
+
+  // What the user asks for is told every time.
+  const [due] = useRecurringStore().openPendingMovements
+  expect(await useRecurringStore().confirmPending(due!.id)).toMatchObject({ accepted: false })
+  expect(told()).toBe(3)
+
+  vi.mocked(IDBDatabase.prototype.transaction).mockRestore()
+  await cycles()
+  breakQueue()
+  // The next occurrence, with the same day on the clock.
+  await useRecurringStore().refreshPending('2027-03-16')
+  expect(told()).toBe(4)
 })

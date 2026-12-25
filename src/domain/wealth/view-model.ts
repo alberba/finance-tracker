@@ -2,7 +2,7 @@ import { ALL_MONTHS, monthFromDate, type Month } from '../../lib/month'
 import { getSnapshotValue } from '../../lib/finance-core'
 import { accountsOfKind } from '../../lib/accounts'
 import { formatMonthName } from '../../lib/format'
-import { parseMoneyInput, round2 } from '../../lib/number'
+import { parseMoneyInput, round2, withoutCurrency } from '../../lib/number'
 import { accountLedgers, bookValue, monthEnd } from '../investment/account-ledger'
 import { buildRecordedValues } from '../investment/positions'
 import { accountValuesAt } from '../investment/calculations'
@@ -85,7 +85,7 @@ export function snapshotKey(kind: AccountKind, id: string): string {
  * otherwise what `parseMoneyInput` reads, rounded to cents.
  */
 export function parseSnapshotInput(text: string): number | null {
-  if (!String(text).replace(/[\s€]/g, '')) return null
+  if (!withoutCurrency(String(text))) return null
   const value = parseMoneyInput(text)
   return Number.isNaN(value) ? value : round2(value)
 }

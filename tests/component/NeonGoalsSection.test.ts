@@ -130,3 +130,57 @@ describe('Objetivos: el mes en curso', () => {
     expect(wrapper.get('#neon-goal-form').text()).toMatch(/Apartar\s+462\s€/)
   })
 })
+
+describe('Objetivos: repartir el ahorro', () => {
+  it('lee y guarda las aportaciones con sus céntimos, y lo que queda cuadra', async () => {
+    useFinancialStateStore().commitState((draft) => {
+      draft.goals[0].monthlyAmount = 250.5
+      draft.goals.push({ ...COCHE, id: 'moto', key: 'saving:moto', name: 'Moto' })
+    })
+    await nextTick()
+    await button('Repartir el ahorro').trigger('click')
+    const share = (name: string) =>
+      wrapper.get<HTMLInputElement>(`input[aria-label="Al mes para ${name}"]`)
+    const rest = () => wrapper.get('[data-split-rest]').text()
+
+    expect(wrapper.get<HTMLInputElement>('input[name="splitTotal"]').element.value).toBe('350,50')
+    expect(share('Coche').element.value).toBe('250,50')
+    expect(rest()).toMatch(/^Sin asignar\s*0\s€$/)
+
+    await share('Moto').setValue('99,75')
+    expect(rest()).toMatch(/^Sin asignar\s*0,25\s€$/)
+    await wrapper.get('form#neon-goal-split-form').trigger('submit')
+
+    expect(useFinancialStateStore().state.goals.map((goal) => goal.monthlyAmount)).toEqual([
+      250.5, 99.75,
+    ])
+  })
+
+  it('en yenes, que no tienen decimales, lo que queda cuenta lo que se va a guardar', async () => {
+    useFinancialStateStore().commitState((draft) => {
+      draft.currency = 'JPY'
+      draft.goals.push({ ...COCHE, id: 'moto', key: 'saving:moto', name: 'Moto' })
+    })
+    await nextTick()
+    await button('Repartir el ahorro').trigger('click')
+    await wrapper.get('input[name="splitTotal"]').setValue('101')
+    for (const name of ['Coche', 'Moto'])
+      await wrapper.get(`input[aria-label="Al mes para ${name}"]`).setValue('50,50')
+
+    // Each one is saved as 51.
+    expect(wrapper.get('[data-split-rest]').text()).toMatch(/^Repartes más de lo que ahorras\s*1\s/)
+  })
+
+  it('sumar 10 € conserva los céntimos', async () => {
+    useFinancialStateStore().commitState((draft) => {
+      draft.goals[0].monthlyAmount = 250.5
+      draft.goals.push({ ...COCHE, id: 'moto', key: 'saving:moto', name: 'Moto' })
+    })
+    await nextTick()
+    await button('Repartir el ahorro').trigger('click')
+    await wrapper.get('button[aria-label="Sumar 10 € a Coche"]').trigger('click')
+
+    const share = wrapper.get<HTMLInputElement>('input[aria-label="Al mes para Coche"]')
+    expect(share.element.value).toBe('260,50')
+  })
+})

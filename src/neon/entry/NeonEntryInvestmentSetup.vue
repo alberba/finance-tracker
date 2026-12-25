@@ -5,6 +5,7 @@ import {
   useInvestmentRequirement,
   type InvestmentRequirement,
 } from '../../composables/useInvestmentRequirement'
+import { withoutCurrency } from '../../lib/number'
 import { useFinancialStateStore } from '../../stores/financial-state'
 import { useSettingsStore } from '../../stores/settings'
 import { useEntityActions } from '../sections/settings/entity-actions'
@@ -99,7 +100,7 @@ async function create(): Promise<void> {
   if (!current.value || creating.value) return
   const nameProblem = NAME_PROBLEM[current.value]()
   if (nameProblem) return fieldError.refuse('name', nameProblem)
-  const balanceProblem = balance.value.trim() ? cash.balanceProblem(balance.value) : null
+  const balanceProblem = withoutCurrency(balance.value) ? cash.balanceProblem(balance.value) : null
   if (balanceProblem) return fieldError.refuse('balance', balanceProblem)
   held.value = missing.value
   const created = await CREATE[current.value]().finally(() => (held.value = null))

@@ -172,9 +172,21 @@ describe('selected goal', () => {
     )
     expect(selectedGoal(trip, 100, NOW, 'EUR').action).toMatchObject({ amount: 500 })
     expect(selectedGoal(trip, 500, NOW, 'EUR')).toMatchObject({ late: true, action: null })
-    // It reads «500 €» too.
+    // Less than a euro off is only rounding.
     expect(selectedGoal(trip, 499.6, NOW, 'EUR').action).toBeNull()
     expect(selectedGoal(trip, 500.4, NOW, 'EUR').action).toBeNull()
+  })
+
+  it('reads the cents of the saved amount and does not offer to drop them', () => {
+    expect(selectedGoal(japan, 470.5, NOW, 'EUR')).toMatchObject({
+      monthly: '470,50\u00a0€',
+      action: null,
+    })
+    expect(selectedGoal(japan, 470.99, NOW, 'EUR').action).toBeNull()
+    expect(selectedGoal(japan, 471, NOW, 'EUR')).toMatchObject({
+      monthly: '471\u00a0€',
+      action: { label: 'Bajar a 470\u00a0€' },
+    })
   })
 })
 

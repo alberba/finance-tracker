@@ -30,6 +30,14 @@ describe('parseSnapshotInput', () => {
   it('reads a pasted amount with the separators the other way round', () => {
     expect(parseSnapshotInput('8,611.86')).toBe(8611.86)
   })
+
+  it.each(['', '€', 'US$', ' $ ', 'CHF'])('takes «%s», with no figure, as empty', (text) => {
+    expect(parseSnapshotInput(text)).toBeNull()
+  })
+
+  it.each(['doce', 'MIL', '−', 'US$ x'])('does not take «%s» as empty', (text) => {
+    expect(parseSnapshotInput(text)).toBeNaN()
+  })
 })
 
 describe('buildWealthViewModel', () => {

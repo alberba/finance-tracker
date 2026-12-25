@@ -15,6 +15,7 @@ import {
   type PendingMovementEdit,
 } from '../domain/recurring/pending'
 import { carriesDestination, isTrade } from '../domain/transactions/movement-types'
+import { Unattended } from '../lib/client/unattended'
 import { publishCategoryCreate, reuseOrCreateCategory } from '../lib/client/category-write'
 import {
   openPendingMovements as openPendingMovementsOf,
@@ -139,7 +140,7 @@ export const useRecurringStore = defineStore('recurring', () => {
     for (const calendar of changedRules) {
       const current = rules.value.find((item) => item.id === calendar.id)
       if (!current) continue
-      await syncStore.runIntention(
+      const { accepted } = await syncStore.runIntention(
         saveRecurringRule({
           action: 'refresh',
           rule: current,
@@ -149,9 +150,10 @@ export const useRecurringStore = defineStore('recurring', () => {
             current.nextOccurrenceDate !== calendar.nextOccurrenceDate
               ? calendar
               : null,
-        }),
+        }).pipe(Effect.provideService(Unattended, true)),
         { accepted: false, ruleId: calendar.id, intentId: null, reason: 'storage' },
       )
+      if (!accepted) syncStore.refreshRulesAgain()
     }
     return result.createdCount
   }

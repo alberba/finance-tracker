@@ -7,7 +7,7 @@ import type { PriceSourceTarget } from '../../../composables/usePriceSourceReque
 import type { NeonTheme } from '../../../lib/client/neon-theme'
 import { activeEntities } from '../../../lib/finance-core'
 import { formatMoney, formatShortDate, formatSignedMoney } from '../../../lib/format'
-import { parseMoneyInput } from '../../../lib/number'
+import { parseMoneyInput, withoutCurrency } from '../../../lib/number'
 import { categoryNameOf } from '../../../lib/categories'
 import { accountsOfKind } from '../../../lib/accounts'
 import { rulesThatGeneratePendings } from '../../../lib/recurring'
@@ -94,7 +94,7 @@ export function parseCurrency(text: string): string | null {
  * empty is zero, a number is itself, anything else is null (not accepted).
  */
 export function openingBalanceText(text: string): string | null {
-  if (!text.trim()) return '0'
+  if (!withoutCurrency(text)) return '0'
   const value = parseAmount(text)
   return value === null ? null : String(value)
 }

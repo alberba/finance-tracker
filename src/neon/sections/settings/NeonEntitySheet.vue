@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue'
 
 import { keepUntouched } from '../../../lib/changed-fields'
 import { useMoneyFormatter } from '../../../composables/useMoneyFormatter'
+import { withoutCurrency } from '../../../lib/number'
 import { useFinancialStateStore } from '../../../stores/financial-state'
 import NeonButton from '../../ui/NeonButton.vue'
 import NeonDetailPanel from '../../ui/NeonDetailPanel.vue'
@@ -111,7 +112,7 @@ async function submit(): Promise<void> {
   if (nameProblem) return fieldError.refuse('name', nameProblem)
   // A new one may leave the balance empty: it starts at zero.
   const balanceProblem =
-    props.row || balance.value.trim() ? actions.balanceProblem(balance.value) : null
+    props.row || withoutCurrency(balance.value) ? actions.balanceProblem(balance.value) : null
   if (balanceProblem) return fieldError.refuse('balance', balanceProblem)
   saving.value = true
   if (await save().finally(() => (saving.value = false))) open.value = false

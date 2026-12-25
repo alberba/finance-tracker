@@ -3,11 +3,11 @@ import { computed, reactive, ref, watch } from 'vue'
 
 import { useMoneyFormatter } from '../../../composables/useMoneyFormatter'
 import { keepUntouched } from '../../../lib/changed-fields'
-import { formatNumber } from '../../../lib/format'
 import NeonButton from '../../ui/NeonButton.vue'
 import NeonDetailPanel from '../../ui/NeonDetailPanel.vue'
+import { roundMoney } from '../../../lib/money'
 import { parseMoneyInput } from '../../../lib/number'
-import { clampAmount, MAX_MONTHLY, splitView, type GoalPlan } from './view-model'
+import { amountText, clampAmount, MAX_MONTHLY, splitView, type GoalPlan } from './view-model'
 
 // «Repartir el ahorro»: what is saved each month (the saving budget of this
 // month, to start with) shared among the goals, ten euros at a time or typed.
@@ -37,7 +37,7 @@ watch(
   (isOpen) => {
     if (!isOpen) return
     const sum = props.plans.reduce((acc, plan) => acc + plan.monthly, 0)
-    total.value = formatNumber(Math.round(props.saving || sum))
+    total.value = amountText(props.saving || sum)
     for (const key of Object.keys(shares)) delete shares[key]
     for (const key of Object.keys(drafts)) delete drafts[key]
     opened = savedShares()
@@ -46,8 +46,13 @@ watch(
   { immediate: true },
 )
 
+/** An amount as it will be saved: yen have no decimals. */
+function amountOf(value: number): number {
+  return roundMoney(clampAmount(value, MAX_MONTHLY), currency.value)
+}
+
 const totalAmount = computed(() => {
-  return clampAmount(parseMoneyInput(total.value), MAX_MONTHLY)
+  return amountOf(parseMoneyInput(total.value))
 })
 const view = computed(() =>
   splitView(props.plans, shares, totalAmount.value, props.today, currency.value),
@@ -58,18 +63,18 @@ function hue(index: number): string {
 }
 
 function shareText(id: string): string {
-  return drafts[id] ?? formatNumber(Math.round(shares[id] ?? 0))
+  return drafts[id] ?? amountText(shares[id] ?? 0)
 }
 
 function step(id: string, delta: number): void {
   delete drafts[id]
-  shares[id] = clampAmount(Math.round((shares[id] ?? 0) + delta), MAX_MONTHLY)
+  shares[id] = amountOf((shares[id] ?? 0) + delta)
 }
 
 function type(id: string, text: string): void {
   drafts[id] = text
   const value = parseMoneyInput(text)
-  shares[id] = Math.round(clampAmount(value, MAX_MONTHLY))
+  shares[id] = amountOf(value)
 }
 
 function save(): void {
@@ -159,7 +164,7 @@ const iconButton =
               </svg>
             </button>
             <span
-              class="border-ctrl-line bg-panel rounded-field gap-bond px-item flex min-h-11 w-26 items-center border"
+              class="border-ctrl-line bg-panel rounded-field gap-bond px-item flex min-h-11 w-29 items-center border"
             >
               <input
                 :value="shareText(row.id)"

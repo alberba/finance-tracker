@@ -1,3 +1,5 @@
+import { currencyCodes } from './currencies'
+
 /** 15 digits drop the binary error of a product: 0.1 × 41.05 is 4.105, not 4.10499…. */
 export function round2(value: unknown): number {
   return Math.round(Number((Number(value || 0) * 100).toPrecision(15))) / 100
@@ -21,11 +23,14 @@ const CURRENCY = /^(?:[A-Z]{3}\s|[A-Z]{0,3}\p{Sc})|(?:\s[A-Z]{3}|\s?[A-Z]{0,3}\p
 
 /**
  * An amount without the currency it was pasted with: "1.250,00 US$" and "US$ 1.250,00" are
- * "1.250,00". A sign before the currency stays: "−US$ 5" is "−5".
+ * "1.250,00", and a currency with no figure is empty ("CHF", not "MIL"). A sign before the
+ * currency stays: "−US$ 5" is "−5".
  */
 export function withoutCurrency(text: string): string {
   const [, sign, amount] = /^\s*([-−+]?)(.*)$/s.exec(text)!
-  return sign + amount.trim().replace(CURRENCY, '').trim()
+  const figure = amount.trim()
+  if (/^[A-Z]{3}$/.test(figure) && currencyCodes([]).includes(figure)) return sign
+  return sign + figure.replace(CURRENCY, '').trim()
 }
 
 /**

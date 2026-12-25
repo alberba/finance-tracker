@@ -2,8 +2,9 @@ import { buildSavingGoals } from '../../../domain/goals/view-model'
 import { movementType } from '../../../domain/transactions/movement-types'
 import { categoryById } from '../../../lib/categories'
 import { savingGoals } from '../../../lib/goals'
-import { formatMonthName, formatWholeMoney } from '../../../lib/format'
+import { formatMoney, formatMonthName, formatNumber, formatWholeMoney } from '../../../lib/format'
 import { asMonth } from '../../../lib/month'
+import { round2 } from '../../../lib/number'
 import type { State } from '../../../scripts/types'
 
 // Objetivos (artboard «Objetivos · 2560 px», #441): one
@@ -42,6 +43,17 @@ export const MAX_MONTHLY = 100_000
 /** An amount kept between zero and `limit`; what is not a number is zero. */
 export function clampAmount(value: number, limit: number): number {
   return Number.isFinite(value) ? Math.min(Math.max(value, 0), limit) : 0
+}
+
+/** An amount in a field, with cents only when it has them: «250», «250,50». */
+export function amountText(value: number): string {
+  const amount = round2(value)
+  return formatNumber(amount, Number.isInteger(amount) ? 0 : 2)
+}
+
+/** «250 €», «250,50 €». */
+function amountMoney(value: number, currency: string): string {
+  return (Number.isInteger(value) ? formatWholeMoney : formatMoney)(value, currency)
 }
 
 function months(count: number): string {
@@ -223,7 +235,7 @@ export function goalColumns(plans: GoalPlan[], date: Date): GoalColumn[] {
 
 /** The selected goal under the columns, read at the amount on its slider. */
 export interface SelectedGoal extends GoalReading {
-  /** «250 €», the amount on the slider. */
+  /** «250 €» or «250,50 €», the amount on the slider. */
   monthly: string
   /** Top of the slider: twice the larger of the needed and the current amount, up to `MAX_MONTHLY`. */
   max: number
@@ -240,14 +252,14 @@ export function selectedGoal(
   const result = forecast(plan, monthly, monthOf(date))
   const reading = goalReading(result)
   const needed = result.needed
+  // The needed amount is rounded up to whole euros: less than one above it is no news.
   const off =
     needed !== null &&
     !result.met &&
-    Math.round(monthly) !== needed &&
-    (reading.late || monthly > needed)
+    (monthly > needed ? monthly - needed >= 1 : reading.late && Math.round(monthly) !== needed)
   return {
     ...reading,
-    monthly: formatWholeMoney(monthly, currency),
+    monthly: amountMoney(monthly, currency),
     max: Math.min(Math.ceil((Math.max(needed ?? 0, monthly, 50) * 2) / 50) * 50, MAX_MONTHLY),
     action: off
       ? {
@@ -286,7 +298,7 @@ export function splitView(
   const share = (plan: GoalPlan) => shares[plan.id] ?? 0
   const sum = plans.reduce((acc, plan) => acc + share(plan), 0)
   const whole = Math.max(total, sum, 1)
-  const rest = total - sum
+  const rest = round2(total - sum)
   return {
     rows: plans.map((plan) => {
       const result = forecast(plan, share(plan), now)
@@ -304,7 +316,7 @@ export function splitView(
     })),
     rest: {
       label: rest < 0 ? 'Repartes más de lo que ahorras' : 'Sin asignar',
-      amount: formatWholeMoney(Math.abs(rest), currency),
+      amount: amountMoney(Math.abs(rest), currency),
       over: rest < 0,
     },
   }
