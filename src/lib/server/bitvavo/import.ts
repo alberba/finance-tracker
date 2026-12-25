@@ -75,17 +75,6 @@ function activeConnection(
   })
 }
 
-function settingsOf(connection: { settings?: Record<string, unknown> | null }): {
-  startDate: string | null
-  timeZone: string | null
-} {
-  const settings = connection.settings ?? {}
-  return {
-    startDate: typeof settings.startDate === 'string' ? settings.startDate : null,
-    timeZone: typeof settings.timeZone === 'string' ? settings.timeZone : null,
-  }
-}
-
 /**
  * Existing connection for a user (active or the disconnected shell left by
  * `disconnectBitvavo`), so a reconnect reuses its identity and records.
@@ -110,10 +99,9 @@ function rematerialize(
   userId: string,
   connection: IntegrationConnectionRow,
   timeZone: string,
-): Effect.Effect<number, FacadeFailure, Database> {
+): Effect.Effect<void, FacadeFailure, Database> {
   return Effect.gen(function* () {
     const operations = yield* integrations.listProviderOperationsByConnection(userId, connection.id)
-    let changed = 0
     for (const operation of operations) {
       if (
         operation.compatibility === 'incompatible' ||
@@ -124,7 +112,7 @@ function rematerialize(
       }
       const link = yield* integrations.getMovementLinkByProviderOperationId(userId, operation.id)
       if (link) {
-        const result = yield* reconcileProviderOperation(userId, {
+        yield* reconcileProviderOperation(userId, {
           connectionId: connection.id,
           provider: connection.provider,
           externalId: operation.externalId,
@@ -141,10 +129,9 @@ function rematerialize(
           compatibility: operation.compatibility,
           compatibilityReason: operation.compatibilityReason,
         })
-        if (result.movementUpdated || result.revision !== undefined) changed++
         continue
       }
-      const updated = yield* transaction(
+      yield* transaction(
         Effect.gen(function* () {
           const next = yield* integrations.updateProviderOperation(userId, operation.id, {
             timeZone,
@@ -160,12 +147,9 @@ function rematerialize(
             changeType: 'update',
             payload: next,
           })
-          return true
         }),
       )
-      if (updated) changed++
     }
-    return changed
   })
 }
 
@@ -206,7 +190,6 @@ export function configureBitvavo(
       startDate: config.startDate,
       timeZone: config.timeZone,
     }
-    const previousTimeZone = existing ? settingsOf(existing).timeZone : null
     const saved = yield* configureIntegration(
       userId,
       {
@@ -218,12 +201,9 @@ export function configureBitvavo(
       },
       env,
     )
-    const currentTimeZone = settingsOf(saved).timeZone ?? config.timeZone
-    if (previousTimeZone != null && previousTimeZone !== currentTimeZone) {
-      yield* rematerialize(userId, saved, currentTimeZone)
-    } else if (previousTimeZone == null) {
-      // A reconnected shell may still own operations from another zone.
-      yield* rematerialize(userId, saved, currentTimeZone)
+    // A reconnected shell has no settings but may still own operations from another zone.
+    if (existing?.settings?.timeZone !== config.timeZone) {
+      yield* rematerialize(userId, saved, config.timeZone)
     }
   })
 }
