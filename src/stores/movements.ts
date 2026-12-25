@@ -7,6 +7,7 @@ import { computed, watch } from 'vue'
 import { useToast } from '../composables/useToast'
 import { useToday } from '../composables/useToday'
 import { getOrderedCategoriesForType } from '../domain/transactions/categories'
+import { roundMoney } from '../lib/money'
 import { accountIndex } from '../lib/accounts'
 import { categoryById, categoryNameOf } from '../lib/categories'
 import { newId } from '../lib/client/ids'
@@ -428,7 +429,7 @@ export const useMovementsStore = defineStore('movements', () => {
       ...(isTransfer(input.type) ? { destinationAccountId: input.destinationAccountId } : {}),
       categoryId: input.categoryId || null,
       description: input.description.trim(),
-      amount: round2(input.amount),
+      amount: financialStateStore.roundAmount(input.amount),
     }
     financialStateStore.commitState((draft) => {
       draft.transactions.push(transaction)
@@ -629,7 +630,7 @@ export const useMovementsStore = defineStore('movements', () => {
             : description
       } else {
         tx.description = description
-        tx.amount = round2(amount)
+        tx.amount = roundMoney(amount, tx.movementCurrency ?? baseCurrency)
       }
     })
     const after = financialStateStore.transactions.find((item) => item.id === id)
@@ -932,7 +933,7 @@ export const useMovementsStore = defineStore('movements', () => {
     const subscription: Subscription = {
       id: newId(),
       name,
-      amount: round2(input.amount),
+      amount: financialStateStore.roundAmount(input.amount),
       accountId: input.accountId,
       categoryId: input.categoryId,
       frequency: input.frequency,
@@ -1006,7 +1007,7 @@ export const useMovementsStore = defineStore('movements', () => {
         return
       }
       subscription.name = name
-      subscription.amount = round2(input.amount)
+      subscription.amount = financialStateStore.roundAmount(input.amount)
       subscription.accountId = input.accountId
       subscription.categoryId = input.categoryId
       subscription.frequency = input.frequency

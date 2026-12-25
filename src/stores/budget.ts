@@ -9,7 +9,6 @@ import { budgetCellKey, plannedAmount, upsertBudgetCell } from '../lib/budget-ce
 import { categoriesOfKind, categoryNameOf } from '../lib/categories'
 import { publishBudgetCells, publishBudgetCellSet } from '../lib/client/budget-write'
 import type { BudgetCell, Category } from '../scripts/types'
-import { round2 } from '../scripts/utils'
 import { confirmSaved } from './confirm-saved'
 import { useFinancialStateStore } from './financial-state'
 import { useSyncStore } from './sync'
@@ -51,7 +50,7 @@ export const useBudgetStore = defineStore('budget', () => {
     month: Month,
     value: number,
   ): Promise<boolean> {
-    const cell = { categoryId, year, month, amount: round2(value) }
+    const cell = { categoryId, year, month, amount: financialStateStore.roundAmount(value) }
     financialStateStore.commitState((draft) => {
       draft.budgetCells = upsertBudgetCell(draft.budgetCells, cell)
     })
@@ -82,7 +81,7 @@ export const useBudgetStore = defineStore('budget', () => {
     financialStateStore.commitState((draft) => {
       for (const { categoryId, plan } of plans) {
         for (const month of ALL_MONTHS) {
-          const amount = round2(atMonth(plan, month) ?? 0)
+          const amount = financialStateStore.roundAmount(atMonth(plan, month) ?? 0)
           if (plannedAmount(draft.budgetCells, categoryId, year, month) === amount) continue
           const cell = { categoryId, year, month, amount }
           draft.budgetCells = upsertBudgetCell(draft.budgetCells, cell)

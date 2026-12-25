@@ -10,7 +10,6 @@ import {
 } from '../lib/client/saving-goal-write'
 import type { Category, Goal } from '../scripts/types'
 import { MOVEMENT_TYPES } from '../domain/transactions/movement-types'
-import { round2 } from '../scripts/utils'
 import { confirmSaved, refuseDeleted } from './confirm-saved'
 import { useFinancialStateStore } from './financial-state'
 import { useSyncStore } from './sync'
@@ -37,7 +36,7 @@ export const useGoalsStore = defineStore('goals', () => {
       ...(input.targetYear !== undefined && { targetYear: Math.trunc(input.targetYear) }),
       ...(input.targetMonth !== undefined && { targetMonth: Math.trunc(input.targetMonth) }),
       ...(input.monthlyAmount !== undefined && {
-        monthlyAmount: round2(Math.max(input.monthlyAmount, 0)),
+        monthlyAmount: financialStateStore.roundAmount(Math.max(input.monthlyAmount, 0)),
       }),
     }
   }
@@ -105,7 +104,7 @@ export const useGoalsStore = defineStore('goals', () => {
         key: `saving:${id}`,
         name: input.name.trim(),
         categoryId,
-        targetAmount: round2(input.targetAmount),
+        targetAmount: financialStateStore.roundAmount(input.targetAmount),
         ...savingGoalPlan(input),
       })
     })
@@ -127,7 +126,7 @@ export const useGoalsStore = defineStore('goals', () => {
       if (!goal) return
       goal.name = input.name.trim()
       goal.categoryId = input.categoryId
-      goal.targetAmount = round2(input.targetAmount)
+      goal.targetAmount = financialStateStore.roundAmount(input.targetAmount)
       Object.assign(goal, savingGoalPlan(input))
     })
     return confirmSaved(publishShownGoal(id, publishSavingGoalUpdate(known)), {
@@ -147,7 +146,7 @@ export const useGoalsStore = defineStore('goals', () => {
       for (const goal of draft.goals) {
         const amount = amounts[goal.id]
         if (amount !== undefined && Number.isFinite(amount)) {
-          goal.monthlyAmount = round2(Math.max(amount, 0))
+          goal.monthlyAmount = financialStateStore.roundAmount(Math.max(amount, 0))
           affectedIds.add(goal.id)
         }
       }

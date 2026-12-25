@@ -3,6 +3,7 @@ import { computed, shallowRef } from 'vue'
 
 import { accountsOfKind } from '../lib/accounts'
 import { DEFAULT_INVESTMENT_GROUPING } from '../lib/investment-grouping'
+import { roundMoney } from '../lib/money'
 import { activeEntities } from '../lib/finance-core'
 import { newId } from '../lib/client/ids'
 import type { State } from '../scripts/types'
@@ -108,6 +109,11 @@ export const useFinancialStateStore = defineStore('financial-state', () => {
   const recurringRules = computed(() => state.value.recurringRules)
   const pendingMovements = computed(() => state.value.pendingMovements)
 
+  /** An amount in the base currency as the server will keep it: in yen, without decimals. */
+  function roundAmount(amount: number): number {
+    return roundMoney(amount || 0, currency.value || 'EUR')
+  }
+
   function install(nextState: State): void {
     // Integration credentials live encrypted server-side and must never be
     // retained in the client financial snapshot.
@@ -172,6 +178,7 @@ export const useFinancialStateStore = defineStore('financial-state', () => {
     quotes,
     recurringRules,
     pendingMovements,
+    roundAmount,
     replaceState,
     failLoad,
     commitState,

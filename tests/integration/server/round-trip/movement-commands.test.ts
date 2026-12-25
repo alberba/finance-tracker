@@ -338,6 +338,23 @@ describe('round trip: shared movement commands (#263)', () => {
     expect(reloaded).toMatchObject({ description: 'Compra revisada', amount: 4.1 })
   })
 
+  it('en yenes, el importe apuntado es el que queda al sincronizar', async () => {
+    await useSettingsStore().saveCurrency('JPY')
+    await useMovementsStore().addTransaction({
+      date: '2026-09-12',
+      month: 9,
+      type: 'expense',
+      accountId,
+      categoryId: categoryIds.Ocio,
+      description: 'Té',
+      amount: 10.5,
+    })
+    const [shown] = useFinancialStateStore().transactions
+
+    expect(shown.amount).toBe(11)
+    expect((await trip.reload()).transactions[0].amount).toBe(11)
+  })
+
   describe('una compra en dólares (#694)', () => {
     const DOLLARS = { ...investmentInput, unitPrice: '200', units: '10', fee: '0' }
     const input = (changes: Partial<typeof DOLLARS> & { shownIn?: 'base' | 'operation' } = {}) => ({
