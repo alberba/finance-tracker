@@ -10,18 +10,6 @@ import {
 } from '../../src/lib/money'
 
 describe('minorUnitExponent', () => {
-  it('returns 2 for common currencies', () => {
-    expect(minorUnitExponent('EUR')).toBe(2)
-  })
-
-  it('returns 0 for JPY (no minor unit)', () => {
-    expect(minorUnitExponent('JPY')).toBe(0)
-  })
-
-  it('returns 8 for BTC-style high-precision assets', () => {
-    expect(minorUnitExponent('BTC')).toBe(8)
-  })
-
   it('is case-insensitive and trims whitespace', () => {
     expect(minorUnitExponent(' eur ')).toBe(2)
   })

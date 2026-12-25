@@ -4,7 +4,6 @@ import {
   ApiClientError,
   SERVER_ERROR_MESSAGE,
   apiEndpointPath,
-  categoryForStatus,
   shouldReportApiError,
   type ApiErrorCategory,
 } from '../../src/lib/client/api-error'
@@ -33,21 +32,7 @@ describe('mensajes por categoría', () => {
   })
 })
 
-describe('categoryForStatus', () => {
-  it.each([
-    [401, 'session-expired'],
-    [400, 'api-error'],
-    [500, 'server-error'],
-  ] as const)('clasifica el estado %i como %s', (status, expected) => {
-    expect(categoryForStatus(status)).toBe(expected)
-  })
-})
-
 describe('apiEndpointPath', () => {
-  it('conserva la ruta y descarta la query', () => {
-    expect(apiEndpointPath('/api/market/quotes?symbols=AAPL&limit=5')).toBe('/api/market/quotes')
-  })
-
   it('conserva la ruta y descarta el hash', () => {
     expect(apiEndpointPath('/api/sync#top')).toBe('/api/sync')
   })

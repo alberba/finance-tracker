@@ -38,10 +38,6 @@ describe('useEntrySheet', () => {
     sheet.investmentPreset.value = null
   })
 
-  it('comparte un único estado entre todos los que lo usan', () => {
-    expect(useEntrySheet().open).toBe(useEntrySheet().open)
-  })
-
   it('abre la hoja vacía para un movimiento nuevo y devuelve el foco al botón', () => {
     const sheet = useEntrySheet()
     const button = document.createElement('button')

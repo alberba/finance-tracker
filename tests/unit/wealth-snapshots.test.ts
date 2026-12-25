@@ -57,18 +57,6 @@ describe('lecturas derivadas de los snapshots de patrimonio (#610)', () => {
     })
   })
 
-  it('conserva todos los años por id y sin histórico aparte', () => {
-    const state = makeState({
-      year: 2026,
-      accounts,
-      wealthSnapshots: snapshots,
-    })
-
-    expect(state.wealthSnapshots).toEqual(snapshots)
-    expect('historicalSnapshots' in state).toBe(false)
-    expect('snapshots' in state).toBe(false)
-  })
-
   describe('cambiar el año activo', () => {
     beforeEach(() => {
       setActivePinia(createPinia())

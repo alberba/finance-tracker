@@ -59,16 +59,6 @@ export interface WealthTotals {
   net: number
 }
 
-export function slug(value: string): string {
-  return (
-    String(value || '')
-      .toLowerCase()
-      .trim()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-+|-+$/g, '') || 'item'
-  )
-}
-
 export function getSnapshotValue(
   snapshots: Record<string, Snapshot>,
   month: Month,

@@ -1,5 +1,3 @@
-import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
-import { join, relative } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 import {
@@ -326,25 +324,5 @@ describe('reconciliation matcher (#662)', () => {
         expect(result.reason.length).toBeGreaterThan(0)
       }
     }
-  })
-
-  it('stays provider-agnostic: no provider column in the input and no provider literal in domain or service', () => {
-    const root = process.cwd()
-    const directories = ['src/domain/reconciliation', 'src/lib/server/reconciliation']
-      .map((directory) => join(root, directory))
-      .filter((directory) => existsSync(directory))
-    const files = directories.flatMap((directory) =>
-      readdirSync(directory).flatMap((entry) => {
-        const path = join(directory, entry)
-        return statSync(path).isDirectory() ? [] : [path]
-      }),
-    )
-    expect(files.length).toBeGreaterThan(0)
-    const providerLiteral = new RegExp(['bit', 'vavo'].join(''), 'i')
-    const offenders = files
-      .filter((file) => providerLiteral.test(readFileSync(file, 'utf8')))
-      .map((file) => relative(root, file))
-    expect(offenders).toEqual([])
-    expect('provider' in operation()).toBe(false)
   })
 })

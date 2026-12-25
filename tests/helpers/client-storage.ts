@@ -66,35 +66,10 @@ export const getAllEntities = <T extends cache.CachedEntity = cache.CachedEntity
   entityType: cache.ReadModelEntityType,
 ) => runWithStorage(storage, cache.getAllEntities<T>(entityType))
 
-export const getEntity = (
-  storage: ClientStorageHandles,
-  ...args: Parameters<typeof cache.getEntity>
-) => runWithStorage(storage, cache.getEntity(...args))
-
 export const putEntity = (
   storage: ClientStorageHandles,
   ...args: Parameters<typeof cache.putEntity>
 ) => runWithStorage(storage, cache.putEntity(...args))
-
-export const putEntities = (
-  storage: ClientStorageHandles,
-  ...args: Parameters<typeof cache.putEntities>
-) => runWithStorage(storage, cache.putEntities(...args))
-
-export const replaceEntities = (
-  storage: ClientStorageHandles,
-  ...args: Parameters<typeof cache.replaceEntities>
-) => runWithStorage(storage, cache.replaceEntities(...args))
-
-export const removeEntity = (
-  storage: ClientStorageHandles,
-  ...args: Parameters<typeof cache.removeEntity>
-) => runWithStorage(storage, cache.removeEntity(...args))
-
-export const clearEntityStore = (
-  storage: ClientStorageHandles,
-  ...args: Parameters<typeof cache.clearEntityStore>
-) => runWithStorage(storage, cache.clearEntityStore(...args))
 
 export const getRevision = (storage: ClientStorageHandles) =>
   runWithStorage(storage, cache.getRevision())
@@ -113,12 +88,6 @@ export const advanceReadModel = (
   model: SyncBootstrap,
   revision: number,
 ) => runWithStorage(storage, cache.advanceReadModel(model, revision))
-
-export const getCachedBootstrap = <T = unknown>(storage: ClientStorageHandles) =>
-  runWithStorage(storage, cache.getCachedBootstrap<T>())
-
-export const setCachedBootstrap = (storage: ClientStorageHandles, bootstrap: unknown) =>
-  runWithStorage(storage, cache.setCachedBootstrap(bootstrap))
 
 export const saveReadModel = (
   storage: ClientStorageHandles,

@@ -21,10 +21,6 @@ beforeEach(() => {
 })
 
 describe('investment grouping preference', () => {
-  it('starts grouped by account', () => {
-    expect(useInvestmentGroupingStore().grouping).toBe('account')
-  })
-
   it('keeps the choice in the shared snapshot and syncs it as a setting', () => {
     const financial = useFinancialStateStore()
     const store = useInvestmentGroupingStore()

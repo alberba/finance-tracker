@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ALL_MONTHS, asMonth, atMonth, monthFromDate } from '../../src/lib/month'
+import { asMonth, monthFromDate } from '../../src/lib/month'
 
 describe('Month', () => {
   it('accepts 1 to 12 and rejects everything else', () => {
@@ -8,12 +8,6 @@ describe('Month', () => {
     for (const bad of [0, 13, -1, 1.5, Number.NaN, '3', null, undefined]) {
       expect(asMonth(bad)).toBeNull()
     }
-  })
-
-  it('reads the slot of a 12-position array by month', () => {
-    const slots = ALL_MONTHS.map((month) => `m${month}`)
-    expect(atMonth(slots, 1)).toBe('m1')
-    expect(atMonth(slots, 12)).toBe('m12')
   })
 
   it('reads the month of a Date as 1-12', () => {

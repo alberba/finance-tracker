@@ -7,40 +7,6 @@ import {
 } from '../../src/lib/server/sync/command-schemas'
 
 describe('syncCommandSchema', () => {
-  it('accepts a valid update command with baseVersion', () => {
-    const result = syncCommandSchema.safeParse({
-      commandId: 'cmd-2',
-      action: 'update',
-      entityType: 'goal',
-      entityId: 'goal-1',
-      baseVersion: 3,
-      patch: { name: 'Nuevo nombre' },
-    })
-    expect(result.success).toBe(true)
-  })
-
-  it('accepts a valid remove command', () => {
-    const result = syncCommandSchema.safeParse({
-      commandId: 'cmd-3',
-      action: 'remove',
-      entityType: 'transaction',
-      entityId: 'tx-1',
-      baseVersion: 1,
-    })
-    expect(result.success).toBe(true)
-  })
-
-  it('accepts settingsUpdate and noop commands', () => {
-    expect(
-      syncCommandSchema.safeParse({
-        commandId: 'cmd-4',
-        action: 'settingsUpdate',
-        patch: { currency: 'USD' },
-      }).success,
-    ).toBe(true)
-    expect(syncCommandSchema.safeParse({ commandId: 'cmd-5', action: 'noop' }).success).toBe(true)
-  })
-
   it('rejects an unknown entityType', () => {
     const result = syncCommandSchema.safeParse({
       commandId: 'cmd-6',

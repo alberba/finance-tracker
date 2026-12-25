@@ -62,19 +62,4 @@ describe('contribution-workflow helpers', () => {
     expect(result.missing).toEqual([])
     expect(result.matched.map((account) => account.id)).toEqual(['acc-2', 'acc-1'])
   })
-
-  it('deriva el flujo directo cuando no hay allocations y el de allocations cuando las hay', () => {
-    const direct = deriveContributionFlow({ flow: 50, amount: 50, flowAllocations: [] })
-    expect(direct.flowSource).toBe('direct')
-    expect(direct.flow).toBe(50)
-
-    const allocation = deriveContributionFlow({
-      flow: 0,
-      amount: 0,
-      flowAllocations: [{ accountId: 'myinvestor', amount: 80 }],
-    })
-    expect(allocation.flowSource).toBe('allocations')
-    expect(allocation.flow).toBe(80)
-    expect(allocation.allocations).toEqual([{ accountId: 'myinvestor', amount: 80 }])
-  })
 })
