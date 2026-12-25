@@ -119,25 +119,6 @@ async function updateSql(
   return row
 }
 
-async function removeSql(db: Db, userId: string, expectedVersion?: number): Promise<boolean> {
-  const existing = await getSql(db, userId)
-  if (!existing) {
-    return false
-  }
-  const deleted = await db
-    .delete(userSettings)
-    .where(
-      and(
-        eq(userSettings.id, existing.id),
-        eq(userSettings.userId, userId),
-        versionGuard(userSettings.version, expectedVersion),
-      ),
-    )
-    .returning({ id: userSettings.id })
-  return deleted.length > 0
-}
-
 export const get = lift(getSql)
 export const create = lift(createSql)
 export const update = lift(updateSql)
-export const remove = lift(removeSql)

@@ -106,7 +106,7 @@ describe('NeonEntrySheet', () => {
     expect(transactions()).toMatchObject([{ amount: 1250 }])
   })
 
-  it.each(['1.250,50\u00a0€', '1,250.50'])('guarda el importe pegado «%s»', async (text) => {
+  it.each(['1.250,50\u00a0€', '1,250.50', '−1.250,50 EUR'])('guarda el importe pegado «%s»', async (text) => {
     const wrapper = await openSheet()
     await wrapper.get('[name="amount"]').setValue(text)
     await submit(wrapper)
@@ -716,6 +716,23 @@ describe('NeonEntrySheet: teclado del móvil', () => {
     await nextTick()
 
     expect(amount.element.value).toBe('1.250')
+  })
+
+  it.each([
+    ['una cifra', ['1', '2'], '12'],
+    ['una cuenta', ['1', '2', 'Sumar'], ''],
+  ])('pegar un importe con signo detrás de %s no toca el campo', async (_, keys, shown) => {
+    const wrapper = await openSheet()
+    for (const key of keys) await wrapper.get(`button[aria-label="${key}"]`).trigger('click')
+    const amount = wrapper.get<HTMLInputElement>('[name="amount"]')
+    expect(amount.element.value).toBe(shown)
+    amount.element.value = `${shown}-45,30`
+    amount.element.dispatchEvent(
+      new InputEvent('input', { data: '-45,30', inputType: 'insertFromPaste' }),
+    )
+    await nextTick()
+
+    expect(amount.element.value).toBe(shown)
   })
 })
 

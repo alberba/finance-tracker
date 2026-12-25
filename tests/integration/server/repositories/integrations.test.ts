@@ -390,7 +390,7 @@ describe('integraciones genéricas repository (#659)', () => {
       testDb.sqlite.prepare('DELETE FROM accounts WHERE id = ?').run(account.id),
     ).toThrow(/foreign key/i)
 
-    await runWithDb(testDb.db, integrations.removeConnection(user.id, connection.id, 1))
+    testDb.sqlite.prepare('DELETE FROM integration_connections WHERE id = ?').run(connection.id)
     expect(
       await runWithDb(testDb.db, integrations.getConnection(user.id, connection.id)),
     ).toBeUndefined()

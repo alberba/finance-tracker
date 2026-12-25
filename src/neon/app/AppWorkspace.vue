@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, onMounted, watch } from 'vue'
+import { computed, defineAsyncComponent, onMounted, ref, watch } from 'vue'
 import type { Component } from 'vue'
 
 import { useFinanceReady } from '../../composables/useFinanceReady'
 import { useUserTheme } from '../../composables/useNeonTheme'
+import { pageTitle } from '../../config/app-sections'
 import { recoverFocus } from '../../lib/client/focus'
 import type { SectionId } from '../../scripts/types'
 import { reportsLoader, sectionLoaders } from './section-loaders'
@@ -112,14 +113,20 @@ const currentSection = computed(() => uiStore.ui.activeSection)
 const activeSectionComponent = computed(() => sectionComponents[currentSection.value])
 const isReportsPage = computed(() => uiStore.page === 'reports')
 // Going to another page from a link of the one that leaves takes the focus away
-// with it: it goes on from the new title. The menu's button keeps its own, and
-// the page this load opened leaves it to the browser.
+// with it: it goes on from the new title. The menu's button keeps its own, so a
+// screen reader is told where it is now. The page this load opened leaves both
+// to the browser.
 let moved = false
+const arrivalNotice = ref('')
 watch([currentSection, isReportsPage], () => {
   moved = true
 })
 function onPageMounted(): void {
-  if (moved) recoverFocus()
+  if (!moved) return
+  const titleSaysIt = recoverFocus()
+  arrivalNotice.value = titleSaysIt
+    ? ''
+    : pageTitle(isReportsPage.value ? 'reports' : currentSection.value)
 }
 // A section shows once the shell has the data (sync, or the demo's local copy),
 // not before: mounted on the empty state it would draw its empty cards and
@@ -145,5 +152,6 @@ const canShow = computed(() => financeReady.value || financialStateStore.status 
       @vue:mounted="onPageMounted"
     />
     <NeonReportLauncher />
+    <p class="sr-only" aria-live="polite" data-arrival-notice>{{ arrivalNotice }}</p>
   </div>
 </template>
