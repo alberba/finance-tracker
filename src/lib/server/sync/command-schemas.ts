@@ -199,11 +199,30 @@ export type ReadModelCollectionName = (typeof READ_MODEL_COLLECTIONS)[ReadModelE
 
 const entityTypeSchema = Schema.Literals(SYNC_ENTITY_TYPES)
 
+/** What an account held when it was closed (`CloseParts`). */
+const nonNegative = finite.check(Schema.isGreaterThanOrEqualTo(0))
+const partValue = Schema.NullOr(nonNegative)
+const MAX_CLOSE_INSTRUMENTS = 1000
+const closePartsValue = Schema.Struct({
+  holdings: Schema.Record(Schema.String, partValue).check(
+    Schema.isMaxProperties(MAX_CLOSE_INSTRUMENTS),
+  ),
+  other: Schema.optional(partValue),
+  before: Schema.optional(
+    Schema.Record(Schema.String, Schema.Struct({ units: nonNegative, cost: nonNegative })).check(
+      Schema.isMaxProperties(MAX_CLOSE_INSTRUMENTS),
+    ),
+  ),
+})
+const closeParts = Schema.optional(Schema.NullOr(closePartsValue))
+export const decodeCloseParts = Schema.decodeUnknownOption(closePartsValue)
+
 /** One account's balance nested inside a `wealthSnapshot` command — see the module doc comment. */
 const wealthSnapshotBalance = Schema.Struct({
   accountId: Schema.String.check(Schema.isMinLength(1)),
   balance: finite,
   currency: Schema.String.check(Schema.isMinLength(1)),
+  parts: closeParts,
   /** Filled in by the app, not by the person: it never replaces a balance already stored. */
   onlyIfMissing: optionalBoolean,
 })
@@ -1233,6 +1252,7 @@ const wealthSnapshotBalanceRow = Schema.Struct({
   accountId: Schema.optional(nullableString),
   balance: finite,
   currency: Schema.optional(Schema.String),
+  parts: closeParts,
 })
 const wealthSnapshotRow = Schema.Struct({
   id: nonEmpty,
@@ -1247,7 +1267,11 @@ const wealthSnapshotDecoded = Schema.Struct({
   year: int,
   month: monthLiteral,
   balances: Schema.Array(
-    Schema.Struct({ accountId: Schema.NullOr(Schema.String), balance: finite }),
+    Schema.Struct({
+      accountId: Schema.NullOr(Schema.String),
+      balance: finite,
+      parts: closeParts,
+    }),
   ),
   version: optionalVersion,
 })
@@ -1261,6 +1285,7 @@ const wealthSnapshotRowCodec = rowCodec(
     balances: (row.balances ?? []).map((balance) => ({
       accountId: balance.accountId ?? null,
       balance: balance.balance,
+      ...(balance.parts ? { parts: balance.parts } : {}),
     })),
     ...(row.version !== undefined ? { version: row.version } : {}),
   }),
