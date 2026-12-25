@@ -528,18 +528,21 @@ it.each<[string, (id: string) => Promise<boolean>]>([
   'borrar %s un cargo cuya suscripción no guardó el avance no lo trae de vuelta al abrir',
   async (_how, remove) => {
     const userId = useSyncStore().userId!
-    const charges = () => shown().transactions.filter((row) => row.subscriptionId === 'cine')
-    vi.setSystemTime(new Date(2026, 3, 16))
+    const charges = () =>
+      shown()
+        .transactions.filter((row) => row.subscriptionId === 'cine')
+        .toSorted((a, b) => a.date.localeCompare(b.date))
+    vi.setSystemTime(new Date(2026, 5, 16))
     interceptQueue('subscription', () => Effect.succeed(null))
     await useMovementsStore().refreshSubscriptions()
     vi.mocked(useSyncStore().enqueueCommandEffect).mockRestore()
-    expect(charges()).toHaveLength(1)
+    expect(charges()).toHaveLength(3)
 
-    expect(await remove(charges()[0]!.id)).toBe(true)
+    expect(await remove(charges()[1]!.id)).toBe(true)
     await restart(userId)
 
-    expect(charges()).toEqual([])
-    expect(shown().subscriptions).toMatchObject([{ nextChargeDate: '2026-05-15' }])
+    expect(charges().map(({ date }) => date)).toEqual(['2026-04-15', '2026-06-15'])
+    expect(shown().subscriptions).toMatchObject([{ nextChargeDate: '2026-07-15' }])
   },
 )
 
@@ -553,7 +556,7 @@ it('un cargo no se borra si no se puede guardar el avance de su suscripción', a
   expect(await useMovementsStore().deleteTransaction(charge.id)).toBe(false)
 
   expect(shown()).toEqual(before)
-  expect(toasts.at(-1)).toBe(SUBSCRIPTION_NOT_SAVED)
+  expect(toasts.at(-1)).toBe('No se pudo eliminar el movimiento. Inténtalo de nuevo.')
 })
 
 describe('si no se puede guardar el cobro vencido de una suscripción', () => {

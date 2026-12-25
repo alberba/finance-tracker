@@ -641,7 +641,11 @@ export const useMovementsStore = defineStore('movements', () => {
   ): Promise<boolean> {
     const target = financialStateStore.transactions.find((tx) => tx.id === id)
     if (!target || isProviderGoverned(target)) return false
-    if (hasUnsettledCharge([target]) && !(await refreshSubscriptions())) return false
+    const failed = 'No se pudo eliminar el movimiento. Inténtalo de nuevo.'
+    if (hasUnsettledCharge([target]) && !(await refreshSubscriptions())) {
+      showToast(failed)
+      return false
+    }
     financialStateStore.commitState((draft) => {
       draft.transactions = draft.transactions.filter((item) => item.id !== id)
     })
@@ -650,7 +654,7 @@ export const useMovementsStore = defineStore('movements', () => {
       publishShown([id], publishMovementRemove({ id, lastKnown: target })),
       {
         saved: notify ? 'Movimiento eliminado.' : undefined,
-        failed: 'No se pudo eliminar el movimiento. Inténtalo de nuevo.',
+        failed,
       },
     )
   }
@@ -775,7 +779,11 @@ export const useMovementsStore = defineStore('movements', () => {
       return false
     }
     const removed = removals.map(({ lastKnown }) => lastKnown)
-    if (hasUnsettledCharge(removed) && !(await refreshSubscriptions())) return false
+    const failed = 'No se pudieron eliminar los movimientos. Inténtalo de nuevo.'
+    if (hasUnsettledCharge(removed) && !(await refreshSubscriptions())) {
+      showToast(failed)
+      return false
+    }
     financialStateStore.commitState((draft) => {
       draft.transactions = draft.transactions.filter(
         (item) => isProviderGoverned(item) || !selectedIds.has(item.id),
@@ -787,7 +795,7 @@ export const useMovementsStore = defineStore('movements', () => {
       publishShown(removedIds, publishMovementsRemove(removals)),
       {
         saved: notify ? `Eliminadas ${removals.length} filas.` : undefined,
-        failed: 'No se pudieron eliminar los movimientos. Inténtalo de nuevo.',
+        failed,
       },
     )
   }
