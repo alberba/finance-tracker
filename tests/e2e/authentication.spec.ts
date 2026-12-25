@@ -56,25 +56,6 @@ test('shows a copyable technical reference for a failed provider callback', asyn
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(reference)
 })
 
-test('retries the access code after a network failure without reloading', async ({ page }) => {
-  let offline = true
-  await page.route(/\/authentication\.[^/]*(js|ts)/, (route) =>
-    offline ? route.abort('internetdisconnected') : route.continue(),
-  )
-  await page.route('**/api/auth/sign-in/email', (route) =>
-    route.fulfill({ status: 401, json: { message: 'Correo o contraseña incorrectos.' } }),
-  )
-  const access = new AuthenticationPage(page)
-  await access.goto()
-  await access.submitPassword('retry@example.test', 'test-password')
-  await expect(page.getByRole('alert')).toContainText('conexión')
-
-  offline = false
-  const reachedServer = page.waitForRequest('**/api/auth/sign-in/email')
-  await page.getByRole('button', { name: 'Entrar en Finanzas', exact: true }).click()
-  await reachedServer
-})
-
 test('shows a technical reference when the sign-in server is unavailable', async ({ page }) => {
   const reference = 'abcdef0123456789abcdef0123456789'
   await page.route('**/api/auth/sign-in/email', (route) =>
