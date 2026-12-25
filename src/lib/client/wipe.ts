@@ -14,14 +14,14 @@ import { Effect } from 'effect'
 import { wipeEncryptionKey } from './crypto'
 import { wipeIdbCache } from './idb-cache'
 import { noteBootstrapEtag } from './early-bootstrap'
-import { forgetMarket } from './market-memory'
+import { closeMarket } from './market-memory'
 import { wipeOutbox } from './outbox'
 import type { ClientStorageError } from './storage'
 
 export const wipeAllClientData = (userId: string): Effect.Effect<void, ClientStorageError> =>
   Effect.gen(function* () {
     yield* Effect.sync(() => {
-      forgetMarket(userId)
+      closeMarket(userId)
       noteBootstrapEtag(userId, null)
     })
     // One database that cannot be deleted must not keep the others.

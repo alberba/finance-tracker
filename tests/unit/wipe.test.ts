@@ -82,13 +82,16 @@ describe('wipeAllClientData', () => {
     }
   })
 
-  it('forgets the prices of the user who leaves and only theirs', async () => {
-    rememberCloses(USER_ID, 'VWCE:2026', [100, 110])
+  it('forgets the prices of the user who leaves and only theirs, also one that arrives late', async () => {
+    const userId = 'user-with-prices'
+    rememberCloses(userId, 'VWCE:2026', [100, 110])
     rememberCloses('someone-else', 'VWCE:2026', [100, 110])
 
-    await wipeAllClientData(USER_ID)
+    await wipeAllClientData(userId)
+    expect(recallCloses(userId, 'VWCE:2026')).toBeNull()
 
-    expect(recallCloses(USER_ID, 'VWCE:2026')).toBeNull()
+    rememberCloses(userId, 'VWCE:2026', [100, 110])
+    expect(recallCloses(userId, 'VWCE:2026')).toBeNull()
     expect(recallCloses('someone-else', 'VWCE:2026')).toEqual([100, 110])
   })
 })

@@ -24,7 +24,11 @@ function read(userId: string, key: string): unknown {
   }
 }
 
+/** Who signed out while this page was open: an answer still on its way is not remembered. */
+const signedOut = new Set<string>()
+
 function write(userId: string, key: string, value: unknown): void {
+  if (signedOut.has(userId)) return
   try {
     localStorage.setItem(`${PREFIX}${userId}:${key}`, JSON.stringify(value))
   } catch {
@@ -103,7 +107,7 @@ export function rememberQuotes(
   if (userId) write(userId, 'quotes', quotes)
 }
 
-/** Deletes everything remembered for a user who signs out. */
+/** Deletes everything remembered for a user. */
 export function forgetMarket(userId: string): void {
   try {
     const own = `${PREFIX}${userId}:`
@@ -113,4 +117,10 @@ export function forgetMarket(userId: string): void {
   } catch {
     // Storage blocked: nothing was remembered either.
   }
+}
+
+/** The user signs out, here or in another tab: nothing more is remembered until the page reloads. */
+export function closeMarket(userId: string): void {
+  signedOut.add(userId)
+  forgetMarket(userId)
 }
