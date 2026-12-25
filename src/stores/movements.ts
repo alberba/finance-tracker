@@ -859,50 +859,34 @@ export const useMovementsStore = defineStore('movements', () => {
       return false
     }
 
-    let generatedCount = 0
-    let generatedIds: string[] = []
-    let advancedIds: string[] = []
-    let subscriptionId = ''
-    const known = financialStateStore.state.subscriptions
-    financialStateStore.commitState((draft) => {
-      const subscription: Subscription = {
-        id: newId(),
-        name,
-        amount: round2(input.amount),
-        accountId: input.accountId,
-        categoryId: input.categoryId,
-        frequency: input.frequency,
-        startDate: input.firstChargeDate,
-        nextChargeDate: input.firstChargeDate,
-        active: true,
-      }
-      subscription.nextChargeDate = getFirstUpcomingChargeDate(subscription, todayISO())
-      subscriptionId = subscription.id
-      draft.subscriptions.push(subscription)
-      const generated = materializeDueSubscriptions(draft, todayISO())
-      generatedCount = generated.generatedCount
-      generatedIds = generated.generatedIds
-      advancedIds = generated.advancedIds
-    })
-    const published = publishShownSubscription(
-      subscriptionId,
-      publishSubscriptionCreate(subscriptionId),
-    )
-    // The same commit also charges any other subscription already due. The new
-    // one is left out: its create carries its date after the charge.
-    const charged = await publishCharges(
-      generatedIds,
-      known.filter(({ id }) => advancedIds.includes(id)),
-    )
-    // The subscription can be saved without its charge: then only that is told.
-    if (!charged && (await published)) {
-      await useSyncStore().repaintSaved()
-      return true
+    const subscription: Subscription = {
+      id: newId(),
+      name,
+      amount: round2(input.amount),
+      accountId: input.accountId,
+      categoryId: input.categoryId,
+      frequency: input.frequency,
+      startDate: input.firstChargeDate,
+      nextChargeDate: input.firstChargeDate,
+      active: true,
     }
-    return confirmSaved(published, {
-      saved: withCharges('Suscripción guardada', generatedCount),
-      failed: SUBSCRIPTION_NOT_SAVED,
+    subscription.nextChargeDate = getFirstUpcomingChargeDate(subscription, todayISO())
+    financialStateStore.commitState((draft) => {
+      draft.subscriptions.push(subscription)
     })
+    const saved = await confirmSaved(
+      publishShownSubscription(subscription.id, publishSubscriptionCreate(subscription.id)),
+      { failed: SUBSCRIPTION_NOT_SAVED },
+    )
+    if (!saved) return false
+    // Saved with its charge still due, so one that cannot be saved is made on the next startup.
+    const charged = await chargedUpToToday(subscription)
+    showToast(
+      charged
+        ? withCharges('Suscripción guardada', charged.charges)
+        : 'Suscripción guardada. Lo que falta por guardar se reintentará al abrir la app.',
+    )
+    return true
   }
 
   /**
