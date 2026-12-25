@@ -130,7 +130,7 @@ describe('confirmPending — editing and confirming in one step (issue #408)', (
       status: 'confirmed',
       description: 'Alquiler ajustado',
       amount: 925,
-      occurrenceDate: '2024-02-03',
+      occurrenceDate: '2024-02-01',
     })
     expect(financialStore.transactions).toHaveLength(1)
     expect(financialStore.transactions[0]).toMatchObject({

@@ -409,11 +409,11 @@ async function updateSql(
     return undefined
   }
   if (input.status !== undefined) assertStatus(input.status)
+  const nextStatus = input.status ?? existing.status
   // #657: a fulfilled occurrence is a historical link to its Movement. A
   // generic update cannot point it at another Movement or reopen it — not
   // even after ADR 0003 rebases a stale version over the current one.
   if (existing.status === 'confirmed') {
-    const nextStatus = input.status ?? existing.status
     const nextTransactionId =
       input.transactionId === undefined ? existing.transactionId : input.transactionId
     if (nextStatus !== 'confirmed') {
@@ -431,7 +431,10 @@ async function updateSql(
   const nextAmount = input.amount ?? existing.amount
   const nextType = input.type === undefined ? existing.type : input.type
   const nextAccountId = input.accountId === undefined ? existing.accountId : input.accountId
-  const nextDueDate = input.dueDate ?? existing.dueDate
+  // The due date is which occurrence this is; the day it was paid is the Movement's. Clients of
+  // earlier versions confirm with the Movement's date as `dueDate`.
+  const nextDueDate =
+    nextStatus === 'confirmed' ? existing.dueDate : (input.dueDate ?? existing.dueDate)
   if (nextDueDate !== existing.dueDate && existing.recurringRuleId) {
     const collision = await findByNaturalKeySql(db, userId, existing.recurringRuleId, nextDueDate)
     if (collision && collision.id !== id) {
@@ -502,7 +505,7 @@ async function updateSql(
         nextCurrency,
       ),
       ruleSnapshot: input.ruleSnapshot === undefined ? existing.ruleSnapshot : input.ruleSnapshot,
-      status: input.status ?? existing.status,
+      status: nextStatus,
       updatedAt: nowIso(),
       version: existing.version + 1,
     })

@@ -859,6 +859,63 @@ describe('GET /api/data/export + POST /api/data/import', () => {
     expect(loaded.instruments).toMatchObject([{ symbol: 'FUND', currency: 'EUR' }])
   })
 
+  it('un cierre de la copia nombra lo que tenía la cuenta con los ids de esta base', async () => {
+    const etf = await runWithDb(
+      testDb.db,
+      marketRepository.createInstrument({
+        symbol: 'ETF',
+        market: 'XETRA',
+        type: 'etf',
+        currency: 'EUR',
+      }),
+    )
+    const { POST } = await import('../../../../src/pages/api/data/import')
+    const url = new URL('https://example.test/api/data/import')
+    const response = await POST({
+      request: postJson(url.href, {
+        instruments: [
+          { id: 'etf-copia', symbol: 'ETF', market: 'XETRA', type: 'etf', currency: 'EUR' },
+          { id: 'plan-copia', symbol: 'PLAN', market: 'XETRA', type: 'fund', currency: 'EUR' },
+        ],
+        accounts: [{ id: 'broker', name: 'Bróker', kind: 'investment', currency: 'EUR' }],
+        userInstruments: [
+          { id: 'l1', instrumentId: 'etf-copia' },
+          { id: 'l2', instrumentId: 'plan-copia' },
+        ],
+        wealthSnapshots: [
+          {
+            id: 'marzo',
+            snapshotDate: '2026-03-01',
+            year: 2026,
+            month: 3,
+            balances: [
+              {
+                accountId: 'broker',
+                balance: 3000,
+                currency: 'EUR',
+                parts: {
+                  holdings: { 'etf-copia': 2000, 'plan-copia': null },
+                  other: 40,
+                  before: { 'etf-copia': { units: 10, cost: 1000 } },
+                },
+              },
+            ],
+          },
+        ],
+      }),
+      locals: { principal },
+      url,
+    } as never)
+    expect(response.status).toBe(200)
+
+    const { wealthSnapshots } = await loadBootstrap(testDb.db, principal.userId)
+    expect(wealthSnapshots[0].balances[0].parts).toEqual({
+      holdings: { [etf.id]: 2000, 'plan-copia': null },
+      other: 40,
+      before: { [etf.id]: { units: 10, cost: 1000 } },
+    })
+  })
+
   it('remaps the occurrence↔movement link and preserves fulfilled history past rule deletion on import (#656)', async () => {
     const account = await runWithDb(
       testDb.db,

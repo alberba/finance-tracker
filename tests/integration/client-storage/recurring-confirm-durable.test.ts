@@ -314,8 +314,8 @@ describe('confirmPending — aceptación durable y recuperable (#492)', () => {
       status: 'confirmed',
       transactionId: outcome.transactionId,
       amount: 925,
-      dueDate: '2024-02-03',
     })
+    expect(update.patch).not.toHaveProperty('dueDate')
 
     const status = await recurringStore.pendingConfirmationStatus('srv-pending')
     expect(status).toMatchObject({
