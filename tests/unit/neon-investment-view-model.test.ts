@@ -426,6 +426,14 @@ describe('accountRows y sortByKey', () => {
     expect(fondos.change).toBe('+10,0\u00a0%')
   })
 
+  it('sin dinero puesto en el periodo no da un porcentaje, aunque se haya retirado más de lo aportado', () => {
+    const fondos = accountRows(withdrawn()).find((row) => row.id === 'fondos')
+    expect(fondos).toMatchObject({
+      change: '—',
+      sparkLabel: 'Fondos: sin porcentaje en el periodo',
+    })
+  })
+
   it('ordena por peso, ganancia o cambio, en los dos sentidos', () => {
     const rows = accountRows(simple())
     expect(sortByKey(rows, 'gain', 'asc', (row) => row).map((row) => row.id)).toEqual([

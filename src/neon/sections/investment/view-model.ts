@@ -105,7 +105,7 @@ export function signedPct(value: number, digits = 1): string {
 }
 
 /** A simple return; «—» when nothing went in, for «0 %» would say it neither won nor lost. */
-function returnText(pct: number, invested: number): string {
+export function returnText(pct: number, invested: number): string {
   return invested > 0 ? signedPct(pct) : '—'
 }
 
@@ -671,7 +671,7 @@ export function accountRows(vm: InvestmentDashboardViewModel): AccountRow[] {
     const base = values[0] + Math.max(0, flows)
     const changeValue = base > 0 ? ((values[last] - values[0] - flows) / base) * 100 : 0
     const count = vm.positions.filter((held) => held.accountId === account.id).length
-    const change = signedPct(changeValue)
+    const change = returnText(changeValue, base)
     return {
       id: account.id,
       name: account.name,
@@ -683,7 +683,7 @@ export function accountRows(vm: InvestmentDashboardViewModel): AccountRow[] {
       spark: sparkPath(values.map((value, index) => value - invested[index])),
       change,
       changeTone: toneOf(changeValue),
-      sparkLabel: `${account.name}: ${change} en el periodo`,
+      sparkLabel: `${account.name}: ${base > 0 ? change : 'sin porcentaje'} en el periodo`,
       openLabel: `Ver ${account.name}`,
       gainValue: account.gain,
       changeValue,

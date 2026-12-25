@@ -62,6 +62,7 @@ import {
   periodOptions,
   portfolioChart,
   quoteNotice,
+  returnText,
   signedPct,
   sortKeyFor,
   toneOf,
@@ -120,10 +121,10 @@ const simpleVm = computed(() =>
 const drawdown = computed(() => maxDrawdown(twr.value))
 // Today's return under each method, for the mobile cover's method menu.
 const returns = computed(() => {
-  const simple = simpleVm.value.displayReturn
+  const { displayReturn: simple, investedCapital } = simpleVm.value
   const timed = twr.value.at(-1) ?? 0
   return {
-    simple: { text: signedPct(simple), tone: toneOf(simple) },
+    simple: { text: returnText(simple, investedCapital), tone: toneOf(simple) },
     twr: { text: signedPct(timed), tone: toneOf(timed) },
   }
 })
