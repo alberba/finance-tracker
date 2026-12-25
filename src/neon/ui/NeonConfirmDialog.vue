@@ -6,7 +6,7 @@ import { formatNumber } from '../../lib/format'
 import { createBackdropDismiss } from './dialog-backdrop'
 import NeonButton from './NeonButton.vue'
 
-// Confirmation of a destructive action: a small modal
+// Confirmation of a destructive action, or of one that changes data already kept (`safe`): a small modal
 // <dialog> with the consequence in the default slot, «Cancelar» and the
 // action in --color-loss. Without `confirmLabel` there is nothing to confirm:
 // it only explains, and «Entendido» closes it. Escape and a press on the scrim
@@ -19,6 +19,7 @@ const props = defineProps<{
   uses?: Array<{ label: string; count: number }>
   /** The action is under way: closing does not answer. */
   busy?: boolean
+  safe?: boolean
 }>()
 
 const open = defineModel<boolean>('open', { required: true })
@@ -114,7 +115,13 @@ function confirm(): void {
       <slot name="actions" :cancel="cancel">
         <div class="gap-sibling pbs-item flex flex-wrap justify-end">
           <NeonButton @click="cancel">{{ confirmLabel ? 'Cancelar' : 'Entendido' }}</NeonButton>
-          <NeonButton v-if="confirmLabel" danger @click="confirm">{{ confirmLabel }}</NeonButton>
+          <NeonButton
+            v-if="confirmLabel"
+            :variant="safe ? 'primary' : undefined"
+            :danger="!safe"
+            @click="confirm"
+            >{{ confirmLabel }}</NeonButton
+          >
         </div>
       </slot>
     </div>
