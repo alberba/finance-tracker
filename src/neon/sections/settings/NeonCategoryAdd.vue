@@ -4,6 +4,7 @@ import { ref, useTemplateRef } from 'vue'
 import type { BudgetType } from '../../../scripts/types'
 import { useSettingsStore } from '../../../stores/settings'
 import NeonButton from '../../ui/NeonButton.vue'
+import { useFormDraft } from './form-draft'
 import NeonSettingsField from './NeonSettingsField.vue'
 
 // The field that adds a category at the end of the list of its type. Changing
@@ -16,6 +17,9 @@ const props = defineProps<{
 
 const settingsStore = useSettingsStore()
 const name = ref('')
+// What was typed and not added comes back with the list.
+const draft = useFormDraft(() => ({ name: name.value }))
+name.value = draft.open(`new-${props.kind}`, { name: '' }).name
 const field = useTemplateRef<InstanceType<typeof NeonSettingsField>>('field')
 const adding = ref(false)
 

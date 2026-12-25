@@ -142,7 +142,7 @@ test('vincula desde la hoja del activo la compra que está en otro instrumento',
   await expect(row).not.toContainText('Revisar')
 })
 
-test('un enlace abre su apartado, y «Atrás» y «Ajustes» deshacen el camino', async ({
+test('un enlace abre su apartado, y «Atrás» y «Ajustes» deshacen el camino sin perder lo escrito', async ({
   page,
   tracker,
 }) => {
@@ -174,6 +174,39 @@ test('un enlace abre su apartado, y «Atrás» y «Ajustes» deshacen el camino'
   await tracker.openTransactions()
   await tracker.openSettings()
   await expect(title('Configuración')).toBeVisible()
+
+  // What is being written waits for the person to come back, until it is cancelled.
+  await openPart(page, 'Categorías')
+  const row = section(page).getByRole('button', { name: 'Ocio', exact: true })
+  const rename = section(page).getByLabel('Nombre de Ocio')
+  await row.click()
+  await rename.fill('Ocio y viajes')
+  const fresh = section(page).getByLabel('Nueva categoría de gastos')
+  await fresh.fill('Mascotas')
+  await section(page).getByRole('button', { name: 'Ajustes' }).click()
+
+  await openPart(page, 'Cuentas')
+  const add = section(page).getByRole('button', { name: 'Nueva cuenta' })
+  const name = page.getByRole('dialog', { name: 'Nueva cuenta' }).getByLabel('Nombre')
+  await add.click()
+  await name.fill('Cuenta Vacaciones')
+  // The first «Atrás» waits for the sheet; the second leaves Configuración.
+  await page.goBack()
+  await expect(name).toBeVisible()
+  await page.goBack()
+  await expect(section(page)).toHaveCount(0)
+
+  await tracker.openSettings()
+  await openPart(page, 'Categorías')
+  await expect(rename).toHaveValue('Ocio y viajes')
+  await expect(fresh).toHaveValue('Mascotas')
+  await section(page).getByRole('button', { name: 'Ajustes' }).click()
+  await openPart(page, 'Cuentas')
+  await add.click()
+  await expect(name).toHaveValue('Cuenta Vacaciones')
+  await page.getByRole('dialog').getByRole('button', { name: 'Cancelar' }).click()
+  await add.click()
+  await expect(name).toHaveValue('')
 })
 
 test('«Más» dice que hay cambios sin enviar, y solo entonces', async ({

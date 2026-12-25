@@ -5,6 +5,7 @@ import { useMoneyFormatter } from '../../../composables/useMoneyFormatter'
 import { useToday } from '../../../composables/useToday'
 import { previousPlan } from '../../../domain/budget/view-model'
 import { formatMonthName } from '../../../lib/format'
+import type { BudgetType } from '../../../scripts/types'
 import { useBudgetStore } from '../../../stores/budget'
 import { useFinancialStateStore } from '../../../stores/financial-state'
 import { useNeonBudgetScreens } from './budget-screens'
@@ -93,12 +94,18 @@ export function useMonthCover() {
   })
 
   const copy = computed(() => previousPlan(financialStateStore.state, viewModel.value.currentMonth))
-  /** Offered while it fills the month on the cover. */
-  const copyLabel = computed(() =>
-    copy.value.writes.length && copy.value.months.includes(position.value.month)
+  /** Offered while it fills the month on the cover, in some category of the type. */
+  function copyLabelFor(type: BudgetType): string | null {
+    const { rows } = viewModel.value.types[type]
+    const fills = copy.value.writes.some((write) =>
+      rows.some(({ categoryId }) => categoryId === write.categoryId),
+    )
+    return fills && copy.value.months.includes(position.value.month)
       ? `Copiar el plan de ${viewModel.value.year - 1}`
-      : null,
-  )
+      : null
+  }
+  /** The cover's, which lists the expenses. */
+  const copyLabel = computed(() => copyLabelFor('expense'))
 
   /** Repeats last year's plan in the months of this one that have none. */
   async function copyPlan(): Promise<void> {
@@ -150,6 +157,7 @@ export function useMonthCover() {
     monthName,
     entries,
     copyLabel,
+    copyLabelFor,
     copyPlan,
     openCategory,
     detailOpen,

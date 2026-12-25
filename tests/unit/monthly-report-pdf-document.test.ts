@@ -150,6 +150,21 @@ describe('buildMonthlyReportDocument', () => {
     expect(rightmostLine(large.content)).toBeLessThanOrEqual(555.3)
   })
 
+  it('breaks a name of 70 letters without spaces instead of leaving the page', async () => {
+    const base = report([movement('casa', 'expense', 1), movement('venta', 'income', 1)])
+    const name = 'Supermercado'.repeat(6)
+    const long = <Row extends object>(rows: Row[]) =>
+      rows.map((row) => ({ ...row, category: name, description: name }))
+    const { content } = await draw({
+      ...base,
+      expenseCategories: long(base.expenseCategories),
+      incomeCategories: long(base.incomeCategories),
+      movements: long(base.movements),
+    })
+
+    expect(rightmostLine(content)).toBeLessThanOrEqual(555.3)
+  })
+
   it('keeps a count of four figures in one line', async () => {
     const base = report([movement('casa', 'expense', 1)])
     const drawn = (count: number) =>

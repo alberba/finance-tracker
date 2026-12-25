@@ -90,3 +90,20 @@ it('una regla de ahorro sin categorías crea la suya, con el nombre de la regla'
   expect(rules()).toMatchObject([{ type: 'saving', categoryId: category!.id }])
   expect(open.value).toBe(false)
 })
+
+it('lo escrito vuelve sin la cuenta que se borró mientras tanto, y pide otra', async () => {
+  const left = openPanel()
+  await left.field('description').setValue('Alquiler')
+  await left.field('amount').setValue('800')
+  await left.field('accountId').setValue('hucha')
+  unmount()
+  useFinancialStateStore().commitState((draft) => {
+    draft.accounts = draft.accounts.filter(({ id }) => id !== 'hucha')
+  })
+
+  const { button, field } = openPanel()
+  expect(field('description').element.value).toBe('Alquiler')
+  expect(button('Crear regla').element.disabled).toBe(true)
+  await field('accountId').setValue('nomina')
+  expect(button('Crear regla').element.disabled).toBe(false)
+})

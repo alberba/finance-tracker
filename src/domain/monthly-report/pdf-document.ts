@@ -96,8 +96,19 @@ function th(text: string, alignment: 'left' | 'right' = 'left'): TableCell {
   }
 }
 
+/** A run of letters this long can be wider than the page leaves its column. */
+const LONG_WORD = /(\S{25,})/
+
+/** pdfmake widens the column, and with it the table, to fit a word it may not break. */
+function breakable(text: string): ContentText['text'] {
+  if (!LONG_WORD.test(text)) return text
+  return text
+    .split(LONG_WORD)
+    .map((part) => (LONG_WORD.test(part) ? { text: part, wordBreak: 'break-all' } : part))
+}
+
 function td(text: string, alignment: 'left' | 'right' = 'left', extra: object = {}): TableCell {
-  return { text, alignment, margin: [0, 3, 0, 3], ...extra }
+  return { text: breakable(text), alignment, margin: [0, 3, 0, 3], ...extra }
 }
 
 function amountCell(text: string): TableCell {

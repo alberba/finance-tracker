@@ -177,10 +177,19 @@ test('el año sin nada apuntado ofrece prepararlo en vez de una lista a cero', a
 }) => {
   await tracker.goto()
   await editScenarioState(page, (state) => {
-    state.budgetCells = []
-    state.transactions = state.transactions.filter(({ type }) => type !== 'expense')
+    const income = state.categories.find(({ kind }) => kind === 'income')!.id
+    // Last year only the income was planned: its copy fills nothing in the expenses.
+    state.budgetCells = [{ categoryId: income, year: 2025, month: 1, amount: 2000 }]
+    state.transactions = state.transactions.filter(
+      ({ type }) => type !== 'expense' && type !== 'income',
+    )
   })
   await tracker.openBudget()
+  const copy = section(page).getByRole('button', { name: 'Copiar el plan de 2025' })
+  await expect(
+    section(page).getByText('Aún no hay presupuesto de gastos para marzo.'),
+  ).toBeVisible()
+  await expect(copy).toHaveCount(0)
   await section(page)
     .getByRole('group', { name: 'Para hacer este mes' })
     .getByRole('button', { name: 'Ver el año' })
@@ -188,6 +197,10 @@ test('el año sin nada apuntado ofrece prepararlo en vez de una lista a cero', a
   const plan = section(page).getByRole('button', { name: 'Plan de Ocio para el año' })
   await expect(section(page).getByText('Aún no hay presupuesto de gastos para 2026.')).toBeVisible()
   await expect(plan).toHaveCount(0)
+  await section(page).getByRole('button', { name: 'Ingresos', exact: true }).click()
+  await expect(copy).toBeVisible()
+  await section(page).getByRole('button', { name: 'Gastos', exact: true }).click()
+  await expect(copy).toHaveCount(0)
   await section(page).getByRole('button', { name: 'Preparar abril' }).click()
   await expect(
     section(page).getByRole('heading', { name: 'Presupuesto de abril', level: 1 }),

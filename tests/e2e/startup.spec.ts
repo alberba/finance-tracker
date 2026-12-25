@@ -18,6 +18,7 @@ const test = base.extend({
 })
 
 test('opens without network after one visit, from the page the service worker stored', async ({
+  page,
   tracker,
   context,
 }) => {
@@ -26,6 +27,10 @@ test('opens without network after one visit, from the page the service worker st
 
   await tracker.goto()
   await tracker.openTransactions()
+
+  // A page that was never stored opens on the copy of `/`, with its own title.
+  await page.goto('/reportes')
+  await expect(page).toHaveTitle(/^Mis reportes/)
 })
 
 test('con el servidor caído, recargar una sección abierta desde el menú abre la app', async ({
