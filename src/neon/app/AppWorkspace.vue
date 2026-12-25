@@ -1,12 +1,15 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, onMounted, ref, watch } from 'vue'
-import type { Component } from 'vue'
+import { computed, defineAsyncComponent, h, onMounted, ref, watch } from 'vue'
+import type { AsyncComponentLoader, Component } from 'vue'
 
 import { useFinanceReady } from '../../composables/useFinanceReady'
 import { useUserTheme } from '../../composables/useNeonTheme'
 import { pageTitle } from '../../config/app-sections'
 import { recoverFocus } from '../../lib/client/focus'
+import { reloadPage } from '../../lib/client/sync-connection'
+import { retryLoad } from '../../scripts/app/load-retry'
 import type { SectionId } from '../../scripts/types'
+import NeonLoadError from './NeonLoadError.vue'
 import { reportsLoader, sectionLoaders } from './section-loaders'
 import { useYearTurn } from './use-year-turn'
 import { useFinancialStateStore } from '../../stores/financial-state'
@@ -16,17 +19,33 @@ import NeonReportLauncher from '../layout/NeonReportLauncher.vue'
 import NeonSetup from '../onboarding/NeonSetup.vue'
 import NeonTour from '../onboarding/NeonTour.vue'
 
-const ReportsPage = defineAsyncComponent(reportsLoader)
+/** A page mounted again downloads its code again, if it had failed. */
+const attempt = ref(0)
+const PageError = () =>
+  h(NeonLoadError, {
+    message: 'No se ha podido abrir esta sección.',
+    retried: attempt.value > 0,
+    onRetry: () => {
+      // Some browsers keep the failed download until the page loads again.
+      if (attempt.value > 0 && navigator.onLine) return reloadPage()
+      moved = true
+      attempt.value += 1
+    },
+  })
+const lazyPage = (loader: AsyncComponentLoader) =>
+  defineAsyncComponent({ loader, errorComponent: PageError })
+
+const ReportsPage = lazyPage(reportsLoader)
 
 const sectionComponents = {
-  dashboard: defineAsyncComponent(sectionLoaders.dashboard),
-  transactions: defineAsyncComponent(sectionLoaders.transactions),
-  budget: defineAsyncComponent(sectionLoaders.budget),
-  wealth: defineAsyncComponent(sectionLoaders.wealth),
-  investment: defineAsyncComponent(sectionLoaders.investment),
-  goals: defineAsyncComponent(sectionLoaders.goals),
-  settings: defineAsyncComponent(sectionLoaders.settings),
-  data: defineAsyncComponent(sectionLoaders.data),
+  dashboard: lazyPage(sectionLoaders.dashboard),
+  transactions: lazyPage(sectionLoaders.transactions),
+  budget: lazyPage(sectionLoaders.budget),
+  wealth: lazyPage(sectionLoaders.wealth),
+  investment: lazyPage(sectionLoaders.investment),
+  goals: lazyPage(sectionLoaders.goals),
+  settings: lazyPage(sectionLoaders.settings),
+  data: lazyPage(sectionLoaders.data),
 } satisfies Record<SectionId, Component>
 
 const props = withDefaults(
@@ -130,11 +149,20 @@ function onPageMounted(): void {
 }
 // A section shows once the shell has the data (sync, or the demo's local copy),
 // not before: mounted on the empty state it would draw its empty cards and
-// then jump when the data arrives, its entrance spent on nothing. If loading
-// fails, it shows anyway, with whatever the client has.
+// then jump when the data arrives, its entrance spent on nothing. If nothing
+// could be loaded, it never shows: it would read as an account with no data.
 const financeReady = useFinanceReady()
 const financialStateStore = useFinancialStateStore()
-const canShow = computed(() => financeReady.value || financialStateStore.status === 'error')
+const loadFailed = computed(() => financialStateStore.status === 'error')
+const canShow = computed(() => financeReady.value || loadFailed.value)
+const retrying = ref(false)
+async function retryData(): Promise<void> {
+  // The button that had the focus leaves with the screen: it goes on to the title.
+  moved = true
+  retrying.value = true
+  await retryLoad()
+  retrying.value = false
+}
 </script>
 
 <template>
@@ -142,12 +170,18 @@ const canShow = computed(() => financeReady.value || financialStateStore.status 
     <NeonSetup />
     <NeonTour />
     <!-- «Mis reportes» reads nothing of the financial data: it does not wait for it. -->
-    <ReportsPage v-if="isReportsPage" @vue:mounted="onPageMounted" />
+    <ReportsPage v-if="isReportsPage" :key="attempt" @vue:mounted="onPageMounted" />
     <template v-else-if="!canShow" />
+    <NeonLoadError
+      v-else-if="loadFailed"
+      message="No se han podido cargar tus datos. No se ha borrado nada."
+      :busy="retrying"
+      @retry="retryData"
+    />
     <component
       :is="activeSectionComponent"
       v-else
-      :key="currentSection"
+      :key="`${currentSection}-${attempt}`"
       :is-active="true"
       @vue:mounted="onPageMounted"
     />

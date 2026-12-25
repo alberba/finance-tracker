@@ -4,6 +4,7 @@ import { computed, ref, useTemplateRef } from 'vue'
 
 import { lastReportOutcome, observeReportOutcome } from '../../../lib/client/report-observations'
 import { useScreenDiagnostic } from '../../reports/use-report-diagnostic'
+import { canSyncNow } from '../../../lib/sync-status'
 import { useDataStore } from '../../../stores/data'
 import { useSyncStore } from '../../../stores/sync'
 import NeonDataImportFlow from './NeonDataImportFlow.vue'
@@ -11,7 +12,6 @@ import NeonCard from '../../ui/NeonCard.vue'
 import { DATA_IMPORT_PROVIDERS } from '../../providers'
 import {
   integrationImported,
-  canSyncNow,
   jsonImported,
   lastImportNote,
   type ImportOrigin,
