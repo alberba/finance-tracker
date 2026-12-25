@@ -85,6 +85,10 @@ objetivos y suscripciones. En un movimiento, tipo, cuentas y operación se valid
 juntos si cambia alguno; con una operación van también importe y moneda (ADR 0002). Una edición que no
 cambia nada no se envía.
 
+Un formulario se rellena al abrirlo y la fila puede cambiar en otro dispositivo antes de guardar.
+`keepUntouched` (`src/lib/changed-fields.ts`) deja al guardar solo lo que la persona cambió desde
+que lo abrió y toma el resto de la fila de ahora; lo que se valida junto se queda como está escrito.
+
 **Los saldos de una foto se mezclan por cuenta.** Guardarla otra vez manda `balanceChanges`: solo las
 cuentas editadas, con `balance: null` para quitar una. El `create` que cae en la foto de otro
 dispositivo se aplica igual. Un saldo que rellenó la aplicación al cerrar el mes lleva `onlyIfMissing`

@@ -2,6 +2,7 @@
 import { computed, reactive, ref, watch } from 'vue'
 
 import { formatNumber } from '../../../lib/format'
+import { keepUntouched } from '../../../lib/changed-fields'
 import { parseMoneyInput, round2 } from '../../../lib/number'
 
 import type { Category, Goal } from '../../../scripts/types'
@@ -23,8 +24,10 @@ import {
 // default), folded; an edited one, also what goes into it a month. Below, once there is an amount, what it needs a month to
 // arrive on time and whether the monthly saving still free covers it. A new goal starts with that amount.
 const props = defineProps<{
-  /** The goal being edited; null for a new one. */
+  /** The goal being edited, as it was on opening; null for a new one. */
   goal: GoalPlan | null
+  /** That goal as it is now; null once deleted. */
+  current: GoalPlan | null
   categories: Category[]
   /** The monthly saving the other goals leave free; null when the budget sets none aside. */
   free: number | null
@@ -52,6 +55,17 @@ function moneyText(value: number): string {
   return formatNumber(round2(value), Number.isInteger(value) ? 0 : 2)
 }
 
+/** The form a saved goal fills. */
+function formOf(goal: GoalPlan) {
+  return {
+    name: goal.name,
+    amount: moneyText(goal.target),
+    monthly: moneyText(goal.monthly),
+    due: goal.due ?? props.now + DEFAULT_MONTHS,
+    categoryId: goal.categoryId ?? NEW_CATEGORY,
+  }
+}
+
 watch(
   open,
   (isOpen) => {
@@ -61,13 +75,7 @@ watch(
     Object.assign(
       form,
       goal
-        ? {
-            name: goal.name,
-            amount: moneyText(goal.target),
-            monthly: moneyText(goal.monthly),
-            due: goal.due ?? props.now + DEFAULT_MONTHS,
-            categoryId: goal.categoryId ?? NEW_CATEGORY,
-          }
+        ? formOf(goal)
         : {
             name: '',
             amount: '',
@@ -125,6 +133,12 @@ const valid = computed(
 
 function save(): void {
   if (!valid.value) return
+  if (props.goal) {
+    Object.assign(
+      form,
+      keepUntouched(form, formOf(props.goal), formOf(props.current ?? props.goal)),
+    )
+  }
   const { year, month } = yearMonth(form.due)
   const input = {
     name: name.value,

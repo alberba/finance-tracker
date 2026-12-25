@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 
+import { keepUntouched } from '../../../lib/changed-fields'
 import { formatMoney } from '../../../lib/format'
+import { useFinancialStateStore } from '../../../stores/financial-state'
 import NeonButton from '../../ui/NeonButton.vue'
 import NeonDetailPanel from '../../ui/NeonDetailPanel.vue'
 import NeonFieldError from '../../ui/NeonFieldError.vue'
@@ -30,11 +32,18 @@ const open = defineModel<boolean>('open', { required: true })
 
 const actions = useEntityActions(props.kind)
 const words = actions.words
+const financialStateStore = useFinancialStateStore()
 const name = ref('')
 const balance = ref('')
 const symbol = ref('')
 const fieldError = useFieldError({ name, balance })
 const FORM_ID = `neon-entity-form-${props.kind}`
+
+/** The form a saved row fills. */
+const formOf = (row: { name: string; openingBalance: number }) => ({
+  name: row.name,
+  balance: formatMoney(row.openingBalance),
+})
 
 // Mounted already open the first time, so it fills in from the start too.
 watch(
@@ -42,8 +51,9 @@ watch(
   (isOpen) => {
     if (!isOpen) return
     fieldError.clear()
-    name.value = props.row?.name ?? ''
-    balance.value = props.row ? formatMoney(props.row.openingBalance) : ''
+    const saved = props.row ? formOf(props.row) : { name: '', balance: '' }
+    name.value = saved.name
+    balance.value = saved.balance
     symbol.value = props.row?.ticker ?? ''
   },
   { immediate: true },
@@ -64,9 +74,13 @@ const saving = ref(false)
 
 /** False when something was not saved. */
 async function save(): Promise<boolean> {
-  if (!props.row) return actions.add(name.value, balance.value, symbol.value)
-  const { instrumentId = null, symbol: quoted = '', ticker = '' } = props.row
-  if (!(await actions.save(props.row, name.value, balance.value))) return false
+  const { row } = props
+  if (!row) return actions.add(name.value, balance.value, symbol.value)
+  const { instrumentId = null, symbol: quoted = '', ticker = '' } = row
+  const current = financialStateStore.accounts.find(({ id }) => id === row.id) ?? row
+  const typed = { name: name.value, balance: balance.value }
+  const edited = keepUntouched(typed, formOf(row), formOf(current))
+  if (!(await actions.save(row, edited.name, edited.balance))) return false
   if (!withSymbol.value || symbol.value.trim() === ticker) return true
   return actions.setTicker(instrumentId, symbol.value, quoted)
 }

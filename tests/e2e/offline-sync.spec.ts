@@ -249,6 +249,55 @@ test.describe('Sincronización offline (sync)', () => {
     }
   })
 
+  test('guardar un gasto que estaba abierto conserva el importe que cambió otro dispositivo', async ({
+    browser,
+  }) => {
+    const email = uniqueEmail('open-form')
+    const contextHere = await browser.newContext()
+    const contextOther = await browser.newContext()
+
+    try {
+      const { tracker: here, page } = await provisionUser(contextHere, email)
+      await here.addAccount({ name: 'Cuenta Abierta', openingBalance: 0 })
+      await here.addCustomTransaction({
+        date: '2026-02-08',
+        monthLabel: 'FEBRERO',
+        type: 'expense',
+        categoryLabel: 'Alimentación',
+        amount: 50,
+        description: 'Cena',
+        accountLabel: 'Cuenta Abierta',
+      })
+      await waitForSynced(page)
+      const { tracker: other, page: otherPage } = await provisionUser(contextOther, email)
+      await waitForSynced(otherPage)
+
+      await here.openTransactions()
+      await here.revealOlderTransactions()
+      await here.transactionRow('Cena').click()
+      const panel = here.transactionDetail('Cena')
+      await panel.getByRole('button', { name: 'Editar' }).click()
+      await expect(panel.getByLabel('Importe')).toHaveValue('50,00')
+
+      await other.editTransactionByDescription('Cena', { amount: 75 })
+      await expect(here.transactionRow('Cena')).toContainText('75,00 €', { timeout: 15000 })
+
+      await panel.getByLabel('Descripción').fill('Cena con Ana')
+      await panel.getByRole('button', { name: 'Guardar' }).click()
+      const saved = here.transactionDetail('Cena con Ana')
+      await expect(saved.getByRole('button', { name: 'Editar' })).toBeVisible()
+      await waitForSynced(page)
+
+      await here.reload()
+      await here.openTransactions()
+      await here.revealOlderTransactions()
+      await expect(here.transactionRow('Cena con Ana')).toContainText('75,00 €')
+    } finally {
+      await contextHere.close()
+      await contextOther.close()
+    }
+  })
+
   test('un movimiento guardado en el móvil aparece en el ordenador abierto sin recargar', async ({
     browser,
   }) => {
