@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { formatMoney } from '../../../lib/format'
+import { useMoneyFormatter } from '../../../composables/useMoneyFormatter'
 import type { AccountKind } from '../../../scripts/types'
 import NeonButton from '../../ui/NeonButton.vue'
 import NeonMonthStepper from '../../ui/NeonMonthStepper.vue'
@@ -15,6 +15,7 @@ import { useNeonWealthScreens } from './wealth-screens'
 // each account (an empty field keeps the calculated one), next to every
 // account at the close of each month. A month in the table opens it here.
 const screens = useNeonWealthScreens()
+const { formatMoney, currencySymbol } = useMoneyFormatter()
 const {
   title,
   edit,
@@ -153,7 +154,7 @@ const SWATCH: Record<AccountKind, string> = {
                 class="w-full min-w-0"
                 @input="(text) => edit.set(row.kind, row.id, text)"
               />
-              <span class="font-display text-muted text-[16px]" aria-hidden="true">€</span>
+              <span class="font-display text-muted text-[16px]" aria-hidden="true">{{ currencySymbol }}</span>
             </label>
             <NeonWealthCloseReasons
               v-if="noteOf(row.kind, row.id)?.pending"

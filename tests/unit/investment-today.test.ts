@@ -229,9 +229,9 @@ describe('la inversión del mes en curso, a mercado', () => {
     // Neto: 2.000 € que quedan en el banco, 1.200 € de inversión y 500 € de deuda.
     expect(cover(state, 3).portfolioValue).toBe(1200)
     expect(monthTotals(wealth, 3)).toMatchObject({ investment: 1200, net: 2700 })
-    expect(holdings(wealth, 3)[1].total).toBe(formatMoney(1200))
-    expect(dashboard.investments.value).toBe(formatMoney(1200))
-    expect(dashboard.wealth.value).toBe(formatMoney(2700))
+    expect(holdings(wealth, 3)[1].total).toBe(formatMoney(1200, 'EUR'))
+    expect(dashboard.investments.value).toBe(formatMoney(1200, 'EUR'))
+    expect(dashboard.wealth.value).toBe(formatMoney(2700, 'EUR'))
     expect(dashboard.goals[0].width).toBeCloseTo((2700 / 9000) * 100, 1)
     expect(goals.net.current).toBe(2700)
     expect(goals.investment.rows.map((row) => row.current)).toEqual([1200, 1200, 0])
@@ -463,7 +463,7 @@ describe('una cuenta que ha vendido sin que nada haya cotizado', () => {
     investment: value,
     parts: value,
     wealth: value,
-    dashboard: formatMoney(value),
+    dashboard: formatMoney(value, 'EUR'),
     close: value,
   })
 
@@ -555,7 +555,7 @@ describe('una cuenta sin cierres que mezcla lo que cotiza y lo que no', () => {
     const totals = monthTotals(wealth, 3)
     expect(vm.portfolioValue).toBe(value)
     expect(totals.investment).toBe(value)
-    expect(investments.value).toBe(formatMoney(value))
+    expect(investments.value).toBe(formatMoney(value, 'EUR'))
     expect(vm.gain).toBe(value - vm.investedCapital)
     const [proposal] = buildCloseProposals(state, 3, {
       unitPrices: quotes.etf ? { etf: { amount: 100, doubtful: false } } : {},
@@ -699,7 +699,7 @@ describe('la lista «Lo que tienes» de un año pasado sin cerrar', () => {
 
     expect(monthTotals(wealth, 12).investment).toBe(value)
     expect(holdings(wealth, 12)[1]).toMatchObject({
-      total: formatMoney(value),
+      total: formatMoney(value, 'EUR'),
       rows: [{ amount: value }],
     })
   })
@@ -1328,8 +1328,8 @@ describe('línea temporal de la cuenta', () => {
       [1000, 1000, 1000, 1000],
     ])
     expect(dashboard.investments).toMatchObject({
-      value: formatMoney(1200),
-      invested: formatMoney(1000),
+      value: formatMoney(1200, 'EUR'),
+      invested: formatMoney(1000, 'EUR'),
     })
   })
 
@@ -1369,8 +1369,8 @@ describe('línea temporal de la cuenta', () => {
       investmentToday: buildInvestmentToday(cashless, { date: TODAY }),
     })
     expect(dashboard.investments.chart.readings.slice(0, 2).map(({ value }) => value)).toEqual([
-      formatMoney(1000),
-      formatMoney(1500),
+      formatMoney(1000, 'EUR'),
+      formatMoney(1500, 'EUR'),
     ])
   })
 
@@ -1472,13 +1472,13 @@ describe('vender lo que cotiza', () => {
         const totals = monthTotals(wealth, 3)
 
         expect(totals.investment).toBe(vm.portfolioValue)
-        expect(investments.value).toBe(formatMoney(vm.portfolioValue))
+        expect(investments.value).toBe(formatMoney(vm.portfolioValue, 'EUR'))
         if (vm.investedCapital > 0) {
-          expect(investments.invested).toBe(formatMoney(vm.investedCapital))
+          expect(investments.invested).toBe(formatMoney(vm.investedCapital, 'EUR'))
         }
         expect(holdings(wealth, 3)[1]).toMatchObject({
-          total: formatMoney(totals.investment),
-          rows: [{ value: formatMoney(totals.investment) }],
+          total: formatMoney(totals.investment, 'EUR'),
+          rows: [{ value: formatMoney(totals.investment, 'EUR') }],
         })
         return totals.net
       }

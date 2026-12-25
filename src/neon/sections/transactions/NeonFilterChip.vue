@@ -99,8 +99,6 @@ watch(open, (isOpen) => {
 })
 
 onBeforeUnmount(stopListening)
-
-defineExpose({ close })
 </script>
 
 <template>

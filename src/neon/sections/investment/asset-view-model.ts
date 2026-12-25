@@ -154,7 +154,11 @@ function assetMovements(state: State, position: InvestmentAccount): Transaction[
  * before it don't flatten the rest. An account can hold several instruments,
  * whose prices share no scale (#570): what adds up is their value.
  */
-function accountChart({ name, evolution }: InvestmentAccount, year: number): AccountChart {
+function accountChart(
+  { name, evolution }: InvestmentAccount,
+  year: number,
+  currency: string,
+): AccountChart {
   const funded = evolution.findIndex((point) => point.value !== 0 || point.invested !== 0)
   const start = Math.min(Math.max(funded, 0), evolution.length - 2)
   const shown = evolution.slice(start)
@@ -162,19 +166,22 @@ function accountChart({ name, evolution }: InvestmentAccount, year: number): Acc
     shown.map((point) => point.value),
     shown.map((point) => point.invested),
   )
-  const invested = shown.map((point) => formatMoney(point.invested))
+  const invested = shown.map((point) => formatMoney(point.invested, currency))
   const readings = shown.map((point, index) => {
     const month = start + index
     return {
       name: month ? `${MONTHS[month - 1]} ${year}` : `Inicio de ${year}`,
-      value: formatMoney(point.value),
+      value: formatMoney(point.value, currency),
       note: `has puesto ${invested[index]}`,
     }
   })
   return {
     ...geometry,
     labels: shown.map((_, index) => (start + index ? MONTHS[start + index - 1] : 'inicio')),
-    tickLabels: formatAxisMoney(geometry.ticks.map((tick) => tick.value)),
+    tickLabels: formatAxisMoney(
+      geometry.ticks.map((tick) => tick.value),
+      currency,
+    ),
     readings,
     invested,
     label: `Evolución de ${name}: lo que vale frente a lo que has puesto`,
@@ -185,6 +192,7 @@ function assetFacts(
   average: number | null,
   movements: readonly Transaction[],
   only: PositionLine | null,
+  currency: string,
 ): AssetFact[] {
   const operations = movements.filter(isOperation)
   const buys = operations.filter((tx) => tx.side !== 'sell')
@@ -194,10 +202,10 @@ function assetFacts(
     facts.push({ label, value, note, tone })
 
   if (only) fact('Títulos', only.units)
-  if (average !== null) fact('Precio medio de compra', formatAveragePrice(average))
+  if (average !== null) fact('Precio medio de compra', formatAveragePrice(average, currency))
   const firstBuy = buys.at(-1)
   if (firstBuy) fact('Primera compra', formatShortDate(firstBuy.date))
-  fact('Comisiones pagadas', formatMoney(round2(fees)))
+  fact('Comisiones pagadas', formatMoney(round2(fees), currency))
   return facts
 }
 
@@ -208,7 +216,10 @@ function unitsHeld(single: AccountPosition | null): AssetDetail['units'] {
     : null
 }
 
-function evolutionLine(evolution: PositionEvolution | undefined): PositionEvolutionLine | null {
+function evolutionLine(
+  evolution: PositionEvolution | undefined,
+  currency: string,
+): PositionEvolutionLine | null {
   if (!evolution) return null
   const { values } = evolution
   const start = values.findIndex((value) => value > 0)
@@ -219,38 +230,52 @@ function evolutionLine(evolution: PositionEvolution | undefined): PositionEvolut
   return {
     path: sparkPath(values),
     approximate,
-    label: `Evolución${approximate ? ' aproximada' : ''} de ${evolution.symbol}: de ${formatMoney(values[start])} en ${month(start)} a ${formatMoney(values[last])} en ${month(last)}`,
+    label: `Evolución${approximate ? ' aproximada' : ''} de ${evolution.symbol}: de ${formatMoney(values[start], currency)} en ${month(start)} a ${formatMoney(values[last], currency)} en ${month(last)}`,
   }
 }
 
-function positionLine(position: AccountPosition, evolution: PositionEvolution[]): PositionLine {
+function positionLine(
+  position: AccountPosition,
+  evolution: PositionEvolution[],
+  currency: string,
+): PositionLine {
   return {
     instrumentId: position.instrumentId,
     symbol: position.symbol,
     units: formatHeldUnits(position.units),
-    averagePrice: position.averagePrice === null ? '—' : formatAveragePrice(position.averagePrice),
-    value: formatMoney(position.value),
-    invested: formatMoney(position.invested),
-    ...resultFigures(position),
+    averagePrice:
+      position.averagePrice === null ? '—' : formatAveragePrice(position.averagePrice, currency),
+    value: formatMoney(position.value, currency),
+    invested: formatMoney(position.invested, currency),
+    ...resultFigures(position, currency),
     weight: formatPercent(position.weight, { digits: 1 }),
     weightPct: position.weight,
     estimated: !position.priced && !position.conversion,
     conversion: conversionLine(position),
-    evolution: evolutionLine(evolution.find((item) => item.instrumentId === position.instrumentId)),
+    evolution: evolutionLine(
+      evolution.find((item) => item.instrumentId === position.instrumentId),
+      currency,
+    ),
   }
 }
 
-function uninstrumentedLine(holding: UninstrumentedHolding | undefined): UninstrumentedLine | null {
+function uninstrumentedLine(
+  holding: UninstrumentedHolding | undefined,
+  currency: string,
+): UninstrumentedLine | null {
   if (!holding) return null
   const gain = round2(holding.value - holding.invested)
   return {
-    value: formatMoney(holding.value),
-    invested: formatMoney(holding.invested),
-    ...resultFigures({
-      gain,
-      invested: holding.invested,
-      returnPct: returnPercent(gain, holding.invested),
-    }),
+    value: formatMoney(holding.value, currency),
+    invested: formatMoney(holding.invested, currency),
+    ...resultFigures(
+      {
+        gain,
+        invested: holding.invested,
+        returnPct: returnPercent(gain, holding.invested),
+      },
+      currency,
+    ),
   }
 }
 
@@ -262,18 +287,20 @@ function assetPosition(
   position: InvestmentAccount,
   single: AccountPosition | null,
   only: PositionLine | null,
+  currency: string,
 ): AssetFact[] {
-  const { ret, tone } = resultFigures(position)
+  const { ret, tone } = resultFigures(position, currency)
   const rows: AssetFact[] = []
   const row = (label: string, value: string, note = '', tone: Tone = 'neutral') =>
     rows.push({ label, value, note, tone })
 
-  if (single) row('Vale hoy', formatMoney(position.value))
-  row('Resultado', formatSignedMoney(position.gain), ret, tone)
-  row('Has puesto', formatMoney(position.invested))
+  if (single) row('Vale hoy', formatMoney(position.value, currency))
+  row('Resultado', formatSignedMoney(position.gain, currency), ret, tone)
+  row('Has puesto', formatMoney(position.invested, currency))
   row('Peso en la cartera', formatPercent(position.weight, { digits: 1 }))
   if (only) row('Títulos', only.units)
-  if (single?.averagePrice != null) row('Precio medio', formatAveragePrice(single.averagePrice))
+  if (single?.averagePrice != null)
+    row('Precio medio', formatAveragePrice(single.averagePrice, currency))
   return rows
 }
 
@@ -293,12 +320,14 @@ export function assetDetail(
   const single = positions.length === 1 ? positions[0] : null
   const average = single?.averagePrice ?? null
   const movements = assetMovements(state, position)
-  const result = resultFigures(position)
+  const { currency } = vm
+  const result = resultFigures(position, currency)
   const operationCount = movements.length
   const last = movements.find(isOperation) ?? movements[0]
-  const lines = positions.map((held) => positionLine(held, evolution))
+  const lines = positions.map((held) => positionLine(held, evolution, currency))
   const uninstrumented = uninstrumentedLine(
     vm.uninstrumented.find((holding) => holding.accountId === position.id),
+    currency,
   )
   const only = lines.length === 1 && !uninstrumented ? lines[0] : null
 
@@ -310,18 +339,23 @@ export function assetDetail(
     uninstrumented,
     unpricedNote: positions.some((held) => !held.priced) ? UNPRICED_NOTE : null,
     figures: [
-      { key: 'value', label: 'Vale hoy', value: formatMoney(position.value), tone: 'neutral' },
+      {
+        key: 'value',
+        label: 'Vale hoy',
+        value: formatMoney(position.value, currency),
+        tone: 'neutral',
+      },
       {
         key: 'result',
         label: 'Resultado',
-        value: formatSignedMoney(position.gain),
+        value: formatSignedMoney(position.gain, currency),
         note: result.ret,
         tone: result.tone,
       },
       {
         key: 'invested',
         label: 'Has puesto',
-        value: formatMoney(position.invested),
+        value: formatMoney(position.invested, currency),
         tone: 'neutral',
       },
       {
@@ -331,10 +365,10 @@ export function assetDetail(
         tone: 'neutral',
       },
     ],
-    chart: accountChart(position, state.year),
-    facts: assetFacts(average, movements, only),
+    chart: accountChart(position, state.year, currency),
+    facts: assetFacts(average, movements, only, currency),
     units: unitsHeld(single),
-    position: assetPosition(position, single, only),
+    position: assetPosition(position, single, only, currency),
     count: `${operationCount} ${operationCount === 1 ? 'operación' : 'operaciones'}`,
     entry: {
       ...(last?.symbol
@@ -342,6 +376,6 @@ export function assetDetail(
         : { symbol: single?.symbol ?? '', instrumentId: single?.instrumentId }),
       ...operationDefaults(state, position, last),
     },
-    years: groupByYear(movements),
+    years: groupByYear(movements, currency),
   }
 }

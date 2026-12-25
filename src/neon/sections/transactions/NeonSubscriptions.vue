@@ -59,12 +59,7 @@ const groups = computed(() =>
 const allMonthly = computed(() => rows.value.every((row) => !row.periodicCharge))
 const hasActive = computed(() => rows.value.some((row) => row.active))
 const summary = computed(() =>
-  subscriptionsSummary(
-    movementsStore.subscriptions,
-    today.value,
-    currency.value,
-    financialStateStore.state.categories,
-  ),
+  subscriptionsSummary(movementsStore.subscriptions, today.value, currency.value),
 )
 const peakAmount = computed(() => summary.value.months.find((month) => month.height === 1)?.amount)
 

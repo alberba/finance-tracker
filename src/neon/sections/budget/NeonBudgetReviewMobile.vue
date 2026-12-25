@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 
-import { formatMoney } from '../../../lib/format'
+import { useMoneyFormatter } from '../../../composables/useMoneyFormatter'
 import { monthIndex } from '../../../lib/month'
 import NeonButton from '../../ui/NeonButton.vue'
 import NeonDetailPanel from '../../ui/NeonDetailPanel.vue'
@@ -25,6 +25,7 @@ import {
 // the ones that went over anyway as rows, the ones in order folded away, and «Aplicar» docked at the bottom.
 // The decisions and what applying writes are the desktop screen's.
 const screens = useNeonBudgetScreens()
+const { formatMoney, currency, currencySymbol } = useMoneyFormatter()
 const review = useReviewSession()
 const {
   position,
@@ -183,7 +184,7 @@ const segment =
               </svg>
             </span>
             <span class="font-display text-[22px] font-semibold tracking-[-0.02em]">
-              {{ suggestionChange(category) }}
+              {{ suggestionChange(category, currency) }}
             </span>
             <span class="text-muted text-[14px]">
               {{ monthName }}: {{ formatMoney(category.actual) }}
@@ -313,7 +314,7 @@ const segment =
           shown.deviation
         }}</b>
       </p>
-      <div role="img" :aria-label="barsLabel(shown, monthLower)" class="gap-item grid">
+      <div role="img" :aria-label="barsLabel(shown, monthLower, currency)" class="gap-item grid">
         <div class="gap-bond relative flex h-[104px] items-end" aria-hidden="true">
           <span
             v-for="bar in shown.bars"
@@ -362,7 +363,7 @@ const segment =
             class="border-ctrl-line bg-panel text-text font-display outline-accent px-group min-h-[46px] w-full min-w-0 flex-1 rounded-[14px] border text-end text-base font-semibold tabular-nums focus-visible:outline-2 focus-visible:outline-offset-2"
             @input="review.setDraft(shown, ($event.target as HTMLInputElement).value)"
           />
-          <span aria-hidden="true" class="text-muted text-base">€</span>
+          <span aria-hidden="true" class="text-muted text-base">{{ currencySymbol }}</span>
         </span>
       </label>
       <p v-if="shown.skipsMonths && review.showAmount(shown)" class="text-muted text-[13px]">

@@ -224,24 +224,6 @@ async function findOrCreateInstrumentSql(
   return created
 }
 
-async function removeInstrumentSql(db: Db, id: string): Promise<boolean> {
-  const existing = await getInstrumentSql(db, id)
-  if (!existing) {
-    return false
-  }
-  await db.delete(marketInstruments).where(eq(marketInstruments.id, id))
-  return true
-}
-
-async function bulkInsertInstrumentsSql(
-  db: Db,
-  inputs: CreateMarketInstrumentInput[],
-): Promise<MarketInstrumentRow[]> {
-  const rows: MarketInstrumentRow[] = []
-  for (const input of inputs) rows.push(await findOrCreateInstrumentSql(db, input))
-  return rows
-}
-
 // -- user_instruments (per-user tracking link) ------------------------------------
 
 async function listUserInstrumentsByUserSql(db: Db, userId: string): Promise<UserInstrumentRow[]> {
@@ -387,16 +369,6 @@ async function removeUserInstrumentSql(
   return deleted.length > 0
 }
 
-async function bulkInsertUserInstrumentsSql(
-  db: Db,
-  userId: string,
-  inputs: CreateUserInstrumentInput[],
-): Promise<UserInstrumentRow[]> {
-  const rows: UserInstrumentRow[] = []
-  for (const input of inputs) rows.push(await createUserInstrumentSql(db, userId, input))
-  return rows
-}
-
 export const listInstruments = lift(listInstrumentsSql)
 export const getInstrument = lift(getInstrumentSql)
 export const listInstrumentsByIds = lift(listInstrumentsByIdsSql)
@@ -404,13 +376,9 @@ export const getInstrumentByIdentity = lift(getInstrumentByIdentitySql)
 export const createInstrument = lift(createInstrumentSql)
 export const updateInstrument = lift(updateInstrumentSql)
 export const findOrCreateInstrument = lift(findOrCreateInstrumentSql)
-export const removeInstrument = lift(removeInstrumentSql)
-export const bulkInsertInstruments = lift(bulkInsertInstrumentsSql)
 export const listUserInstrumentsByUser = lift(listUserInstrumentsByUserSql)
 export const getUserInstrument = lift(getUserInstrumentSql)
-export const getUserInstrumentByInstrument = lift(getUserInstrumentByInstrumentSql)
 export const createUserInstrument = lift(createUserInstrumentSql)
 export const ensureUserInstrument = lift(ensureUserInstrumentSql)
 export const updateUserInstrument = lift(updateUserInstrumentSql)
 export const removeUserInstrument = lift(removeUserInstrumentSql)
-export const bulkInsertUserInstruments = lift(bulkInsertUserInstrumentsSql)

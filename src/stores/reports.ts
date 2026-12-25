@@ -118,7 +118,6 @@ export const useReportsStore = defineStore('reports', () => {
     status,
     error,
     hasMore,
-    nextCursor,
     fetchedAt,
     unseenCount,
     loadingMore,

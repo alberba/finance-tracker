@@ -67,7 +67,7 @@ Configura el símbolo de cada activo en la columna «Cotización» de `Configura
 
 `MARKET_DATA_PROVIDER`, `MARKET_QUOTE_STALE_MINUTES` y `MARKET_QUOTE_CACHE_SECONDS` son variables públicas de runtime (en producción, del `.env`; en desarrollo, de `.dev.vars`). La caché local está en 300 segundos para no consumir créditos innecesariamente en el plan gratuito. Los vencimientos de reglas se generan al abrir la aplicación y permanecen fuera de balances hasta confirmarlos.
 
-Para probar Yahoo en local, ejecuta `bun run setup:worktree` y arranca `bun run dev`; no hace falta configurar una API key. El símbolo visible y el ticker de consulta son independientes: puedes mostrar `BTC` y consultar `BTC-EUR`. Cada resultado y el ticker elegido tienen un enlace a su ficha de Yahoo para comprobar el activo, el mercado y la moneda antes de guardarlo. Ambos símbolos, el proveedor y los títulos manuales se sincronizan por usuario y sobreviven a las recargas.
+Para probar Yahoo en local, ejecuta `bun run setup:worktree` y arranca `bun run dev`; no hace falta configurar una API key. El símbolo visible y el ticker de consulta son independientes: puedes mostrar `BTC` y consultar `BTC-EUR`. Cada resultado y el ticker elegido tienen un enlace a su ficha de Yahoo para comprobar el activo, el mercado y la moneda antes de guardarlo. Ambos símbolos y el proveedor se sincronizan por usuario y sobreviven a las recargas.
 
 Los precios se refrescan cada cinco minutos mientras la aplicación está visible y conectada. Las peticiones se cachean y deduplican, y se conserva el último precio válido si falla el proveedor. La fecha mostrada corresponde al dato de mercado; se marca como retrasado si Yahoo declara retraso o el precio es antiguo. Yahoo es una fuente no oficial y su disponibilidad, cobertura y retraso dependen del mercado: actualizar el panel no convierte un dato retrasado en tiempo real. La licencia MIT de la librería no sustituye las condiciones de uso de los datos de Yahoo.
 
@@ -76,8 +76,6 @@ Una posición que cotiza en otra divisa se convierte a la moneda base con el tip
 El detalle de un activo con símbolo dibuja su cotización de 1 día (cada 5 minutos, unos 15 minutos tarde) a 5 años (`/api/market/history`); un fondo empieza en una semana, porque solo tiene un precio al día. Twelve Data ya no se usa: su plan gratuito no permite mostrar sus precios a personas, y los instrumentos guardados con él se cotizan desde Yahoo. CoinGecko es otra opción para instrumentos cripto. Las fuentes estudiadas están en [cotizaciones gratuitas](docs/research/cotizaciones-gratuitas-2026-11-28.md). [yahoo-finance2](https://github.com/gadicc/yahoo-finance2) · [Simple Price de CoinGecko](https://docs.coingecko.com/reference/simple-price)
 
 Para una clave CoinGecko Demo usa `COINGECKO_API_PLAN=demo`; para una clave Pro usa `COINGECKO_API_PLAN=pro`. Los instrumentos existentes se pueden cambiar de proveedor desde Configuración.
-
-El campo editable `Títulos` de `Valoración actual de cartera` fija el saldo real en ese momento; los movimientos anteriores quedan fuera y las compras y ventas posteriores de ese símbolo actualizan automáticamente la tenencia, sin crear movimientos históricos ficticios.
 
 ## Base de datos y despliegue
 
@@ -128,42 +126,9 @@ de una respuesta de proveedor aunque su stack sí viaje.
 ## Testing (Vitest + Playwright)
 
 ```bash
-# Bucle local rápido: unitarias, componentes e integración
-bun run test
-
-# Capas individuales
-bun run test:unit
-bun run test:component
-bun run test:integration
-
-# Instalar navegador E2E (una vez)
-bun run test:e2e:install
-
-# E2E tests
-bun run test:e2e
-
-# Smoke rápido durante desarrollo
-bun run test:e2e:smoke
-
-# Sincronización
-bun run test:e2e:sync
-
-# Bitvavo aislado, con su historial simulado
-bun run test:e2e:bitvavo
-
-# Contrato de adaptadores de proveedor y motor de integración
-bunx vitest run tests/integration/server/integrations-contract.test.ts
+bun run test            # unitarias, componentes e integración
+bun run test:e2e:smoke  # recorridos críticos en el navegador
 ```
-
-Estructura de tests:
-
-- `src/lib/finance-core.ts`: lógica financiera pura (unit testing)
-- `tests/unit/finance-core.test.ts`: pruebas unitarias de cálculos
-- `tests/component/`: contratos y estados visibles de componentes Vue
-- `tests/integration/`: repositorios, migraciones y SQLite real
-- `tests/e2e/pages/FinanceTrackerPage.ts`: Page Object Model
-- `tests/e2e/`: recorridos E2E de cada sección (`neon-*.spec.ts`, escritorio y móvil)
-- `playwright.config.ts`: configuración de E2E y `webServer`
 
 La estrategia de Vitest y sus comandos están en
 [`TESTING_STANDARDS.md`](TESTING_STANDARDS.md). La configuración y el diagnóstico de los
@@ -187,9 +152,9 @@ desde `/soporte/reportes`, con un permiso explícito y registro de acceso. Consu
 El workflow **Analyze web report** se conserva para las issues históricas. Los reportes
 con referencia de caso quedan fuera de su análisis y publicación.
 
-La skill `create-issue` se instala con `npx skills` en `.agents/skills/create-issue/` (fijada en
+La skill `create-issue` se instala con `bunx skills` en `.agents/skills/create-issue/` (fijada en
 `skills-lock.json`) y OpenCode la descubre desde ahí. Para adoptar cambios de la skill, actualízala
-con `npx skills`. La configuración restringida de `.github/opencode-issue-enricher.json` fija el
+con `bunx skills`. La configuración restringida de `.github/opencode-issue-enricher.json` fija el
 modelo, no concede shell y limita la lectura al checkout (`/*` deny, `{GITHUB_WORKSPACE}*` allow,
 `..`, `~`, `.git`, `.env` y `.dev.vars` denegados); `grep`/`glob` rechazan `/*`, `~*` y `*..*`, y la
 escritura solo permite `.scratch/enricher/`. El prompt fija `body.md`, `comment.md` y `labels.txt`.
@@ -219,7 +184,7 @@ reporte se envían al proveedor al leerlos durante el análisis.
 
 ### Variables y secrets requeridos
 
-En el runtime (`locals.runtime.env`; en producción, el `.env` del servidor):
+En el runtime (en producción, el `.env` del servidor):
 
 - `GITHUB_ISSUE_TOKEN` o `GITHUB_TOKEN`: token personal o de una GitHub App con acceso de escritura
   a issues.
@@ -244,5 +209,4 @@ omita el análisis. La versión de OpenCode está fijada en el workflow.
 
 - `source:web-report`, `needs-triage`
 - `bug`, `feature`
-- `priority:low`, `priority:med`, `priority:high`
-- `area:frontend`, `area:backend`, `area:infra`, `area:data`
+- `P1`, `P2`

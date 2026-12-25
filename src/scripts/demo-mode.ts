@@ -3,7 +3,7 @@
  * IndexedDB (usuario `demo`), nunca enviada al servidor (#606).
  *
  * La activación ocurre antes de que cargue cualquier script de la app
- * (script inline en FinanceTrackerShell.astro): el menú de usuario o
+ * (script inline en AppShell.astro): el menú de usuario o
  * `?demo=1` persisten el flag y fijan `window.__FINANCE_NAMESPACE__ = 'demo'`;
  * `?demo=0`, el mismo menú o el botón del distintivo lo desactivan.
  */

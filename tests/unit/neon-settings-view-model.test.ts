@@ -159,7 +159,12 @@ describe('tabla de reglas recurrentes', () => {
   ]
 
   it('deja fuera las compras recurrentes de inversión', () => {
-    const table = rulesTable([rule({}), rule({ id: 'inv', type: 'investment' })], accounts, [])
+    const table = rulesTable(
+      [rule({}), rule({ id: 'inv', type: 'investment' })],
+      accounts,
+      [],
+      'EUR',
+    )
     expect(table.rows.map((row) => row.id)).toEqual(['r1'])
   })
 
@@ -174,6 +179,7 @@ describe('tabla de reglas recurrentes', () => {
       ],
       accounts,
       [],
+      'EUR',
     )
     // 3.000 − 100 − 120 / 12.
     expect(table.net).toBeCloseTo(2890)
@@ -189,6 +195,7 @@ describe('tabla de reglas recurrentes', () => {
       ],
       accounts,
       [{ id: 'Ocio', kind: 'expense', name: 'Ocio', sortOrder: 0 }],
+      'EUR',
     ).rows
     expect(rows[0].amount).toMatch(/^\+50,00/)
     expect(rows[1].amount).toMatch(/^−20,00/)
@@ -401,6 +408,7 @@ describe('historial de ocurrencias (#664)', () => {
       ],
       accounts,
       categories,
+      'EUR',
     )
     expect(rows.map((row) => row.id)).toEqual(['r1'])
     expect(rows[0]).toMatchObject({ name: 'Compra BTC', next: '10 oct 2026' })

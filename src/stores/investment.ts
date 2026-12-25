@@ -301,7 +301,6 @@ export const useInvestmentStore = defineStore('investment', () => {
     canRegisterOpening,
     investmentCategories,
     dashboardViewModel,
-    resolveInvestmentCategory,
     defaultInvestmentAccountId,
     defaultInvestmentCategoryId,
     setReturnMode,

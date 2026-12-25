@@ -11,7 +11,6 @@ import {
   eraseProviderAdapter,
   type AnyProviderAdapter,
   type ProviderAdapter,
-  type ProviderPresentation,
 } from './contract'
 import { IntegrationProviderNotFoundError } from './errors'
 
@@ -42,12 +41,4 @@ export function resolveProviderAdapter(
 
 export function hasProviderAdapter(provider: string): boolean {
   return adapters.has(provider)
-}
-
-export function listProviderAdapters(): readonly string[] {
-  return [...adapters.keys()]
-}
-
-export function providerPresentationOf(provider: string): ProviderPresentation | null {
-  return adapters.get(provider)?.presentation ?? null
 }

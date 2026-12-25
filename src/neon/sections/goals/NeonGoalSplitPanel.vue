@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue'
 
+import { useMoneyFormatter } from '../../../composables/useMoneyFormatter'
 import { keepUntouched } from '../../../lib/changed-fields'
 import { formatNumber } from '../../../lib/format'
 import NeonButton from '../../ui/NeonButton.vue'
@@ -16,6 +17,7 @@ const props = defineProps<{ plans: GoalPlan[]; saving: number; today: Date }>()
 const emit = defineEmits<{ save: [amounts: Record<string, number>] }>()
 
 const open = defineModel<boolean>('open', { required: true })
+const { currency, currencySymbol } = useMoneyFormatter()
 
 const FORM_ID = 'neon-goal-split-form'
 /** One hue per goal, in order, as in the artboard. */
@@ -47,7 +49,9 @@ watch(
 const totalAmount = computed(() => {
   return clampAmount(parseMoneyInput(total.value), MAX_MONTHLY)
 })
-const view = computed(() => splitView(props.plans, shares, totalAmount.value, props.today))
+const view = computed(() =>
+  splitView(props.plans, shares, totalAmount.value, props.today, currency.value),
+)
 
 function hue(index: number): string {
   return HUES[index % HUES.length]
@@ -95,7 +99,9 @@ const iconButton =
             inputmode="decimal"
             class="font-display text-text py-bond min-w-0 flex-1 bg-transparent text-[32px] font-bold tracking-[-0.02em] outline-none"
           />
-          <span class="font-display text-muted text-[20px] font-bold" aria-hidden="true">€</span>
+          <span class="font-display text-muted text-[20px] font-bold" aria-hidden="true">{{
+            currencySymbol
+          }}</span>
         </span>
       </label>
 
@@ -137,7 +143,7 @@ const iconButton =
             <button
               type="button"
               :class="iconButton"
-              :aria-label="`Restar 10 € a ${row.name}`"
+              :aria-label="`Restar 10 ${currencySymbol} a ${row.name}`"
               @click="step(row.id, -10)"
             >
               <svg
@@ -162,12 +168,12 @@ const iconButton =
                 class="font-display text-text min-w-0 flex-1 bg-transparent text-end text-[15px] font-semibold outline-none pointer-coarse:min-h-11"
                 @input="type(row.id, ($event.target as HTMLInputElement).value)"
               />
-              <span class="text-muted text-[14px]" aria-hidden="true">€</span>
+              <span class="text-muted text-[14px]" aria-hidden="true">{{ currencySymbol }}</span>
             </span>
             <button
               type="button"
               :class="iconButton"
-              :aria-label="`Sumar 10 € a ${row.name}`"
+              :aria-label="`Sumar 10 ${currencySymbol} a ${row.name}`"
               @click="step(row.id, 10)"
             >
               <svg

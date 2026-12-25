@@ -39,7 +39,6 @@ function authUrl() {
 }
 
 function localAccounts() {
-  if (!existsSync(LOCAL_DB)) return null
   const sqlite = new Database(LOCAL_DB, { readonly: true })
   try {
     return sqlite
@@ -82,7 +81,7 @@ export async function devStatus() {
     )
   }
 
-  const accounts = localAccounts() ?? []
+  const accounts = localAccounts()
   lines.push(
     accounts.length
       ? `Cuentas en la SQLite local: ${accounts.join(', ')}. Contraseña de dev:account: .data/dev-account-password`

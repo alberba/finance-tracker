@@ -251,6 +251,7 @@ export function rulesTable(
   rules: readonly RecurringRule[],
   accounts: readonly Account[],
   categories: readonly Category[],
+  currency: string,
 ): RulesTable {
   const own = rulesThatGeneratePendings(rules)
   const rows = own.map((rule) => ({
@@ -265,15 +266,15 @@ export function rulesTable(
           ? 'Sin vencimientos'
           : 'En pausa',
     amount: isTransfer(rule.type)
-      ? formatMoney(rule.amount)
-      : formatSignedMoney(netSign(rule.type) * rule.amount),
+      ? formatMoney(rule.amount, currency)
+      : formatSignedMoney(netSign(rule.type) * rule.amount, currency),
     income: netSign(rule.type) > 0,
     active: rule.active,
   }))
   const net = own
     .filter((rule) => rule.active && !isTransfer(rule.type))
     .reduce((sum, rule) => sum + netSign(rule.type) * ruleMonthlyEquivalent(rule), 0)
-  return { rows, net, netText: `≈ ${formatSignedMoney(net)}` }
+  return { rows, net, netText: `≈ ${formatSignedMoney(net, currency)}` }
 }
 
 export interface InvestmentRuleRow {
@@ -291,6 +292,7 @@ export function investmentRulesTable(
   rules: readonly RecurringRule[],
   accounts: readonly Account[],
   categories: readonly Category[],
+  currency: string,
 ): InvestmentRuleRow[] {
   return rules
     .filter((rule) => isTrade(rule.type))
@@ -305,7 +307,7 @@ export function investmentRulesTable(
           : rule.active
             ? 'Sin vencimientos'
             : 'En pausa',
-      amount: formatMoney(rule.amount),
+      amount: formatMoney(rule.amount, currency),
       active: rule.active,
     }))
 }

@@ -2,6 +2,7 @@
 import { storeToRefs } from 'pinia'
 import { computed, ref } from 'vue'
 
+import { useMoneyFormatter } from '../../../composables/useMoneyFormatter'
 import { useSetupNavigation } from '../../../composables/useSetupNavigation'
 import { BUDGET_TYPES } from '../../../domain/budget/view-model'
 import type { BudgetType } from '../../../scripts/types'
@@ -33,6 +34,7 @@ import {
 // with its bar; the row opens the category's twelve months in a sheet, which is
 // where the limits are edited. The year and quarter grids are desktop's.
 const budgetStore = useBudgetStore()
+const { currencySymbol } = useMoneyFormatter()
 const { viewModel } = storeToRefs(budgetStore)
 const screens = useNeonBudgetScreens()
 const { editCategories } = useSetupNavigation()
@@ -46,14 +48,20 @@ const current = computed(() => viewModel.value.types[type.value])
 const needsCategories = computed(() => budgetStore.getCategoriesForType(type.value).length === 0)
 const nav = computed(() => navigation('month', cursor.value, viewModel.value.year))
 const list = computed(() =>
-  buildMonthList(type.value, current.value, cursor.value.month, viewModel.value.currentMonth),
+  buildMonthList(
+    type.value,
+    current.value,
+    cursor.value.month,
+    viewModel.value.currentMonth,
+    viewModel.value.currency,
+  ),
 )
 const planRow = computed(
   () => current.value.rows.find((row) => row.categoryId === planCategoryId.value) ?? null,
 )
 // The row's name replaces its content for a screen reader, so it carries the figures too.
 function rowLabel(line: MonthLine): string {
-  const figures = `${line.actual === null ? '—' : whole(line.actual)} de ${whole(line.plan)} €`
+  const figures = `${line.actual === null ? '—' : whole(line.actual)} de ${whole(line.plan)} ${currencySymbol.value}`
   return `Plan de ${line.category} para el año. ${figures}. ${line.remaining}`
 }
 const excess = computed(() => excessTone(type.value))
@@ -206,7 +214,7 @@ const circle =
           <b class="text-text font-extrabold">{{
             list.total.actual === null ? '—' : whole(list.total.actual)
           }}</b>
-          de {{ whole(list.total.plan) }} € ·
+          de {{ whole(list.total.plan) }} {{ currencySymbol }} ·
           <b
             class="font-extrabold"
             :class="list.total.remainingTone ? TONE_TEXT[list.total.remainingTone] : 'text-text'"
@@ -245,7 +253,7 @@ const circle =
                     >{{ line.actual === null ? '—' : whole(line.actual) }}</span
                   >
                   <span class="text-muted text-[14px] whitespace-nowrap"
-                    >de {{ whole(line.plan) }} €</span
+                    >de {{ whole(line.plan) }} {{ currencySymbol }}</span
                   >
                 </span>
                 <svg

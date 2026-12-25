@@ -7,13 +7,20 @@ import {
   count,
   enqueue,
   getAllEntities,
-  getOrCreateEncryptionKey,
   openStorage,
   putEntity,
   wipeAllClientData,
 } from '../helpers/client-storage'
 
 const USER_ID = 'user-wipe-test'
+
+/** The key database an older build may have left on the device. */
+const createKeyDb = (userId: string) =>
+  new Promise<void>((resolve, reject) => {
+    const request = indexedDB.open(`finance-tracker-keys:${userId}`)
+    request.onsuccess = () => resolve(request.result.close())
+    request.onerror = () => reject(request.error)
+  })
 
 async function databasesOf(userId: string): Promise<string[]> {
   const names = (await indexedDB.databases()).map((database) => database.name ?? '')
@@ -36,7 +43,7 @@ describe('wipeAllClientData', () => {
     await enqueue(outboxDb, { action: 'noop' })
     outboxDb.close()
 
-    await getOrCreateEncryptionKey(USER_ID)
+    await createKeyDb(USER_ID)
 
     await wipeAllClientData(USER_ID)
 
@@ -52,7 +59,7 @@ describe('wipeAllClientData', () => {
   it('borra las tres bases aunque otra pestaña siga abierta', async () => {
     const userId = 'user-other-tab'
     const otherTab = await openStorage(userId)
-    await getOrCreateEncryptionKey(userId)
+    await createKeyDb(userId)
     expect(await databasesOf(userId)).toHaveLength(3)
 
     try {
@@ -66,7 +73,7 @@ describe('wipeAllClientData', () => {
   it('una base bloqueada no deja sin borrar las demás, y el fallo se conoce', async () => {
     const userId = 'user-blocked-cache'
     ;(await openStorage(userId)).close()
-    await getOrCreateEncryptionKey(userId)
+    await createKeyDb(userId)
     // A tab with an older build: it does not give up its connection.
     const blocker = await new Promise<IDBDatabase>((resolve, reject) => {
       const request = indexedDB.open(`finance-tracker-cache:${userId}`)

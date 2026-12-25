@@ -551,39 +551,6 @@ async function removeSql(
   return deleted.length > 0
 }
 
-async function bulkInsertSql(
-  db: Db,
-  userId: string,
-  inputs: CreatePendingMovementInput[],
-): Promise<PendingMovementRow[]> {
-  if (inputs.length === 0) {
-    return []
-  }
-  const now = nowIso()
-  const rows = await db
-    .insert(pendingMovements)
-    .values(
-      inputs.map((input) => ({
-        ...clientIdentity(input.id),
-        userId,
-        recurringRuleId: input.recurringRuleId,
-        accountId: input.accountId ?? null,
-        categoryId: input.categoryId ?? null,
-        amountMinor: toMinorUnits(input.amount, input.currency),
-        currency: input.currency,
-        dueDate: input.dueDate,
-        accountingMonth: input.accountingMonth ?? null,
-        ...templateValues(input, input.currency),
-        ruleSnapshot: input.ruleSnapshot ?? null,
-        status: input.status ?? 'pending',
-        createdAt: now,
-        updatedAt: now,
-      })),
-    )
-    .returning()
-  return rows.map(toRow)
-}
-
 async function listByRuleSql(
   db: Db,
   userId: string,
@@ -610,4 +577,3 @@ export const create = lift(createSql)
 export const ensure = lift(ensureSql)
 export const update = lift(updateSql)
 export const remove = lift(removeSql)
-export const bulkInsert = lift(bulkInsertSql)

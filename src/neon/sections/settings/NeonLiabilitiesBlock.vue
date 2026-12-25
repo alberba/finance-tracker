@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 
-import { formatMoney } from '../../../lib/format'
+import { useMoneyFormatter } from '../../../composables/useMoneyFormatter'
 import type { Entity } from '../../../scripts/types'
 import { useSettingsStore } from '../../../stores/settings'
 import NeonButton from '../../ui/NeonButton.vue'
@@ -20,6 +20,7 @@ defineProps<{ table: LiabilitiesTable }>()
 const emit = defineEmits<{ ask: [deletion: PendingDeletion] }>()
 
 const settingsStore = useSettingsStore()
+const { formatMoney } = useMoneyFormatter()
 const actions = useEntityActions('liability')
 const COLUMNS = 'grid-cols-[minmax(0,2fr)_190px_44px]'
 

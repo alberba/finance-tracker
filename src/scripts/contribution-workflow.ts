@@ -11,71 +11,22 @@ type UnknownRecord = Record<string, unknown>
 
 export const LIQUIDITY_TARGET_KEYS = ['myinvestor', 'trading212', 'traderepublic'] as const
 
-const LIQUIDITY_TARGET_LABELS: Record<(typeof LIQUIDITY_TARGET_KEYS)[number], string> = {
-  myinvestor: 'MyInvestor',
-  trading212: 'Trading 212',
-  traderepublic: 'Trade Republic',
-}
-
-export function normalizeLiquidityName(value: unknown): string {
+function normalizeLiquidityName(value: unknown): string {
   return String(value || '')
     .toLowerCase()
     .replace(/[^a-z0-9]/g, '')
 }
 
-export function getLiquidityTargetLabel(key: string): string {
-  const normalized = normalizeLiquidityName(key) as (typeof LIQUIDITY_TARGET_KEYS)[number]
-  return LIQUIDITY_TARGET_LABELS[normalized] || String(key || '')
-}
-
-function resolveLiquidityAccountsFromConfiguredIds(
-  accounts: Entity[],
-  configuredAccountIds: string[],
-): {
-  matched: Entity[]
-  missing: string[]
-} {
-  const uniqueIds = Array.from(
-    new Set(configuredAccountIds.map((item) => String(item || '').trim()).filter(Boolean)),
-  )
-  const byId = new Map(accounts.map((account) => [String(account.id), account] as const))
-  const matched: Entity[] = []
-  const missing: string[] = []
-
-  uniqueIds.forEach((accountId) => {
-    const account = byId.get(accountId)
-    if (!account) {
-      missing.push(getLiquidityTargetLabel(accountId))
-      return
-    }
-    matched.push(account)
-  })
-
-  return { matched, missing }
-}
-
-export function findLiquidityTargets(accounts: Entity[]): {
-  matched: Entity[]
-  missing: string[]
-}
-
-export function findLiquidityTargets(
-  accounts: Entity[],
-  configuredAccountIds: string[],
-): {
-  matched: Entity[]
-  missing: string[]
-}
-
 export function findLiquidityTargets(
   accounts: Entity[],
   configuredAccountIds: string[] = [],
-): {
-  matched: Entity[]
-  missing: string[]
-} {
+): { matched: Entity[] } {
   if (configuredAccountIds.length > 0) {
-    return resolveLiquidityAccountsFromConfiguredIds(accounts, configuredAccountIds)
+    // Una cuenta repetida en la configuración contaría su liquidez dos veces.
+    const byId = new Map(accounts.map((account) => [String(account.id), account] as const))
+    return {
+      matched: Array.from(new Set(configuredAccountIds)).flatMap((id) => byId.get(id) ?? []),
+    }
   }
 
   const byKey = new Map<string, Entity>()
@@ -89,7 +40,6 @@ export function findLiquidityTargets(
   })
 
   const matched: Entity[] = []
-  const missing: string[] = []
 
   LIQUIDITY_TARGET_KEYS.forEach((targetKey) => {
     const exact = byKey.get(targetKey)
@@ -103,13 +53,10 @@ export function findLiquidityTargets(
     )
     if (partial) {
       matched.push(partial[1])
-      return
     }
-
-    missing.push(getLiquidityTargetLabel(targetKey))
   })
 
-  return { matched, missing }
+  return { matched }
 }
 
 export function deriveDefaultLiquidityAccountIds(accounts: Entity[]): string[] {

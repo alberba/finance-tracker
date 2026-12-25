@@ -83,7 +83,6 @@ const extra = ref<ExtraFilters>({ ...NO_EXTRA_FILTERS })
 const showOlder = ref(false)
 const currency = computed(() => financialStateStore.currency || 'EUR')
 const results = useTemplateRef('results')
-const motionAllowed = useMediaQuery('(prefers-reduced-motion: no-preference)')
 const hasFiltered = ref(false)
 
 // Whether a filter changed since the page opened: the first rows' entrance
