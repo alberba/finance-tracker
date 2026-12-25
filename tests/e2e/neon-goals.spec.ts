@@ -109,6 +109,33 @@ test.describe('Objetivos', () => {
     await expect(recent.getByRole('button', { name: 'Colchón', exact: true })).toBeVisible()
   })
 
+  test('en su mes límite ofrece la aportación que falta y, ya puesta, no la vuelve a ofrecer', async ({
+    page,
+    tracker,
+  }) => {
+    await tracker.openGoals()
+    await createGoal(page, 'Colchón', '1.200', '1 año')
+
+    await page.clock.setFixedTime(new Date('2027-03-10T12:00:00Z'))
+    await tracker.reload()
+    await tracker.openGoals()
+    const selected = section(page).getByRole('region', { name: 'Objetivo seleccionado' })
+    const saved = expectSyncCommand(
+      page,
+      (command) =>
+        command.action === 'update' &&
+        command.entityType === 'goal' &&
+        command.patch.monthlyAmount === 1200,
+    )
+    await selected.getByRole('button', { name: /^Subir a 1\.200\s€$/ }).click()
+    await saved
+
+    // All of it this month still arrives the next one: late, with nothing left to change.
+    await expect(column(page, 'Colchón').locator('[data-goal-verdict]')).toHaveText('1 mes tarde')
+    await expect(selected.getByRole('button', { name: 'Editar' })).toBeVisible()
+    await expect(selected.getByRole('button', { name: /^(Subir|Bajar) a/ })).toHaveCount(0)
+  })
+
   test('al eliminar un objetivo el foco pasa a lo que queda', async ({ page, tracker }) => {
     await tracker.openGoals()
     await createGoal(page, 'Colchón', '1.000', '1 año')
