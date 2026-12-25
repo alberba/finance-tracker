@@ -1099,7 +1099,10 @@ export const useSyncStore = defineStore('sync', () => {
       await run(resumeIntents({ publishPendingConfirmations: false }))
       installConnectionWatcher()
       rulesRefreshedOn = todayISO()
+      const checkedAt = lastCheckedAt.value
       await syncNow({ full: true })
+      // The server did not answer: what `app.ts` generates now may lack its rules.
+      if (lastCheckedAt.value === checkedAt) rulesRefreshedOn = ''
       initialized = true
     })()
     try {

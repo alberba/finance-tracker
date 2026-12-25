@@ -238,6 +238,39 @@ describe('round trip: recurring rules and pending movements', () => {
       expect(april(await trip!.reload())).toHaveLength(1)
     })
 
+    it('si el servidor falla al abrir, la siguiente sincronización crea una sola vez lo que vence', async () => {
+      await trip!.asOtherDevice([
+        {
+          commandId: 'otro-crea-regla',
+          action: 'create',
+          entityType: 'recurringRule',
+          data: {
+            id: 'rule-gym',
+            name: 'Gimnasio',
+            type: 'expense',
+            accountId: 'cash-rent',
+            categoryId: useRecurringStore().rules[0].categoryId,
+            amount: 30,
+            currency: 'EUR',
+            frequency: 'monthly',
+            startDate: '2026-04-01',
+            nextRunDate: '2026-04-01',
+          },
+        },
+      ])
+      const gym = (state: State) => april(state).filter((item) => item.ruleId === 'rule-gym')
+      trip!.setOffline(true)
+      await trip!.reboot()
+      await useRecurringStore().refreshPending()
+      trip!.setOffline(false)
+
+      await trip!.syncStore.syncNow()
+
+      expect(gym(useFinancialStateStore().state)).toHaveLength(1)
+      await trip!.syncStore.syncNow()
+      expect(gym(await trip!.reload())).toHaveLength(1)
+    })
+
     it('no repite el que otro dispositivo ya creó y saltó', async () => {
       await runWithDb(trip!.testDb.db, materializeDueOccurrences(trip!.userId))
       const created = (
