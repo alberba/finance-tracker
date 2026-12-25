@@ -522,6 +522,15 @@ function isCorrection(
   )
 }
 
+/** Whether a new reading says nothing the stored record did not already say. */
+export function isStoredReading(
+  existing: ProviderOperationRow,
+  input: ReconcileProviderOperationInput,
+): boolean {
+  const normalized = normalizeInput(input)
+  return !normalized.invalidDecimal && !providerFieldsChanged(existing, normalized.fields)
+}
+
 function defaultDescription(fields: OperationFields, symbol: string | null): string {
   const action = fields.side === 'sell' ? 'Venta' : 'Compra'
   return `${action} ${fields.quantity ?? ''} ${symbol ?? ''}`.trim()

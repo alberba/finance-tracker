@@ -401,6 +401,31 @@ describe('flujo completo con el adaptador falso (#665)', () => {
       expect(serializedAudit).not.toContain(forbidden)
   })
 
+  it('recoge el Instrumento que el proveedor corrige en un registro ya importado', async () => {
+    const { user, cash, instrument } = await seed()
+    const other = await db(
+      market.createInstrument({ symbol: 'ACME', market: 'NYSE', type: 'stock', currency: 'EUR' }),
+    )
+    const connection = await run(
+      configureIntegration(
+        user.id,
+        { provider: FAKE_PROVIDER_ID, accountId: cash.id, settings, credentialSecret: secret },
+        env,
+      ),
+    )
+    const declaring = (instrumentId: string) =>
+      compatible('fake-declared', '2026-02-10T10:00:00.000Z', { instrumentId })
+    fake.state.records = [declaring(instrument.id)]
+    const preview = await run(previewIntegration(user.id, connection.id, env))
+    await run(confirmIntegrationPreview(user.id, preview.id, []))
+
+    fake.state.records = [declaring(other.id)]
+    const { counts } = await run(syncIntegration(user.id, connection.id, env))
+
+    expect(counts).toMatchObject({ updated: 1, unchanged: 0 })
+    expect(await operations(user.id, connection.id)).toMatchObject([{ instrumentId: other.id }])
+  })
+
   it('respeta el lease, no avanza el cursor ante un fallo y reintenta de forma idempotente', async () => {
     const { user, cash } = await seed()
     const connection = await run(

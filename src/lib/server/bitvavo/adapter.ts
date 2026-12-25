@@ -9,7 +9,7 @@
 
 import { Effect } from 'effect'
 import { z } from 'zod'
-import type { DatabaseError } from '../../../db/database'
+import { transaction, type DatabaseError } from '../../../db/database'
 import * as market from '../../../db/repositories/market'
 import type {
   IntegrationServices,
@@ -26,6 +26,7 @@ import {
   type IntegrationAdapterError,
 } from '../integrations/errors'
 import { registerProviderAdapter } from '../integrations/registry'
+import { recordSyncChange } from '../sync/record-change'
 import { BITVAVO_PROVIDER_PRESENTATION } from '../../bitvavo/provider'
 import {
   fetchBitvavoHistory,
@@ -196,14 +197,29 @@ export const bitvavoAdapter: ProviderAdapter<BitvavoCredentials, BitvavoSettings
         (instrument) => instrument.normalizedSymbol === symbol && instrument.market === 'cripto',
       )
       if (matches.length === 1) return { instrumentId: matches[0].id }
-      const catalog = yield* market.findOrCreateInstrument({
-        symbol: record.symbol,
-        market: 'cripto',
-        type: 'crypto',
-        currency: 'EUR',
-      })
-      yield* market.ensureUserInstrument(userId, catalog.id)
-      return { instrumentId: catalog.id }
+      const newSymbol = record.symbol
+      // Open devices only load an instrument they do not know when its link is published.
+      return yield* transaction(
+        Effect.gen(function* () {
+          const catalog = yield* market.findOrCreateInstrument({
+            symbol: newSymbol,
+            market: 'cripto',
+            type: 'crypto',
+            currency: 'EUR',
+          })
+          const { userInstrument, created } = yield* market.ensureUserInstrument(userId, catalog.id)
+          if (created) {
+            yield* recordSyncChange(userId, {
+              entityType: 'userInstrument',
+              entityId: userInstrument.id,
+              changeType: 'create',
+              payload: userInstrument,
+              audit: true,
+            })
+          }
+          return { instrumentId: catalog.id }
+        }),
+      )
     }),
   shouldResetCursor: (previous, next) => next.startDate < previous.startDate,
 }
