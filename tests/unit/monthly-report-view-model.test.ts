@@ -142,6 +142,29 @@ describe('buildMonthlyReportViewModel', () => {
     ])
   })
 
+  it('keeps a category whose refunds outweigh its spending, so the rows add up to the total', () => {
+    const report = build([
+      tx('a', '2026-09-01', 'expense', 100, { categoryId: 'Ropa' }),
+      tx('b', '2026-09-02', 'expense', -40, { categoryId: 'Viajes' }),
+    ])
+
+    expect(report.summary.expense).toBe(60)
+    expect(report.expenseCategories).toEqual([
+      { category: 'Ropa', count: 1, amount: 100, share: 100 },
+      { category: 'Viajes', count: 1, amount: -40, share: null },
+    ])
+  })
+
+  it('leaves out a category that cancels out despite decimal rounding', () => {
+    const report = build([
+      tx('a', '2026-09-01', 'expense', 0.1),
+      tx('b', '2026-09-02', 'expense', 0.2),
+      tx('c', '2026-09-03', 'expense', -0.3),
+    ])
+
+    expect(report.expenseCategories).toEqual([])
+  })
+
   it('lists the latest 20 movements, newest first with the id breaking ties, and says how many are left out', () => {
     const rows = Array.from({ length: 23 }, (_, index) =>
       tx(`m${String(index).padStart(2, '0')}`, '2026-09-15', 'expense', 1),

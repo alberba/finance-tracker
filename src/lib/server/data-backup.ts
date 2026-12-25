@@ -16,6 +16,7 @@ import { RejectedRowError, runInTransaction, type Db } from '../../db/repositori
 import { DATA_EXPORT_FORMAT } from '../data-export-format'
 import { wipeUserData } from '../../db/repositories/wipe-user-data'
 import { marketKeyFor } from '../../domain/investment/symbol-matching'
+import { isTrade } from '../../domain/transactions/movement-types'
 import { isInvestmentSide } from '../../scripts/types'
 import {
   READ_MODEL_ENTITY_TYPES,
@@ -27,6 +28,7 @@ import {
 import { READ_ONLY_ENTITY_REGISTRY, SYNC_ENTITY_REGISTRY } from './sync/entity-registry'
 import {
   asRows,
+  hasUsableValues,
   instrumentTypeOf,
   isObject,
   isReadableRow,
@@ -121,8 +123,47 @@ const COLLECTION_LABEL: Record<ReadModelEntityType, string> = {
   movementLink: 'vínculos de una integración',
 }
 
+/** What the summary's `skipped` counts, by its key, in the user's words. */
+const SKIPPED_LABEL: Readonly<Record<string, string>> = {
+  ...Object.fromEntries([
+    ...SYNC_ENTITY_TYPES.map((type) => [
+      SYNC_ENTITY_REGISTRY[type].collection,
+      COLLECTION_LABEL[type],
+    ]),
+    ...READ_ONLY_ENTITY_TYPES.map((type) => [
+      READ_ONLY_ENTITY_REGISTRY[type].collection,
+      COLLECTION_LABEL[type],
+    ]),
+  ]),
+  contributionAllocations: 'repartos de aportaciones',
+  snapshotBalances: 'saldos de patrimonio',
+  twrLiquidityAccounts: 'cuentas de liquidez',
+  stockeventsCashMappings: 'cuentas de Stock Events',
+}
+
+/** Every key of the backup that carries a list of rows. */
+const BACKUP_COLLECTIONS: readonly string[] = [
+  ...SYNC_ENTITY_TYPES.map((entityType) => SYNC_ENTITY_REGISTRY[entityType].collection),
+  ...READ_ONLY_ENTITY_TYPES.map((entityType) => READ_ONLY_ENTITY_REGISTRY[entityType].collection),
+  'instruments',
+  'twrLiquidityAccounts',
+  'stockeventsCashMappings',
+]
+
 /** The backup cannot be restored as it is; the caller's transaction must not keep anything of it. */
 export class InvalidBackupError extends Error {}
+
+/** Names the row at fault, when it is known which one is. */
+function invalidRow(entityType: ReadModelEntityType, row: Row | null, reason: string) {
+  const name = row
+    ? [row.description ?? row.name, row.date ?? row.dueDate ?? row.snapshotDate]
+        .filter((part) => typeof part === 'string' && part)
+        .join(', ')
+    : ''
+  return new InvalidBackupError(
+    `La copia tiene una fila no válida en ${COLLECTION_LABEL[entityType]}${name && ` (${name})`}: ${reason}`,
+  )
+}
 
 /** Restores rows of one collection, naming the one that breaks a rule. */
 async function restoreRows<A>(
@@ -139,14 +180,7 @@ async function restoreRows<A>(
     if (reason === null) throw error
     const row = error instanceof RejectedRowError ? rows[error.index] : rows[0]
     const known = error instanceof RejectedRowError || rows.length === 1
-    const name = known
-      ? [row.description ?? row.name, row.date ?? row.dueDate ?? row.snapshotDate]
-          .filter((part) => typeof part === 'string' && part)
-          .join(', ')
-      : ''
-    throw new InvalidBackupError(
-      `La copia tiene una fila no válida en ${COLLECTION_LABEL[entityType]}${name && ` (${name})`}: ${reason}`,
-    )
+    throw invalidRow(entityType, known ? row : null, reason)
   }
 }
 
@@ -166,8 +200,10 @@ async function restoreRows<A>(
  * keeping a dangling link. A row whose referenced parent was not in the
  * backup (or itself failed to import) is skipped and reported under
  * `skipped`, rather than failing the whole import, and so is a row the
- * bootstrap could not read back (an unknown `kind`, month 13); a fulfilled occurrence
- * survives even when its rule was already deleted (#656).
+ * bootstrap could not read back (an unknown `kind`, month 13) or whose figures
+ * or dates are not such (`hasUsableValues`); a fulfilled occurrence survives
+ * even when its rule was already deleted (#656). An account in that state
+ * refuses the whole import instead: skipping it would take its movements along.
  *
  * A readable row that breaks a rule of its repository (a saving into an
  * account that is now an investment one) is not skipped: the whole import is
@@ -190,8 +226,31 @@ export async function restoreBackup(
   tx: Db,
   userId: string,
   body: Row,
-  { replace }: { replace: boolean },
+  {
+    replace,
+    onSkipped,
+  }: {
+    replace: boolean
+    /** Told of each row left out; without `row`, it is a nested one. */
+    onSkipped?: (collection: string, row?: Row) => void
+  },
 ): Promise<ImportSummary> {
+  // Read as empty, it would leave its rows out without a word.
+  const notAList = BACKUP_COLLECTIONS.find(
+    (collection) => body[collection] != null && !Array.isArray(body[collection]),
+  )
+  if (notAList) {
+    throw new InvalidBackupError(`La copia no se puede leer: «${notAList}» debería ser una lista.`)
+  }
+
+  // Until #627 the link carried its instrument, opening units included, in
+  // `quoteConfig`, which nothing reads now: they would be lost without a word.
+  if (asRows(body.userInstruments).some((row) => 'quoteConfig' in row)) {
+    throw new InvalidBackupError(
+      'El archivo es una copia del 14 de diciembre de 2026 o anterior, que ya no se puede importar sin perder títulos. Exporta de nuevo desde Datos.',
+    )
+  }
+
   // An operation with an unknown side cannot be imported or skipped
   // silently (#623): the movement would vanish from the backup. The whole
   // import is rejected before anything is written, with the side named.
@@ -226,6 +285,10 @@ export async function restoreBackup(
   const skipped: Record<string, number> = {}
   const bump = (record: Record<string, number>, key: string) => {
     record[key] = (record[key] ?? 0) + 1
+  }
+  const skip = (key: string, row?: Row) => {
+    bump(skipped, key)
+    onSkipped?.(key, row)
   }
 
   const previousSettings = await runServer(tx, userSettingsRepository.get(userId))
@@ -264,7 +327,7 @@ export async function restoreBackup(
       oldId === undefined || oldId === null ? null : newId(entityType, oldId),
     instruments: new Map<string, string>(),
     imported: (key) => bump(imported, key),
-    skipped: (key) => bump(skipped, key),
+    skipped: (key) => skip(key),
   }
 
   // The catalog the export carried (#622): shared rows, found-or-created
@@ -297,9 +360,12 @@ export async function restoreBackup(
       bump(imported, collection)
     }
     for (const row of asRows(body[collection])) {
-      const input = await runServer(tx, backup.decode(row, refs))
+      const input = hasUsableValues(row) ? await runServer(tx, backup.decode(row, refs)) : null
       if (!input || !isReadableRow(entityType, input)) {
-        bump(skipped, collection)
+        if (entityType === 'account') {
+          throw invalidRow(entityType, row, 'Le falta un dato o no es del tipo esperado.')
+        }
+        skip(collection, row)
       } else if (backup.restoreMany) {
         pending.push({ row, input: input as never })
       } else {
@@ -327,7 +393,7 @@ export async function restoreBackup(
     for (const row of asRows(body[collection])) {
       const input = await runServer(tx, backup.decode(row, refs))
       if (!input || !isReadableRow(entityType, input)) {
-        bump(skipped, collection)
+        skip(collection, row)
         continue
       }
       const created = await restoreRows(entityType, [row], () =>
@@ -342,7 +408,7 @@ export async function restoreBackup(
   for (const row of asRows(body.twrLiquidityAccounts)) {
     const accountId = refs.id('account', row.accountId)
     if (!accountId) {
-      bump(skipped, 'twrLiquidityAccounts')
+      skip('twrLiquidityAccounts', row)
       continue
     }
     await runServer(
@@ -359,11 +425,11 @@ export async function restoreBackup(
   for (const row of asRows((body as Row).stockeventsCashMappings)) {
     const accountId = refs.optionalId('account', row.accountId)
     if (accountId === undefined) {
-      bump(skipped, 'stockeventsCashMappings')
+      skip('stockeventsCashMappings', row)
       continue
     }
     if (typeof row.watchlistId !== 'string' || !row.watchlistId) {
-      bump(skipped, 'stockeventsCashMappings')
+      skip('stockeventsCashMappings', row)
       continue
     }
     await runServer(
@@ -422,19 +488,51 @@ export async function restoreBackup(
 class RehearsalDone extends Error {}
 
 /**
+ * A row no screen lists, so leaving it out takes nothing the user can see: a
+ * recurring purchase, or an occurrence of one that is no longer waiting (old
+ * ones may lack their account), and what Stock Events' cash keeps of an
+ * account already deleted.
+ */
+function isUnseen(collection: string, row: Row, tradeRuleIds: ReadonlySet<unknown>): boolean {
+  const type = optionalString(row.type)
+  if (collection === 'recurringRules') return isTrade(type)
+  if (collection === 'stockeventsCashSyncEntries' || collection === 'stockeventsCashMappings') {
+    return true
+  }
+  return (
+    collection === 'pendingMovements' &&
+    row.status !== 'pending' &&
+    (isTrade(type) || tradeRuleIds.has(row.recurringRuleId))
+  )
+}
+
+/**
  * Throws `InvalidBackupError` if the backup of what the user has now could not
- * be imported again, or would lose accounts or movements on the way. It restores
+ * be imported again, or would lose something the user can see on the way. It restores
  * it for real, over their data, in a transaction that is always undone.
  */
 export async function assertBackupRestorable(db: Db, userId: string): Promise<void> {
   await runInTransaction(db, async (tx) => {
     // Through JSON, as the file goes.
     const backup = JSON.parse(JSON.stringify(await readBackup(tx, userId))) as Row
-    const { skipped } = await restoreBackup(tx, userId, backup, { replace: true })
-    const lost = (skipped.accounts ?? 0) + (skipped.transactions ?? 0)
-    if (lost > 0) {
+    const tradeRuleIds = new Set(
+      asRows(backup.recurringRules)
+        .filter(({ type }) => isTrade(optionalString(type)))
+        .map(({ id }) => id),
+    )
+    const lost = new Map<string, number>()
+    await restoreBackup(tx, userId, backup, {
+      replace: true,
+      onSkipped: (collection, row) => {
+        if (row && isUnseen(collection, row, tradeRuleIds)) return
+        lost.set(collection, (lost.get(collection) ?? 0) + 1)
+      },
+    })
+    if (lost.size > 0) {
+      const missing = [...lost].map(([key, count]) => `${SKIPPED_LABEL[key]} (${count})`)
       throw new InvalidBackupError(
-        `La copia no podría devolverte ${lost} ${lost === 1 ? 'cuenta o movimiento' : 'cuentas o movimientos'}.`,
+        `La copia no podría devolverte todo. Faltaría: ${missing.join(', ')}.` +
+          (lost.has('pendingMovements') ? ' Confírmalos o sáltalos antes.' : ''),
       )
     }
     throw new RehearsalDone()

@@ -448,20 +448,24 @@ async function updateSql(
         ? existing.destinationAccountId
         : null
       : input.destinationAccountId
+  // One that will not become a movement needs nothing to become it: an old one
+  // may lack its account or its instrument, and it still has to be closable.
+  const discarded = nextStatus === 'skipped' || nextStatus === 'cancelled'
   let nextInstrumentId: string | null = null
   if (isTransfer(nextType)) {
-    if (!nextDestination) {
+    if (nextDestination) {
+      await assertSavingAccounts(db, userId, {
+        accountId: nextAccountId,
+        destinationAccountId: nextDestination,
+      })
+    } else if (!discarded) {
       throw new RejectedCommandError('El ahorro necesita una cuenta destino.')
     }
-    await assertSavingAccounts(db, userId, {
-      accountId: nextAccountId,
-      destinationAccountId: nextDestination,
-    })
   } else if (isTrade(nextType)) {
-    if (!nextDestination) {
+    if (!nextDestination && !discarded) {
       throw new RejectedCommandError('La inversión necesita una cuenta destino.')
     }
-    if (nextDestination !== existing.destinationAccountId) {
+    if (nextDestination && nextDestination !== existing.destinationAccountId) {
       await assertInvestmentDestination(db, userId, nextDestination)
     }
     const targetInstrumentId =
@@ -470,10 +474,11 @@ async function updateSql(
           ? existing.instrumentId
           : null
         : input.instrumentId
-    if (!targetInstrumentId) {
+    if (targetInstrumentId) {
+      nextInstrumentId = await assertInstrumentTracked(db, userId, targetInstrumentId)
+    } else if (!discarded) {
       throw new RejectedCommandError('La inversión necesita su operación e instrumento.')
     }
-    nextInstrumentId = await assertInstrumentTracked(db, userId, targetInstrumentId)
   }
   if (input.transactionId !== undefined) {
     await assertTransactionLinkAvailable(db, userId, input.transactionId, id)

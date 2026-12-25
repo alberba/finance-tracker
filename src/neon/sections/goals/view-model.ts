@@ -208,7 +208,7 @@ export interface SelectedGoal extends GoalReading {
   monthly: string
   /** Top of the slider: twice the larger of the needed and the current amount, up to `MAX_MONTHLY`. */
   max: number
-  /** The amount that arrives right on the deadline, when the slider is off it. */
+  /** The amount that arrives right on the deadline, when the slider is on another one. */
   action: { label: string; amount: number } | null
 }
 
@@ -216,7 +216,11 @@ export function selectedGoal(plan: GoalPlan, monthly: number, date: Date): Selec
   const result = forecast(plan, monthly, monthOf(date))
   const reading = goalReading(result)
   const needed = result.needed
-  const off = needed !== null && !result.met && (reading.late || monthly > needed)
+  const off =
+    needed !== null &&
+    !result.met &&
+    Math.round(monthly) !== needed &&
+    (reading.late || monthly > needed)
   return {
     ...reading,
     monthly: wholeEuros(monthly),
