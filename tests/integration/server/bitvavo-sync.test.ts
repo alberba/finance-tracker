@@ -1053,4 +1053,33 @@ describe('instrument of an imported operation', () => {
     await expect(run(syncBitvavo(user.id, env))).rejects.toThrow()
     expect(await followed(user.id)).toEqual(before)
   })
+
+  it('does not follow again the instrument the person removed while its operations are unchanged', async () => {
+    const { user } = await importedUser()
+    for (const { id } of await followed(user.id)) await db(market.removeUserInstrument(user.id, id))
+
+    const { counts } = await run(syncBitvavo(user.id, env))
+
+    expect(counts).toMatchObject({ unchanged: 2 })
+    expect(await followed(user.id)).toEqual([])
+  })
+
+  it('follows it again only when an operation waiting for a local account becomes a movement', async () => {
+    const { user, investment } = await createUser()
+    await db(accounts.update(user.id, investment.id, { isArchived: true }))
+    const account = (await db(accounts.listByUser(user.id))).find((row) => row.kind === 'cash')!
+    await configure(user.id, account.id)
+    const preview = await run(previewBitvavo(user.id, env))
+    await run(confirmBitvavo(user.id, preview.id, []))
+    expect(await movements(user.id)).toHaveLength(0)
+    for (const { id } of await followed(user.id)) await db(market.removeUserInstrument(user.id, id))
+
+    await run(syncBitvavo(user.id, env))
+    expect(await followed(user.id)).toEqual([])
+
+    await db(accounts.update(user.id, investment.id, { isArchived: false }))
+    await run(syncBitvavo(user.id, env))
+    expect(await movements(user.id)).toHaveLength(2)
+    expect(await followed(user.id)).toHaveLength(1)
+  })
 })

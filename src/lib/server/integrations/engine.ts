@@ -19,6 +19,7 @@ import { recordReadOnlyChange } from '../sync/read-only-changes'
 import { DataEncryptionError, type DataEncryptionEnv } from '../crypto/data-encryption'
 import { materializeDueOccurrences } from '../recurring/occurrences'
 import {
+  isStoredReading,
   proposeProviderOperation,
   reconcileProviderOperation,
   type ReconcileProviderOperationInput,
@@ -345,6 +346,52 @@ function resolveRecord(
     return Effect.succeed(null)
   }
   return adapter.resolve({ record, settings, userId, accountId })
+}
+
+/**
+ * The instrument of a record that was already read and has not changed, unless
+ * it is about to become a Movement. Resolving it again could create what the
+ * person has removed since.
+ */
+function storedInstrument(
+  userId: string,
+  connection: IntegrationConnectionRow,
+  record: NormalizedExternalRecord,
+): Effect.Effect<string | null, DatabaseError | RejectedCommandError, Database> {
+  return Effect.gen(function* () {
+    const stored = yield* repository.findProviderOperationByExternalId(
+      userId,
+      connection.id,
+      record.externalId,
+    )
+    if (!stored?.instrumentId) return null
+    const input = operationInputFromRecord(connection, record, stored.instrumentId)
+    if (!isStoredReading(stored, input)) return null
+    if (stored.compatibility === 'pending_review') return stored.instrumentId
+    const link = yield* repository.getMovementLinkByProviderOperationId(userId, stored.id)
+    if (link) return stored.instrumentId
+    const { suggestion } = yield* proposeProviderOperation(userId, input)
+    return suggestion === 'incompatible' ? stored.instrumentId : null
+  })
+}
+
+function resolveInstrument(
+  adapter: AnyProviderAdapter,
+  record: NormalizedExternalRecord,
+  settings: unknown,
+  userId: string,
+  connection: IntegrationConnectionRow,
+): Effect.Effect<
+  string | null,
+  IntegrationError | DatabaseError | RejectedCommandError,
+  IntegrationServices
+> {
+  return Effect.gen(function* () {
+    const stored = yield* storedInstrument(userId, connection, record)
+    if (stored) return stored
+    const resolution = yield* resolveRecord(adapter, record, settings, userId, connection.accountId)
+    return resolution?.instrumentId ?? null
+  })
 }
 
 function candidateOf(
@@ -727,14 +774,13 @@ export function previewIntegration(
     const id = crypto.randomUUID()
     const operations: IntegrationPreviewOperation[] = []
     for (const record of result.records) {
-      const resolution: ProviderResolution | null = yield* resolveRecord(
+      const resolvedInstrumentId = yield* resolveInstrument(
         adapter,
         record,
         settings,
         userId,
-        connection.accountId,
+        connection,
       )
-      const resolvedInstrumentId = resolution?.instrumentId ?? null
       const proposal = yield* proposeProviderOperation(
         userId,
         operationInputFromRecord(connection, record, resolvedInstrumentId),
@@ -1102,14 +1148,14 @@ export function syncIntegration(
       const counts = emptyCounts()
       for (const record of result.records) {
         yield* resumable(renewLease(userId, active.id, token), SYNC_RETRY)
-        const resolution: ProviderResolution | null = yield* resumable(
-          resolveRecord(adapter, record, settings, userId, active.accountId),
+        const instrumentId = yield* resumable(
+          resolveInstrument(adapter, record, settings, userId, active),
           SYNC_RETRY,
         )
         const applied = yield* resumable(
           reconcileProviderOperation(
             userId,
-            operationInputFromRecord(active, record, resolution?.instrumentId ?? null),
+            operationInputFromRecord(active, record, instrumentId),
           ),
           SYNC_RETRY,
         )
