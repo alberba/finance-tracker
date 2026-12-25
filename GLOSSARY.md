@@ -128,6 +128,11 @@ si es incompatible, con el motivo; puede existir sin Movimiento y es la proceden
 Movimiento o de una ocurrencia recurrente. No es un Movimiento ni una Operación.
 _Avoid_: transacción externa, trade importado, payload
 
+**Sincronización automática**:
+La que lanza el servidor cada cierto tiempo sobre las conexiones de proveedor ya importadas, sin que la
+persona la pida. Lee y concilia igual que la manual; solo deja rastro cuando hay novedades.
+_Avoid_: importación programada, cron, sondeo
+
 **Vínculo de procedencia**:
 La relación uno a uno entre un Registro externo y el Movimiento que lo originó: como mucho un
 Movimiento tiene un registro externo y cada registro externo un Movimiento. Guarda el motivo y la

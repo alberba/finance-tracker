@@ -20,6 +20,9 @@ conciliación, vínculos de procedencia, reservas, cursores, auditoría y public
   «Desconectar Bitvavo» usan el componente común de conexión. Con una clave rechazada la conexión
   queda en «Requiere atención»; guardar una clave nueva limpia el aviso sin tocar cursor ni
   Movimientos.
+- Tras la primera importación los movimientos nuevos entran solos: el servidor sincroniza cada 15
+  minutos ([sync automático](integrations.md#conexión-reserva-cursor-y-vista-previa)) y el panel lo dice,
+  salvo en «Requiere atención». «Sincronizar ahora» sirve para no esperar.
 - Los Movimientos importados se consultan en Inversión → Movimientos y en Movimientos. Su detalle
   usa la procedencia genérica: insignia del proveedor, sección «Operación remota» y, si nace de
   una ocurrencia, comparación planificado/ejecutado e historial de la regla. No hay una vista ni
