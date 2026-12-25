@@ -1,15 +1,17 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, nextTick, ref, useTemplateRef } from 'vue'
 
 import { useNeonTheme } from '../../../composables/useNeonTheme'
 import { useFinancialStateStore } from '../../../stores/financial-state'
-import { useSettingsStore } from '../../../stores/settings'
+import { useUiStore } from '../../../stores/ui'
+import { recoverFocus } from '../../../lib/client/focus'
+import NeonCurrencyChange from '../../sections/settings/NeonCurrencyChange.vue'
+import { useCurrencyChange } from '../../sections/settings/use-currency-change'
 import { parseCurrency, THEME_CHOICES } from '../../sections/settings/view-model'
 
 // «Moneda y tema»: both saved as soon as they are chosen. Each theme tile is
 // painted by the theme it names (`data-theme` redefines the tokens inside it).
 const financial = useFinancialStateStore()
-const settingsStore = useSettingsStore()
 const { theme } = useNeonTheme()
 
 const COMMON = [
@@ -24,17 +26,36 @@ const isCommon = computed(() => COMMON.some((item) => item.code === currency.val
 const otherOpen = ref(!isCommon.value)
 const other = ref(isCommon.value ? '' : currency.value)
 const otherInvalid = ref(false)
+const uiStore = useUiStore()
+const changeCurrency = useCurrencyChange(useTemplateRef('currencyChange'))
+const options = useTemplateRef('options')
+const otherField = useTemplateRef('otherField')
+
+function showCurrent(): void {
+  otherOpen.value = !isCommon.value
+  other.value = isCommon.value ? '' : currency.value
+  otherInvalid.value = false
+}
+
+async function change(code: string, field: HTMLElement | null = null): Promise<void> {
+  if ((await changeCurrency(code, field)) !== 'cancelled') return
+  showCurrent()
+  await nextTick()
+  recoverFocus(options.value?.querySelector<HTMLElement>('[aria-pressed="true"]'))
+}
 
 function choose(code: string): void {
   otherOpen.value = false
   otherInvalid.value = false
-  if (code !== currency.value) settingsStore.saveCurrency(code)
+  if (code !== currency.value) void change(code)
 }
 
 function saveOther(): void {
+  // Escape closed the wizard, and the field sends what it had as it loses the focus.
+  if (!uiStore.setupOpen) return showCurrent()
   const code = parseCurrency(other.value)
   otherInvalid.value = code === null
-  if (code && code !== currency.value) settingsStore.saveCurrency(code)
+  if (code && code !== currency.value) void change(code, otherField.value)
 }
 
 const SEGMENT =
@@ -46,6 +67,7 @@ const SEGMENT =
     <section class="gap-sibling grid" aria-labelledby="setup-currency">
       <h2 id="setup-currency" class="text-block-title font-extrabold">Moneda</h2>
       <div
+        ref="options"
         class="bg-panel2 rounded-pill gap-bond p-bond flex flex-wrap justify-self-start"
         role="group"
         aria-label="Moneda"
@@ -68,6 +90,7 @@ const SEGMENT =
       <label v-if="otherOpen" class="gap-item grid max-w-[220px]">
         <span class="text-muted text-[13px] font-bold">Código de tres letras</span>
         <input
+          ref="otherField"
           v-model="other"
           maxlength="3"
           autocomplete="off"
@@ -75,7 +98,7 @@ const SEGMENT =
           class="border-ctrl-line bg-panel rounded-field px-group min-h-[46px] border text-[16px] font-bold uppercase"
           :aria-invalid="otherInvalid"
           @change="saveOther"
-          @keydown.enter="saveOther"
+          @keydown.enter.prevent="saveOther"
         />
         <span v-if="otherInvalid" class="text-loss text-meta"
           >Escribe un código como SEK o JPY.</span
@@ -139,5 +162,6 @@ const SEGMENT =
         </button>
       </div>
     </section>
+    <NeonCurrencyChange ref="currencyChange" />
   </div>
 </template>
