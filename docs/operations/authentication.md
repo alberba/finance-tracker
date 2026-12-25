@@ -80,20 +80,6 @@ recoge las decisiones de seguridad y los pasos del operador.
 OAuth simulados. Sus flags solo actúan si `BETTER_AUTH_URL` es loopback, pero nunca deben llegar
 a producción: `TEST_AUTH_ENABLED`, `TEST_RESEND_URL` y `AUTH_E2E_NETWORK`.
 
-## Prueba de NUEVA autenticación para #274
-
-`POST /api/authentication-proof` requiere un principal admitido. Primero enviar
-`{ "action": "send", "purpose": "local-pin-recovery" }`; después enviar
-`{ "action": "verify", "purpose": "local-pin-recovery", "otp": "123456" }`.
-Better Auth consume el código y crea una nueva sesión del mismo usuario. La
-respuesta propaga su cookie y devuelve `proof`, válido cinco minutos, guardado
-hasheado y ligado a usuario, sesión nueva y propósito. `consumeAuthenticationProof`
-se usa únicamente desde el servidor, después de comprobar la sesión actual en
-la base. Es de un solo uso: no es una edad de sesión, timestamp de token ni renovación.
-La operación de PIN de #274 debe coordinar el consumo con su propio cambio para
-que un fallo obligue a pedir una nueva prueba, sin permitir reutilizar una prueba
-consumida. Esta issue no implementa el PIN ni el bloqueo local.
-
 ## Fuentes consultadas
 
 - [Astro integration](https://better-auth.com/docs/integrations/astro),
