@@ -115,7 +115,7 @@ export function buildWealthViewModel(
   const valuesAt = accountValuesAt(ledgers, today)
   // The calculated balance of the month leaves its own snapshot out: it is what
   // the month reads once that snapshot is removed.
-  const recorded = buildRecordedValues({ ...state, year }, month, ledgers)
+  const recorded = buildRecordedValues({ ...state, year }, month, ledgers, today?.fxRates)
   const calculated = (id: string) => {
     const at = monthEnd(year, month)
     const ledger = ledgers.get(id)

@@ -1140,7 +1140,8 @@ export function disconnectIntegration(
     const connection = yield* repository.getConnection(userId, connectionId)
     if (!connection) return
     const token = yield* acquireLease(userId, connection.id)
-    yield* Effect.gen(function* () {
+    // The deletions and the changes that tell the other devices about them go together.
+    const disconnect = Effect.gen(function* () {
       const operations = yield* repository.listProviderOperationsByConnection(userId, connection.id)
       const links = (yield* repository.listMovementLinksByUser(userId)).filter(
         (link) => link.connectionId === connection.id,
@@ -1195,6 +1196,9 @@ export function disconnectIntegration(
           changeType: 'remove',
         })
       }
-    }).pipe(Effect.ensuring(releaseLease(userId, connection.id, token).pipe(Effect.ignore)))
+    })
+    yield* transaction(disconnect).pipe(
+      Effect.ensuring(releaseLease(userId, connection.id, token).pipe(Effect.ignore)),
+    )
   })
 }
