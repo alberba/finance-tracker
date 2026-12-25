@@ -111,6 +111,30 @@ test.describe('Configuración', () => {
     await expect(section(page).getByRole('heading', { name: 'Activos', level: 2 })).toBeFocused()
   })
 
+  test('«Nueva categoría» la crea en el grupo elegido', async ({ page, tracker }) => {
+    // The link «Presupuesto» and others use: straight to the apartado.
+    await page.goto('/configuracion#categorias')
+    await expect(section(page).getByRole('heading', { name: 'Categorías', level: 2 })).toBeVisible()
+    await expect(section(page).getByRole('textbox')).toHaveCount(0)
+    await section(page).getByRole('button', { name: 'Nueva categoría' }).click()
+    await expect(section(page).getByLabel('Nueva categoría de gastos')).toBeFocused()
+    await page.keyboard.type('Boda')
+    await section(page).getByRole('radio', { name: 'Ahorro' }).click()
+    const created = expectSyncCommand(
+      page,
+      (command) =>
+        command.action === 'create' &&
+        command.entityType === 'category' &&
+        command.data.name === 'Boda' &&
+        command.data.kind === 'saving',
+    )
+    await section(page).getByRole('button', { name: 'Añadir', exact: true }).click()
+    await created
+    await expect(
+      section(page).getByRole('list', { name: 'Categorías de ahorro' }).getByText('Boda'),
+    ).toBeVisible()
+  })
+
   test('edita una cuenta en su fila y ve el total al recargar', async ({ page, tracker }) => {
     await tracker.openSettings()
     const row = section(page).locator('[data-account-id]').first()
