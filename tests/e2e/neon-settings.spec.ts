@@ -44,97 +44,6 @@ test.describe('Configuración', () => {
     },
   )
 
-  test('enseña un bloque cada vez y no pierde lo que está a medio escribir', async ({
-    page,
-    tracker,
-  }) => {
-    const heading = (name: string) => section(page).getByRole('heading', { name, level: 2 })
-    const field = section(page).getByLabel(/^Saldo inicial de /)
-    await tracker.openSettings()
-    await expect(heading('Cuentas')).toBeVisible()
-    await expect(heading('Categorías')).toBeHidden()
-    await field.nth(0).fill('abc')
-    await field.nth(1).fill('750')
-
-    // The field left halfway is saved; what cannot be saved waits as typed.
-    const saved = expectSyncCommand(
-      page,
-      (command) =>
-        command.action === 'update' &&
-        command.entityType === 'account' &&
-        command.patch.openingBalance === 750,
-    )
-    await tracker.openSettings('Categorías')
-    await saved
-    await expect(heading('Categorías')).toBeFocused()
-    await expect(heading('Cuentas')).toBeHidden()
-    await expect(tracker.settingsIndexLink('Categorías')).toHaveAttribute('aria-current')
-    await expect(tracker.settingsIndexLink('Cuentas')).not.toHaveAttribute('aria-current')
-
-    await page.goBack()
-    await expect(heading('Cuentas')).toBeFocused()
-    await expect(field.nth(0)).toHaveValue('abc')
-    await expect(field.nth(0)).toHaveAccessibleDescription('El saldo inicial no es un número.')
-    await expect(field.nth(1)).toHaveValue(/^750,00/)
-
-    // «Adelante» with the field still focused leaves it like a click does.
-    const again = expectSyncCommand(
-      page,
-      (command) =>
-        command.action === 'update' &&
-        command.entityType === 'account' &&
-        command.patch.openingBalance === 800,
-    )
-    await field.nth(1).fill('800')
-    await page.goForward()
-    await again
-    await expect(heading('Categorías')).toBeFocused()
-
-    await tracker.reload()
-    await expect(heading('Categorías')).toBeVisible()
-    await expect(heading('Cuentas')).toBeHidden()
-  })
-
-  test('«Atrás» con una hoja abierta la conserva y cambia de bloque al cerrarla', async ({
-    page,
-    tracker,
-  }) => {
-    await tracker.openSettings('Activos')
-    await tracker.openSettings('Cuentas')
-    await section(page).getByRole('button', { name: 'Añadir cuenta' }).click()
-    const panel = page.getByRole('dialog', { name: 'Nueva cuenta' })
-    await panel.getByLabel('Nombre').fill('Cuenta Vacaciones')
-    await page.goBack()
-    await expect(page).toHaveURL(/#activos$/)
-    await expect(panel.getByLabel('Nombre')).toHaveValue('Cuenta Vacaciones')
-    await panel.getByRole('button', { name: 'Cancelar' }).click()
-    await expect(section(page).getByRole('heading', { name: 'Activos', level: 2 })).toBeFocused()
-  })
-
-  test('«Nueva categoría» la crea en el grupo elegido', async ({ page, tracker }) => {
-    // The link «Presupuesto» and others use: straight to the apartado.
-    await page.goto('/configuracion#categorias')
-    await expect(section(page).getByRole('heading', { name: 'Categorías', level: 2 })).toBeVisible()
-    await expect(section(page).getByRole('textbox')).toHaveCount(0)
-    await section(page).getByRole('button', { name: 'Nueva categoría' }).click()
-    await expect(section(page).getByLabel('Nueva categoría de gastos')).toBeFocused()
-    await page.keyboard.type('Boda')
-    await section(page).getByRole('radio', { name: 'Ahorro' }).click()
-    const created = expectSyncCommand(
-      page,
-      (command) =>
-        command.action === 'create' &&
-        command.entityType === 'category' &&
-        command.data.name === 'Boda' &&
-        command.data.kind === 'saving',
-    )
-    await section(page).getByRole('button', { name: 'Añadir', exact: true }).click()
-    await created
-    await expect(
-      section(page).getByRole('list', { name: 'Categorías de ahorro' }).getByText('Boda'),
-    ).toBeVisible()
-  })
-
   test('edita una cuenta en su fila y ve el total al recargar', async ({ page, tracker }) => {
     await tracker.openSettings()
     const row = section(page).locator('[data-account-id]').first()
@@ -325,5 +234,96 @@ test.describe('Configuración', () => {
     await confirm.getByRole('button', { name: 'Eliminar regla' }).click()
     await expect(history).toBeHidden()
     await expect(rule).toHaveCount(0)
+  })
+
+  test('enseña un bloque cada vez y no pierde lo que está a medio escribir', async ({
+    page,
+    tracker,
+  }) => {
+    const heading = (name: string) => section(page).getByRole('heading', { name, level: 2 })
+    const field = section(page).getByLabel(/^Saldo inicial de /)
+    await tracker.openSettings()
+    await expect(heading('Cuentas')).toBeVisible()
+    await expect(heading('Categorías')).toBeHidden()
+    await field.nth(0).fill('abc')
+    await field.nth(1).fill('750')
+
+    // The field left halfway is saved; what cannot be saved waits as typed.
+    const saved = expectSyncCommand(
+      page,
+      (command) =>
+        command.action === 'update' &&
+        command.entityType === 'account' &&
+        command.patch.openingBalance === 750,
+    )
+    await tracker.openSettings('Categorías')
+    await saved
+    await expect(heading('Categorías')).toBeFocused()
+    await expect(heading('Cuentas')).toBeHidden()
+    await expect(tracker.settingsIndexLink('Categorías')).toHaveAttribute('aria-current')
+    await expect(tracker.settingsIndexLink('Cuentas')).not.toHaveAttribute('aria-current')
+
+    await page.goBack()
+    await expect(heading('Cuentas')).toBeFocused()
+    await expect(field.nth(0)).toHaveValue('abc')
+    await expect(field.nth(0)).toHaveAccessibleDescription('El saldo inicial no es un número.')
+    await expect(field.nth(1)).toHaveValue(/^750,00/)
+
+    // «Adelante» with the field still focused leaves it like a click does.
+    const again = expectSyncCommand(
+      page,
+      (command) =>
+        command.action === 'update' &&
+        command.entityType === 'account' &&
+        command.patch.openingBalance === 800,
+    )
+    await field.nth(1).fill('800')
+    await page.goForward()
+    await again
+    await expect(heading('Categorías')).toBeFocused()
+
+    await tracker.reload()
+    await expect(heading('Categorías')).toBeVisible()
+    await expect(heading('Cuentas')).toBeHidden()
+  })
+
+  test('«Atrás» con una hoja abierta la conserva y cambia de bloque al cerrarla', async ({
+    page,
+    tracker,
+  }) => {
+    await tracker.openSettings('Activos')
+    await tracker.openSettings('Cuentas')
+    await section(page).getByRole('button', { name: 'Añadir cuenta' }).click()
+    const panel = page.getByRole('dialog', { name: 'Nueva cuenta' })
+    await panel.getByLabel('Nombre').fill('Cuenta Vacaciones')
+    await page.goBack()
+    await expect(page).toHaveURL(/#activos$/)
+    await expect(panel.getByLabel('Nombre')).toHaveValue('Cuenta Vacaciones')
+    await panel.getByRole('button', { name: 'Cancelar' }).click()
+    await expect(section(page).getByRole('heading', { name: 'Activos', level: 2 })).toBeFocused()
+  })
+
+  test('«Nueva categoría» la crea en el grupo elegido', async ({ page }) => {
+    // The link «Presupuesto» and others use: straight to the apartado.
+    await page.goto('/configuracion#categorias')
+    await expect(section(page).getByRole('heading', { name: 'Categorías', level: 2 })).toBeVisible()
+    await expect(section(page).getByRole('textbox')).toHaveCount(0)
+    await section(page).getByRole('button', { name: 'Nueva categoría' }).click()
+    await expect(section(page).getByLabel('Nueva categoría de gastos')).toBeFocused()
+    await page.keyboard.type('Boda')
+    await section(page).getByRole('radio', { name: 'Ahorro' }).click()
+    const created = expectSyncCommand(
+      page,
+      (command) =>
+        command.action === 'create' &&
+        command.entityType === 'category' &&
+        command.data.name === 'Boda' &&
+        command.data.kind === 'saving',
+    )
+    await section(page).getByRole('button', { name: 'Añadir', exact: true }).click()
+    await created
+    await expect(
+      section(page).getByRole('list', { name: 'Categorías de ahorro' }).getByText('Boda'),
+    ).toBeVisible()
   })
 })
