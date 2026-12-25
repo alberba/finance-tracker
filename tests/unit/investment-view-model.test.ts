@@ -188,12 +188,6 @@ describe('buildInvestmentDashboardViewModel · posiciones', () => {
 })
 
 describe('buildInvestmentDashboardViewModel · series', () => {
-  it('da una etiqueta por punto: el inicio de año y cada mes hasta el de análisis', () => {
-    const vm = buildInvestmentDashboardViewModel(portfolio(), 3, 'simple')
-
-    expect(vm.chartLabels).toEqual(['01/01', 'ENERO', 'FEBRERO', 'MARZO'])
-  })
-
   it('en € compara el valor de cartera con el capital aportado', () => {
     const vm = buildInvestmentDashboardViewModel(portfolio(), 3, 'simple')
 
@@ -202,12 +196,6 @@ describe('buildInvestmentDashboardViewModel · series', () => {
       'Capital aportado',
     ])
     expect(vm.valueSeries[1]).toMatchObject({ values: [0, 1000, 2400, 2400], dashed: true })
-  })
-
-  it('cada posición trae su serie de rentabilidad con los mismos puntos', () => {
-    const vm = buildInvestmentDashboardViewModel(portfolio(), 3, 'simple')
-
-    expect(vm.accounts[0].series.values).toHaveLength(vm.chartLabels.length)
   })
 
   it('fecha el valor de la cartera al cierre del mes de análisis', () => {

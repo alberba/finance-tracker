@@ -25,7 +25,6 @@ export interface CellSize {
 }
 
 export interface WidgetSpec {
-  id: WidgetId
   title: string
   /** The smallest it can be resized to. */
   min: CellSize
@@ -37,29 +36,26 @@ export interface WidgetSpec {
 
 export const WIDGETS: Readonly<Record<WidgetId, WidgetSpec>> = {
   wealth: {
-    id: 'wealth',
     title: 'Patrimonio',
     min: { w: 3, h: 2 },
     initial: { w: 4, h: 2 },
     chart: true,
   },
-  month: { id: 'month', title: 'Te quedan', min: { w: 2, h: 2 }, initial: { w: 2, h: 2 } },
-  recent: { id: 'recent', title: 'Movimientos', min: { w: 2, h: 2 }, initial: { w: 2, h: 2 } },
+  month: { title: 'Te quedan', min: { w: 2, h: 2 }, initial: { w: 2, h: 2 } },
+  recent: { title: 'Movimientos', min: { w: 2, h: 2 }, initial: { w: 2, h: 2 } },
   investments: {
-    id: 'investments',
     title: 'Inversiones',
     min: { w: 3, h: 2 },
     initial: { w: 4, h: 2 },
     chart: true,
   },
-  pending: { id: 'pending', title: 'Por confirmar', min: { w: 2, h: 2 }, initial: { w: 2, h: 2 } },
+  pending: { title: 'Por confirmar', min: { w: 2, h: 2 }, initial: { w: 2, h: 2 } },
   categories: {
-    id: 'categories',
     title: 'Gasto por categoría',
     min: { w: 2, h: 2 },
     initial: { w: 2, h: 2 },
   },
-  goals: { id: 'goals', title: 'Objetivos', min: { w: 2, h: 2 }, initial: { w: 2, h: 2 } },
+  goals: { title: 'Objetivos', min: { w: 2, h: 2 }, initial: { w: 2, h: 2 } },
 }
 
 export function isWidgetId(value: unknown): value is WidgetId {

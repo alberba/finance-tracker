@@ -5,8 +5,10 @@ import { computed, shallowRef } from 'vue'
 import { useToast } from '../composables/useToast'
 import {
   buildStockEventsTransactionPayload,
+  changesWhatStockEventsKeeps,
   findSyncedMapping,
   resolveStockEventsSymbol,
+  type MovementChange,
 } from '../domain/stockevents/transaction-payload'
 import { runClientHttp } from '../lib/client/runtime'
 import {
@@ -33,7 +35,6 @@ export interface StockEventsSymbolRow {
   watchlistId: string
   targetSymbol: string
   hidden: boolean
-  hasInstrument: boolean
   isCrypto: boolean
   checkResult: SymbolCheckResult | null
 }
@@ -91,9 +92,6 @@ export const useStockEventsStore = defineStore('stockEvents', () => {
     const mappingsBySymbol = new Map(
       settings.value.symbolMappings.map((mapping) => [mapping.symbol, mapping]),
     )
-    const instrumentSymbols = new Set(
-      financialStateStore.state.instruments.map((instrument) => instrument.symbol.toUpperCase()),
-    )
     const cryptoSymbols = new Set([
       ...financialStateStore.state.instruments
         .filter((instrument) => instrument.type === 'crypto')
@@ -116,7 +114,6 @@ export const useStockEventsStore = defineStore('stockEvents', () => {
         watchlistId: mapping?.watchlistId || '',
         targetSymbol: mapping?.targetSymbol || '',
         hidden: mapping?.hidden === true,
-        hasInstrument: instrumentSymbols.has(symbol),
         isCrypto: cryptoSymbols.has(symbol),
         checkResult: checkResults.value[symbol] || null,
       }
@@ -316,6 +313,26 @@ export const useStockEventsStore = defineStore('stockEvents', () => {
     }
   }
 
+  /**
+   * Whether there is a key is only known by asking. It is asked where a movement is about to be
+   * edited or deleted, so that saving it does not wait for the network.
+   */
+  function prepareReminder(): void {
+    if (settings.value.enabled) void initializeCredential()
+  }
+
+  /**
+   * The notice of an edit or a delete, which never reach Stock Events. What was sent is not
+   * recorded, so it only asks to do the same there.
+   */
+  function withReminder(done: string, changes: readonly MovementChange[]): string {
+    const baseCurrency = baseCurrencyOf(financialStateStore.state)
+    const reminds =
+      isConnected.value &&
+      changes.some((change) => changesWhatStockEventsKeeps(settings.value, change, baseCurrency))
+    return reminds ? `${done.replace(/\.$/, '')}. Hazlo también en Stock Events.` : done
+  }
+
   return {
     settings,
     credentialConfigured,
@@ -335,5 +352,7 @@ export const useStockEventsStore = defineStore('stockEvents', () => {
     loadWatchlists,
     checkSymbols,
     syncMovement,
+    prepareReminder,
+    withReminder,
   }
 })

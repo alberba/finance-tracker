@@ -102,8 +102,6 @@ describe('tabla de activos', () => {
             id: 'i',
             symbol: 'VWCE',
             type: 'etf',
-            market: 'DE',
-            currency: 'EUR',
             provider: 'yahoo',
             linked: 4,
             pending: 0,

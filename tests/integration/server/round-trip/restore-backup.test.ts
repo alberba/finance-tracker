@@ -11,10 +11,18 @@ import * as userSettings from '../../../../src/db/repositories/user-settings'
 import * as wealth from '../../../../src/db/repositories/wealth'
 import type { State } from '../../../../src/scripts/types'
 import { useFinancialStateStore } from '../../../../src/stores/financial-state'
+import { useMarketStore } from '../../../../src/stores/market'
 import { useMovementsStore } from '../../../../src/stores/movements'
 import { useRecurringStore } from '../../../../src/stores/recurring'
+import { useSettingsStore } from '../../../../src/stores/settings'
 import type { TestDatabase } from '../setup'
-import { startRoundTrip, type RoundTrip } from './harness'
+import {
+  addLinkInstrument,
+  seedLinkMovement,
+  startRoundTrip,
+  waitForIntent,
+  type RoundTrip,
+} from './harness'
 
 let currentDb: TestDatabase['db']
 vi.mock('../../../../src/db/client', () => ({ getDb: () => currentDb }))
@@ -431,13 +439,17 @@ describe('round trip: restaurar una copia con otro dispositivo en uso', () => {
       ])
     }
 
-    it('vuelve a hacerse si la restauración lo quita con la app abierta', async () => {
-      trip.setOffline(false)
-      await trip.syncStore.syncNow()
-      await restore(copy)
+    it.each([{ full: false }, { full: true }])(
+      'vuelve a hacerse si la restauración lo quita con la app abierta (%o)',
+      async (next) => {
+        trip.setOffline(false)
+        await trip.syncStore.syncNow()
+        await restore(copy)
+        await trip.syncStore.syncNow(next)
 
-      await expectCharged()
-    })
+        await expectCharged()
+      },
+    )
 
     it('vuelve a hacerse si se restaura antes de saber que el servidor lo tenía', async () => {
       trip.setOffline(false)
@@ -449,5 +461,54 @@ describe('round trip: restaurar una copia con otro dispositivo en uso', () => {
 
       await expectCharged()
     })
+
+    it('vuelve a hacerse aunque el primer envío tras la restauración no llegue', async () => {
+      trip.setOffline(false)
+      trip.loseNextResponse()
+      void trip.syncStore.syncNow()
+      await vi.waitFor(async () => expect(await storedMovements()).toHaveLength(3))
+      await restore(copy)
+      trip.loseNextResponse()
+      await trip.reboot()
+
+      await expectCharged()
+    })
+  })
+
+  it('un ajuste ya aplicado que se reenvía no hace avisar al siguiente', async () => {
+    const copy = await exportCopy()
+    trip.loseNextResponse()
+    void useSettingsStore().applySettingsPatch({ currency: 'USD' })
+    await vi.waitFor(() => expect(trip.commandBatches()).toHaveLength(1))
+    await trip.syncStore.dispose()
+    await restore(copy)
+    await trip.reboot()
+    toast.textContent = ''
+
+    await useSettingsStore().applySettingsPatch({ currency: 'GBP' })
+
+    expect((await trip.reload()).currency).toBe('GBP')
+    expect(toast.textContent).not.toContain(OVER_NEWER)
+  })
+
+  it('un vínculo espera a su instrumento sin sincronizar sin parar', async () => {
+    await seedLinkMovement(currentDb, trip.userId)
+    await trip.reboot()
+    const copy = await exportCopy()
+    trip.setOffline(true)
+    const instrumentId = await addLinkInstrument()
+    await useMarketStore().linkExistingMovements(instrumentId)
+    trip.loseNextResponse()
+    trip.setOffline(false)
+    void trip.syncStore.syncNow()
+    await vi.waitFor(() => expect(trip.commandBatches()).toHaveLength(1))
+    await trip.syncStore.dispose()
+    await restore(copy)
+    vi.mocked(fetch).mockClear()
+
+    await trip.reboot()
+
+    await waitForIntent(trip, ({ intent }) => intent.state === 'confirmed')
+    expect(vi.mocked(fetch).mock.calls.length).toBeLessThan(20)
   })
 })

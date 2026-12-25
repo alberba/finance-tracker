@@ -14,6 +14,7 @@ import { isProviderGoverned } from '../../../domain/transactions/provenance'
 import type { InvestmentSide, Transaction } from '../../../scripts/types'
 import { useFinancialStateStore } from '../../../stores/financial-state'
 import { useMovementsStore } from '../../../stores/movements'
+import { useStockEventsStore } from '../../../stores/stockevents'
 import { keepUntouchedDated, MONTH_OPTIONS, nextAccountingMonth } from '../../entry/entry-types'
 import NeonEntryDatePicker from '../../entry/NeonEntryDatePicker.vue'
 import NeonEntryPicker from '../../entry/NeonEntryPicker.vue'
@@ -47,6 +48,7 @@ const emit = defineEmits<{ delete: [movement: Transaction]; closed: [] }>()
 
 const movementsStore = useMovementsStore()
 const financialStateStore = useFinancialStateStore()
+const stockEventsStore = useStockEventsStore()
 const editing = ref(false)
 const historyOpen = ref(false)
 const form = reactive({
@@ -159,6 +161,7 @@ const detailsIncomplete = computed(() => !form.accountId || !form.destinationAcc
 // Every opening starts in reading mode.
 watch([open, () => props.movement?.id], () => {
   editing.value = false
+  if (open.value && isTradeMovement.value) stockEventsStore.prepareReminder()
 })
 
 /** The form a saved movement fills, with the rate its exchange is shown by. */

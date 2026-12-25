@@ -17,8 +17,6 @@ function row(id: string): LedgerRowView {
     amount: '−1,00 €',
     tone: 'text',
     label: id,
-    remote: false,
-    provider: null,
     providerName: null,
     recurring: false,
   }

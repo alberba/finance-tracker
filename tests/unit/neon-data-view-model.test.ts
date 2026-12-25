@@ -233,7 +233,6 @@ describe('provider preview', () => {
       found: 4,
       duplicates: 1,
       fresh: 3,
-      toResolve: 1,
       incompatible: 1,
     })
   })
@@ -247,7 +246,7 @@ describe('provider preview', () => {
         }),
       ]),
     )
-    expect(summary).toMatchObject({ duplicates: 1, fresh: 0, toResolve: 0 })
+    expect(summary).toMatchObject({ duplicates: 1, fresh: 0 })
   })
 
   it('writes the headline, the detail and the button', () => {
@@ -266,7 +265,6 @@ describe('provider preview', () => {
       found: 148,
       duplicates: 6,
       fresh: 142,
-      toResolve: 0,
       incompatible: 0,
     }
     expect(sentence(integrationPreviewHeadline(summary))).toBe(
