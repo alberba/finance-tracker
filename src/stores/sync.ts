@@ -1915,6 +1915,31 @@ export const useSyncStore = defineStore('sync', () => {
     return true
   }
 
+  /** Whether this change, or one made here after it, skips, confirms or removes its pending. */
+  function closesPending({ seq, command }: OutboxEntry): SyncEffect<boolean, ClientStorageError> {
+    return Effect.gen(function* () {
+      if (command.action !== 'update') return false
+      const { entityId, patch } = command
+      const closed = (yield* listOutbox()).some(
+        ({ seq: later, command: next }) =>
+          later >= seq &&
+          ((next.action === 'update' &&
+            next.entityId === entityId &&
+            ['skipped', 'cancelled'].includes(String(next.patch.status))) ||
+            (next.action === 'remove' && next.entityId === patch.recurringRuleId)),
+      )
+      if (closed) return true
+      return (yield* listDurableIntents()).some(
+        ({ intent, steps }) =>
+          intent.kind === 'pendingConfirmation' &&
+          intent.targetIds.includes(entityId) &&
+          steps.some(
+            ({ step, state }) => step === 'movement' && !['failed', 'cancelled'].includes(state),
+          ),
+      )
+    })
+  }
+
   /** Sends the outbox head; runs under the sync lock so no other client resends it. */
   function sendBatch(): SyncEffect<void, SyncFailure> {
     return Effect.gen(function* () {
@@ -2220,16 +2245,14 @@ export const useSyncStore = defineStore('sync', () => {
           //
           // A pending movement's rule can be removed elsewhere (another tab or
           // device): the server deletes its open unfulfilled occurrences (#656),
-          // so the queued update has nothing left to address. Skipping or
-          // dismissing it loses nothing then, and an intent records its own
-          // failure (#493); any other edit is lost, and it is said.
+          // so the queued update has nothing left to address. An intent records
+          // its own failure (#493); an edit is lost, and it is said, unless the
+          // pending was closed by it or by something done here afterwards.
           const removedDependency =
             result.status === 'not_found' &&
             'entityType' in entry.command &&
             entry.command.entityType === 'pendingMovement' &&
-            (entry.intent !== undefined ||
-              (entry.command.action === 'update' &&
-                ['skipped', 'cancelled'].includes(String(entry.command.patch.status))))
+            (entry.intent !== undefined || (yield* closesPending(entry)))
           // Removing what another device already removed loses nothing either.
           const alreadyRemoved = result.status === 'not_found' && entry.command.action === 'remove'
           if (entry.intent) {

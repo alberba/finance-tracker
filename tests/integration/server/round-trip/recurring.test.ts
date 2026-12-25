@@ -314,6 +314,9 @@ describe('round trip: recurring rules and pending movements', () => {
   it.each([
     ['editar', /^No se ha guardado un cambio: Alquiler/],
     ['saltar', /^$/],
+    ['editar y saltar', /^$/],
+    ['editar y confirmar', /^$/],
+    ['editar y borrar la regla de', /^$/],
   ])(
     'al %s un pendiente cuya regla borró otro dispositivo, avisa solo si se pierde algo',
     async (action, notice) => {
@@ -330,11 +333,16 @@ describe('round trip: recurring rules and pending movements', () => {
         },
       ])
 
-      if (action === 'editar') {
+      trip.setOffline(true)
+      if (action.startsWith('editar')) {
         const [pending] = useFinancialStateStore().state.pendingMovements
         const edit = { ...confirmFieldsFromPending(pending)!, date: '2026-02-01', amount: 950 }
         expect(await useRecurringStore().editPending('pending-rent', edit)).toBe(true)
-      } else await useRecurringStore().skipPending('pending-rent')
+      }
+      if (action.endsWith('saltar')) await useRecurringStore().skipPending('pending-rent')
+      if (action.endsWith('confirmar')) await useRecurringStore().confirmPending('pending-rent')
+      if (action.endsWith('regla de')) await useRecurringStore().removeRule('rule-rent')
+      trip.setOffline(false)
       await vi.waitFor(async () => {
         await trip!.syncStore.syncNow()
         expect(await trip!.pending()).toEqual([])
