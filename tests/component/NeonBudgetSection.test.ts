@@ -1,4 +1,4 @@
-import { mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
 import { setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, nextTick, onMounted } from 'vue'
@@ -13,6 +13,7 @@ import { plannedAmount } from '../../src/lib/budget-cells'
 import { ALL_MONTHS, type Month } from '../../src/lib/month'
 import type { State, Transaction } from '../../src/scripts/types'
 import { useFinancialStateStore } from '../../src/stores/financial-state'
+import { useSyncStore } from '../../src/stores/sync'
 import { useUiStore } from '../../src/stores/ui'
 import { createTestPinia } from '../helpers/pinia'
 import { makeState } from '../helpers/state'
@@ -43,6 +44,8 @@ const lastNovember = (categoryId: string): Transaction => ({
 function mountSection(screen: BudgetScreen, patch: Partial<State> = {}): void {
   pinia = createTestPinia()
   setActivePinia(pinia)
+  // Without a client runtime nothing is queued, and the screen would go back.
+  vi.spyOn(useSyncStore(), 'publishShown').mockResolvedValue(true)
   useFinancialStateStore().replaceState(
     makeState({
       year: 2026,
@@ -71,10 +74,12 @@ function stubMobile(): void {
   }))
 }
 
-function press(name: string): Promise<void> {
+/** Presses a button and waits for what it saves. */
+async function press(name: string): Promise<void> {
   const found = wrapper.findAll('button').find((item) => item.text() === name)
   if (!found) throw new Error(`Sin botón «${name}»`)
-  return found.trigger('click')
+  await found.trigger('click')
+  await flushPromises()
 }
 
 /** Opens one of the cover's entries, whose name carries its state too. */
@@ -176,7 +181,9 @@ describe('Presupuesto con la app abierta al cambiar de mes', () => {
     })
     await press('Aceptar')
     expect(limits('cat-cenas')[2]).toBe(130)
+    await vi.waitFor(() => expect(wrapper.text()).toContain('Febrero revisado'))
     await press('Deshacer')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('Febrero cerrado'))
 
     await returnNextMonth()
     await press('Aceptar')
@@ -242,6 +249,47 @@ describe('Presupuesto entre dos años', () => {
     expect(wrapper.text()).toContain('Enero preparado')
   })
 
+  it('en diciembre, un enero que no se guarda no queda preparado', async () => {
+    vi.setSystemTime(new Date(2026, 11, 20, 12))
+    mountSection('month', { accounts, transactions: ocio2026 })
+    await pressEntry('Preparar enero')
+    const input = wrapper.get<HTMLInputElement>('input[inputmode="decimal"]')
+    await input.setValue('135')
+
+    vi.mocked(useSyncStore().publishShown).mockResolvedValueOnce(false)
+    await press('Guardar presupuesto')
+
+    expect(input.element.value).toBe('135')
+    expect(wrapper.text()).not.toContain('Guardado')
+    await press('Este mes')
+    expect(wrapper.text()).toContain('Preparar enero')
+  })
+
+  it('en enero, una revisión de diciembre que no se guarda se puede volver a aplicar', async () => {
+    vi.setSystemTime(new Date(2027, 0, 5, 12))
+    mountSection('review', {
+      year: 2027,
+      accounts,
+      transactions: ocio2026,
+      budgetCells: [...plan('cat-ocio', 2026, 100), ...plan('cat-ocio', 2027, 100)],
+    })
+    await press('Bajar')
+
+    vi.mocked(useSyncStore().publishShown).mockResolvedValueOnce(false)
+    // The State goes back to what is saved, as the repaint does.
+    vi.spyOn(useSyncStore(), 'repaintSaved').mockImplementationOnce(async () => {
+      useFinancialStateStore().commitState((draft) => {
+        draft.budgetCells = [...plan('cat-ocio', 2026, 100), ...plan('cat-ocio', 2027, 100)]
+      })
+    })
+    await press('Aplicar cambios')
+    expect(wrapper.text()).not.toContain('Aplicado de enero a diciembre')
+
+    await press('Aplicar cambios')
+    expect(limits('cat-ocio', 2027)).toEqual(Array(12).fill(60))
+    expect(wrapper.text()).toContain('Aplicado de enero a diciembre')
+  })
+
   it('en diciembre, preparar enero parte de lo que ya tenga guardado', async () => {
     vi.setSystemTime(new Date(2026, 11, 20, 12))
     mountSection('prepare', {
@@ -265,7 +313,15 @@ describe('Presupuesto entre dos años', () => {
     expect(title()).toBe('Revisar diciembre')
     expect(reportedSection()).toMatchObject({ subview: 'review', year: 2026, month: 12 })
     await press('Bajar')
+    let release: (saved: boolean) => void = () => {}
+    vi.mocked(useSyncStore().publishShown).mockReturnValueOnce(
+      new Promise((resolve) => (release = resolve)),
+    )
     await press('Aplicar cambios')
+    // What is being saved stays in its place, not among the ones in order.
+    expect(wrapper.text()).not.toContain('en orden')
+    release(true)
+    await flushPromises()
 
     expect(limits('cat-ocio', 2027)).toEqual(Array(12).fill(60))
     expect(limits('cat-ocio')).toEqual(Array(12).fill(100))

@@ -268,7 +268,7 @@ describe('round trip: inversión', () => {
     const destinationAccountId = useFinancialStateStore().activeInvestmentAccounts[0]?.id
 
     expect(
-      useInvestmentStore().addMovement({
+      await useInvestmentStore().addMovement({
         date: '2026-09-12',
         time: '10:30',
         side: 'buy',

@@ -205,7 +205,7 @@ describe('round trip: shared movement commands (#263)', () => {
 
   it('keeps the accounting month chosen apart from the date after sync and reload (#337)', async () => {
     expect(
-      useMovementsStore().addTransaction({
+      await useMovementsStore().addTransaction({
         date: '2026-01-31',
         month: 2,
         type: 'expense',
@@ -220,7 +220,7 @@ describe('round trip: shared movement commands (#263)', () => {
     expect(created.transactions[0]).toMatchObject({ date: '2026-01-31', month: 2 })
 
     expect(
-      useMovementsStore().saveEdit(id, {
+      await useMovementsStore().saveEdit(id, {
         date: '2026-01-31',
         month: 1,
         accountId,
@@ -237,7 +237,7 @@ describe('round trip: shared movement commands (#263)', () => {
 
   it('keeps December (12) apart from the date month on the way to the server and back (#337)', async () => {
     expect(
-      useMovementsStore().addTransaction({
+      await useMovementsStore().addTransaction({
         date: '2026-11-30',
         month: 12,
         type: 'expense',
@@ -253,7 +253,7 @@ describe('round trip: shared movement commands (#263)', () => {
   })
 
   it('keeps the operation, own currency, time and declaration when edited from Movimientos', async () => {
-    expect(useInvestmentStore().addMovement(investmentInput)).toBe(true)
+    expect(await useInvestmentStore().addMovement(investmentInput)).toBe(true)
     const first = await trip.reload()
     const id = first.transactions[0].id
     const changes = await runWithDb(
@@ -297,7 +297,7 @@ describe('round trip: shared movement commands (#263)', () => {
     })
 
     expect(
-      useMovementsStore().saveEdit(id, {
+      await useMovementsStore().saveEdit(id, {
         date: '2026-09-13',
         accountId,
         type: 'investment',
@@ -342,7 +342,7 @@ describe('round trip: shared movement commands (#263)', () => {
     it.each(['base', 'operation'] as const)(
       'guardada en «%s», resta y suma los mismos euros y conserva sus dólares al recargar',
       async (shownIn) => {
-        expect(useInvestmentStore().addMovement(input({ shownIn }))).toBe(true)
+        expect(await useInvestmentStore().addMovement(input({ shownIn }))).toBe(true)
         expect(moved()).toEqual({ cash: -1873.6, invested: 1873.6 })
 
         const reloaded = await trip.reload()
@@ -361,8 +361,8 @@ describe('round trip: shared movement commands (#263)', () => {
     it.each([
       ['con un cambio de cero', { exchangeRate: '0' }],
       ['con una moneda que no existe', { currency: 'EU' }],
-    ])('%s no se guarda', (_case, changes) => {
-      expect(useInvestmentStore().addMovement(input(changes))).toBe(false)
+    ])('%s no se guarda', async (_case, changes) => {
+      expect(await useInvestmentStore().addMovement(input(changes))).toBe(false)
       expect(useFinancialStateStore().transactions).toHaveLength(0)
     })
 
@@ -409,8 +409,8 @@ describe('round trip: shared movement commands (#263)', () => {
           operation: { side: 'buy', units: '20', unitPrice: '200', fee: '1', ...operation },
         })
 
-      expect(edit({ currency: 'USD', exchangeRate: '' })).toBe(false)
-      expect(edit({ currency: 'USD', exchangeRate: '0,94' })).toBe(true)
+      expect(await edit({ currency: 'USD', exchangeRate: '' })).toBe(false)
+      expect(await edit({ currency: 'USD', exchangeRate: '0,94' })).toBe(true)
       let reloaded = await trip.reload()
       expect(reloaded.transactions[0]).toMatchObject({
         amount: 3760.94,
@@ -419,7 +419,7 @@ describe('round trip: shared movement commands (#263)', () => {
         exchange: { currency: 'USD', rate: 0.94, shownIn: 'base' },
       })
 
-      expect(edit({ currency: 'EUR', exchangeRate: '' })).toBe(true)
+      expect(await edit({ currency: 'EUR', exchangeRate: '' })).toBe(true)
       reloaded = await trip.reload()
       expect(reloaded.transactions[0]).toMatchObject({ amount: 4001, movementCurrency: 'EUR' })
       expect(reloaded.transactions[0]).not.toHaveProperty('exchange')
@@ -514,7 +514,7 @@ describe('round trip: shared movement commands (#263)', () => {
     const first = await trip.reload()
     const id = first.transactions[0].id
     expect(
-      useMovementsStore().saveEdit(id, {
+      await useMovementsStore().saveEdit(id, {
         date: '2026-09-12',
         accountId,
         type: 'expense',
@@ -885,7 +885,7 @@ describe('round trip: shared movement commands (#263)', () => {
     })
 
     expect(
-      useMovementsStore().saveEdit('server-tx-1', {
+      await useMovementsStore().saveEdit('server-tx-1', {
         date: '2026-09-13',
         accountId,
         type: 'expense',
@@ -905,7 +905,7 @@ describe('round trip: shared movement commands (#263)', () => {
     expect(rows).toHaveLength(1)
     expect(rows[0]).toMatchObject({ id: 'server-tx-1' })
 
-    expect(useMovementsStore().deleteTransaction('server-tx-1')).toBe(true)
+    expect(await useMovementsStore().deleteTransaction('server-tx-1')).toBe(true)
     expect((await trip.reload()).transactions).toEqual([])
     expect(await trip.testDb.db.select().from(transactions)).toEqual([])
   })
@@ -1043,7 +1043,7 @@ describe('round trip: imported movement protections (#263)', () => {
 
   it('edits only local metadata of an imported movement and keeps its financial fields', async () => {
     const original = useFinancialStateStore().transactions[0]
-    const saved = useMovementsStore().saveEdit(original.id, {
+    const saved = await useMovementsStore().saveEdit(original.id, {
       date: '2026-09-12',
       month: 11,
       accountId,
@@ -1077,7 +1077,7 @@ describe('round trip: imported movement protections (#263)', () => {
   it('rejects an edit that tries to change provider-governed financial fields', async () => {
     const original = useFinancialStateStore().transactions[0]
     expect(
-      useMovementsStore().saveEdit(original.id, {
+      await useMovementsStore().saveEdit(original.id, {
         date: '2026-09-13',
         accountId,
         destinationAccountId: investmentAccountId,
@@ -1095,7 +1095,6 @@ describe('round trip: imported movement protections (#263)', () => {
   it.each([
     {
       action: 'editing from Movimientos',
-      expectedResult: false,
       run: (id: string) =>
         useMovementsStore().saveEdit(id, {
           date: '2026-09-12',
@@ -1108,15 +1107,13 @@ describe('round trip: imported movement protections (#263)', () => {
     },
     {
       action: 'deleting from Movimientos',
-      expectedResult: false,
       run: (id: string) => useMovementsStore().deleteTransaction(id),
     },
     {
       action: 'bulk editing',
-      expectedResult: undefined,
       run: (id: string) => {
         useUiStore().ui.txSelectedIds = [id]
-        useMovementsStore().applyBulkChanges({
+        return useMovementsStore().applyBulkChanges({
           type: 'expense',
           accountId: '',
           categoryId: categoryIds.Ocio,
@@ -1125,15 +1122,14 @@ describe('round trip: imported movement protections (#263)', () => {
     },
     {
       action: 'bulk deleting',
-      expectedResult: undefined,
       run: (id: string) => {
         useUiStore().ui.txSelectedIds = [id]
-        useMovementsStore().deleteSelected()
+        return useMovementsStore().deleteSelected()
       },
     },
-  ])('$action preserves the imported movement', async ({ run, expectedResult }) => {
+  ])('$action preserves the imported movement', async ({ run }) => {
     const original = useFinancialStateStore().transactions[0]
-    expect(run(original.id)).toBe(expectedResult)
+    await run(original.id)
     expect((await trip.reload()).transactions).toEqual([original])
     expect(await trip.pending()).toEqual([])
   })

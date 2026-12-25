@@ -89,11 +89,12 @@ watch(
   },
 )
 
-function apply(): void {
-  movementsStore.applyBulkChanges({ ...bulk })
-  bulk.type = ''
-  bulk.accountId = ''
-  bulk.categoryId = ''
+// What was chosen leaves with the press, and comes back to try again if it could not be saved.
+async function apply(): Promise<void> {
+  const chosen = { ...bulk }
+  Object.assign(bulk, { type: '', accountId: '', categoryId: '' })
+  const applied = await movementsStore.applyBulkChanges(chosen)
+  if (!applied && !hasChange.value) Object.assign(bulk, chosen)
 }
 
 const selectClass =

@@ -125,7 +125,7 @@ describe('useSyncStore — adapter local del demo (#606)', () => {
     const sync = useSyncStore()
     await sync.init(DEMO_USER_ID)
 
-    const added = useMovementsStore().addTransaction({
+    const added = await useMovementsStore().addTransaction({
       date: '2026-12-01',
       month: 12,
       type: 'expense',

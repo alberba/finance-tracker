@@ -1,4 +1,4 @@
-import { mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -6,6 +6,7 @@ import NeonMovementDetail from '../../src/neon/sections/transactions/NeonMovemen
 import { movementDetail } from '../../src/neon/sections/transactions/registry-view-model'
 import type { Transaction } from '../../src/scripts/types'
 import { useFinancialStateStore } from '../../src/stores/financial-state'
+import { useSyncStore } from '../../src/stores/sync'
 import { buttonByText } from '../helpers/buttons'
 
 vi.mock('../../src/lib/client/movement-commands', async () => {
@@ -168,6 +169,7 @@ describe('NeonMovementDetail: edición de fecha y mes contable (#573)', () => {
     await details.trigger('click')
     expect(details.attributes('aria-expanded')).toBe('false')
     await wrapper.get('form').trigger('submit')
+    await flushPromises()
     expect(details.attributes('aria-expanded')).toBe('true')
   })
 
@@ -178,6 +180,58 @@ describe('NeonMovementDetail: edición de fecha y mes contable (#573)', () => {
     await wrapper.get('form').trigger('submit')
 
     expect(useFinancialStateStore().transactions[0].amount).toBe(1250)
+  })
+
+  it('si no se puede guardar, sigue editando con lo escrito', async () => {
+    const queued = vi.spyOn(useSyncStore(), 'queueShown').mockResolvedValue(false)
+    const wrapper = await openEditor()
+
+    await wrapper.get('input[name="amount"]').setValue('1.250')
+    const form = wrapper.get('form')
+    await Promise.all([form.trigger('submit'), form.trigger('submit')])
+    await flushPromises()
+
+    expect(queued).toHaveBeenCalledOnce()
+
+    expect(wrapper.get<HTMLInputElement>('input[name="amount"]').element.value).toBe('1.250')
+  })
+
+  /** Two movements being saved one after the other, with the answers of the queue on hold. */
+  async function saveTwo() {
+    const answers: ((saved: boolean) => void)[] = []
+    const queued = vi
+      .spyOn(useSyncStore(), 'queueShown')
+      .mockImplementation(() => new Promise((resolve) => answers.push(resolve as never)))
+    const wrapper = await openEditor()
+    const submit = () => wrapper.get('form').trigger('submit')
+    await submit()
+    const bonus = { ...payroll, id: 'tx-bonus', description: 'Paga extra' }
+    useFinancialStateStore().commitState((draft) => void draft.transactions.push(bonus))
+    await wrapper.setProps({ movement: bonus })
+    await buttonByText(wrapper, 'Editar').trigger('click')
+    const answerFirst = async (saved: boolean) => {
+      answers[0](saved)
+      await flushPromises()
+    }
+    return { wrapper, queued, submit, answerFirst }
+  }
+
+  it('guardar un movimiento no cierra la edición del que se abrió después', async () => {
+    const { wrapper, answerFirst } = await saveTwo()
+
+    await answerFirst(true)
+
+    expect(wrapper.find('form').exists()).toBe(true)
+  })
+
+  it('el guardado que termina no deja guardar dos veces el del otro movimiento', async () => {
+    const { queued, submit, answerFirst } = await saveTwo()
+    await submit()
+    await answerFirst(true)
+
+    await submit()
+
+    expect(queued).toHaveBeenCalledTimes(2)
   })
 
   it('una sincronización que repite el mismo movimiento no cierra la edición', async () => {

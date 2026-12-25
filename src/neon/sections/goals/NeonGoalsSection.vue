@@ -110,7 +110,7 @@ function saveAmount(value: number): void {
   const plan = selectedPlan.value
   sliding.value = null
   if (!plan || value === plan.monthly) return
-  goalsStore.setSavingGoalMonthlyAmounts(
+  void goalsStore.setSavingGoalMonthlyAmounts(
     { [plan.id]: value },
     `${plan.name}: ${wholeEuros(value)} al mes.`,
   )
@@ -120,12 +120,12 @@ function saveAmount(value: number): void {
 
 const splitOpen = ref(false)
 
-function saveSplit(amounts: Record<string, number>): void {
-  goalsStore.setSavingGoalMonthlyAmounts(
+async function saveSplit(amounts: Record<string, number>): Promise<void> {
+  const saved = await goalsStore.setSavingGoalMonthlyAmounts(
     amounts,
     'Reparto guardado. Las fechas de llegada ya están recalculadas.',
   )
-  splitOpen.value = false
+  if (saved) splitOpen.value = false
 }
 
 // The form panel shows the goal as it was on opening, also while it slides out
@@ -146,25 +146,39 @@ function openForm(id: string | null): void {
   formOpen.value = true
 }
 
-function create(input: Omit<Goal, 'id' | 'key'> & { newCategoryName?: string }): void {
+const submitting = ref(false)
+
+async function create(
+  input: Omit<Goal, 'id' | 'key'> & { newCategoryName?: string },
+): Promise<void> {
+  if (submitting.value) return
+  submitting.value = true
   const due = monthNumber(input.targetYear ?? 0, input.targetMonth ?? 1)
   const message = `Creado «${input.name}»: ${wholeEuros(input.monthlyAmount ?? 0)} al mes hasta ${monthLabel(due)}.`
-  if (!goalsStore.addSavingGoal(input, { message })) return
-  selectedId.value = savingGoals(financialStateStore.state.goals).at(-1)?.id ?? null
+  const saved = goalsStore.addSavingGoal(input, { message })
+  const id = savingGoals(financialStateStore.state.goals).at(-1)?.id ?? null
+  const created = await saved.finally(() => (submitting.value = false))
+  if (!created) return
+  selectedId.value = id
   formOpen.value = false
 }
 
-function update(id: string, input: Omit<Goal, 'id' | 'key'>): void {
-  if (goalsStore.updateSavingGoal(id, input)) formOpen.value = false
+async function update(id: string, input: Omit<Goal, 'id' | 'key'>): Promise<void> {
+  if (submitting.value) return
+  submitting.value = true
+  const saved = await goalsStore
+    .updateSavingGoal(id, input)
+    .finally(() => (submitting.value = false))
+  if (saved) formOpen.value = false
 }
 
 const removeOpen = ref(false)
 
-function remove(): void {
+async function remove(): Promise<void> {
   const id = formPlan.value?.id
   // Another tab may have deleted it meanwhile.
-  if (id && plans.value.some((plan) => plan.id === id)) goalsStore.removeSavingGoal(id)
-  formOpen.value = false
+  const live = plans.value.some((plan) => plan.id === id)
+  if (!id || !live || (await goalsStore.removeSavingGoal(id))) formOpen.value = false
 }
 
 /** Editing or deleting a goal can take away the button that opened its panel. */

@@ -22,6 +22,7 @@ import type { Transaction } from '../scripts/types'
 import { isTrade } from '../domain/transactions/movement-types'
 import { categoryNameOf } from '../lib/categories'
 import { syncSettingsUpdate } from '../lib/client/command-mapping'
+import { confirmSaved } from './confirm-saved'
 import { useFinancialStateStore } from './financial-state'
 import { useSyncStore } from './sync'
 
@@ -171,26 +172,37 @@ export const useStockEventsStore = defineStore('stockEvents', () => {
     }
   }
 
-  function setEnabled(enabled: boolean): void {
+  /** Queues options the State already shows; false when they could not be. */
+  function confirmOptions(
+    patch: Parameters<typeof syncSettingsUpdate>[0],
+    saved?: string,
+  ): Promise<boolean> {
+    const { stockEvents } = financialStateStore.state
+    return confirmSaved(
+      useSyncStore()
+        .queueShownSettings({ stockEvents }, syncSettingsUpdate(patch))
+        .then((queued) => queued === true),
+      { saved, failed: 'No se pudo guardar. Inténtalo de nuevo.' },
+    )
+  }
+
+  function setEnabled(enabled: boolean): Promise<boolean> {
     financialStateStore.commitState((draft) => {
       draft.stockEvents.enabled = enabled
     })
-    void useSyncStore().runIntention(syncSettingsUpdate({ stockeventsEnabled: enabled }), undefined)
-    showToast(
+    return confirmOptions(
+      { stockeventsEnabled: enabled },
       enabled
         ? 'Sincronización con Stock Events activada.'
         : 'Sincronización con Stock Events desactivada.',
     )
   }
 
-  function setTradesToCash(tradesToCash: boolean): void {
+  function setTradesToCash(tradesToCash: boolean): Promise<boolean> {
     financialStateStore.commitState((draft) => {
       draft.stockEvents.tradesToCash = tradesToCash
     })
-    void useSyncStore().runIntention(
-      syncSettingsUpdate({ stockeventsTradesToCash: tradesToCash }),
-      undefined,
-    )
+    return confirmOptions({ stockeventsTradesToCash: tradesToCash })
   }
 
   async function loadWatchlists(): Promise<void> {

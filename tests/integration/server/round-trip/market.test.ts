@@ -154,7 +154,7 @@ describe('un símbolo nuevo apuntado desde «Nueva operación»', () => {
 
   it('se cotiza sin recargar, y la fuente sigue tras reiniciar', async () => {
     answerQuotes({ price: 132, currency: 'EUR' })
-    expect(buy()).toBe(true)
+    expect(await buy()).toBe(true)
 
     await vi.waitFor(() =>
       expect([...useMarketStore().investmentToday.accounts.values()][0].value).toBe(132),
@@ -172,7 +172,7 @@ describe('un símbolo nuevo apuntado desde «Nueva operación»', () => {
       (instruments) => instruments.forEach(({ symbol }) => symbols.add(symbol)),
       { flush: 'sync' },
     )
-    expect(buy()).toBe(true)
+    expect(await buy()).toBe(true)
     await trip.syncStore.syncNow()
     stop()
 
@@ -186,7 +186,7 @@ describe('un símbolo nuevo apuntado desde «Nueva operación»', () => {
       asked.resolve()
       await answer.promise
     })
-    expect(buy()).toBe(true)
+    expect(await buy()).toBe(true)
     await asked.promise
     await trip.syncStore.syncNow()
     const [row] = await runWithDb(trip.testDb.db, marketRepository.listInstruments())
@@ -205,7 +205,7 @@ describe('un símbolo nuevo apuntado desde «Nueva operación»', () => {
     '%s sin su par no toma el valor de bolsa que se llama igual',
     async (coin) => {
       answerQuotes({ price: 40, currency: 'EUR' })
-      expect(buy(coin)).toBe(true)
+      expect(await buy(coin)).toBe(true)
 
       expect((await trip.reload()).instruments[0].provider).toBeUndefined()
     },
@@ -213,11 +213,11 @@ describe('un símbolo nuevo apuntado desde «Nueva operación»', () => {
 
   it('si no encontró su fuente la busca otra vez al apuntar otra operación suya', async () => {
     answerQuotes({ status: 'unavailable', price: 0, currency: 'EUR' })
-    expect(buy()).toBe(true)
+    expect(await buy()).toBe(true)
     expect((await trip.reload()).instruments[0].provider).toBeUndefined()
 
     answerQuotes({ price: 132, currency: 'EUR' })
-    expect(buy()).toBe(true)
+    expect(await buy()).toBe(true)
     await vi.waitFor(() => expect(useMarketStore().instruments[0].provider).toBe('yahoo'))
     expect((await trip.reload()).instruments).toHaveLength(1)
   })
@@ -227,7 +227,7 @@ describe('un símbolo nuevo apuntado desde «Nueva operación»', () => {
     ['no existe en la fuente', { price: 0, currency: 'EUR', status: 'unavailable' as const }],
   ])('se queda sin fuente si el precio %s', async (_, quote) => {
     answerQuotes(quote)
-    expect(buy()).toBe(true)
+    expect(await buy()).toBe(true)
 
     const { instruments, transactions } = await trip.reload()
     expect(transactions).toHaveLength(1)

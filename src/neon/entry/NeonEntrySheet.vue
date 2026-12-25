@@ -83,8 +83,8 @@ watch(
   },
 )
 
-function saveInvestment(): boolean {
-  if (!investmentSetup.value) return investmentForm.value?.save() ?? false
+async function saveInvestment(): Promise<boolean> {
+  if (!investmentSetup.value) return (await investmentForm.value?.save()) ?? false
   void setupForm.value?.create()
   return false
 }

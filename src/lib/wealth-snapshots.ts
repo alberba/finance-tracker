@@ -19,6 +19,11 @@ export interface MonthSnapshotBalances {
   balances: Record<string, number>
 }
 
+/** A snapshot's natural key: its year and month. */
+export function snapshotMonthKey(year: number, month: Month): string {
+  return `${year}-${month}`
+}
+
 /** The snapshot of a year and month; `null` when none was saved for it. */
 export function wealthSnapshotOf(
   snapshots: readonly WealthSnapshot[] | undefined,
