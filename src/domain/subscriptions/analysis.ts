@@ -1,20 +1,12 @@
-import { categoryNameOf } from '../../lib/categories'
 import { round2 } from '../../lib/number'
 import { advanceSubscriptionDate } from '../../scripts/subscriptions'
-import type { Category, Subscription, SubscriptionFrequency } from '../../scripts/types'
+import type { Subscription, SubscriptionFrequency } from '../../scripts/types'
 
 const ANNUAL_OCCURRENCES: Record<SubscriptionFrequency, number> = {
   weekly: 52,
   monthly: 12,
   quarterly: 4,
   yearly: 1,
-}
-
-export interface SubscriptionBreakdownRow {
-  label: string
-  monthlyAmount: number
-  annualAmount: number
-  share: number
 }
 
 export interface UpcomingSubscriptionCharge {
@@ -31,11 +23,6 @@ export interface SubscriptionAnalysis {
   monthlyCommitment: number
   annualCommitment: number
   pausedAnnualAmount: number
-  next30DaysAmount: number
-  /** Every charge in the next 30 days; `upcomingCharges` lists only the first ones. */
-  next30DaysCount: number
-  categoryBreakdown: SubscriptionBreakdownRow[]
-  upcomingCharges: UpcomingSubscriptionCharge[]
 }
 
 export function annualizeSubscription(subscription: Subscription): number {
@@ -46,17 +33,12 @@ export function monthlyEquivalent(subscription: Subscription): number {
   return round2(annualizeSubscription(subscription) / 12)
 }
 
-export function buildSubscriptionAnalysis(
-  subscriptions: Subscription[],
-  todayIso: string,
-  categories: readonly Category[] = [],
-): SubscriptionAnalysis {
+export function buildSubscriptionAnalysis(subscriptions: Subscription[]): SubscriptionAnalysis {
   const active = subscriptions.filter((subscription) => subscription.active)
   const paused = subscriptions.filter((subscription) => !subscription.active)
   const annualCommitment = round2(
     active.reduce((sum, subscription) => sum + annualizeSubscription(subscription), 0),
   )
-  const upcomingCharges = buildUpcomingCharges(active, todayIso)
 
   return {
     activeCount: active.length,
@@ -66,39 +48,7 @@ export function buildSubscriptionAnalysis(
     pausedAnnualAmount: round2(
       paused.reduce((sum, subscription) => sum + annualizeSubscription(subscription), 0),
     ),
-    next30DaysAmount: round2(upcomingCharges.reduce((sum, charge) => sum + charge.amount, 0)),
-    next30DaysCount: upcomingCharges.length,
-    categoryBreakdown: buildBreakdown(active, (subscription) =>
-      subscription.categoryId ? categoryNameOf(categories, subscription.categoryId) : '',
-    ),
-    upcomingCharges: upcomingCharges.slice(0, 5),
   }
-}
-
-function buildBreakdown(
-  subscriptions: Subscription[],
-  labelFor: (subscription: Subscription) => string,
-): SubscriptionBreakdownRow[] {
-  const annualByLabel = new Map<string, number>()
-  subscriptions.forEach((subscription) => {
-    const label = labelFor(subscription).trim() || 'Sin clasificar'
-    annualByLabel.set(label, (annualByLabel.get(label) || 0) + annualizeSubscription(subscription))
-  })
-  const total = Array.from(annualByLabel.values()).reduce((sum, amount) => sum + amount, 0)
-  return Array.from(annualByLabel, ([label, annualAmount]) => ({
-    label,
-    annualAmount: round2(annualAmount),
-    monthlyAmount: round2(annualAmount / 12),
-    share: total > 0 ? annualAmount / total : 0,
-  })).sort((a, b) => b.annualAmount - a.annualAmount || a.label.localeCompare(b.label))
-}
-
-function buildUpcomingCharges(
-  subscriptions: Subscription[],
-  todayIso: string,
-): UpcomingSubscriptionCharge[] {
-  const start = parseIsoDate(todayIso)
-  return start ? projectCharges(subscriptions, todayIso, addUtcDays(start, 30)) : []
 }
 
 /**
@@ -111,16 +61,8 @@ export function projectSubscriptionCharges(
   endIso: string,
 ): UpcomingSubscriptionCharge[] {
   const end = parseIsoDate(endIso)
-  return end ? projectCharges(subscriptions, todayIso, end) : []
-}
-
-function projectCharges(
-  subscriptions: Subscription[],
-  todayIso: string,
-  end: Date,
-): UpcomingSubscriptionCharge[] {
   const start = parseIsoDate(todayIso)
-  if (!start) return []
+  if (!start || !end) return []
 
   return subscriptions
     .flatMap((subscription) => {
@@ -151,12 +93,6 @@ function parseIsoDate(value: string): Date | null {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return null
   const parsed = new Date(`${value}T00:00:00.000Z`)
   return Number.isFinite(parsed.getTime()) ? parsed : null
-}
-
-function addUtcDays(date: Date, days: number): Date {
-  const result = new Date(date)
-  result.setUTCDate(result.getUTCDate() + days)
-  return result
 }
 
 function utcDayNumber(date: Date): number {

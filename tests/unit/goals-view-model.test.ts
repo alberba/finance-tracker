@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { buildGoalsViewModel, previewGoalEdit } from '../../src/domain/goals/view-model'
+import { buildGoalsViewModel } from '../../src/domain/goals/view-model'
 import type { Goal, GoalKey, State } from '../../src/scripts/types'
 
 /** 3 October 2026: the deadlines are the end of each target year. */
@@ -134,23 +134,5 @@ describe('buildGoalsViewModel', () => {
     const { allocation } = buildGoalsViewModel(state(), SEPTEMBER, NOW).investment
 
     expect(allocation).toEqual({ funds: 20000, crypto: 4000, total: 25000, rest: 1000 })
-  })
-})
-
-describe('previewGoalEdit', () => {
-  it('measures the draft and the pace of its group before and after', () => {
-    const preview = previewGoalEdit(
-      state(),
-      SEPTEMBER,
-      'long',
-      { name: 'Libertad', targetYear: 2040, targetAmount: 150000 },
-      NOW,
-    )
-
-    expect(preview.row).toMatchObject({ name: 'Libertad', monthsLeft: 170, monthlyNeeded: 697.18 })
-    expect(preview.group).toBe('net')
-    expect(preview.before).toEqual({ rate: 971.48, by: ['long'] })
-    expect(preview.after).toEqual({ rate: 697.18, by: ['long'] })
-    expect(preview.names.long).toBe('Libertad')
   })
 })

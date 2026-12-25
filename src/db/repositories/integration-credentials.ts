@@ -67,21 +67,6 @@ function toPublicRow(
   })
 }
 
-export function listByUser(
-  userId: string,
-  env: DataEncryptionEnv,
-): Effect.Effect<IntegrationCredentialRow[], DatabaseError | DataEncryptionError, Database> {
-  return Effect.gen(function* () {
-    const rows = yield* query((db) =>
-      db.select().from(integrationCredentials).where(eq(integrationCredentials.userId, userId)),
-    )
-    return yield* Effect.all(
-      rows.map((row) => toPublicRow(env, row)),
-      { concurrency: 'unbounded' },
-    )
-  })
-}
-
 export function get(
   userId: string,
   id: string,
@@ -329,40 +314,4 @@ export function removeByUser(userId: string): Effect.Effect<void, DatabaseError,
   return query((db) =>
     db.delete(integrationCredentials).where(eq(integrationCredentials.userId, userId)),
   ).pipe(Effect.asVoid)
-}
-
-export function bulkInsert(
-  userId: string,
-  inputs: CreateIntegrationCredentialInput[],
-  env: DataEncryptionEnv,
-): Effect.Effect<IntegrationCredentialRow[], DatabaseError | DataEncryptionError, Database> {
-  return Effect.gen(function* () {
-    if (inputs.length === 0) {
-      return []
-    }
-    const now = nowIso()
-    const encrypted = yield* Effect.all(
-      inputs.map((input) => encryptValue(env, input.secret)),
-      { concurrency: 'unbounded' },
-    )
-    const rows = yield* query((db) =>
-      db
-        .insert(integrationCredentials)
-        .values(
-          inputs.map((input, index) => ({
-            userId,
-            provider: input.provider,
-            ciphertext: encrypted[index].ciphertext,
-            keyVersion: encrypted[index].keyVersion,
-            createdAt: now,
-            updatedAt: now,
-          })),
-        )
-        .returning(),
-    )
-    return yield* Effect.all(
-      rows.map((row) => toPublicRow(env, row)),
-      { concurrency: 'unbounded' },
-    )
-  })
 }

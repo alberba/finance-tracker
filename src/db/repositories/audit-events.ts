@@ -14,10 +14,6 @@ export interface CreateAuditEventInput {
   metadata?: string | null
 }
 
-async function listByUserSql(db: Db, userId: string): Promise<AuditEventRow[]> {
-  return db.select().from(auditEvents).where(eq(auditEvents.userId, userId))
-}
-
 async function getSql(db: Db, userId: string, id: string): Promise<AuditEventRow | undefined> {
   const [row] = await db
     .select()
@@ -57,33 +53,5 @@ async function removeSql(db: Db, userId: string, id: string): Promise<boolean> {
   await db.delete(auditEvents).where(and(eq(auditEvents.id, id), eq(auditEvents.userId, userId)))
   return true
 }
-
-async function bulkInsertSql(
-  db: Db,
-  userId: string,
-  inputs: CreateAuditEventInput[],
-): Promise<AuditEventRow[]> {
-  if (inputs.length === 0) {
-    return []
-  }
-  const now = nowIso()
-  return db
-    .insert(auditEvents)
-    .values(
-      inputs.map((input) => ({
-        userId,
-        eventType: input.eventType,
-        entityType: input.entityType ?? null,
-        entityId: input.entityId ?? null,
-        metadata: input.metadata ?? null,
-        createdAt: now,
-      })),
-    )
-    .returning()
-}
-
-export const listByUser = lift(listByUserSql)
-export const get = lift(getSql)
 export const create = lift(createSql)
 export const remove = lift(removeSql)
-export const bulkInsert = lift(bulkInsertSql)

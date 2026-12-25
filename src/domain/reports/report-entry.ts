@@ -123,11 +123,3 @@ export interface ReportCommentResponse {
   ok: true
   comment: ThreadItem
 }
-
-/** Respuesta de un alta de reporte: `tracked` dice si quedó en «Mis reportes». */
-export interface ReportCreatedResponse {
-  ok: true
-  issueNumber: number
-  issueUrl: string
-  tracked: boolean
-}

@@ -174,30 +174,3 @@ export const remove = (userId: string, id: string, expectedVersion?: number) =>
       return deleted.length > 0
     })
   })
-
-export const bulkInsert = (userId: string, inputs: CreateGoalInput[]) =>
-  query(async (db): Promise<GoalRow[]> => {
-    if (inputs.length === 0) {
-      return []
-    }
-    const now = nowIso()
-    const rows = await db
-      .insert(goals)
-      .values(
-        inputs.map((input) => ({
-          ...clientIdentity(input.id),
-          userId,
-          key: input.key,
-          name: input.name,
-          targetYear: input.targetYear ?? null,
-          targetMonth: input.targetMonth ?? null,
-          monthlyAmountMinor: monthlyMinor(input.monthlyAmount, input.currency),
-          targetAmountMinor: toMinorUnits(input.targetAmount, input.currency),
-          currency: input.currency,
-          createdAt: now,
-          updatedAt: now,
-        })),
-      )
-      .returning()
-    return rows.map(toRow)
-  })

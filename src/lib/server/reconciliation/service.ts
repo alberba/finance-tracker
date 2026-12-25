@@ -111,7 +111,6 @@ export type ReconciliationOutcome = 'proposal' | 'linked' | 'created' | 'review'
 
 export interface ReconciliationResult {
   outcome: ReconciliationOutcome
-  policyVersion: number
   proposals: ReconciliationProposal[]
   reason: string | null
   operation?: ProviderOperationRow
@@ -183,7 +182,6 @@ interface ReconcileScope {
   fields: OperationFields
   readOnlyChanges: ReadOnlyChangeInput[]
   revision?: number
-  currentOperationId?: string
 }
 
 interface OperationState {
@@ -660,14 +658,14 @@ function resolveDestinationAccount(
 }
 
 function occurrenceLinkConflictReason(
-  scope: ReconcileScope,
+  context: ReconciliationContext,
   occurrenceId: string,
   operationId: string | undefined,
 ): string | null {
-  const occurrence = scope.context.occurrencesById.get(occurrenceId)
+  const occurrence = context.occurrencesById.get(occurrenceId)
   if (!occurrence) return 'La ocurrencia ya no está disponible.'
   if (occurrence.transactionId) {
-    const link = scope.context.linksByTransactionId.get(occurrence.transactionId)
+    const link = context.linksByTransactionId.get(occurrence.transactionId)
     if (link && link.providerOperationId !== operationId) {
       return 'El movimiento de la ocurrencia ya está vinculado a otro registro externo.'
     }
@@ -1161,7 +1159,11 @@ type Action =
   | { kind: 'linkMovement'; transactionId: string }
   | { kind: 'create' }
 
-function planAutomaticAction(scope: ReconcileScope, evaluation: Evaluation): Action {
+function planAutomaticAction(
+  scope: ReconcileScope,
+  evaluation: Evaluation,
+  operationId: string | undefined,
+): Action {
   if (evaluation.kind === 'review') {
     return {
       kind: 'review',
@@ -1171,9 +1173,9 @@ function planAutomaticAction(scope: ReconcileScope, evaluation: Evaluation): Act
   }
   if (evaluation.kind === 'link_occurrence' && evaluation.proposal) {
     const conflict = occurrenceLinkConflictReason(
-      scope,
+      scope.context,
       evaluation.proposal.occurrenceId,
-      scope.currentOperationId,
+      operationId,
     )
     if (conflict) {
       return { kind: 'review', reason: conflict, proposals: evaluation.proposals }
@@ -1211,7 +1213,7 @@ function planExplicitAction(
         )
       }
       const conflict = occurrenceLinkConflictReason(
-        scope,
+        scope.context,
         proposal.occurrenceId,
         existingOperation?.id,
       )
@@ -1287,7 +1289,6 @@ function reconcileInTransaction(
       policy,
       fields: resolution.fields,
       readOnlyChanges: [],
-      currentOperationId: existingOperation?.id,
     }
 
     if (existingOperation && existingLink) {
@@ -1301,7 +1302,6 @@ function reconcileInTransaction(
         return yield* Effect.fail(new RejectedCommandError('El movimiento vinculado ya no existe.'))
       }
       const linked = {
-        policyVersion: policy.version,
         proposals: [],
         link: existingLink,
         occurrence: context.occurrenceByTransactionId.get(existingLink.transactionId),
@@ -1374,7 +1374,6 @@ function reconcileInTransaction(
       if (decision.kind === 'automatic') {
         return {
           outcome: 'review',
-          policyVersion: policy.version,
           proposals: evaluation.proposals,
           reason:
             existingOperation.compatibilityReason ??
@@ -1393,11 +1392,9 @@ function reconcileInTransaction(
         compatibility: 'incompatible',
         reason,
       })
-      scope.currentOperationId = operation.id
       const revision = yield* flushReadOnlyChanges(scope)
       return {
         outcome: 'incompatible',
-        policyVersion: policy.version,
         proposals: [],
         reason,
         operation,
@@ -1407,7 +1404,7 @@ function reconcileInTransaction(
 
     let action: Action
     if (decision.kind === 'automatic') {
-      action = planAutomaticAction(scope, evaluation)
+      action = planAutomaticAction(scope, evaluation, existingOperation?.id)
     } else {
       if (decision.kind === 'create') {
         if (!resolution.fields.instrumentId) {
@@ -1425,11 +1422,9 @@ function reconcileInTransaction(
         compatibility: 'incompatible',
         reason: action.reason,
       })
-      scope.currentOperationId = operation.id
       const revision = yield* flushReadOnlyChanges(scope)
       return {
         outcome: 'incompatible',
-        policyVersion: policy.version,
         proposals: [],
         reason: action.reason,
         operation,
@@ -1442,11 +1437,9 @@ function reconcileInTransaction(
         compatibility: 'pending_review',
         reason: action.reason,
       })
-      scope.currentOperationId = operation.id
       const revision = yield* flushReadOnlyChanges(scope)
       return {
         outcome: 'review',
-        policyVersion: policy.version,
         proposals: action.proposals,
         reason: action.reason,
         operation,
@@ -1459,7 +1452,6 @@ function reconcileInTransaction(
       compatibility: 'compatible',
       reason: null,
     })
-    scope.currentOperationId = operation.id
     let applied: AppliedLink
     if (action.kind === 'linkOccurrence') {
       applied = yield* applyOccurrenceLink(scope, operation, action.proposal, explicit)
@@ -1471,7 +1463,6 @@ function reconcileInTransaction(
     const revision = yield* flushReadOnlyChanges(scope)
     return {
       outcome: applied.outcome,
-      policyVersion: policy.version,
       proposals: [],
       reason: null,
       operation,
@@ -1675,7 +1666,6 @@ export function proposeProviderOperation(
         : undefined
       return {
         outcome: 'proposal',
-        policyVersion: policy.version,
         proposals: [],
         reason: plan?.kind === 'review' ? plan.reason : null,
         operation: existingOperation,
@@ -1691,7 +1681,6 @@ export function proposeProviderOperation(
     if (existingOperation && unchanged && existingOperation.compatibility === 'pending_review') {
       return {
         outcome: 'proposal',
-        policyVersion: policy.version,
         proposals: evaluation.proposals,
         reason:
           existingOperation.compatibilityReason ??
@@ -1704,7 +1693,6 @@ export function proposeProviderOperation(
     if (resolution.incompatibleReason || evaluation.kind === 'incompatible') {
       return {
         outcome: 'proposal',
-        policyVersion: policy.version,
         proposals: [],
         reason: resolution.incompatibleReason ?? evaluation.reason ?? 'Operación incompatible.',
         operation: existingOperation,
@@ -1714,7 +1702,6 @@ export function proposeProviderOperation(
     if (evaluation.kind === 'review') {
       return {
         outcome: 'proposal',
-        policyVersion: policy.version,
         proposals: evaluation.proposals,
         reason: evaluation.reason ?? 'Pendiente de revisión.',
         operation: existingOperation,
@@ -1723,23 +1710,13 @@ export function proposeProviderOperation(
     }
     if (evaluation.kind === 'link_occurrence' && evaluation.proposal) {
       const conflict = occurrenceLinkConflictReason(
-        {
-          userId,
-          input,
-          connection,
-          context,
-          policy,
-          fields: resolution.fields,
-          readOnlyChanges: [],
-          currentOperationId: existingOperation?.id,
-        },
+        context,
         evaluation.proposal.occurrenceId,
         existingOperation?.id,
       )
       if (conflict) {
         return {
           outcome: 'proposal',
-          policyVersion: policy.version,
           proposals: evaluation.proposals,
           reason: conflict,
           operation: existingOperation,
@@ -1748,7 +1725,6 @@ export function proposeProviderOperation(
       }
       return {
         outcome: 'proposal',
-        policyVersion: policy.version,
         proposals: evaluation.proposals,
         reason: null,
         operation: existingOperation,
@@ -1758,7 +1734,6 @@ export function proposeProviderOperation(
     if (!resolveDestinationAccount(context, connection, resolution.fields.instrumentId)) {
       return {
         outcome: 'proposal',
-        policyVersion: policy.version,
         proposals: [],
         reason: 'No hay una cuenta de inversión disponible para registrar la operación.',
         operation: existingOperation,
@@ -1767,7 +1742,6 @@ export function proposeProviderOperation(
     }
     return {
       outcome: 'proposal',
-      policyVersion: policy.version,
       proposals: [],
       reason: null,
       operation: existingOperation,

@@ -342,12 +342,6 @@ describe('integraciones genéricas repository (#659)', () => {
         }),
       ),
     ).rejects.toThrow(/no existe o no pertenece al usuario/i)
-
-    const updated = await runWithDb(
-      testDb.db,
-      integrations.updateMovementLink(user.id, link.id, { role: 'origin', reason: null }, 1),
-    )
-    expect(updated).toMatchObject({ id: link.id, role: 'origin', reason: null, version: 2 })
   })
 
   it('protege el Movimiento vinculado y borra vínculos en cascada sin perder la otra parte', async () => {

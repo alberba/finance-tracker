@@ -30,27 +30,20 @@ describe('análisis de suscripciones', () => {
     expect(monthlyEquivalent(subscription({ amount: 30, frequency: 'quarterly' }))).toBe(10)
   })
 
-  it('resume compromiso, pausadas y concentración', () => {
-    const analysis = buildSubscriptionAnalysis(
-      [
-        subscription(),
-        subscription({
-          id: 'subscription-2',
-          name: 'Nube',
-          amount: 120,
-          frequency: 'yearly',
-          accountId: 'santander',
-          categoryId: 'Software',
-          nextChargeDate: '2026-10-01',
-        }),
-        subscription({ id: 'subscription-3', amount: 30, frequency: 'quarterly', active: false }),
-      ],
-      '2026-08-12',
-      [
-        { id: 'Ocio', kind: 'expense', name: 'Ocio', sortOrder: 0 },
-        { id: 'Software', kind: 'expense', name: 'Software', sortOrder: 1 },
-      ],
-    )
+  it('resume compromiso y pausadas', () => {
+    const analysis = buildSubscriptionAnalysis([
+      subscription(),
+      subscription({
+        id: 'subscription-2',
+        name: 'Nube',
+        amount: 120,
+        frequency: 'yearly',
+        accountId: 'santander',
+        categoryId: 'Software',
+        nextChargeDate: '2026-10-01',
+      }),
+      subscription({ id: 'subscription-3', amount: 30, frequency: 'quarterly', active: false }),
+    ])
 
     expect(analysis).toMatchObject({
       activeCount: 2,
@@ -58,12 +51,7 @@ describe('análisis de suscripciones', () => {
       monthlyCommitment: 20,
       annualCommitment: 240,
       pausedAnnualAmount: 120,
-      next30DaysAmount: 10,
     })
-    expect(analysis.categoryBreakdown).toEqual([
-      { label: 'Ocio', monthlyAmount: 10, annualAmount: 120, share: 0.5 },
-      { label: 'Software', monthlyAmount: 10, annualAmount: 120, share: 0.5 },
-    ])
   })
 
   it('un cobro de febrero no cambia el día de los siguientes', () => {
@@ -76,14 +64,14 @@ describe('análisis de suscripciones', () => {
     expect(charges.map((charge) => charge.date)).toEqual(['2027-02-28', '2027-03-31', '2027-04-30'])
   })
 
-  it('incluye todas las ocurrencias dentro de los próximos 30 días', () => {
-    const analysis = buildSubscriptionAnalysis(
+  it('incluye todas las ocurrencias dentro del plazo', () => {
+    const charges = projectSubscriptionCharges(
       [subscription({ frequency: 'weekly', amount: 8, nextChargeDate: '2026-08-13' })],
       '2026-08-12',
+      '2026-09-11',
     )
 
-    expect(analysis.next30DaysAmount).toBe(40)
-    expect(analysis.upcomingCharges.map((charge) => charge.date)).toEqual([
+    expect(charges.map((charge) => charge.date)).toEqual([
       '2026-08-13',
       '2026-08-20',
       '2026-08-27',

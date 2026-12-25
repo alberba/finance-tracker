@@ -18,7 +18,7 @@ import { DEMO_USER_ID } from '../../src/lib/client/demo-source'
 import { pinia } from '../../src/stores/pinia'
 import { useFinancialStateStore } from '../../src/stores/financial-state'
 import { useSyncStore } from '../../src/stores/sync'
-import { getOrCreateEncryptionKey, openStorage } from '../helpers/client-storage'
+import { openStorage } from '../helpers/client-storage'
 import { memoryStorage } from '../helpers/memory-storage'
 
 const DEMO_DATABASES = [
@@ -139,14 +139,14 @@ describe('cierre de sesión con los datos del dispositivo', () => {
 
   it('si la sesión remota no se cierra, no sale ni borra nada', async () => {
     const userId = 'logout-not-revoked'
-    await getOrCreateEncryptionKey(userId)
+    ;(await openStorage(userId)).close()
     vi.mocked(requireAuthenticationResult).mockRejectedValueOnce(new Error('Sin conexión'))
 
     await expect(logOut({ user: { id: userId } })).rejects.toThrow('Sin conexión')
 
     expect(window.location.href).toBe('')
     expect((await indexedDB.databases()).map((database) => database.name)).toContain(
-      `finance-tracker-keys:${userId}`,
+      `finance-tracker-cache:${userId}`,
     )
   })
 })
