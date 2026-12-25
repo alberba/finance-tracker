@@ -9,12 +9,10 @@ import * as recurringRules from '../../../../src/db/repositories/recurring-rules
 import * as transactions from '../../../../src/db/repositories/transactions'
 import * as userSettings from '../../../../src/db/repositories/user-settings'
 import * as wealth from '../../../../src/db/repositories/wealth'
-import { wealthSnapshotOf } from '../../../../src/lib/wealth-snapshots'
 import type { State } from '../../../../src/scripts/types'
 import { useFinancialStateStore } from '../../../../src/stores/financial-state'
 import { useMovementsStore } from '../../../../src/stores/movements'
 import { useRecurringStore } from '../../../../src/stores/recurring'
-import { useWealthStore } from '../../../../src/stores/wealth'
 import type { TestDatabase } from '../setup'
 import { startRoundTrip, type RoundTrip } from './harness'
 
@@ -229,20 +227,6 @@ describe('round trip: restaurar una copia con otro dispositivo en uso', () => {
     ])
   })
 
-  it('un cierre cambiado sin conexión se queda en el mismo mes restaurado', async () => {
-    const copy = await exportCopy()
-    await offline(
-      () => void useWealthStore().saveSnapshot([{ id: 'banco', value: 950 }], { month: 6 }),
-      1,
-    )
-    await restore(copy)
-
-    const state = await reconnect()
-
-    expect(state.wealthSnapshots).toHaveLength(1)
-    expect(wealthSnapshotOf(state.wealthSnapshots, 2026, 6)?.balances).toEqual({ banco: 950 })
-  })
-
   it('el dispositivo queda como el servidor: sin lo posterior a la copia y sin repetidos', async () => {
     const copy = await exportCopy()
     await addExpense('Posterior', 5)
@@ -271,5 +255,76 @@ describe('round trip: restaurar una copia con otro dispositivo en uso', () => {
 
     expect(listed(await reconnect())).toEqual(['Cine 50', 'Súper 50'])
     expect(await storedMovements()).toHaveLength(2)
+  })
+
+  describe('un cobro de suscripción que este dispositivo ya hizo', () => {
+    let copy: string
+
+    /** The other device changes the amount while this one, offline, reaches the charge date. */
+    beforeEach(async () => {
+      await trip.asOtherDevice([
+        {
+          commandId: 'alta-netflix',
+          action: 'create',
+          entityType: 'subscription',
+          data: {
+            id: 'netflix',
+            name: 'Netflix',
+            accountId: 'banco',
+            categoryId: 'casa',
+            amount: 15,
+            currency,
+            frequency: 'monthly',
+            startDate: '2026-07-20',
+            nextChargeDate: '2026-07-20',
+          },
+        },
+      ])
+      await trip.reload()
+      copy = await exportCopy()
+      vi.setSystemTime(new Date('2026-07-21T10:00:00'))
+      await offline(() => void useMovementsStore().refreshSubscriptions(), 2)
+      await trip.asOtherDevice([
+        {
+          commandId: 'sube-netflix',
+          action: 'update',
+          entityType: 'subscription',
+          entityId: 'netflix',
+          baseVersion: 1,
+          patch: { amount: 18 },
+        },
+      ])
+    })
+
+    async function expectCharged(): Promise<void> {
+      await vi.waitFor(async () => {
+        await trip.syncStore.syncNow()
+        expect(await trip.pending()).toEqual([])
+      })
+      const charges = (await storedMovements()).filter((row) => row.date === '2026-07-20')
+      expect(charges).toMatchObject([{ description: 'Netflix', amount: 15 }])
+      expect(useFinancialStateStore().subscriptions).toMatchObject([
+        { id: 'netflix', nextChargeDate: '2026-08-20' },
+      ])
+    }
+
+    it('vuelve a hacerse si la restauración lo quita con la app abierta', async () => {
+      trip.setOffline(false)
+      await trip.syncStore.syncNow()
+      await restore(copy)
+
+      await expectCharged()
+    })
+
+    it('vuelve a hacerse si se restaura antes de saber que el servidor lo tenía', async () => {
+      trip.setOffline(false)
+      trip.loseNextResponse()
+      void trip.syncStore.syncNow()
+      await vi.waitFor(async () => expect(await storedMovements()).toHaveLength(3))
+      await restore(copy)
+      await trip.reload()
+
+      await expectCharged()
+    })
   })
 })

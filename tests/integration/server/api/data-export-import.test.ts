@@ -1447,6 +1447,14 @@ describe('GET /api/data/export + POST /api/data/import', () => {
           baseVersion: Number(row.version),
         })),
       )
+      // Seen by a device that stopped halfway: neither may the restored row take that version.
+      removals.unshift({
+        commandId: 'borrar-versión-intermedia',
+        action: 'remove',
+        entityType: 'transaction',
+        entityId: String(edited.id),
+        baseVersion: 2,
+      })
       const statusOf = async (command: Parameters<typeof applySyncBatch>[1][number]) =>
         (await runWithDb(testDb.db, applySyncBatch(principal.userId, [command]))).results[0].status
       const statuses: Record<string, string> = {}

@@ -170,6 +170,8 @@ interface SyncCommandResult {
   occurrenceId?: string
   transactionId?: string
   resolution?: CommandResolution
+  /** The server had already applied it: `entity` is the row as it was then. */
+  replayed?: boolean
 }
 
 /** A decoded Movement row plus whether its provider owns its financial fields. */
@@ -405,6 +407,8 @@ export const useSyncStore = defineStore('sync', () => {
   let droppedAdvances: Array<DroppedAdvance & { version: number | undefined }> = []
   /** Some are still to be worked out again, once the other device's changes are in. */
   let advancesDue = false
+  /** The data was replaced since this device last sent: a charge it had made may be gone. */
+  let replacedSinceSend = false
   /** The day whose due charges are already made: with the app open, the next one brings its own. */
   let chargedOn = ''
   let stopConnection: (() => void) | null = null
@@ -937,6 +941,7 @@ export const useSyncStore = defineStore('sync', () => {
       // offline reaches the queue in this same cycle.
       yield* resumeIntents({ downloaded: downloaded() })
       yield* flushEffect()
+      replacedSinceSend = false
       if (configurationConfirmed) {
         // The flush confirmed a quote configuration: its absorbed row is the
         // catalog reference the dependent link needs (#491). Render it into
@@ -1155,9 +1160,14 @@ export const useSyncStore = defineStore('sync', () => {
   /**
    * Leaves a dropped advance to be worked out after the pull. Only once per version of the row: if
    * it conflicts again over the same one, it waits for the next startup instead of going round.
+   * After a restore it proves no charge: only the rows tell which ones are still there.
    */
   function dropAdvance({ command, seen }: OutboxEntry, version: number | undefined): void {
     if (command.action !== 'update' || !seen) return
+    if (replacedSinceSend) {
+      advancesDue = true
+      return
+    }
     const { entityId: subscriptionId, patch } = command
     advancesDue ||= !droppedAdvances.some(
       (dropped) => dropped.subscriptionId === subscriptionId && dropped.version === version,
@@ -1959,7 +1969,9 @@ export const useSyncStore = defineStore('sync', () => {
           const command = entry.command
           if (entry.reapplied) noteVersion(entry.reapplied)
           if (result.status === 'applied') {
-            confirmed.push(confirmedChange(command, result.entity))
+            // Applied before the data was replaced: the row just downloaded, or its absence, counts.
+            if (!(replacedSinceSend && result.replayed))
+              confirmed.push(confirmedChange(command, result.entity))
             if ('entityType' in command && command.entityType === 'userInstrument')
               configurationConfirmed = true
             if (command.action === 'update' && result.entity) {
@@ -2311,6 +2323,10 @@ export const useSyncStore = defineStore('sync', () => {
         }
         // After a restore the queue stays, even if the user started from scratch before it.
         const lastReset = body.changes.findLast((change) => change.entityType === 'reset')
+        if (lastReset) {
+          droppedAdvances = []
+          replacedSinceSend = true
+        }
         if (lastReset?.changeType === 'remove') {
           yield* forgetWipedData(lastReset.createdAt ?? '', body.serverTime)
         }
@@ -2547,6 +2563,7 @@ export const useSyncStore = defineStore('sync', () => {
     dismissUnsaved()
     removedNames.clear()
     droppedAdvances = []
+    replacedSinceSend = false
     advancesDue = false
     syncStatus.value = 'idle'
   }
