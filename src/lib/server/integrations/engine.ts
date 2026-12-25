@@ -118,7 +118,7 @@ function resumable<A, E, R>(
     Effect.mapError((error) =>
       error instanceof IntegrationRetryableError
         ? error
-        : new IntegrationRetryableError({ message }),
+        : new IntegrationRetryableError({ message, cause: causeOf(error) }),
     ),
   )
 }

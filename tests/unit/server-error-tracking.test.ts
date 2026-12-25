@@ -7,7 +7,7 @@ const sentry = vi.hoisted(() => ({ captureException: vi.fn(), withScope: vi.fn()
 vi.mock('@sentry/node', () => sentry)
 
 import { DrizzleQueryError } from 'drizzle-orm/errors'
-import { reportApiRouteFailure } from '../../src/lib/server/error-tracking'
+import { reportApiRouteFailure, reportBackgroundFailure } from '../../src/lib/server/error-tracking'
 
 type ScopeHandler = (scope: { setTag: ReturnType<typeof vi.fn> }) => void
 
@@ -82,5 +82,25 @@ describe('reportApiRouteFailure', () => {
     expect(sentry.captureException).not.toHaveBeenCalled()
     expect(consoleError).toHaveBeenCalledTimes(1)
     expect(consoleError.mock.calls[0]?.[0]).toContain('/api/issues/report')
+  })
+})
+
+describe('reportBackgroundFailure', () => {
+  it('no arrastra nada de la petición que arrancó la tarea', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const addEventProcessor = vi.fn()
+    sentry.withScope.mockImplementation((handler: (scope: unknown) => void) =>
+      handler({ setTag, addEventProcessor }),
+    )
+
+    reportBackgroundFailure(new Error('fallo'), 'tarea')
+
+    const event = {
+      request: { url: 'https://app.example.test/login?invitation=secreto' },
+      user: { email: 'persona@example.test' },
+      breadcrumbs: [{ message: 'GET /api/bootstrap' }],
+      message: 'fallo',
+    }
+    expect(addEventProcessor.mock.calls[0]?.[0](event)).toEqual({ message: 'fallo' })
   })
 })

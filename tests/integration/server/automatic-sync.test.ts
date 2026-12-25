@@ -367,6 +367,61 @@ describe('sincronización automática de integraciones', () => {
     expect(await changes(owner.userId)).toHaveLength(changesBefore + 1)
   })
 
+  it('un fallo interno repetido se notifica una vez con su causa, que no sale de los logs', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const fake = broker('auto-broker')
+    const owner = await imported(fake)
+    fake.state.records = [trade('ext-2', '2024-01-03T10:00:00.000Z')]
+    const breakDatabase = (reason: string) =>
+      testDb.sqlite.exec(
+        `CREATE TRIGGER broken BEFORE INSERT ON provider_operations
+         BEGIN SELECT RAISE(ABORT, '${reason}'); END`,
+      )
+    const repair = () => testDb.sqlite.exec('DROP TRIGGER broken')
+    const reported = () => log.mock.calls.map(([, error]) => (error as Error).message)
+
+    breakDatabase('disco lleno')
+    await nextPass()
+    await nextPass()
+    expect(reported()).toEqual(['disco lleno'])
+    expect(JSON.stringify([await stored(owner), await audit(owner.userId)])).not.toContain('disco')
+
+    repair()
+    breakDatabase('otra causa')
+    await nextPass()
+    expect(reported()).toEqual(['disco lleno', 'otra causa'])
+
+    // Once it recovers, the same failure is news again.
+    repair()
+    await nextPass()
+    fake.state.records = [trade('ext-3', '2024-01-04T10:00:00.000Z')]
+    breakDatabase('otra causa')
+    await nextPass()
+    expect(reported()).toHaveLength(3)
+  })
+
+  it('un fallo repetido se audita de nuevo si antes de fallar importó algo', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const fake = broker('auto-broker')
+    const owner = await imported(fake)
+    testDb.sqlite.exec(
+      `CREATE TRIGGER broken BEFORE INSERT ON provider_operations WHEN NEW.external_id = 'bad'
+       BEGIN SELECT RAISE(ABORT, 'simulated'); END`,
+    )
+    const bad = trade('bad', '2024-01-05T10:00:00.000Z')
+    const failures = async () =>
+      (await audit(owner.userId)).filter((event) => event.outcome === 'failed').length
+
+    fake.state.records = [bad]
+    await nextPass()
+    await nextPass()
+    expect(await failures()).toBe(1)
+
+    fake.state.records = [trade('ext-2', '2024-01-03T10:00:00.000Z'), bad]
+    await nextPass()
+    expect(await failures()).toBe(2)
+  })
+
   it('con la clave rechazada no insiste hasta que se reemplaza, y un nuevo rechazo se audita', async () => {
     const fake = broker('auto-broker')
     const owner = await imported(fake)

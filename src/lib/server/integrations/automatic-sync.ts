@@ -10,9 +10,9 @@ import { Cause, Effect } from 'effect'
 import { AUTOMATIC_SYNC_MINUTES } from '../../../config/automatic-sync'
 import { DatabaseError, type Database } from '../../../db/database'
 import * as repository from '../../../db/repositories/integrations'
-import { RejectedCommandError, type Db } from '../../../db/repositories/shared'
+import type { Db } from '../../../db/repositories/shared'
 import type { DataEncryptionEnv } from '../crypto/data-encryption'
-import { reportBackgroundFailure } from '../error-tracking'
+import { reportBackgroundFailure, withoutQueryParameters } from '../error-tracking'
 import { isMaintenanceMode } from '../maintenance'
 import { runServer } from '../runtime'
 import type { RuntimeEnv } from '../runtime-env'
@@ -25,6 +25,7 @@ import {
   IntegrationProviderError,
   IntegrationProviderNotFoundError,
   IntegrationRateLimitError,
+  IntegrationRetryableError,
   IntegrationStateError,
   IntegrationValidationError,
 } from './errors'
@@ -44,14 +45,26 @@ const EXPECTED_FAILURES = [
   IntegrationRateLimitError,
   IntegrationStateError,
   IntegrationValidationError,
-  RejectedCommandError,
 ]
 
-function reportUnexpected(cause: Cause.Cause<unknown>): Effect.Effect<void> {
+/** What is behind a failure: the common errors only wrap it. */
+function origin(failure: unknown): unknown {
+  const wraps =
+    failure instanceof DatabaseError ||
+    (failure instanceof IntegrationRetryableError && failure.cause !== undefined)
+  return wraps ? origin(failure.cause) : failure
+}
+
+/** Last failure reported of each connection, so that one that persists is not sent on every pass. */
+const lastReported = new Map<string, string>()
+
+function reportUnexpected(connectionId: string, cause: Cause.Cause<unknown>): Effect.Effect<void> {
   return Effect.sync(() => {
-    const failure = Cause.squash(cause)
-    const error = failure instanceof DatabaseError ? failure.cause : failure
+    const error = withoutQueryParameters(origin(Cause.squash(cause)))
     if (EXPECTED_FAILURES.some((expected) => error instanceof expected)) return
+    const signature = String(error)
+    if (lastReported.get(connectionId) === signature) return
+    lastReported.set(connectionId, signature)
     reportBackgroundFailure(error, 'automatic-sync')
   })
 }
@@ -82,7 +95,8 @@ export function runAutomaticSyncPass(
       if (!next) return
       attempted.add(next.id)
       yield* syncIntegration(next.userId, next.id, env, { automatic: true }).pipe(
-        Effect.catchCause(reportUnexpected),
+        Effect.tap(() => Effect.sync(() => lastReported.delete(next.id))),
+        Effect.catchCause((cause) => reportUnexpected(next.id, cause)),
       )
     }
   })
