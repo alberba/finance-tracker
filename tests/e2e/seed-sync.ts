@@ -245,6 +245,44 @@ export async function syncTestHeaders(
   }
 }
 
+/**
+ * Turns Stock Events on, sending VWCE to a list. Never the real service: the page is told there is
+ * a key, and there is none.
+ */
+export async function connectStockEvents(page: Page, email: string): Promise<void> {
+  await page.route('**/api/integrations/stockevents', (route) =>
+    route.fulfill({ json: { configured: true } }),
+  )
+  const seeded = await page.request.post('/api/sync', {
+    headers: await syncTestHeaders(page.request, email),
+    data: {
+      commands: [
+        {
+          commandId: randomUUID(),
+          action: 'settingsUpdate',
+          patch: { stockeventsEnabled: true, stockeventsTradesToCash: true },
+        },
+        {
+          commandId: randomUUID(),
+          action: 'create',
+          entityType: 'stockeventsMapping',
+          data: {
+            id: randomUUID(),
+            stockeventsSymbol: 'VWCE',
+            sync: true,
+            watchlistId: 'lista',
+            hidden: false,
+          },
+        },
+      ],
+    },
+  })
+  expect((await seeded.json()).results).toMatchObject([
+    { status: 'applied' },
+    { status: 'applied' },
+  ])
+}
+
 /** Empties the user's data through the API, with the setup wizard and the tour already behind. */
 export async function resetUser(request: APIRequestContext, email: string): Promise<void> {
   const headers = await syncTestHeaders(request, email)

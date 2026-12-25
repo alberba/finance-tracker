@@ -77,6 +77,24 @@ export function buildStockEventsTransactionPayload(
   }
 }
 
+/** A movement as it was and as it is now; without `after`, it was deleted. */
+export interface MovementChange {
+  before: Transaction
+  after?: Transaction
+}
+
+/** Whether Stock Events may hold the movement and the change touches something it keeps. */
+export function changesWhatStockEventsKeeps(
+  settings: StockEventsSettings,
+  { before, after }: MovementChange,
+): boolean {
+  const mapping = findSyncedMapping(settings, before.symbol)
+  const sent = mapping && buildStockEventsTransactionPayload(before, mapping.watchlistId)
+  if (!sent) return false
+  const current = after && buildStockEventsTransactionPayload(after, mapping.watchlistId)
+  return JSON.stringify(sent) !== JSON.stringify(current)
+}
+
 function buildIsoDate(date: string, time: string | undefined): string {
   const safeDate = /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : date.slice(0, 10)
   const safeTime = time && /^\d{2}:\d{2}$/.test(time) ? time : '00:00'

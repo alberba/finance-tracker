@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue'
 
 import type { Transaction } from '../../../scripts/types'
 import { useFinancialStateStore } from '../../../stores/financial-state'
+import { useStockEventsStore } from '../../../stores/stockevents'
 import { useDeletionNotice } from '../../entry/shortfall-text'
 import NeonButton from '../../ui/NeonButton.vue'
 import { selectionSummary } from '../transactions/registry-view-model'
@@ -18,6 +19,7 @@ const props = defineProps<{
 const emit = defineEmits<{ selectAll: []; delete: []; done: [] }>()
 
 const financialStateStore = useFinancialStateStore()
+useStockEventsStore().prepareReminder()
 const summary = computed(() =>
   selectionSummary(props.selected, financialStateStore.currency || 'EUR'),
 )

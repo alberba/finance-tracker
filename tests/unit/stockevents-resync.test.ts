@@ -18,7 +18,10 @@ import {
 } from '../../src/services/stockevents-api'
 import { ApiClientError } from '../../src/lib/client/api-error'
 import { useFinancialStateStore } from '../../src/stores/financial-state'
+import { useMovementsStore } from '../../src/stores/movements'
 import { useStockEventsStore } from '../../src/stores/stockevents'
+import { useSyncStore } from '../../src/stores/sync'
+import { useUiStore } from '../../src/stores/ui'
 
 /**
  * Regression coverage for the silent-loss path: an ETH buy
@@ -212,5 +215,71 @@ describe('stockEvents syncMovement — ajuste global de efectivo', () => {
     await store.syncMovement(ethBuy, { toCash: false })
 
     expect(vi.mocked(createStockEventsTransaction).mock.calls[0]?.[0]).not.toHaveProperty('toCash')
+  })
+})
+
+describe('recordar Stock Events al editar o borrar', () => {
+  const reminded = 'Hecho. Hazlo también en Stock Events.'
+  const notice = async (before: Transaction, after?: Transaction) => {
+    seedState([before])
+    const store = useStockEventsStore()
+    store.prepareReminder()
+    await vi.waitFor(() => expect(store.credentialConfigured).toBe(true))
+    return store.withReminder('Hecho.', [{ before, after }])
+  }
+
+  it.each<[string, Partial<Transaction>]>([
+    ['los títulos', { units: 1 }],
+    ['el precio', { unitPrice: 2000 }],
+    ['la divisa', { exchange: { currency: 'USD', rate: 0.9, shownIn: 'base' } }],
+    ['la comisión', { fee: 1 }],
+    ['la fecha', { date: '2026-07-16' }],
+    ['la hora', { time: '11:00' }],
+    ['si es compra o venta', { side: 'sell' }],
+    ['el instrumento', { symbol: 'BTC' }],
+    ['el tipo de movimiento', { type: 'expense' }],
+  ])('lo recuerda si cambia %s', async (_, change) => {
+    expect(await notice(ethBuy, { ...ethBuy, ...change })).toBe(reminded)
+  })
+
+  it('no lo recuerda si solo cambia lo que Stock Events no guarda', async () => {
+    const after = {
+      ...ethBuy,
+      description: 'Otra nota',
+      categoryId: null,
+      accountId: 'otra',
+      month: 8 as const,
+      declared: true,
+    }
+    expect(await notice(ethBuy, after)).toBe('Hecho.')
+  })
+
+  it.each<[string, Transaction]>([
+    ['sin lista para su símbolo', btcBuy],
+    ['sin precio', { ...ethBuy, side: 'opening', unitPrice: 0 }],
+    ['que no es de inversión', { ...ethBuy, type: 'expense' }],
+  ])('no lo recuerda al borrar un movimiento %s', async (_, movement) => {
+    expect(await notice(movement)).toBe('Hecho.')
+  })
+
+  it('lo recuerda al cambiar el tipo en lote, y no al cambiar la cuenta', async () => {
+    seedState([ethBuy])
+    vi.spyOn(useSyncStore(), 'queueShown').mockResolvedValue(true)
+    await useStockEventsStore().initializeCredential()
+    useUiStore().ui.txSelectedIds = [ethBuy.id]
+    const change = { type: '', accountId: '', categoryId: '' }
+
+    await useMovementsStore().applyBulkChanges({ ...change, accountId: 'otra' })
+    expect(toastText()).toBe('Actualizadas 1 filas.')
+    await useMovementsStore().applyBulkChanges({ ...change, type: 'expense' })
+    expect(toastText()).toBe('Actualizadas 1 filas. Hazlo también en Stock Events.')
+  })
+
+  it('no lo recuerda sin clave de Stock Events', async () => {
+    seedState([ethBuy])
+    vi.mocked(fetchStockEventsCredentialStatus).mockReturnValue(Effect.succeed(false))
+    const store = useStockEventsStore()
+    await store.initializeCredential()
+    expect(store.withReminder('Hecho.', [{ before: ethBuy }])).toBe('Hecho.')
   })
 })

@@ -412,7 +412,7 @@ async function remove(movement: Transaction): Promise<void> {
   const name =
     movement.description ||
     categoryNameOf(financialStateStore.state.categories, movement.categoryId)
-  offerUndo(movement, `Movimiento eliminado: ${name}`)
+  offerUndo(movement, name)
 }
 
 async function restore(): Promise<void> {
