@@ -263,7 +263,7 @@ const segment =
                 >
                 <span
                   class="gap-bond flex items-center text-[13px] font-extrabold"
-                  :class="isPending(category) ? 'text-muted' : 'text-accent-text'"
+                  :class="isPending(category) ? 'sr-only' : 'text-accent-text'"
                 >
                   <svg
                     v-if="!isPending(category)"
