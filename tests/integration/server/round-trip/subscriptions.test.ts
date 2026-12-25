@@ -49,7 +49,7 @@ describe('round trip: subscriptions', () => {
     const editableFinancialState = useFinancialStateStore()
     const editableMovements = useMovementsStore()
     expect(
-      editableMovements.updateSubscription(editableFinancialState.subscriptions[0].id, {
+      await editableMovements.updateSubscription(editableFinancialState.subscriptions[0].id, {
         name: 'Netflix Premium',
         amount: 19.99,
         accountId,
@@ -97,7 +97,7 @@ describe('round trip: subscriptions', () => {
     const { accountId, ocioId, subscription } = await createNetflix('2026-10-10')
     expect(subscription).toMatchObject({ startDate: '2026-10-10', nextChargeDate: '2026-10-10' })
     expect(
-      useMovementsStore().updateSubscription(subscription.id, {
+      await useMovementsStore().updateSubscription(subscription.id, {
         name: 'Netflix',
         amount: 13.99,
         accountId,
@@ -125,7 +125,7 @@ describe('round trip: subscriptions', () => {
 
     // Con una fecha de fin de mes el ajuste se conserva en los cobros siguientes.
     expect(
-      useMovementsStore().updateSubscription(afterDue.subscriptions[0].id, {
+      await useMovementsStore().updateSubscription(afterDue.subscriptions[0].id, {
         name: 'Netflix',
         amount: 13.99,
         accountId,
@@ -196,7 +196,7 @@ describe('round trip: subscriptions', () => {
       nextChargeDate: '2026-02-28',
     })
     expect(
-      useMovementsStore().updateSubscription(subscription.id, {
+      await useMovementsStore().updateSubscription(subscription.id, {
         name: 'Netflix Premium',
         amount: 15.99,
         accountId: subscription.accountId,
@@ -227,7 +227,7 @@ describe('round trip: subscriptions', () => {
       draft.subscriptions[0].nextChargeDate = '2026-08-15'
     })
     expect(
-      useMovementsStore().updateSubscription(subscription.id, {
+      await useMovementsStore().updateSubscription(subscription.id, {
         name: 'Netflix',
         amount: 13.99,
         accountId,
@@ -246,7 +246,7 @@ describe('round trip: subscriptions', () => {
 
     // Una fecha pasada elegida ahora es la nueva ancla y tampoco se materializa.
     expect(
-      useMovementsStore().updateSubscription(afterFrequencyOnly.subscriptions[0].id, {
+      await useMovementsStore().updateSubscription(afterFrequencyOnly.subscriptions[0].id, {
         name: 'Netflix',
         amount: 13.99,
         accountId,
@@ -277,7 +277,7 @@ describe('round trip: subscriptions', () => {
     await trip.reload()
 
     expect(
-      useMovementsStore().updateSubscription(subscription.id, {
+      await useMovementsStore().updateSubscription(subscription.id, {
         name: 'Netflix',
         amount: 13.99,
         accountId,
@@ -323,7 +323,7 @@ describe('round trip: subscriptions', () => {
     const { accountId, ocioId, subscription } = await createNetflix('2026-10-10')
     for (const nextChargeDate of ['', '2026-02-31', '10/10/2026']) {
       expect(
-        useMovementsStore().updateSubscription(subscription.id, {
+        await useMovementsStore().updateSubscription(subscription.id, {
           name: 'Netflix cambiado',
           amount: 99.99,
           accountId,
@@ -532,7 +532,7 @@ describe('round trip: subscriptions', () => {
     // Una cuenta que no consta: una referencia es un id (#624), así que el
     // alta viaja y es el servidor quien la rechaza, mostrado por la vía actual.
     expect(
-      useMovementsStore().addSubscription({
+      await useMovementsStore().addSubscription({
         name: 'Netflix',
         amount: 13.99,
         accountId: 'cuenta-que-no-existe',

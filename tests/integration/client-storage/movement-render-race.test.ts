@@ -136,8 +136,8 @@ describe('lo recién guardado sobrevive a un repintado', () => {
     return messages
   }
 
-  function buyVwce(): void {
-    const accepted = useInvestmentStore().addMovement({
+  function buyVwce(): Promise<boolean> {
+    return useInvestmentStore().addMovement({
       date: '2026-03-10',
       month: 3,
       side: 'buy',
@@ -153,7 +153,6 @@ describe('lo recién guardado sobrevive a un repintado', () => {
       accountId: 'cash',
       destinationAccountId: 'broker',
     })
-    expect(accepted).toBe(true)
   }
 
   it('la compra de un símbolo nuevo llega a la cola y no deja de verse', async () => {

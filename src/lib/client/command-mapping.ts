@@ -94,6 +94,7 @@ import {
   type PendingCreateMatch,
 } from './outbox'
 import type { ClientRuntimeServices } from './runtime'
+import { nothingToSend } from './unsaved-rows'
 import type { ClientStorageError } from './storage'
 
 type JsonRecord = Record<string, unknown>
@@ -323,7 +324,7 @@ export function syncChanges(
   { patch, ...context }: FieldChanges & EditContext,
   version?: number,
 ): Effect.Effect<boolean, IntentionError, ClientRuntimeServices> {
-  if (Object.keys(patch).length === 0) return Effect.succeed(true)
+  if (Object.keys(patch).length === 0) return nothingToSend(localId)
   return syncUpdate(entityType, localId, patch, version, context)
 }
 
@@ -385,6 +386,8 @@ const upsertTurn = Semaphore.makeUnsafe(1)
  * The `create` carries a client-minted UUID as `data.id` when the caller
  * supplied one, and one is minted here otherwise (ADR 0001) — the local id
  * *is* the row's primary key, so nothing correlates the two afterwards.
+ *
+ * Returns whether the write was queued.
  */
 export function syncUpsertByKey(
   entityType: SyncEntityType,
@@ -393,35 +396,28 @@ export function syncUpsertByKey(
   data: JsonRecord,
   updateData: JsonRecord = data,
   context?: EditContext,
-): Effect.Effect<void, IntentionError, ClientRuntimeServices> {
+): Effect.Effect<boolean, IntentionError, ClientRuntimeServices> {
   const syncStore = useSyncStore()
   return Effect.gen(function* () {
     if (existing) {
-      yield* enqueueUpdate(
-        syncStore,
-        entityType,
-        { entityId: existing.id, version: existing.version },
-        updateData,
-        context,
-      )
-      return
+      const ref = { entityId: existing.id, version: existing.version }
+      return Boolean(yield* enqueueUpdate(syncStore, entityType, ref, updateData, context))
     }
     const merged =
       (yield* syncStore.sentCreateIdEffect(entityType, matches)) === null &&
       (yield* syncStore.mergeIntoPendingCreateEffect(entityType, matches, updateData))
-    if (merged) return
+    if (merged) return true
     const sentId = yield* syncStore.sentCreateIdEffect(entityType, matches)
     if (sentId !== null) {
       const created = { entityId: sentId, version: CREATED_VERSION }
-      yield* enqueueUpdate(syncStore, entityType, created, updateData, context)
-      return
+      return Boolean(yield* enqueueUpdate(syncStore, entityType, created, updateData, context))
     }
-    yield* syncCreate(entityType, newId(), data)
+    return yield* syncCreate(entityType, newId(), data)
   }).pipe(upsertTurn.withPermit)
 }
 
 /**
- * `syncUpsertByKey` for several rows at once, queued all or none. With `onlyIfMissing`, a row
+ * `syncUpsertByKey` for several rows at once, queued all or none; false when not queued. With `onlyIfMissing`, a row
  * another device created first stays as it is.
  */
 export function syncUpsertAllByKey(
@@ -432,7 +428,7 @@ export function syncUpsertAllByKey(
     updateData: JsonRecord
   }[],
   onlyIfMissing: boolean,
-): Effect.Effect<void, IntentionError, ClientRuntimeServices> {
+): Effect.Effect<boolean, IntentionError, ClientRuntimeServices> {
   return useSyncStore()
     .enqueueAllEffect(
       rows.map(({ existing, data, updateData }) =>

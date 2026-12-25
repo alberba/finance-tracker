@@ -1,4 +1,4 @@
-import { ref, shallowRef } from 'vue'
+import { ref, shallowRef, watch } from 'vue'
 
 import type { OpeningBefore } from '../domain/investment/opening'
 import type { InvestmentSide, PendingMovement } from '../scripts/types'
@@ -29,9 +29,13 @@ export interface InvestmentEntryPreset {
 const open = ref(false)
 const pending = shallowRef<PendingMovement | null>(null)
 const investmentPreset = shallowRef<InvestmentEntryPreset | null>(null)
+/** Which opening of the sheet this is. */
+let opening = 0
 let returnFocusTo: HTMLElement | null = null
 /** Where the focus goes when what opened the sheet is gone by the time it closes. */
 let focusFallback: (() => HTMLElement | null) | null = null
+
+watch(open, (isOpen) => isOpen && (opening += 1), { flush: 'sync' })
 
 export function useEntrySheet() {
   return {
@@ -74,6 +78,11 @@ export function useEntrySheet() {
     },
     closeEntrySheet(): void {
       open.value = false
+    },
+    /** Tells whether the sheet open now is still on screen: not closed, nor opened again. */
+    trackOpening(): () => boolean {
+      const tracked = opening
+      return () => open.value && opening === tracked
     },
     /** The element that takes the focus when the one that opened the sheet is gone. */
     takeFocusFallback(): HTMLElement | null {

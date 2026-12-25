@@ -3,7 +3,6 @@ import { computed, nextTick, onMounted } from 'vue'
 
 import { buildWealthViewModel, snapshotKey } from '../../../domain/wealth/view-model'
 import { useSnapshotEdit } from '../../../composables/useSnapshotEdit'
-import { useToast } from '../../../composables/useToast'
 import { useToday } from '../../../composables/useToday'
 import { formatMonthName } from '../../../lib/format'
 import { atMonth, type Month } from '../../../lib/month'
@@ -35,7 +34,6 @@ export function useMonthClose() {
   const { viewModel, snapshotMonth } = storeToRefs(wealthStore)
   const { closeDraft, returnTo } = storeToRefs(useNeonWealthScreens())
   const { investmentToday } = storeToRefs(useMarketStore())
-  const { showToast } = useToast()
   const day = useToday()
 
   const status = computed(() => closeStatus(viewModel.value, snapshotMonth.value))
@@ -120,20 +118,21 @@ export function useMonthClose() {
   const table = computed(() => monthTable(byMonth.value))
   const history = computed(() => monthHistory(byMonth.value))
 
-  function close(): void {
+  async function close(): Promise<void> {
     if (!action.value.label || action.value.locked) return
     const edits = closingEdits(viewModel.value.groups, edit.field)
     if (!edits) return
-    const wasClosed = status.value.closed
     const parts = new Map(entries.value.map((entry) => [entry.accountId, entry.parts]))
-    wealthStore.saveSnapshot(
+    const saved = await wealthStore.saveSnapshot(
       edits.map((item) => ({ ...item, parts: parts.get(item.id) })),
-      { notify: false },
+      {
+        saved: status.value.closed
+          ? `Cambios de ${monthLower.value} guardados.`
+          : `${monthName.value} cerrado.`,
+      },
     )
+    if (!saved) return
     edit.discard()
-    showToast(
-      wasClosed ? `Cambios de ${monthLower.value} guardados.` : `${monthName.value} cerrado.`,
-    )
     focusTitle()
   }
 

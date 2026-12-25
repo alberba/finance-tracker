@@ -46,7 +46,7 @@ const props = defineProps<{ preset?: InvestmentEntryPreset | null }>()
 const investmentStore = useInvestmentStore()
 const stockEventsStore = useStockEventsStore()
 const financialStateStore = useFinancialStateStore()
-const { closeEntrySheet } = useEntrySheet()
+const { closeEntrySheet, trackOpening } = useEntrySheet()
 
 const SIDES: ReadonlyArray<{ value: InvestmentSide; label: string }> = [
   { value: 'buy', label: 'Compra' },
@@ -257,8 +257,12 @@ const shortfall = ref<UnitShortfall | null>(null)
 /** The sale that waits while the opening it lacks is written down. */
 let waitingSale: { fields: typeof form; exchange: OperationExchange | undefined } | null = null
 
-function add(askIfShort?: (found: UnitShortfall) => void): boolean {
-  return investmentStore.addMovement(
+// A second press while the first is being saved would write it twice.
+let adding = false
+async function add(askIfShort?: (found: UnitShortfall) => void): Promise<boolean> {
+  if (adding) return false
+  adding = true
+  const added = investmentStore.addMovement(
     {
       date: form.date,
       month: form.month,
@@ -278,10 +282,11 @@ function add(askIfShort?: (found: UnitShortfall) => void): boolean {
     },
     { askIfShort },
   )
+  return added.finally(() => (adding = false))
 }
 
 /** Saves the operation; the store says what is missing when it cannot. True closes the sheet. */
-function save(): boolean {
+async function save(): Promise<boolean> {
   if (detailsIncomplete.value) detailsOpen.value = true
   if (!datePicker.value?.validate()) return false
   if (!form.symbol.trim()) return refuse('symbol', 'Indica el símbolo.')
@@ -289,7 +294,7 @@ function save(): boolean {
   // An opening may not know what its titles cost.
   if (form.side !== 'opening' && !(parseDecimal(form.unitPrice) > 0))
     return refuse('unitPrice', 'Indica el precio.')
-  if (!add((found) => (shortfall.value = found))) return false
+  if (!(await add((found) => (shortfall.value = found)))) return false
   if (form.side !== 'opening' || !waitingSale) return true
   const { symbol } = form
   named = { symbol, instrumentId: namedInstrumentId() ?? investmentStore.findInstrumentId(symbol) }
@@ -299,8 +304,9 @@ function save(): boolean {
   return false
 }
 
-function saveAnyway(): void {
-  if (add()) closeEntrySheet()
+async function saveAnyway(): Promise<void> {
+  const isSameSheet = trackOpening()
+  if ((await add()) && isSameSheet()) closeEntrySheet()
 }
 
 const priceInput = useTemplateRef<HTMLInputElement>('priceInput')

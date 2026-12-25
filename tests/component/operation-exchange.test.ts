@@ -213,6 +213,7 @@ describe('apuntar una operación en otra divisa (#694)', () => {
     await wrapper.get('form').trigger('submit')
     expect(showToast).toHaveBeenLastCalledWith('Escribe el cambio de USD a EUR.')
     expect(useFinancialStateStore().transactions).toHaveLength(0)
+    await settle()
 
     await wrapper.get('[name="exchangeRate"]').setValue('0,9368')
     await wrapper.get('form').trigger('submit')
@@ -351,6 +352,7 @@ describe('editar una operación en otra divisa (#694)', () => {
       units: 10,
     }
     expect(useFinancialStateStore().transactions[0]).toMatchObject(kept)
+    await settle()
 
     await press('Editar')
     await wrapper.get('[name="units"]').setValue('20')
