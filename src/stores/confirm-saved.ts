@@ -11,8 +11,8 @@ function retractIfRefused(notice: string): void {
   stopRetracting()
   const syncStore = useSyncStore()
   stopRetracting = watch(
-    () => syncStore.unsavedNotice,
-    (refused) => refused && hideToast(notice),
+    () => syncStore.unsavedChanges,
+    (refused) => refused.length > 0 && hideToast(notice),
     { flush: 'sync' },
   )
 }

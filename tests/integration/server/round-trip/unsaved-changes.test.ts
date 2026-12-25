@@ -141,6 +141,26 @@ describe('round trip: cambios que el servidor rechaza', () => {
     toast.remove()
   })
 
+  it('un segundo rechazo del mismo movimiento tampoco se da por guardado', async () => {
+    const toast = document.createElement('div')
+    toast.id = 'toast'
+    document.body.append(toast)
+    await removedElsewhere('account', 'hucha')
+    const [movement] = useFinancialStateStore().transactions
+
+    for (const amount of ['80', '90']) {
+      trip.setOffline(true)
+      await useMovementsStore().saveEdit('gasto', { ...movement, accountId: 'hucha', amount })
+      expect(toast.dataset.visible).toBeDefined()
+      trip.setOffline(false)
+      await trip.syncStore.syncNow()
+
+      expect(trip.syncStore.unsavedNotice).toContain('No se ha guardado un cambio: Super')
+      expect(toast.dataset.visible).toBeUndefined()
+    }
+    toast.remove()
+  })
+
   it('no avisa al borrar aquí lo que otro dispositivo ya había borrado', async () => {
     await removedElsewhere('transaction', 'gasto')
 

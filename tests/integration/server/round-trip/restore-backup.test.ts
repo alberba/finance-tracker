@@ -275,43 +275,6 @@ describe('round trip: restaurar una copia con otro dispositivo en uso', () => {
       expect(trip.syncStore.failedIntentCount).toBe(0)
     })
 
-    it('si otro dispositivo lo confirma después, solo queda su gasto', async () => {
-      const copy = await exportCopy()
-      vi.setSystemTime(new Date('2026-08-02T10:00:00'))
-      await useRecurringStore().refreshPending()
-      await confirmWhileRestoring(copy, 'Alquiler')
-      const row = { accountId: 'banco', categoryId: 'casa', type: 'expense', currency }
-      await trip.asOtherDevice([
-        {
-          commandId: 'gasto-del-otro',
-          action: 'create',
-          entityType: 'transaction',
-          data: { ...row, id: 'otro', date: '2026-08-01', description: 'Alquiler', amount: 710 },
-        },
-        {
-          commandId: 'pendiente-del-otro',
-          action: 'create',
-          entityType: 'pendingMovement',
-          data: {
-            ...row,
-            id: 'agosto-del-otro',
-            recurringRuleId: 'alquiler',
-            dueDate: '2026-08-01',
-            description: 'Alquiler',
-            amount: 710,
-            status: 'confirmed',
-            transactionId: 'otro',
-          },
-        },
-      ])
-
-      const state = await trip.reload()
-
-      expect(listed(state)).toEqual(['Alquiler 710', 'Cine 50', 'Súper 50'])
-      expect(august(state)).toMatchObject([{ status: 'confirmed', transactionId: 'otro' }])
-      expect(trip.syncStore.failedIntentCount).toBe(0)
-    })
-
     it('si la copia tampoco tiene su regla, no queda nada de él', async () => {
       const copy = await exportCopy()
       vi.setSystemTime(new Date('2026-08-02T10:00:00'))

@@ -2584,6 +2584,7 @@ export const useSyncStore = defineStore('sync', () => {
     revision,
     pendingCount,
     lastError,
+    unsavedChanges,
     unsavedNotice,
     dismissUnsaved,
     sessionExpired,

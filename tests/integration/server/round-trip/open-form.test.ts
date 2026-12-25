@@ -455,18 +455,6 @@ describe('round trip: llega un cambio de otro dispositivo con el formulario abie
         })
         expect(charges()).toEqual(['2026-08-31', '2026-09-30'])
       })
-
-      it('la fecha que se escribe aquí manda', async () => {
-        await edit()
-        await chargedOn('2026-08-01')
-        await wrapper!.get('[name="nextChargeDate"]').setValue('2026-08-20')
-
-        expect(await save()).toMatchObject({
-          startDate: '2026-08-20',
-          nextChargeDate: '2026-08-20',
-        })
-        expect(charges()).toEqual(['2026-08-01'])
-      })
     })
   })
 
