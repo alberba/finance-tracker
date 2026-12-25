@@ -176,12 +176,12 @@ export const isCoinSymbol = (symbol: string): boolean =>
 
 /**
  * The kind of instrument a Yahoo or Morningstar ticker most likely is: a fund
- * for an ISIN or a `0P…` id (one price a day), crypto for a pair like `BTC-EUR`,
+ * for an ISIN or a `0P…` id (one price a day), crypto for a pair in any currency (`BTC-EUR`, `BTC-CAD`),
  * an ETF otherwise (shares and ETFs quote alike).
  */
 export function inferInstrumentType(ticker: string): Instrument['type'] {
   const symbol = normalizeSymbol(ticker)
   if (/^[A-Z]{2}[A-Z0-9]{9}\d$/.test(symbol) || /^0P[0-9A-Z]{8}(\..+)?$/.test(symbol)) return 'fund'
-  if (/^[A-Z0-9]{2,10}-(EUR|USD|USDT|GBP)$/.test(symbol)) return 'crypto'
+  if (/^[A-Z0-9]{2,10}-([A-Z]{3}|USDT)$/.test(symbol)) return 'crypto'
   return 'etf'
 }

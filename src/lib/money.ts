@@ -48,6 +48,9 @@ const MINOR_UNIT_EXPONENTS: Record<string, number> = {
 
 const DEFAULT_MINOR_UNIT_EXPONENT = 2
 
+/** Enough digits for any exact product of units, price and exchange rate: it is rounded only once. */
+const ExactDecimal = Decimal.clone({ precision: 100 })
+
 /**
  * Returns how many decimal digits the given ISO currency's minor unit has
  * (e.g. 2 for EUR cents, 0 for JPY, 8 for BTC-style high-precision assets).
@@ -68,10 +71,10 @@ export function minorUnitExponent(currency: string): number {
  * would spread through the repository/API layer for no practical benefit
  * at this app's scale.
  */
-export function toMinorUnits(amount: number | string, currency: string): number {
+export function toMinorUnits(amount: Decimal.Value, currency: string): number {
   const exponent = minorUnitExponent(currency)
-  const minor = new Decimal(amount)
-    .times(new Decimal(10).pow(exponent))
+  const minor = new ExactDecimal(amount)
+    .times(new ExactDecimal(10).pow(exponent))
     .toDecimalPlaces(0, Decimal.ROUND_HALF_UP)
   return minor.toNumber()
 }
@@ -89,13 +92,26 @@ export function fromMinorUnits(minor: number, currency: string): number {
   return new Decimal(minor).dividedBy(new Decimal(10).pow(exponent)).toNumber()
 }
 
+/**
+ * Rounds an amount as it will be stored, so what the client shows is what the
+ * server gives back: half-up on the decimal value and with no decimals in yen.
+ * Two at most: the forms and the formatters do not carry a dinar's third one.
+ */
+export function roundMoney(amount: Decimal.Value, currency: string): number {
+  const rounding = minorUnitExponent(currency) > 2 ? 'EUR' : currency
+  return fromMinorUnits(toMinorUnits(amount, rounding), rounding)
+}
+
+/** A product without the binary error of `*`: 0.15 × 1.5 is 0.225. */
+export function exactProduct(left: Decimal.Value, right: Decimal.Value): Decimal {
+  return new ExactDecimal(left).times(right)
+}
+
 /** Fractional digits kept for a unit price in storage and calculations. */
 export const UNIT_PRICE_DECIMALS = 12
 
-const UnitPriceDecimal = Decimal.clone({ precision: 100 })
-
 function normalizeUnitPriceDecimal(value: number | string): Decimal {
-  const decimal = new UnitPriceDecimal(value)
+  const decimal = new ExactDecimal(value)
   if (!decimal.isFinite()) {
     throw new RangeError(`Precio unitario no finito: ${String(value)}`)
   }
@@ -114,15 +130,13 @@ export function toUnitPriceDecimal(value: number | string): string {
 
 /** Parses a stored decimal unit price (or decimal string) as a domain number. */
 export function fromUnitPriceDecimal(value: string | number): number {
-  return new UnitPriceDecimal(value).toNumber()
+  return new ExactDecimal(value).toNumber()
 }
 
 /** Rounds a unit price to the 12 decimals the app keeps, as the domain number. */
 export function roundUnitPrice(value: number | string): number {
   return fromUnitPriceDecimal(toUnitPriceDecimal(value))
 }
-
-const CanonicalDecimal = Decimal.clone({ precision: 100 })
 
 /**
  * Normalizes an exact decimal value as the canonical TEXT stored for provider
@@ -131,7 +145,7 @@ const CanonicalDecimal = Decimal.clone({ precision: 100 })
  * fixed scale, unlike unit prices which keep at most 12 decimals (#505).
  */
 export function toCanonicalDecimal(value: number | string): string {
-  const decimal = new CanonicalDecimal(value)
+  const decimal = new ExactDecimal(value)
   if (!decimal.isFinite()) {
     throw new RangeError(`Decimal no finito: ${String(value)}`)
   }

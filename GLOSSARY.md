@@ -66,8 +66,9 @@ _Avoid_: transferencia, traspaso, inversión de bajo riesgo
 **Objetivo de ahorro**:
 Un objetivo creado por el usuario cuyo progreso es la suma de los ahorros de una categoría de
 ahorro, incluidos los anteriores a su creación. Puede tener un mes límite y una aportación
-mensual prevista, que fija «Repartir el ahorro»; con ellos se calcula cuándo llega. Los objetivos de patrimonio (corto, medio y largo
-plazo) se siguen midiendo contra el patrimonio y no se ligan a una categoría. Se guardan por su
+mensual prevista, que fija «Repartir el ahorro»; con ellos se calcula cuándo llega. El mes en curso
+cuenta como disponible mientras no tenga ahorro, salvo que el objetivo se haya creado en él. Los
+objetivos de patrimonio (corto, medio y largo plazo) se siguen midiendo contra el patrimonio y no se ligan a una categoría. Se guardan por su
 slot y solo existen si hay fila en el servidor: el cliente no inventa importes para un slot sin fila.
 _Avoid_: meta de ahorro, objetivo ligado a una cuenta
 

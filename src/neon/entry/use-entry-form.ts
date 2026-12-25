@@ -10,8 +10,14 @@ import {
   currencySymbol as symbolOf,
 } from '../../lib/format'
 import { monthFromDate } from '../../lib/month'
-import { toUnitPriceDecimal } from '../../lib/money'
-import { formatDecimalInput, parseDecimal, parseMoneyInput, parseUnitPrice } from '../../lib/number'
+import { exactProduct, roundMoney, toUnitPriceDecimal } from '../../lib/money'
+import {
+  formatDecimalInput,
+  parseDecimal,
+  parseMoneyInput,
+  parseUnitPrice,
+  withoutCurrency,
+} from '../../lib/number'
 import { categoryNameOf } from '../../lib/categories'
 import { computeInvestmentMovement } from '../../scripts/investment-movements'
 import type { InvestmentSide, PendingMovement, TransactionType } from '../../scripts/types'
@@ -19,6 +25,7 @@ import { monthFromISO, todayISO } from '../../scripts/utils'
 import { useFinancialStateStore } from '../../stores/financial-state'
 import { useMovementsStore, type NewTransactionInput } from '../../stores/movements'
 import { useRecurringStore } from '../../stores/recurring'
+import { baseCurrencyOf } from '../../domain/investment/exchange-rates'
 import { carriesDestination, isTrade } from '../../domain/transactions/movement-types'
 import { categoryIcon } from '../ui/category-icons'
 import { ENTRY_TYPES, keepUntouchedDated, nextAccountingMonth } from './entry-types'
@@ -144,10 +151,11 @@ export function useEntryForm(hooks: EntryFormHooks) {
     const right = parseMoneyInput(form.amount)
     if (term.op === '+') return left + right
     if (term.op === '−') return left - right
-    if (term.op === '×') return left * right
+    if (term.op === '×') return exactProduct(left, right).toNumber()
     return left / right
   })
-  const currencySymbol = computed(() => symbolOf(financialStateStore.currency || 'EUR'))
+  const currency = computed(() => baseCurrencyOf(financialStateStore.state))
+  const currencySymbol = computed(() => symbolOf(currency.value))
   /** What the pending operation comes to, as money («115», «36,50», «−5»). */
   const calcResultShown = computed(() => {
     const result = calcResult.value
@@ -158,7 +166,7 @@ export function useEntryForm(hooks: EntryFormHooks) {
   })
   /** A result as money: two decimals, or none when it is whole («70», «36,50»). */
   function moneyText(value: number): string {
-    return value.toFixed(2).replace('.', ',').replace(/,00$/, '')
+    return roundMoney(value, currency.value).toFixed(2).replace('.', ',').replace(/,00$/, '')
   }
 
   function operate(op: CalcOp): void {
@@ -241,6 +249,7 @@ export function useEntryForm(hooks: EntryFormHooks) {
       units: parseDecimal(form.units) || 0,
       unitPrice: parseUnitPrice(form.unitPrice) || 0,
       fee: parseMoneyInput(form.fee) || 0,
+      currency: currency.value,
     })
     return Math.abs(operation.signedAmount)
   })
@@ -454,7 +463,7 @@ export function useEntryForm(hooks: EntryFormHooks) {
    * when no figure follows it: it is then the key of the sum.
    */
   function bareAmount(text: string, before = ''): string {
-    const amount = text.replace(/[\s€]|EUR/gi, '')
+    const amount = withoutCurrency(text).replace(/[\s€]|EUR/gi, '')
     return before || calcTerms.value.length ? amount : amount.replace(/^[-−+](?=\d)/, '')
   }
 
@@ -467,12 +476,15 @@ export function useEntryForm(hooks: EntryFormHooks) {
       : shown.replace('.', ',')
   }
 
+  /** The amount as it would be saved: «0,001» is already 0. */
+  const typedAmount = () => financialStateStore.roundAmount(parseMoneyInput(form.amount))
+
   /** The movement as typed, or null when a field had to be refused. */
   function readTyped(): NewTransactionInput | null {
     settleCalc()
     if (!hooks.validateDate()) return null
-    const amount = parseMoneyInput(form.amount)
-    if (!(amount > 0)) {
+    const amount = typedAmount()
+    if (amount <= 0) {
       hooks.refuse('amount', NO_AMOUNT)
       return null
     }
@@ -529,7 +541,7 @@ export function useEntryForm(hooks: EntryFormHooks) {
   /** The first field a pending movement cannot be confirmed with, and why. */
   function refusedField(): [EntryRefusedField, string] | null {
     if (!form.description.trim()) return ['description', 'Escribe una descripción.']
-    if (!isTradeType.value) return parseMoneyInput(form.amount) > 0 ? null : ['amount', NO_AMOUNT]
+    if (!isTradeType.value) return typedAmount() > 0 ? null : ['amount', NO_AMOUNT]
     if (!(parseDecimal(form.units) > 0)) return ['units', 'Indica los títulos.']
     if (!(parseUnitPrice(form.unitPrice) > 0)) return ['unitPrice', 'Indica el precio.']
     return null
