@@ -125,7 +125,7 @@ ya no tiene su movimiento, queda otra vez por confirmar.
 
 **Dos ediciones seguidas de la misma fila no chocan entre sí.** Cada una nace sobre la versión que se
 veía, que puede ser anterior a otra propia, así que nunca viajan en el mismo envío. Al confirmarse una, la
-misma transacción que la retira apunta en `ownEdits` qué versión consumió y cuál dejó (`recordOwnEdits`).
+misma transacción que la retira apunta en `OwnEdits` qué versión consumió y cuál dejó (`recordOwnEdits`).
 La versión base se decide al reclamar el comando para enviarlo: si es una que los cambios propios ya han
 dejado atrás, pasa a la última de ellos (`onOwnEdits`), aunque haya entrado en la cola después de
 confirmarse el primero o desde otra pestaña. Solo cuentan las respuestas a comandos propios, nunca lo

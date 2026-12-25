@@ -9,6 +9,7 @@ import * as integrationCredentialsRepository from '../../../../src/db/repositori
 import * as integrationsRepository from '../../../../src/db/repositories/integrations'
 import * as syncRepository from '../../../../src/db/repositories/sync'
 import * as transactionsRepository from '../../../../src/db/repositories/transactions'
+import * as userSettingsRepository from '../../../../src/db/repositories/user-settings'
 import { runWithDb } from '../../../../src/db/database'
 import {
   accounts as accountsTable,
@@ -462,6 +463,64 @@ describe('round trip: empezar de cero', () => {
       await change('oscuro-suave')
 
       expect(toast()).not.toContain('una versión más reciente')
+    })
+
+    describe('los ajustes que empiezan de nuevo tras varios cambios de aquí', () => {
+      const storedSettings = async () =>
+        (await runWithDb(currentDb, userSettingsRepository.get(trip.userId)))!
+      const changeTheme = async (theme: string) => {
+        const { useSettingsStore } = await import('../../../../src/stores/settings')
+        void useSettingsStore().applySettingsPatch({ theme })
+        await vi.waitFor(async () => expect((await storedSettings()).theme).toBe(theme))
+        await vi.waitFor(async () => expect(await trip.pending()).toEqual([]))
+      }
+      const otherTheme = async (theme: string) => {
+        const { version } = await storedSettings()
+        await trip.asOtherDevice([
+          {
+            commandId: `otro-tema-${version}`,
+            action: 'settingsUpdate',
+            baseVersion: version,
+            patch: { theme },
+          },
+        ])
+      }
+
+      beforeEach(async () => {
+        for (const theme of ['oscuro-suave', 'oscuro-fuerte', 'claro-blanco', 'oscuro-suave']) {
+          await changeTheme(theme)
+        }
+      })
+
+      it('un cambio que se cruza con el vaciado llega al servidor', async () => {
+        let crossed = false
+        intercept = async (path) => {
+          if (path === '/api/sync' && !crossed) {
+            crossed = true
+            await wipeElsewhere()
+          }
+          return undefined
+        }
+
+        await changeTheme('claro-hueso')
+      })
+
+      it('si otro los cambia después, al volver a abrir no se pisa lo suyo sin aviso', async () => {
+        await trip.syncStore.dispose()
+        await wipeElsewhere()
+        for (const theme of ['oscuro-fuerte', 'claro-hueso']) await otherTheme(theme)
+        await trip.reboot()
+
+        trip.setOffline(true)
+        const { useSettingsStore } = await import('../../../../src/stores/settings')
+        void useSettingsStore().applySettingsPatch({ theme: 'oscuro-suave' })
+        await vi.waitFor(async () => expect(await trip.pending()).toHaveLength(1))
+        await otherTheme('claro-blanco')
+        trip.setOffline(false)
+        await trip.reload()
+
+        expect(toast()).toContain('se ha aplicado sobre una versión más reciente')
+      })
     })
 
     it('restaurar la copia tras vaciar conserva todo lo que esperaba', async () => {

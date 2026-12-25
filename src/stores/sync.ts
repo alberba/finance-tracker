@@ -955,7 +955,11 @@ export const useSyncStore = defineStore('sync', () => {
       // user has started from scratch or restored a backup since; a bootstrap does not say.
       const waiting = pendingCount.value > 0 || droppedAdvances.length > 0
       if (readModel && (!readModelStale || waiting)) yield* pullUnlocked()
-      if (!readModel || readModelStale) yield* bootstrapUnlocked()
+      if (!readModel || readModelStale) {
+        // It does not tell whether the server started its versions again.
+        if (!waiting) yield* forgetOwnEdits()
+        yield* bootstrapUnlocked()
+      }
       // Publish whatever is ready before the flush, so a link accepted
       // offline reaches the queue in this same cycle.
       yield* resumeIntents({ downloaded: downloaded() })

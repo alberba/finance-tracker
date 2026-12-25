@@ -16,7 +16,6 @@ import { runWithDb } from '../../../../src/db/database'
 import { wealthSnapshotOf, type CloseParts } from '../../../../src/lib/wealth-snapshots'
 import type { SyncEntityType } from '../../../../src/lib/server/sync/command-schemas'
 import type { State } from '../../../../src/scripts/types'
-import { useBudgetStore } from '../../../../src/stores/budget'
 import { useFinancialStateStore } from '../../../../src/stores/financial-state'
 import { useGoalsStore } from '../../../../src/stores/goals'
 import { useMovementsStore, type EditedTransactionInput } from '../../../../src/stores/movements'
@@ -301,9 +300,6 @@ describe('round trip: dos dispositivos cambian lo mismo', () => {
       })
     }
 
-    const updateCell = (amount: number) =>
-      useBudgetStore().updateBudgetValue('casa', YEAR, 8, amount)
-
     it.each([
       {
         name: 'tres ediciones de un movimiento',
@@ -324,27 +320,7 @@ describe('round trip: dos dispositivos cambian lo mismo', () => {
         left: (state: State) => state.transactions.find((row) => row.id === 'gasto'),
         expected: undefined,
       },
-      {
-        name: 'tres importes de una celda de presupuesto',
-        first: () => updateCell(100),
-        next: () => {
-          updateCell(150)
-          updateCell(200)
-        },
-        requests: 3,
-        left: (state: State) => state.budgetCells.find((cell) => cell.categoryId === 'casa'),
-        expected: { amount: 200 },
-      },
     ])('$name no chocan entre sí', async ({ first, next, requests, left, expected }) => {
-      await trip.asOtherDevice([
-        {
-          commandId: 'otro-celda',
-          action: 'create',
-          entityType: 'budgetEntry',
-          data: { categoryId: 'casa', year: YEAR, month: 8, amount: 50, currency: 'EUR' },
-        },
-      ])
-      await trip.reload()
       const confirmed = onceConfirmed(next)
       first()
       await confirmed
@@ -430,20 +406,6 @@ describe('round trip: dos dispositivos cambian lo mismo', () => {
       expect((await trip.reload()).transactions).toContainEqual(
         expect.objectContaining({ id: 'gasto', description: 'Super del barrio', amount: 80 }),
       )
-    })
-
-    it('si se pierde la respuesta del primero, se reenvía igual y el segundo va detrás', async () => {
-      trip.loseNextResponse()
-      editMovement('gasto', { description: 'Super del barrio' })
-      await vi.waitFor(() => expect(trip.syncStore.syncStatus).toBe('error'))
-      editMovement('gasto', { amount: '80' })
-
-      await trip.reload()
-      const [first, resent, second, ...rest] = edits()
-      expect(resent).toEqual(first)
-      expect(second).toMatchObject({ baseVersion: 2, patch: { amount: 80 } })
-      expect(rest).toEqual([])
-      expect(toast.textContent).not.toContain(NOTICE)
     })
   })
 

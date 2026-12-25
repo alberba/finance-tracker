@@ -35,7 +35,7 @@ import {
   INTENT_PROGRESS_STORE,
   InvalidCommandError,
   MOVEMENT_PUBLICATIONS_STORE,
-  OWN_EDITS_STORE,
+  ownEditsId,
   editContextOf,
   generateCommandId,
   isRebasable,
@@ -217,7 +217,9 @@ export const SETTINGS_ROW = { entityType: 'userSettings', entityId: '' } as cons
  * An unbroken run of versions of a row, each left by an edit of this device on the one before. A
  * change made on any of them is on top of nobody else's, so it can go on the last one.
  */
-interface OwnEdits extends Pick<AppliedEdit, 'entityType' | 'entityId'> {
+interface OwnEdits {
+  /** `ownEditsId` */
+  id: string
   from: number
   to: number
 }
@@ -780,7 +782,10 @@ export const claimIntentCommands = (
   now = Date.now(),
 ): Effect.Effect<OutboxEntry[], ClientStorageError, ClientStorage> =>
   withQueueDb('No se pudo reclamar el envío de la vinculación.', async (db) => {
-    const tx = db.transaction([COMMANDS_STORE, INTENT_PROGRESS_STORE, OWN_EDITS_STORE], 'readwrite')
+    const tx = db.transaction(
+      [COMMANDS_STORE, INTENT_PROGRESS_STORE, MOVEMENT_PUBLICATIONS_STORE],
+      'readwrite',
+    )
     const done = txDone(tx)
     done.catch(() => undefined)
     const commandStore = tx.objectStore(COMMANDS_STORE)
@@ -798,7 +803,7 @@ export const claimIntentCommands = (
         )) as OutboxEntry | undefined
         if (!entry) continue
         if (!entry.intent) {
-          claim(await onOwnEdits(tx.objectStore(OWN_EDITS_STORE), entry))
+          claim(await onOwnEdits(tx.objectStore(MOVEMENT_PUBLICATIONS_STORE), entry))
           continue
         }
         const progress = (await requestToPromise(
@@ -881,13 +886,7 @@ export const commitIntentCommands = (
 ): Effect.Effect<CommitIntentCommandsResult, ClientStorageError, ClientStorage> =>
   withQueueDb('No se pudo confirmar la vinculación.', async (db) => {
     const tx = db.transaction(
-      [
-        COMMANDS_STORE,
-        INTENTS_STORE,
-        INTENT_PROGRESS_STORE,
-        MOVEMENT_PUBLICATIONS_STORE,
-        OWN_EDITS_STORE,
-      ],
+      [COMMANDS_STORE, INTENTS_STORE, INTENT_PROGRESS_STORE, MOVEMENT_PUBLICATIONS_STORE],
       'readwrite',
     )
     const done = txDone(tx)
@@ -1551,13 +1550,12 @@ async function recordOwnEdits(
   edits: readonly AppliedEdit[],
 ): Promise<void> {
   for (const { entityType, entityId, baseVersion, version } of edits) {
-    const known = await requestToPromise(
-      ownEditsStore.get([entityType, entityId]) as IDBRequest<OwnEdits | undefined>,
-    )
+    const id = ownEditsId(entityType, entityId)
+    const known = await requestToPromise(ownEditsStore.get(id) as IDBRequest<OwnEdits | undefined>)
     // A repeated answer brings back an old version.
     if (known && version <= known.to) continue
     const from = known?.to === baseVersion ? known.from : baseVersion
-    ownEditsStore.put({ entityType, entityId, from, to: version } satisfies OwnEdits)
+    ownEditsStore.put({ id, from, to: version } satisfies OwnEdits)
   }
 }
 
@@ -1571,9 +1569,11 @@ async function onOwnEdits(ownEditsStore: IDBObjectStore, entry: OutboxEntry): Pr
   if (!isRebasable(entry) || !('baseVersion' in command) || command.baseVersion === undefined) {
     return entry
   }
+  // It already goes on the version the server said it has.
+  if (entry.reapplied) return entry
   const key = command.action === 'settingsUpdate' ? SETTINGS_ROW : command
   const own = await requestToPromise(
-    ownEditsStore.get([key.entityType, key.entityId]) as IDBRequest<OwnEdits | undefined>,
+    ownEditsStore.get(ownEditsId(key.entityType, key.entityId)) as IDBRequest<OwnEdits | undefined>,
   )
   if (!own || command.baseVersion < own.from || command.baseVersion >= own.to) return entry
   return {
@@ -1599,7 +1599,7 @@ async function writeCommit(
 
   for (const seq of input.plainSeqs ?? []) commandStore.delete(seq)
   if (input.replacedRows?.size) await readdressReplacedRows(commandStore, input.replacedRows)
-  await recordOwnEdits(tx.objectStore(OWN_EDITS_STORE), input.appliedEdits ?? [])
+  await recordOwnEdits(tx.objectStore(MOVEMENT_PUBLICATIONS_STORE), input.appliedEdits ?? [])
   for (const plain of input.plainResolutions ?? []) {
     resolutionRecords.push({
       command: plain.entry.command,
