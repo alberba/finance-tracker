@@ -130,3 +130,29 @@ describe('Objetivos: el mes en curso', () => {
     expect(wrapper.get('#neon-goal-form').text()).toMatch(/Apartar\s+462\s€/)
   })
 })
+
+describe('Objetivos: repartir el ahorro', () => {
+  it('lee y guarda las aportaciones con sus céntimos, y lo que queda cuadra', async () => {
+    useFinancialStateStore().commitState((draft) => {
+      draft.goals[0].monthlyAmount = 250.5
+      draft.goals.push({ ...COCHE, id: 'moto', key: 'saving:moto', name: 'Moto' })
+    })
+    await nextTick()
+    await button('Repartir el ahorro').trigger('click')
+    const share = (name: string) =>
+      wrapper.get<HTMLInputElement>(`input[aria-label="Al mes para ${name}"]`)
+    const rest = () => wrapper.get('[data-split-rest]').text()
+
+    expect(wrapper.get<HTMLInputElement>('input[name="splitTotal"]').element.value).toBe('350,50')
+    expect(share('Coche').element.value).toBe('250,50')
+    expect(rest()).toMatch(/^Sin asignar\s*0\s€$/)
+
+    await share('Moto').setValue('99,75')
+    expect(rest()).toMatch(/^Sin asignar\s*0,25\s€$/)
+    await wrapper.get('form#neon-goal-split-form').trigger('submit')
+
+    expect(useFinancialStateStore().state.goals.map((goal) => goal.monthlyAmount)).toEqual([
+      250.5, 99.75,
+    ])
+  })
+})

@@ -49,11 +49,18 @@ test('reparte el ahorro entre los objetivos desde la hoja', async ({ page }) => 
   await panel.getByRole('button', { name: 'Sumar 10 € a Colchón' }).click()
   await expect(share).toHaveValue(String(before + 10))
 
+  await share.fill('99,75')
   const saved = expectSyncCommand(
     page,
-    (command) => command.action === 'update' && command.entityType === 'goal',
+    (command) =>
+      command.action === 'update' &&
+      command.entityType === 'goal' &&
+      command.patch.monthlyAmount === 99.75,
   )
   await panel.getByRole('button', { name: 'Guardar reparto' }).click()
   await expect(panel).toBeHidden()
   await saved
+
+  await section(page).getByRole('button', { name: 'Repartir el ahorro' }).click()
+  await expect(share).toHaveValue('99,75')
 })
