@@ -231,7 +231,7 @@ describe('regla recurrente durable (#493)', () => {
     expect(await trip.pending()).toEqual([])
   })
 
-  it('pausa, reactiva y refresca sin conexión sin perder ni duplicar ocurrencias', async () => {
+  it('pausa, reactiva y refresca sin conexión: conserva las que había, salta las de la pausa y sigue desde hoy', async () => {
     setToday('2026-04-15')
     const recurring = useRecurringStore()
     expect(
@@ -256,9 +256,8 @@ describe('regla recurrente durable (#493)', () => {
     await useRecurringStore().toggleRule(ruleId, false)
     expect(useRecurringStore().rules[0]).toMatchObject({ active: false })
 
-    // A paused rule generates nothing; reactivating and refreshing adds only
-    // the new occurrence, never a second copy of the existing ones.
-    setToday('2026-05-15')
+    // May and June fall due during the pause; July, on the day it is resumed.
+    setToday('2026-07-01')
     await useRecurringStore().refreshPending()
     expect(useRecurringStore().openPendingMovements).toHaveLength(2)
     await useRecurringStore().toggleRule(ruleId, true)
@@ -275,7 +274,7 @@ describe('regla recurrente durable (#493)', () => {
     expect(offline.pendingMovements.map((item) => item.occurrenceDate).sort()).toEqual([
       '2026-03-01',
       '2026-04-01',
-      '2026-05-01',
+      '2026-07-01',
     ])
     expect(generated.every((id) => offline.pendingMovements.some((item) => item.id === id))).toBe(
       true,
@@ -286,7 +285,7 @@ describe('regla recurrente durable (#493)', () => {
     expect(synced.recurringRules).toHaveLength(1)
     expect(synced.recurringRules[0]).toMatchObject({
       active: true,
-      nextOccurrenceDate: '2026-06-01',
+      nextOccurrenceDate: '2026-08-01',
     })
     expect(synced.pendingMovements).toHaveLength(3)
     expect(await trip.pending()).toEqual([])

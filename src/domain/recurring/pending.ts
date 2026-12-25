@@ -15,6 +15,7 @@ import {
   getNextRuleDate,
   nextOccurrenceDate,
 } from './occurrences'
+import { addISODays } from '../reconciliation/dates'
 import { carriesDestination, isTrade, isTransfer } from '../transactions/movement-types'
 
 export interface PendingGenerationResult {
@@ -114,6 +115,14 @@ export function advanceRecurringRule(
       nextOccurrenceDate: rule.endDate && nextDate && nextDate > rule.endDate ? null : nextDate,
     },
   }
+}
+
+/**
+ * A paused rule active again from `today`: what fell due during the pause counts as passed, as in
+ * a subscription, and what falls due today is still generated.
+ */
+export function resumeRecurringRule(rule: RecurringRule, today: string): RecurringRule {
+  return advanceRecurringRule({ ...rule, active: true }, addISODays(today, -1)).recurringRule
 }
 
 export function generatePendingMovements(

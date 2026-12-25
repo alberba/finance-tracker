@@ -1059,12 +1059,17 @@ function projectFromIntent(
         const state = stepOf(view, pendingStep(pending.id))?.state
         if (state !== 'confirmed' && state !== 'cancelled') addPending(draft, pending)
       }
-      if (stored.calendar && calendarStep && isDurableStep(calendarStep)) {
-        const rule = draft.recurringRules.find((item) => item.id === stored.rule.id)
-        if (rule) {
-          rule.lastExecutionDate = stored.calendar.lastExecutionDate
-          rule.nextOccurrenceDate = stored.calendar.nextOccurrenceDate
-        }
+      // An edit carries a calendar too (resuming moves it), and an earlier write projected before
+      // it has just put its own back.
+      const calendar =
+        calendarStep && isDurableStep(calendarStep)
+          ? stored.calendar
+          : stored.action === 'update'
+            ? stored.rule
+            : null
+      if (calendar && existing) {
+        existing.lastExecutionDate = calendar.lastExecutionDate
+        existing.nextOccurrenceDate = calendar.nextOccurrenceDate
       }
     })
   })

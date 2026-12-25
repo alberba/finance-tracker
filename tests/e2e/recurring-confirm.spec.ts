@@ -150,3 +150,26 @@ test.describe('confirmación recurrente tras recargar (#492)', () => {
     ])
   })
 })
+
+test.describe('reanudar una regla en pausa', () => {
+  test.use({ fixedTime: '2026-11-12T10:00:00Z' })
+
+  test('no crea los vencimientos que pasaron durante la pausa', async ({ page, tracker }) => {
+    await seedRent(
+      page,
+      { active: false, lastExecutionDate: '2026-08-05', nextOccurrenceDate: '2026-09-05' },
+      [],
+    )
+    await tracker.openSettings()
+    const row = tracker.recurringRuleRows.filter({ hasText: 'Alquiler E2E' })
+    await row.getByRole('switch', { name: 'Regla Alquiler E2E activa' }).click()
+    await expect(row).toContainText('5 dic')
+    await tracker.waitForSync()
+
+    await tracker.reload()
+    await tracker.openSettings()
+    await expect(row.getByRole('switch')).toBeChecked()
+    await expect(row).toContainText('5 dic')
+    expect((await readScenarioState(page)).pendingMovements).toEqual([])
+  })
+})
