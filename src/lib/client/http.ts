@@ -44,7 +44,9 @@ export const sendRequest = (
  * How long a sync request may go without receiving anything. It counts silence, not the
  * total: a full download on a slow phone takes longer, but it never stops arriving. The
  * server answers 20,000 movements in 0.2 s and is busy for 1.5 s while importing them; the
- * rest is for the network, where a batch of five changes (a few KB) goes up in seconds on 2G.
+ * rest is for the network. Nothing arrives while the body goes up, so each KB adds a second:
+ * a batch may carry hundreds of KB (closes with many instruments), and one cut short is sent
+ * whole again.
  * `AppShell.astro` repeats it for the request it starts from the `<head>`.
  */
 const SILENCE_LIMIT_MS = 30_000
@@ -60,11 +62,11 @@ export const sendWithinSilence = (
   Effect.gen(function* () {
     const silence = new AbortController()
     let timer: ReturnType<typeof setTimeout>
-    const heard = () => {
+    const heard = (uploadMs = 0) => {
       clearTimeout(timer)
-      timer = setTimeout(() => silence.abort(), SILENCE_LIMIT_MS)
+      timer = setTimeout(() => silence.abort(), SILENCE_LIMIT_MS + uploadMs)
     }
-    heard()
+    heard(typeof init?.body === 'string' ? init.body.length : 0)
     return yield* sendRequest(input, { ...init, signal: silence.signal }).pipe(
       Effect.flatMap((response) =>
         Effect.tryPromise({

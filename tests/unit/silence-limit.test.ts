@@ -35,6 +35,19 @@ describe('límite de silencio de la sincronización', () => {
     expect(await answer).toEqual([1, 2, 3])
   })
 
+  it('no corta un envío grande que tarda en subir más que el límite', async () => {
+    const server: typeof fetch = (_input, init) =>
+      new Promise((resolve, reject) => {
+        init?.signal?.addEventListener('abort', () => reject(new Error('aborted')))
+        setTimeout(() => resolve(new Response('[]')), 45_000)
+      })
+    const init = { method: 'POST', body: 'x'.repeat(26_000) }
+    const answer = runClientHttp(sendWithinSilence('/api/sync', init), server)
+    await vi.advanceTimersByTimeAsync(45_000)
+
+    expect((await answer).ok).toBe(true)
+  })
+
   it('una descarga que se queda a medias falla como un corte de red', async () => {
     const failure = ask(slowServer(['[1'], 20_000, false)).catch((error: unknown) => error)
     await vi.advanceTimersByTimeAsync(50_000)

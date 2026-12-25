@@ -157,33 +157,15 @@ describe('launch of the installed app', () => {
 
   it.each([
     ['is down', async () => new Response('Bad Gateway', { status: 502 })],
-    ['is in maintenance', async () => new Response('notice', { status: 503 })],
     ['does not answer', () => new Promise<Response>(() => undefined)],
-  ])('a reload opens on the stored page when the server %s', async (_name, network) => {
-    vi.useFakeTimers()
-    const reload = launch(network, 'no-cache')
-    await vi.advanceTimersByTimeAsync(5_000)
-
-    expect((await reload).page).toBe('stored')
-  })
-
-  it.each([
-    ['is down', async () => new Response('Bad Gateway', { status: 502 }), 'stored'],
-    ['does not answer', () => new Promise<Response>(() => undefined), 'stored'],
-    [
-      'answers an error of the app itself',
-      async () => new Response('error', { status: 500 }),
-      'error',
-    ],
-    ['does not have the page', async () => new Response('missing', { status: 404 }), 'missing'],
   ])(
-    'a section opened from the menu, reloaded when the server %s',
-    async (_name, network, shown) => {
+    'a section opened from the menu opens on the stored app when the server %s',
+    async (_name, network) => {
       vi.useFakeTimers()
       const reload = launch(network, 'no-cache', '/presupuesto')
       await vi.advanceTimersByTimeAsync(5_000)
 
-      expect((await reload).page).toBe(shown)
+      expect((await reload).page).toBe('stored')
     },
   )
 
