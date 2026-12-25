@@ -166,6 +166,10 @@ test('un enlace abre su apartado, y «Atrás» y «Ajustes» deshacen el camino'
   await openPart(page, 'Cuentas')
   await page.goBack()
   await expect(title('Configuración')).toBeFocused()
+  await openPart(page, 'Cuentas')
+  // The second tap of a double one does not leave Configuración.
+  await section(page).getByRole('button', { name: 'Ajustes' }).dblclick()
+  await expect(title('Configuración')).toBeFocused()
 
   await tracker.openTransactions()
   await tracker.openSettings()

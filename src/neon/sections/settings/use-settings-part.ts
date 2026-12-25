@@ -46,9 +46,10 @@ export function useSettingsPart<Id extends string>(
 
   /** Back to the mobile index: the entry under this one or, if a link led here, in its place. */
   function close(): void {
+    // At once: a second tap before the browser goes back would leave Configuración.
+    hash.value = ''
     if (window.history.state?.[FROM_INDEX]) return window.history.back()
     window.history.replaceState(null, '', window.location.pathname)
-    hash.value = ''
   }
 
   onMounted(() => {

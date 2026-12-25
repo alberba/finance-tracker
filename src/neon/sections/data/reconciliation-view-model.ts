@@ -40,7 +40,7 @@ export interface ReconciliationReviewView {
   providerName: string
   title: string
   dateLabel: string
-  /** Why it waits; null when it was a match and no candidate is left. */
+  /** Why it waits, by the candidates left; null when it was a match and none is. */
   reason: string | null
   /** «0,01 BTC por 501,25 €». */
   figures: string
@@ -172,10 +172,15 @@ function operationFigures(operation: ProviderOperation, symbol: string, currency
 
 const MATCH_REASONS: readonly string[] = Object.values(RECONCILIATION_REASONS)
 
-/** The reason is stored when the operation arrives; its candidates may have been linked since. */
+/** The reason is stored when the operation arrives; the candidates are the ones left now. */
 function reviewReason({ reason, proposals }: ReconciliationReview): string | null {
   if (!reason) return 'Operación pendiente de revisión.'
-  return proposals.length === 0 && MATCH_REASONS.includes(reason) ? null : reason
+  if (!MATCH_REASONS.includes(reason)) return reason
+  if (proposals.length > 1) return RECONCILIATION_REASONS.ambiguous
+  if (proposals.length === 0) return null
+  return proposals[0].kind === 'manualMovement'
+    ? RECONCILIATION_REASONS.manualMovement
+    : 'Coincide con una ocurrencia recurrente.'
 }
 
 function candidateView(
