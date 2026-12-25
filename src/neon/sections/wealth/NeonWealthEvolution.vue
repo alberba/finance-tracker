@@ -27,12 +27,10 @@ const props = defineProps<{
   points: TimelinePoint[]
   year: number
   currency: string
-  mobile?: boolean
 }>()
 const range = defineModel<EvolutionRange>('range', { required: true })
 const selected = ref<string | null>(null)
 const active = ref<number | null>(null)
-const expanded = ref(false)
 
 const key = (point: TimelinePoint) => `${point.year}-${point.month}`
 const shown = computed(() => rangeWindow(props.points, range.value, props.year))
@@ -247,7 +245,6 @@ onBeforeUnmount(() => {
             <dd
               class="font-display text-[15px] font-semibold whitespace-nowrap tabular-nums"
               :class="monthChange === null ? 'text-muted' : tone(monthChange)"
-              data-wealth-month-change
             >
               <span v-if="monthChange === null" aria-label="Sin mes anterior">—</span>
               <template v-else>{{ signed(monthChange) }}</template>
@@ -262,35 +259,12 @@ onBeforeUnmount(() => {
             <dd
               class="font-display text-[15px] font-semibold whitespace-nowrap tabular-nums"
               :class="tone(rangeChange)"
-              data-wealth-year-change
             >
               {{ signed(rangeChange) }}
             </dd>
           </div>
         </dl>
       </div>
-
-      <button
-        v-if="mobile && lineChart.line"
-        type="button"
-        :aria-pressed="expanded"
-        :aria-label="expanded ? 'Volver a la vista compacta' : 'Ver el gráfico completo'"
-        class="border-ctrl-line text-soft outline-accent grid size-11 shrink-0 place-items-center rounded-full border focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:transition-transform motion-safe:duration-160 motion-safe:ease-out motion-safe:active:scale-[0.97]"
-        @click="expanded = !expanded"
-      >
-        <svg
-          class="size-5"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          aria-hidden="true"
-        >
-          <path :d="expanded ? 'M6 6l12 12M18 6 6 18' : 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5'" />
-        </svg>
-      </button>
     </header>
 
     <template v-if="reading && chosen">
@@ -299,12 +273,9 @@ onBeforeUnmount(() => {
         v-model:active="active"
         :chart="lineChart"
         :selected="selectedIndex"
-        :hold-to-explore="mobile"
-        :compact="mobile"
         reframe
         axis="start"
-        class="min-w-0"
-        :class="expanded ? 'min-h-60' : mobile ? 'min-h-32' : 'min-h-60'"
+        class="min-h-60 min-w-0"
         @select="pickPoint"
       />
       <NeonEmptyState v-else> La gráfica aparece cuando haya datos de dos meses. </NeonEmptyState>

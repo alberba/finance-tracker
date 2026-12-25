@@ -57,12 +57,10 @@ export interface RuntimeEnv {
   MAINTENANCE_MODE?: string
 }
 
-type LocalsWithTestRuntime = { runtimeEnv?: RuntimeEnv }
-
 /**
  * The server's configuration: the process environment. `runtimeEnv` is an
  * explicit Vitest-only seam; production request code never populates it.
  */
 export function getRuntimeEnv(locals?: App.Locals): RuntimeEnv {
-  return (locals as LocalsWithTestRuntime | undefined)?.runtimeEnv ?? (process.env as RuntimeEnv)
+  return locals?.runtimeEnv ?? (process.env as RuntimeEnv)
 }

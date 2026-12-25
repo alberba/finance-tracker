@@ -61,15 +61,6 @@ async function bumpRevisionSql(db: Db, userId: string): Promise<UserRevisionRow>
   return row
 }
 
-async function removeRevisionSql(db: Db, userId: string): Promise<boolean> {
-  const existing = await getRevisionSql(db, userId)
-  if (!existing) {
-    return false
-  }
-  await db.delete(userRevisions).where(eq(userRevisions.userId, userId))
-  return true
-}
-
 // -- sync_commands --------------------------------------------------------------
 
 async function listCommandsByUserSql(db: Db, userId: string): Promise<SyncCommandRow[]> {
@@ -154,15 +145,6 @@ async function claimStaleCommandSql(
   return rows.length === 1
 }
 
-async function removeSql(db: Db, userId: string, id: string): Promise<boolean> {
-  const existing = await getCommandSql(db, userId, id)
-  if (!existing) {
-    return false
-  }
-  await db.delete(syncCommands).where(and(eq(syncCommands.id, id), eq(syncCommands.userId, userId)))
-  return true
-}
-
 // -- sync_changes ---------------------------------------------------------------
 
 async function listChangesByUserSql(db: Db, userId: string): Promise<SyncChangeRow[]> {
@@ -180,18 +162,6 @@ async function listChangesSinceSql(
     .from(syncChanges)
     .where(and(eq(syncChanges.userId, userId), gt(syncChanges.revision, since)))
     .orderBy(syncChanges.revision)
-}
-
-async function getChangeSql(
-  db: Db,
-  userId: string,
-  id: string,
-): Promise<SyncChangeRow | undefined> {
-  const [row] = await db
-    .select()
-    .from(syncChanges)
-    .where(and(eq(syncChanges.id, id), eq(syncChanges.userId, userId)))
-  return row
 }
 
 async function createChangeSql(
@@ -264,15 +234,12 @@ export const forgetHistory = lift(forgetHistorySql)
 export const getRevision = lift(getRevisionSql)
 export const ensureRevision = lift(ensureRevisionSql)
 export const bumpRevision = lift(bumpRevisionSql)
-export const removeRevision = lift(removeRevisionSql)
 export const listCommandsByUser = lift(listCommandsByUserSql)
 export const getCommand = lift(getCommandSql)
 export const createCommand = lift(createCommandSql)
 export const finalizeCommand = lift(finalizeCommandSql)
 export const claimStaleCommand = lift(claimStaleCommandSql)
-export const remove = lift(removeSql)
 export const listChangesByUser = lift(listChangesByUserSql)
 export const listChangesSince = lift(listChangesSinceSql)
-export const getChange = lift(getChangeSql)
 export const createChange = lift(createChangeSql)
 export const bulkInsertChanges = lift(bulkInsertChangesSql)

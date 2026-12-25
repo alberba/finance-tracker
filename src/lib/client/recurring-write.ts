@@ -166,6 +166,9 @@ const DUE_DATE_TAKEN_MESSAGE = 'Ya existe una ocurrencia para esa regla y fecha.
 /** How the server refuses to link a movement that it no longer has. */
 const MOVEMENT_GONE_MESSAGE = 'El movimiento indicado no existe o no pertenece al usuario.'
 
+/** A server resolution that already names its Movement. */
+type CanonicalResolution = CommandResolution & { transactionId: string }
+
 interface StoredDecision {
   pendingId: string
   ruleId: string
@@ -545,7 +548,7 @@ function buildAcceptanceMovementCommand(
 // -- projection ---------------------------------------------------------------
 
 type ProjectionOutcome =
-  | { accepted: true; canonical?: CommandResolution }
+  | { accepted: true; canonical?: CanonicalResolution }
   | { accepted: false; reason: PendingConfirmationFailureReason; message?: string }
 
 function findDraftPending<T extends { id: string; ruleId: string; occurrenceDate: string }>(
@@ -586,7 +589,7 @@ function projectStoredDecision(
     const financialStore = useFinancialStateStore()
     const projected: {
       failure: { reason: PendingConfirmationFailureReason; message: string } | null
-      canonical: CommandResolution | null
+      canonical: CanonicalResolution | null
     } = { failure: null, canonical: null }
     financialStore.commitState((draft) => {
       const current = findDraftPending(draft.pendingMovements, decision)
@@ -903,31 +906,12 @@ function adoptIfServerConfirmed(
 function adoptPendingConfirmation(
   intentId: string,
   decision: StoredDecision,
-  resolution: CommandResolution,
-): Effect.Effect<
-  { transactionId: string; occurrenceId: string },
-  IntentionError,
-  ClientRuntimeServices
-> {
+  resolution: CanonicalResolution,
+): Effect.Effect<{ transactionId: string }, IntentionError, ClientRuntimeServices> {
   return Effect.gen(function* () {
     const syncStore = useSyncStore()
     const canonicalOccurrence = resolution.occurrenceId
     const canonicalTransaction = resolution.transactionId
-    if (!canonicalTransaction) {
-      const occurrenceChanged = canonicalOccurrence !== decision.pendingId
-      yield* syncStore.adoptIntentResolutionEffect({
-        intentId,
-        resolution,
-        previous: { occurrenceId: decision.pendingId, transactionId: decision.transaction.id },
-        ...(occurrenceChanged ? { payload: { pendingId: canonicalOccurrence } } : {}),
-      })
-      if (occurrenceChanged) {
-        yield* syncStore.dropServerEntityEffect('pendingMovement', decision.pendingId)
-        yield* syncStore.renderReadModelEffect()
-      }
-      return { transactionId: decision.transaction.id, occurrenceId: canonicalOccurrence }
-    }
-
     const txChanged = canonicalTransaction !== decision.transaction.id
     const occurrenceChanged = canonicalOccurrence !== decision.pendingId
     const payloadPatch: IntentPayload = {}
@@ -980,7 +964,7 @@ function adoptPendingConfirmation(
     }
     yield* syncStore.renderReadModelEffect()
     if (notice && decision.resolutionNotice !== notice) syncStore.notify(notice)
-    return { transactionId: canonicalTransaction, occurrenceId: canonicalOccurrence }
+    return { transactionId: canonicalTransaction }
   })
 }
 
