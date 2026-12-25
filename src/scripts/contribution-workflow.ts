@@ -1,5 +1,5 @@
 import type { Month } from '../lib/month'
-import type { Contribution, Entity } from './types'
+import type { Contribution } from './types'
 import { parseFloatSafe, round2 } from './utils'
 
 export interface ContributionFlowAllocation {
@@ -8,60 +8,6 @@ export interface ContributionFlowAllocation {
 }
 
 type UnknownRecord = Record<string, unknown>
-
-export const LIQUIDITY_TARGET_KEYS = ['myinvestor', 'trading212', 'traderepublic'] as const
-
-function normalizeLiquidityName(value: unknown): string {
-  return String(value || '')
-    .toLowerCase()
-    .replace(/[^a-z0-9]/g, '')
-}
-
-export function findLiquidityTargets(
-  accounts: Entity[],
-  configuredAccountIds: string[] = [],
-): { matched: Entity[] } {
-  if (configuredAccountIds.length > 0) {
-    // Una cuenta repetida en la configuración contaría su liquidez dos veces.
-    const byId = new Map(accounts.map((account) => [String(account.id), account] as const))
-    return {
-      matched: Array.from(new Set(configuredAccountIds)).flatMap((id) => byId.get(id) ?? []),
-    }
-  }
-
-  const byKey = new Map<string, Entity>()
-
-  accounts.forEach((account) => {
-    const key = normalizeLiquidityName(account.name || account.id)
-    if (!key || byKey.has(key)) {
-      return
-    }
-    byKey.set(key, account)
-  })
-
-  const matched: Entity[] = []
-
-  LIQUIDITY_TARGET_KEYS.forEach((targetKey) => {
-    const exact = byKey.get(targetKey)
-    if (exact) {
-      matched.push(exact)
-      return
-    }
-
-    const partial = Array.from(byKey.entries()).find(
-      ([key]) => key.includes(targetKey) || targetKey.includes(key),
-    )
-    if (partial) {
-      matched.push(partial[1])
-    }
-  })
-
-  return { matched }
-}
-
-export function deriveDefaultLiquidityAccountIds(accounts: Entity[]): string[] {
-  return findLiquidityTargets(accounts).matched.map((account) => String(account.id))
-}
 
 export function sanitizeFlowAllocations(list: unknown): ContributionFlowAllocation[] {
   const items = Array.isArray(list) ? list : []

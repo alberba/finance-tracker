@@ -13,7 +13,7 @@ import {
   foldMonthGroups,
   hasTypeRestriction,
 } from '../../../domain/transactions/registry'
-import { moveFocus } from '../../../lib/client/focus'
+import { moveFocus, recoverFocus } from '../../../lib/client/focus'
 import { plannedAmount } from '../../../lib/budget-cells'
 import { categoryNameOf } from '../../../lib/categories'
 import { formatMonthYear } from '../../../lib/format'
@@ -82,6 +82,7 @@ const ui = useUiStore().ui
 const extra = ref<ExtraFilters>({ ...NO_EXTRA_FILTERS })
 const showOlder = ref(false)
 const currency = computed(() => financialStateStore.currency || 'EUR')
+const root = useTemplateRef('root')
 const results = useTemplateRef('results')
 const hasFiltered = ref(false)
 
@@ -289,13 +290,15 @@ function accountName(id: string): string {
   return asset?.name ?? movementsStore.getAccountName(id)
 }
 
-function clearFilters(): void {
-  swapLedger(() => {
+async function clearFilters(): Promise<void> {
+  await swapLedger(() => {
     ui.txFilters.search = ''
     ui.txFilters.types = []
     ui.txFilters.accountIds = []
     extra.value = { ...NO_EXTRA_FILTERS }
   })
+  // The button pressed leaves with the filters. The phone has no search here: its title takes it.
+  recoverFocus(root.value?.querySelector<HTMLElement>('input[type="search"]'))
 }
 
 // --- Detail ---------------------------------------------------------------
@@ -478,6 +481,7 @@ const reportOpen = ref(false)
 
 <template>
   <div
+    ref="root"
     class="registry @container/registry grid min-w-0"
     :class="desktopFrame ? 'gap-card' : 'gap-group'"
   >

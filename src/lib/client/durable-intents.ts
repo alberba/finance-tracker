@@ -201,7 +201,8 @@ export interface CommitIntentCommandsInput {
 }
 
 export interface AppliedEdit {
-  entityType: SyncEntityType
+  entityType: SyncEntityType | 'userSettings'
+  /** Empty for the settings: each user has only one row. */
   entityId: string
   baseVersion: number
   /** The version the edit left. */
@@ -1537,12 +1538,13 @@ async function readdressToOwnEdits(
   )) as OutboxEntry[]
   for (const entry of entries) {
     const { command } = entry
-    if (!isRebasable(entry) || (command.action !== 'update' && command.action !== 'remove'))
-      continue
+    if (!isRebasable(entry) || !('baseVersion' in command)) continue
+    const row =
+      command.action === 'settingsUpdate' ? { entityType: 'userSettings', entityId: '' } : command
     const edit = edits.find(
       ({ entityType, entityId, baseVersion }) =>
-        entityType === command.entityType &&
-        entityId === command.entityId &&
+        entityType === row.entityType &&
+        entityId === row.entityId &&
         baseVersion === command.baseVersion,
     )
     if (!edit) continue
@@ -2173,8 +2175,8 @@ export const discardWorkBefore = (
 /**
  * Forgets one settled intent and its progress. The caller must be sure the
  * intent can no longer prevent a duplicate financial action (a confirmed
- * recurrence whose pending is already confirmed and linked); unresolved or
- * partial intents keep their record on purpose. Nothing is deleted while a
+ * recurrence whose pending is already confirmed and linked). One with a failure
+ * or a step still to do keeps its record on purpose. Nothing is deleted while a
  * queued command still references the intent.
  */
 export const deleteDurableIntent = (
@@ -2188,7 +2190,11 @@ export const deleteDurableIntent = (
       const intent = (await requestToPromise(
         tx.objectStore(INTENTS_STORE).get(intentId) as IDBRequest<DurableIntentRecord | undefined>,
       )) as DurableIntentRecord | undefined
-      if (!intent || !TERMINAL_INTENT_STATES.has(intent.state)) {
+      const progressStore = tx.objectStore(INTENT_PROGRESS_STORE)
+      const steps = await readIntentSteps(progressStore, intentId)
+      const settled =
+        intent?.failure === null && steps.every((step) => TERMINAL_STEP_STATES.has(step.state))
+      if (!intent || !(settled || TERMINAL_INTENT_STATES.has(intent.state))) {
         await done
         return false
       }
@@ -2199,8 +2205,6 @@ export const deleteDurableIntent = (
         await done
         return false
       }
-      const progressStore = tx.objectStore(INTENT_PROGRESS_STORE)
-      const steps = await readIntentSteps(progressStore, intentId)
       for (const step of steps) progressStore.delete(step.id)
       tx.objectStore(INTENTS_STORE).delete(intentId)
       await done

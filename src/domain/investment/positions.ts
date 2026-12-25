@@ -169,7 +169,8 @@ function accountMove(
   }
   return {
     instrumentId: positionInstrument(instruments, tx)?.id ?? null,
-    date: tx.date,
+    // An opening was held before any sale, whenever it was written down.
+    date: tx.side === 'opening' ? '' : tx.date,
     at,
     units: tx.side === 'sell' ? -units : units,
     cost: tx.side === 'opening' ? openingCost() : tx.side === 'sell' ? 0 : Number(tx.amount) || 0,
@@ -219,22 +220,19 @@ function accountRecords(
   at: number,
   { instruments, baseCurrency, fxRates }: ReadingContext,
 ): AccountRecords {
-  const { openingBalance } = ledger
+  const { openingBalance, startsAtCost } = ledger
   const counted = ledger.moves.filter((move) => move.at <= at).toSorted(byTrade)
-  const moves = counted.map((move) => accountMove(instruments, baseCurrency, move, fxRates))
+  // The parts of an account that starts at cost add up to it only at the rates it was added with.
+  const moves = counted.map((move) =>
+    accountMove(instruments, baseCurrency, move, startsAtCost ? undefined : fxRates),
+  )
   const atStart = (move: AccountMove) => move.at === ACCOUNT_START && move.instrumentId !== null
   const startCosts = costOfHeld(moves, ACCOUNT_START)
   const startWritten = heldAsWritten(moves, ACCOUNT_START)
   const startCost = sum(startCosts.values())
-  // Of the opening balance; a balance of 0 leaves them with their own cost.
   const shareOf = (cost: number) =>
     openingBalance * (startCost > 0 ? cost / startCost : 1 / startCosts.size)
-  const started = new Map(
-    [...startCosts].map(([id, cost]) => [
-      id,
-      { cost: openingBalance === 0 ? cost : shareOf(cost), invested: shareOf(cost) },
-    ]),
-  )
+  const started = new Map([...startCosts].map(([id, cost]) => [id, shareOf(cost)]))
 
   const holdings = new Map<string, Holding>()
   for (const { tx, amount } of counted) {
@@ -246,7 +244,7 @@ function accountRecords(
       instrument,
       units: 0,
       cost: 0,
-      invested: started.get(instrument.id)?.invested ?? 0,
+      invested: started.get(instrument.id) ?? 0,
     }
     holdings.set(instrument.id, holding)
     holding.invested += amount
@@ -255,7 +253,7 @@ function accountRecords(
   }
   return {
     moves: [
-      ...[...started].map(([instrumentId, { cost, invested }]) => ({
+      ...[...started].map(([instrumentId, cost]) => ({
         instrumentId,
         date: '',
         at: ACCOUNT_START,
@@ -265,7 +263,7 @@ function accountRecords(
             .map((move) => move.units),
         ),
         cost,
-        amount: invested,
+        amount: cost,
         written: startWritten.get(instrumentId)?.cost ?? 0,
         unpriced: moves.some(
           (move) => atStart(move) && move.instrumentId === instrumentId && move.unpriced,
