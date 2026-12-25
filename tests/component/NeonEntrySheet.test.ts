@@ -297,6 +297,19 @@ describe('NeonEntrySheet: compra desde Inversión', () => {
     expect(wrapper.find('[role="alert"]').exists()).toBe(false)
   })
 
+  it('«10 €» no son 10 títulos, pero el precio sí admite su euro', async () => {
+    const wrapper = await openSheet()
+    await fillPurchase(wrapper, 'eth')
+    await wrapper.get('[name="unitPrice"]').setValue('1.250,50 €')
+    await wrapper.get('[name="units"]').setValue('10 €')
+    await wrapper.get('form').trigger('submit')
+    expect(wrapper.get('[role="alert"]').text()).toBe('Indica los títulos.')
+
+    await wrapper.get('[name="units"]').setValue('2')
+    await wrapper.get('form').trigger('submit')
+    expect(transactions()).toMatchObject([{ units: 2, unitPrice: 1250.5 }])
+  })
+
   it('pide la cuenta de inversión y propone la del instrumento del símbolo', async () => {
     const wrapper = await openSheet()
     await fillPurchase(wrapper, 'eth')

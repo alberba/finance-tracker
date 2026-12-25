@@ -8,7 +8,7 @@ import type { UnitShortfall } from '../../domain/investment/unit-shortfall'
 import { currencyCodes } from '../../lib/currencies'
 import type { Month } from '../../lib/month'
 import { toUnitPriceDecimal } from '../../lib/money'
-import { parseDecimal, parseMoneyInput } from '../../lib/number'
+import { parseDecimal, parseMoneyInput, parseUnitPrice } from '../../lib/number'
 import type { OperationExchange } from '../../lib/operation'
 import type { InvestmentSide } from '../../scripts/types'
 import { monthFromISO, todayISO } from '../../scripts/utils'
@@ -206,7 +206,7 @@ function asInput(value: number): string {
 
 /** A typed unit price with its full decimal precision and no exponent notation. */
 function asPriceInput(text: string): string {
-  const value = parseDecimal(text)
+  const value = parseUnitPrice(text)
   return Number.isFinite(value) ? toUnitPriceDecimal(value) : ''
 }
 
@@ -287,7 +287,7 @@ function save(): boolean {
   if (!form.symbol.trim()) return refuse('symbol', 'Indica el símbolo.')
   if (!(parseDecimal(form.units) > 0)) return refuse('units', 'Indica los títulos.')
   // An opening may not know what its titles cost.
-  if (form.side !== 'opening' && !(parseDecimal(form.unitPrice) > 0))
+  if (form.side !== 'opening' && !(parseUnitPrice(form.unitPrice) > 0))
     return refuse('unitPrice', 'Indica el precio.')
   if (!add((found) => (shortfall.value = found))) return false
   if (form.side !== 'opening' || !waitingSale) return true

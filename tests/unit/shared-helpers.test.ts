@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { getInvestmentBuckets } from '../../src/domain/investment/buckets'
 import { formatMoney } from '../../src/lib/format'
-import { formatDecimalInput, parseDecimal, parseMoneyInput, round2 } from '../../src/lib/number'
+import {
+  formatDecimalInput,
+  parseDecimal,
+  parseMoneyInput,
+  parseUnitPrice,
+  round2,
+} from '../../src/lib/number'
 
 describe('shared helpers', () => {
   it('agrupa fondos y cripto usando el calculador recibido', () => {
@@ -35,8 +41,9 @@ describe('parseDecimal', () => {
     expect(parseDecimal('123.45')).toBe(123.45)
   })
 
-  it('reads a price pasted with its euro sign', () => {
-    expect(parseDecimal('1.250,50\u00a0€')).toBe(1250.5)
+  it('takes the euro sign in a unit price, not in a quantity or a rate', () => {
+    expect(parseUnitPrice('1.250,50\u00a0€')).toBe(1250.5)
+    expect(parseDecimal('10 €')).toBeNaN()
   })
 
   it('is NaN for empty or non-numeric text', () => {
