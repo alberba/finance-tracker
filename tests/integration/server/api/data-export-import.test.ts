@@ -896,7 +896,7 @@ describe('GET /api/data/export + POST /api/data/import', () => {
                 parts: {
                   holdings: { 'etf-copia': 2000, 'plan-copia': null },
                   other: 40,
-                  opened: true,
+                  before: { 'etf-copia': { units: 10, cost: 1000 } },
                 },
               },
             ],
@@ -912,7 +912,7 @@ describe('GET /api/data/export + POST /api/data/import', () => {
     expect(wealthSnapshots[0].balances[0].parts).toEqual({
       holdings: { [etf.id]: 2000, 'plan-copia': null },
       other: 40,
-      opened: true,
+      before: { [etf.id]: { units: 10, cost: 1000 } },
     })
   })
 

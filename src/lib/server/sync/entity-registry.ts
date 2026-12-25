@@ -279,17 +279,16 @@ interface EntityEntry<
 /** What a close held, with the instruments' ids in this database. */
 function partsFromBackup(value: unknown, refs: BackupRefs): CloseParts | null {
   const parts = Option.getOrNull(decodeCloseParts(value))
-  return (
-    parts && {
-      ...parts,
-      holdings: Object.fromEntries(
-        Object.entries(parts.holdings).map(([id, amount]) => [
-          refs.instruments.get(id) ?? id,
-          amount,
-        ]),
-      ),
-    }
-  )
+  if (!parts) return null
+  const withIdsHere = <T>(byInstrument: Readonly<Record<string, T>>): Record<string, T> =>
+    Object.fromEntries(
+      Object.entries(byInstrument).map(([id, held]) => [refs.instruments.get(id) ?? id, held]),
+    )
+  return {
+    ...parts,
+    holdings: withIdsHere(parts.holdings),
+    ...(parts.before ? { before: withIdsHere(parts.before) } : {}),
+  }
 }
 
 const asRow = (row: unknown): VersionedEntityRow => row as VersionedEntityRow
@@ -1869,7 +1868,7 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
             parts: {
               holdings: { 'contract-catalog-instrument': 1500.5 },
               other: 1000.25,
-              opened: true,
+              before: { 'contract-catalog-instrument': { units: 12.5, cost: 1400.25 } },
             },
           },
         ],
@@ -1888,7 +1887,7 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
             parts: {
               holdings: { 'contract-catalog-instrument': 1500.5 },
               other: 1000.25,
-              opened: true,
+              before: { 'contract-catalog-instrument': { units: 12.5, cost: 1400.25 } },
             },
           },
         ],
@@ -1905,7 +1904,7 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
           'contract-seed-investment': {
             holdings: { 'contract-catalog-instrument': 1500.5 },
             other: 1000.25,
-            opened: true,
+            before: { 'contract-catalog-instrument': { units: 12.5, cost: 1400.25 } },
           },
         },
       },

@@ -65,8 +65,11 @@ export interface CloseParts {
   readonly holdings: Readonly<Record<string, number | null>>
   /** The money with no instrument: missing when there was none, null when nobody knows how much. */
   readonly other?: number | null
-  /** It already said what the account began with: an opening missing then was in `other`. */
-  readonly opened?: true
+  /**
+   * The units held before the month closed and what they cost, by instrument id: the ones
+   * written down later were in `other`.
+   */
+  readonly before?: Readonly<Record<string, { readonly units: number; readonly cost: number }>>
 }
 
 /** A change to one account's balance, as the commands carry it (`balanceChanges`). */

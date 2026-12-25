@@ -9,7 +9,6 @@
 
 import { round8 } from '../../lib/number'
 import type { CloseParts } from '../../lib/wealth-snapshots'
-import { ACCOUNT_START } from './account-ledger'
 
 /** An investment movement as the account's money sees it. */
 export interface AccountMove {
@@ -25,6 +24,8 @@ export interface AccountMove {
   cost: number
   /** What the account's value moved by; for what it began with, its part of the opening balance. */
   amount: number
+  /** What the units came to at the price they were written down with; 0 for a sale. */
+  written: number
 }
 
 export interface UnquotedInput {
@@ -61,18 +62,58 @@ export function afterTrade(held: HeldCost, units: number, cost: number): HeldCos
   return { units: left, cost: held.units < 0 ? (cost * left) / units : held.cost + cost }
 }
 
-/**
- * Cost of the units still held once every move up to `at` has happened.
- * `moves` come in the order they happened.
- */
-export function costOfHeld(moves: readonly AccountMove[], at: number): Map<string, number> {
+/** What is still held of each instrument once every move up to `at` has happened, in order. */
+function heldUpTo(
+  moves: readonly AccountMove[],
+  at: number,
+  costOf: (move: AccountMove) => number,
+): Map<string, HeldCost> {
   const held = new Map<string, HeldCost>()
-  for (const { instrumentId, at: moment, units, cost } of moves) {
-    if (instrumentId === null || moment > at) continue
-    held.set(instrumentId, afterTrade(held.get(instrumentId) ?? { units: 0, cost: 0 }, units, cost))
+  for (const move of moves) {
+    if (move.instrumentId === null || move.at > at) continue
+    const before = held.get(move.instrumentId) ?? { units: 0, cost: 0 }
+    held.set(move.instrumentId, afterTrade(before, move.units, costOf(move)))
   }
+  return new Map([...held].filter(([, { units }]) => round8(units) > 0))
+}
+
+/** Cost of the units still held once every move up to `at` has happened. */
+export function costOfHeld(moves: readonly AccountMove[], at: number): Map<string, number> {
+  return new Map([...heldUpTo(moves, at, (move) => move.cost)].map(([id, { cost }]) => [id, cost]))
+}
+
+/**
+ * The units held at `at` and what they came to as written down, which neither today's
+ * exchange rate nor the opening balance changes.
+ */
+export function heldAsWritten(moves: readonly AccountMove[], at: number): Map<string, HeldCost> {
   return new Map(
-    [...held].filter(([, { units }]) => round8(units) > 0).map(([id, { cost }]) => [id, cost]),
+    [...heldUpTo(moves, at, (move) => move.written)].map(([id, { units, cost }]) => [
+      id,
+      { units: round8(units), cost: round8(cost) },
+    ]),
+  )
+}
+
+/** How much more they have to cost: less is a split put up to date with a rounded price. */
+const NEW_UNITS_COST = 1.01
+
+/**
+ * What the units held before the close and written down after it cost, by instrument. There
+ * are more of them and they cost more: a split only changes the units, and a price put right,
+ * the cost.
+ */
+function writtenLater(
+  before: NonNullable<CloseParts['before']>,
+  now: ReadonlyMap<string, HeldCost>,
+): Map<string, number> {
+  return new Map(
+    [...now].flatMap(([id, { units, cost }]) => {
+      const then = before[id] ?? { units: 0, cost: 0 }
+      return units > then.units && cost > then.cost * NEW_UNITS_COST
+        ? [[id, cost - then.cost] as const]
+        : []
+    }),
   )
 }
 
@@ -150,7 +191,12 @@ function renamedParts(
   const unnamed = [...heldAtClose.keys()].filter((id) => !(id in parts.holdings))
   if (gone.length !== 1 || unnamed.length !== 1) return parts
   const { [gone[0]]: value, ...holdings } = parts.holdings
-  return { ...parts, holdings: { ...holdings, [unnamed[0]]: value } }
+  const { [gone[0]]: units, ...before } = parts.before ?? {}
+  return {
+    ...parts,
+    holdings: { ...holdings, [unnamed[0]]: value },
+    ...(units ? { before: { ...before, [unnamed[0]]: units } } : {}),
+  }
 }
 
 export function unquotedValues({
@@ -197,22 +243,20 @@ export function unquotedValues({
     const hadOther = other !== undefined || !Object.keys(parts.holdings).length
     return hadOther ? Math.max(0, (other ?? 0) + difference) : 0
   }
-  // An opening written down after the close was in its money with no instrument: only what was
-  // put in without one stays there, and the rest is what the account began with.
-  const started = new Map(
-    [...costOfHeld(moves, ACCOUNT_START)].filter(([id]) => heldAtClose.has(id)),
+  // What the account held before the close and was written down after it was in its money with
+  // no instrument: only what was put in without one stays there.
+  const late = new Map(
+    parts?.before && typeof other === 'number'
+      ? [...writtenLater(parts.before, heldAsWritten(moves, close.at - 1))].filter(([id]) =>
+          heldAtClose.has(id),
+        )
+      : [],
   )
-  const startCost = sum(started.values())
+  const lateCost = sum(late.values())
   const otherValue = otherAtClose()
-  const openedLater =
-    parts && !parts.opened && typeof other === 'number' && started.size
-      ? Math.max(0, otherValue - uninstrumentedCost)
-      : 0
-  const openedValue = (id: string) => {
-    const cost = started.get(id)
-    if (cost === undefined) return 0
-    return openedLater * (startCost > 0 ? cost / startCost : 1 / started.size)
-  }
+  const lateValue = late.size ? Math.max(0, otherValue - uninstrumentedCost) : 0
+  const lateValueOf = (id: string) =>
+    late.has(id) ? (lateValue * (late.get(id) ?? 0)) / lateCost : 0
   const valueOf = (instrumentId: string | null, value: number) =>
     Math.max(0, value + flows(instrumentId, (at) => at > close.at))
 
@@ -222,13 +266,13 @@ export function unquotedValues({
         id,
         later(id)
           ? (costs.get(id) ?? 0)
-          : valueOf(id, (partOf(id) ?? left * shareOf(id)) + openedValue(id)),
+          : valueOf(id, (partOf(id) ?? left * shareOf(id)) + lateValueOf(id)),
       ]),
     ),
     other: valueOf(
       null,
       otherValue -
-        openedLater +
+        lateValue +
         soldUnwritten(moves, close.at, (id) => !unquoted.includes(id) || later(id)),
     ),
   }

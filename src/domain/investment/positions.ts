@@ -25,6 +25,7 @@ import type { AccountToday, InvestmentToday } from './investment-today'
 import {
   afterTrade,
   costOfHeld,
+  heldAsWritten,
   soldUnwritten,
   sum,
   unquotedValues,
@@ -176,6 +177,7 @@ function accountMove(
     units: tx.side === 'sell' ? -units : units,
     cost: tx.side === 'opening' ? openingCost() : tx.side === 'sell' ? 0 : Number(tx.amount) || 0,
     amount,
+    written: tx.side === 'sell' ? 0 : units * Number(tx.unitPrice || 0) * exchangeRateOf(tx),
   }
 }
 
@@ -224,6 +226,7 @@ function accountRecords(
   const moves = counted.map((move) => accountMove(instruments, baseCurrency, move, fxRates))
   const atStart = (move: AccountMove) => move.at === ACCOUNT_START && move.instrumentId !== null
   const startCosts = costOfHeld(moves, ACCOUNT_START)
+  const startWritten = heldAsWritten(moves, ACCOUNT_START)
   const startCost = sum(startCosts.values())
   // Of the opening balance; a balance of 0 leaves them with their own cost.
   const shareOf = (cost: number) =>
@@ -267,6 +270,7 @@ function accountRecords(
         ),
         cost,
         amount: invested,
+        written: startWritten.get(instrumentId)?.cost ?? 0,
       })),
       ...moves.filter((move) => !atStart(move)),
     ],
@@ -750,15 +754,13 @@ export function buildCloseProposals(
   const unconfirmed = ({ priced, instrumentId }: AccountPosition): boolean =>
     !priced || Boolean(unitPrices[instrumentId]?.doubtful) || splits?.[instrumentId] === null
 
-  /** Whether an opening, or an earlier year's titles, says what it began with. */
-  const beganWithPositions = (accountId: string): boolean => {
+  const heldBefore = (accountId: string): Record<string, HeldCost> => {
     const ledger = ledgers.get(accountId)
-    return (
-      ledger !== undefined &&
-      accountRecords(accountId, ledger, at, context).moves.some(
-        (move) => move.at === ACCOUNT_START && move.instrumentId !== null,
-      )
-    )
+    return ledger
+      ? Object.fromEntries(
+          heldAsWritten(accountRecords(accountId, ledger, at, context).moves, at - 1),
+        )
+      : {}
   }
 
   function reasonsOf(accountId: string, positions: readonly AccountPosition[]): CloseReason[] {
@@ -842,7 +844,7 @@ export function buildCloseProposals(
         ...(account.other.value > 0
           ? { other: status === 'unpriced' ? null : account.other.value }
           : {}),
-        ...(beganWithPositions(accountId) ? { opened: true } : {}),
+        before: heldBefore(accountId),
       },
       instrumentIds: positions.map((position) => position.instrumentId),
       reasons: status === 'partial' || status === 'unpriced' ? reasonsOf(accountId, positions) : [],
