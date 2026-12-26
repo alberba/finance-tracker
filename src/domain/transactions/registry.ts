@@ -8,17 +8,25 @@ import { latestFirst, oldestFirst } from './order'
 
 type Dated = Pick<Transaction, 'date' | 'month'>
 
+/** The digit at that position; NaN when there is none. */
+function digitAt(text: string, index: number): number {
+  const digit = text.charCodeAt(index) - 48
+  return digit >= 0 && digit <= 9 ? digit : NaN
+}
+
 /**
  * The year whose month the movement counts in. A movement can count in a
  * neighbouring month (a payslip on the 28th counts next month), so a month
  * more than half a year away from the date's month belongs to the year next
- * to it.
+ * to it. Read by position, not with a regular expression: it runs for every movement
+ * in every period.
  */
 export function accountingYear(tx: Dated): number | null {
-  const match = String(tx.date).match(/^(\d{4})-(\d{2})/)
-  if (!match) return null
-  const year = Number(match[1])
-  const dateMonth = Number(match[2])
+  const date = String(tx.date)
+  const year =
+    digitAt(date, 0) * 1000 + digitAt(date, 1) * 100 + digitAt(date, 2) * 10 + digitAt(date, 3)
+  const dateMonth = digitAt(date, 5) * 10 + digitAt(date, 6)
+  if (date[4] !== '-' || Number.isNaN(year + dateMonth)) return null
   const shift = Number(tx.month) - dateMonth
   if (shift < -6) return year + 1
   if (shift > 6) return year - 1
