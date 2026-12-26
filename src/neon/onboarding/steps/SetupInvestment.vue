@@ -63,7 +63,9 @@ const CHOICES: ReadonlyArray<{ value: Choice; label: string }> = [
 
     <template v-else-if="choice === 'manual'">
       <SetupEntityList kind="investment" />
-      <p class="text-muted text-note max-w-[640px]">Con el símbolo, la app busca la cotización.</p>
+      <p class="text-muted text-note max-w-[640px]">
+        Para seguir la cotización, añade después tus títulos.
+      </p>
     </template>
 
     <ul

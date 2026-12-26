@@ -263,4 +263,37 @@ test.describe('Puesta en marcha (sync)', () => {
       await source.close()
     }
   })
+
+  test('el símbolo dado en la puesta en marcha ya está en la apertura que falta', async ({
+    page,
+    context,
+  }) => {
+    await page.clock.setFixedTime(new Date('2026-12-26T12:00:00Z'))
+    await initialize(context.request)
+    const tracker = await openSetup(page)
+    await setup(page).getByRole('button', { name: 'Empezar de cero' }).click()
+    await next(page)
+    await setup(page).getByLabel('Nombre').fill('Cuenta nómina')
+    await setup(page).getByRole('button', { name: 'Añadir cuenta' }).click()
+    await next(page)
+    await next(page, 'Saltar')
+    await setup(page).getByRole('button', { name: 'Sí, lo llevo a mano' }).click()
+    await expect(
+      setup(page).getByText('Para seguir la cotización, añade después tus títulos.'),
+    ).toBeVisible()
+    await setup(page).getByLabel('Nombre').fill('Fondo indexado')
+    await setup(page).getByLabel('Valor actual').fill('3000')
+    await setup(page).getByLabel('Símbolo (opcional)').fill('VWCE')
+    await setup(page).getByRole('button', { name: 'Añadir activo' }).click()
+    await next(page)
+    await next(page)
+    await next(page, 'Entendido')
+    await page.getByRole('button', { name: 'Saltar el recorrido' }).click()
+
+    await tracker.openWealth()
+    const wealth = page.locator('#wealth')
+    await wealth.getByRole('button', { name: 'Cerrar diciembre' }).first().click()
+    await wealth.getByRole('button', { name: 'Faltan títulos anteriores a 2026' }).click()
+    await expect(page.getByRole('dialog', { name: 'Apertura de VWCE' })).toBeVisible()
+  })
 })
