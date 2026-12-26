@@ -100,10 +100,11 @@ export interface NeonDashboardViewModel {
   /** What the picker says for the range in use: «último año», «desde mayo». */
   rangeLabel: string
   selectedRange: ChartRange
-  /** When the resting figures are from: «hoy», or «a 31 dic 2024» in another year. */
+  /** When the resting figures are from: «hoy», «a 31 dic 2024» in a past year, «según lo apuntado» in a coming one. */
   asOf: string
   rangeBounds: { firstYear: number; endYear: number; endMonth: Month }
   month: {
+    /** «Marzo», or «Diciembre 2024» in another year. */
     name: string
     status: string
     /** «Te quedan», or «Te quedaron» once the month is closed. */
@@ -299,7 +300,6 @@ export function buildNeonDashboardViewModel({
   const money = (value: number) => formatMoneyIn(value, currency)
   const signed = (value: number) => formatSignedMoneyIn(value, currency)
   const period = shownPeriod(state.year, today)
-  const monthName = formatMonthName(period.month)
   const totals = monthTotals(state.transactions, period.year, period.month)
   const left = totals.net
   const pendingCount = pending.length
@@ -346,7 +346,7 @@ export function buildNeonDashboardViewModel({
     asOf: formatAsOf(toSnapshotDate(period.year, period.month), today),
     rangeBounds,
     month: {
-      name: monthName,
+      name: monthNameAt(period, period.phase !== 'open'),
       status: monthStatus(period),
       leftLabel: period.phase === 'closed' ? 'Te quedaron' : 'Te quedan',
       left: { text: money(left), tone: left < 0 ? 'loss' : 'neutral' },

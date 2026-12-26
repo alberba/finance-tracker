@@ -13,6 +13,7 @@ import {
   categoryDetail,
   monthCategories,
   monthHero,
+  monthPhrase,
   monthPosition,
   spendChart,
   unbudgetedCategories,
@@ -57,6 +58,8 @@ export function useMonthCover() {
   const hero = computed(() => monthHero(categories.value, position.value))
   const chart = computed(() => spendChart(financialStateStore.state.transactions, position.value))
   const monthName = computed(() => formatMonthName(position.value.month).toLowerCase())
+
+  const inMonth = computed(() => monthPhrase(position.value, today.value))
 
   // In a past or future year there is nothing to do.
   const entries = computed<Entry[]>(() => {
@@ -155,6 +158,7 @@ export function useMonthCover() {
     hero,
     chart,
     monthName,
+    inMonth,
     entries,
     copyLabel,
     copyLabelFor,
