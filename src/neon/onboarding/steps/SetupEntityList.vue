@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, useTemplateRef } from 'vue'
+import { computed, inject, nextTick, onBeforeUnmount, ref, useTemplateRef } from 'vue'
 
 import { useMediaQuery } from '../../../composables/useMediaQuery'
 import { useMoneyFormatter } from '../../../composables/useMoneyFormatter'
@@ -10,11 +10,13 @@ import type { AccountKind } from '../../../scripts/types'
 import { useFinancialStateStore } from '../../../stores/financial-state'
 import { useSettingsStore } from '../../../stores/settings'
 import { useEntityActions } from '../../sections/settings/entity-actions'
+import { useFormDraft } from '../../sections/settings/form-draft'
 import NeonFieldError from '../../ui/NeonFieldError.vue'
 import NeonFigure from '../../ui/NeonFigure.vue'
 import NeonSwitch from '../../ui/NeonSwitch.vue'
 import { useFieldError } from '../../ui/field-error'
 import { FRAME_QUERY } from '../../ui/sheet-drag'
+import { SETUP_HOLD } from '../setup-steps'
 
 // The accounts, or the investments, created in the wizard: one row each, and
 // a form to add another. An account also says whether it is liquidity, and an
@@ -35,9 +37,22 @@ const name = ref('')
 const balance = ref('')
 const symbol = ref('')
 const liquid = ref(true)
+// What was typed and not added comes back with the step.
+const draft = useFormDraft(() => ({
+  name: name.value,
+  balance: balance.value,
+  symbol: symbol.value,
+  liquid: liquid.value,
+}))
+const left = draft.open(`setup-${props.kind}`, { name: '', balance: '', symbol: '', liquid: true })
+name.value = left.name
+balance.value = left.balance
+symbol.value = left.symbol
+liquid.value = left.liquid
 const fieldError = useFieldError({ name, balance })
+const typed = () => [name, balance, symbol].some(({ value }) => value.trim())
 // On a phone the form stays folded behind «Añadir» until it is needed.
-const formOpen = ref(rows.value.length === 0)
+const formOpen = ref(rows.value.length === 0 || typed())
 const showForm = computed(() => desktopFrame.value || formOpen.value)
 
 const nameField = useTemplateRef<HTMLInputElement>('nameField')
@@ -50,6 +65,19 @@ async function openForm(): Promise<void> {
 }
 
 const saving = ref(false)
+
+// «Siguiente» does not leave behind what is typed and not added.
+const hold = inject(SETUP_HOLD, null)
+if (hold) {
+  hold.value = () => {
+    if (saving.value) return true
+    if (!typed()) return false
+    const add = isAccounts ? 'Añádela o bórrala' : 'Añádelo o bórralo'
+    fieldError.refuse('name', `${add} antes de seguir.`)
+    return true
+  }
+  onBeforeUnmount(() => (hold.value = null))
+}
 
 async function submit(): Promise<void> {
   if (saving.value) return

@@ -264,6 +264,36 @@ test.describe('Puesta en marcha (sync)', () => {
     }
   })
 
+  test('una segunda cuenta escrita sin añadir no se descarta al seguir ni al ir atrás', async ({
+    page,
+    context,
+  }) => {
+    await initialize(context.request)
+    await openSetup(page)
+    await setup(page).getByRole('button', { name: 'Empezar de cero' }).click()
+    await next(page)
+    const name = setup(page).getByLabel('Nombre')
+    await name.fill('Cuenta nómina')
+    await setup(page).getByRole('button', { name: 'Añadir cuenta' }).click()
+    await expect(name).toHaveValue('')
+    await name.fill('Ahorro')
+    await setup(page).getByLabel('Saldo actual').fill('4000')
+
+    await next(page)
+    await expect(title(page)).toHaveText('Tus cuentas')
+    await expect(name).toBeFocused()
+    await expect(name).toHaveAccessibleDescription('Añádela o bórrala antes de seguir.')
+
+    await setup(page).getByRole('button', { name: 'Atrás' }).last().click()
+    await expect(title(page)).toHaveText('Moneda y tema')
+    await next(page)
+    await expect(name).toHaveValue('Ahorro')
+    await setup(page).getByRole('button', { name: 'Añadir cuenta' }).click()
+    await expect(setup(page).getByRole('list', { name: 'Cuentas creadas' })).toContainText('Ahorro')
+    await next(page)
+    await expect(title(page)).toHaveText('Ingresos y gastos fijos')
+  })
+
   test('el símbolo dado en la puesta en marcha ya está en la apertura que falta', async ({
     page,
     context,

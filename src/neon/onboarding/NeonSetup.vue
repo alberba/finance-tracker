@@ -1,12 +1,12 @@
 <script setup lang="ts">
-import { computed, nextTick, useTemplateRef, watch } from 'vue'
+import { computed, nextTick, provide, shallowRef, useTemplateRef, watch } from 'vue'
 
 import { useFinanceReady } from '../../composables/useFinanceReady'
 import { SETUP_LAST_STEP, useSetup, useSetupAutoOpen } from '../../composables/useSetup'
 import { useFinancialStateStore } from '../../stores/financial-state'
 import { useUiStore } from '../../stores/ui'
 import NeonButton from '../ui/NeonButton.vue'
-import { SETUP_STEPS } from './setup-steps'
+import { SETUP_HOLD, SETUP_STEPS } from './setup-steps'
 import NeonScrollArea from '../ui/NeonScrollArea.vue'
 
 // The setup wizard (#452): a full-screen dialog with one screen per step. On
@@ -55,7 +55,11 @@ const note = computed(() => {
   return accounts.value === 1 ? '1 cuenta' : `${accounts.value} cuentas`
 })
 
+const hold = shallowRef<(() => boolean) | null>(null)
+provide(SETUP_HOLD, hold)
+
 function next(): void {
+  if (hold.value?.()) return
   if (setup.step.value === SETUP_LAST_STEP) setup.finish()
   else void setup.go(setup.step.value + 1)
 }

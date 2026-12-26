@@ -1,4 +1,4 @@
-import type { Component } from 'vue'
+import type { Component, InjectionKey, ShallowRef } from 'vue'
 
 import SetupAccounts from './steps/SetupAccounts.vue'
 import SetupCategories from './steps/SetupCategories.vue'
@@ -7,6 +7,9 @@ import SetupInvestment from './steps/SetupInvestment.vue'
 import SetupPreferences from './steps/SetupPreferences.vue'
 import SetupRecurring from './steps/SetupRecurring.vue'
 import SetupStart from './steps/SetupStart.vue'
+
+/** What the step on screen asks before «Siguiente»: true when it holds the user there, saying why. */
+export const SETUP_HOLD: InjectionKey<ShallowRef<(() => boolean) | null>> = Symbol('setup-hold')
 
 /** One screen of the setup wizard, in order: the index is the stored step. */
 export interface SetupStep {
