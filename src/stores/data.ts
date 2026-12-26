@@ -6,9 +6,15 @@ import { ref } from 'vue'
 
 import { buildTransactionsCsv } from '../domain/data/view-model'
 import { useToast } from '../composables/useToast'
-import { decodeBackup, fetchBackup, restoreBackup } from '../lib/client/data-backup'
+import {
+  decodeBackup,
+  fetchBackup,
+  identityHeaders,
+  restoreBackup,
+  wasWiped,
+} from '../lib/client/data-backup'
 import { downloadBlob } from '../lib/client/download'
-import { readJson, sendRequest, type ClientHttp } from '../lib/client/http'
+import { readJson, sendWithinSilence, type ClientHttp } from '../lib/client/http'
 import { runClientHttp } from '../lib/client/runtime'
 import { isDemoMode } from '../scripts/demo-mode'
 import { todayISO } from '../scripts/utils'
@@ -20,21 +26,32 @@ const STARTED_FRESH_KEY = 'finance-started-fresh'
 /**
  * Deletes everything the user has on the server, unless it changed after
  * `revision`: the backup just downloaded would not have that change.
+ * `unknown`: the request was sent and nothing tells whether it deleted anything.
  */
 const wipeServerData = (
   revision: number,
-): Effect.Effect<{ ok: true } | { ok: false; stale: boolean; error: string }, never, ClientHttp> =>
+  userId: string | null,
+): Effect.Effect<
+  { ok: true } | { ok: false; stale: boolean; error: string } | { ok: false; unknown: true },
+  never,
+  ClientHttp
+> =>
   Effect.gen(function* () {
-    const response = yield* sendRequest('/api/state/reset', {
+    const headers = identityHeaders(userId)
+    const response = yield* sendWithinSilence('/api/state/reset', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { ...headers, 'Content-Type': 'application/json' },
       body: JSON.stringify({ revision }),
     }).pipe(Effect.orElseSucceed(() => null))
-    if (!response) return { ok: false, stale: false, error: 'Se perdió la conexión.' }
-    if (response.ok) return { ok: true }
-    const body = (yield* readJson(response).pipe(Effect.orElseSucceed(() => null))) as {
+    if (response?.ok) return { ok: true }
+    const body = (response &&
+      (yield* readJson(response).pipe(Effect.orElseSucceed(() => null)))) as {
       error?: string
     } | null
+    // A proxy answers without an error of ours, and the app may still be deleting.
+    if (!response || (response.status >= 500 && !body?.error)) {
+      return (yield* wasWiped(revision, headers)) ? { ok: true } : { ok: false, unknown: true }
+    }
     return {
       ok: false,
       stale: response.status === 409,
@@ -67,7 +84,7 @@ export const useDataStore = defineStore('data', () => {
   /** Resolves to whether the file was produced; the toast already says why not. */
   async function exportJson(): Promise<boolean> {
     if (backsUpServerData) {
-      const result = await runClientHttp(fetchBackup())
+      const result = await runClientHttp(fetchBackup(useSyncStore().userId))
       if (!result.ok) {
         showToast(`No se pudo exportar: ${result.error}`)
         return false
@@ -209,8 +226,8 @@ export const useDataStore = defineStore('data', () => {
    */
   async function downloadFreshBackup(): Promise<number | null> {
     if (!canStartFresh || !(await sendEverything())) return null
-    const { revision } = useSyncStore()
-    const backup = await runClientHttp(fetchBackup())
+    const { revision, userId } = useSyncStore()
+    const backup = await runClientHttp(fetchBackup(userId))
     if (!backup.ok) {
       showToast('No se pudo descargar la copia.')
       return null
@@ -219,11 +236,17 @@ export const useDataStore = defineStore('data', () => {
     return revision
   }
 
-  /** Second step: deletes everything, unless something changed since that backup (`stale`). */
-  async function startFresh(backupRevision: number): Promise<'deleted' | 'stale' | 'failed'> {
+  /**
+   * Second step: deletes everything, unless something changed since that backup (`stale`). After
+   * an `unknown` it is safe to ask again with the same revision: the server deletes once.
+   */
+  async function startFresh(
+    backupRevision: number,
+  ): Promise<'deleted' | 'stale' | 'failed' | 'unknown'> {
     if (!canStartFresh || !(await sendEverything())) return 'failed'
-    const result = await runClientHttp(wipeServerData(backupRevision))
+    const result = await runClientHttp(wipeServerData(backupRevision, useSyncStore().userId))
     if (!result.ok) {
+      if ('unknown' in result) return 'unknown'
       if (result.stale) return 'stale'
       showToast(`No se pudo empezar de cero. ${result.error}`)
       return 'failed'

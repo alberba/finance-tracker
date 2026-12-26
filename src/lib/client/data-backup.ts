@@ -14,8 +14,14 @@
 import { Effect } from 'effect'
 
 import { DATA_EXPORT_FORMAT } from '../data-export-format'
-import { readJson, sendRequest, sendWithinSilence, type ClientHttp } from './http'
+import { readJson, sendWithinSilence, type ClientHttp } from './http'
 import { newId } from './ids'
+
+const NO_ANSWER = 'El servidor no responde.'
+
+/** With them the server refuses the request if another account signed in meanwhile. */
+export const identityHeaders = (userId: string | null): Record<string, string> =>
+  userId ? { 'X-Finance-User-Id': userId } : {}
 
 export type BackupResult<T> = { ok: true; value: T } | { ok: false; error: string }
 
@@ -25,25 +31,21 @@ export type BackupResult<T> = { ok: true; value: T } | { ok: false; error: strin
  */
 export type RestoreResult = BackupResult<{ skipped: number | null }> | { ok: false; unknown: true }
 
-export const fetchBackup = (): Effect.Effect<BackupResult<string>, never, ClientHttp> =>
+export const fetchBackup = (
+  userId: string | null = null,
+): Effect.Effect<BackupResult<string>, never, ClientHttp> =>
   Effect.gen(function* () {
-    const attempt = yield* sendRequest('/api/data/export').pipe(
-      Effect.match({
-        onSuccess: (response) => ({ ok: true as const, response }),
-        onFailure: (cause) => ({
-          ok: false as const,
-          error: cause.cause instanceof Error ? cause.cause.message : 'Error de red',
-        }),
-      }),
-    )
-    if (!attempt.ok) return attempt
-    const response = attempt.response
-    if (!response.ok) {
-      return { ok: false, error: `El servidor respondió ${response.status}` }
-    }
+    const response = yield* sendWithinSilence('/api/data/export', {
+      headers: identityHeaders(userId),
+    }).pipe(Effect.orElseSucceed(() => null))
+    if (!response) return { ok: false, error: NO_ANSWER }
     const body = (yield* readJson(response).pipe(Effect.orElseSucceed(() => null))) as {
       format?: unknown
+      error?: string
     } | null
+    if (!response.ok) {
+      return { ok: false, error: body?.error ?? `El servidor respondió ${response.status}` }
+    }
     if (body?.format !== DATA_EXPORT_FORMAT) {
       return { ok: false, error: 'La copia recibida no es válida.' }
     }
@@ -69,6 +71,12 @@ export function decodeBackup(content: ArrayBuffer): string | null {
   }
 }
 
+interface PublishedChange {
+  entityType: string
+  changeType: string
+  payload?: string | null
+}
+
 /** The server's changes after `since`; null when the app did not answer. */
 const readChanges = (since: number, headers: Record<string, string>) =>
   sendWithinSilence(`/api/changes?since=${since}`, { headers }).pipe(
@@ -78,7 +86,7 @@ const readChanges = (since: number, headers: Record<string, string>) =>
           status: response.status,
           body: body as {
             revision?: number
-            changes?: Array<{ entityType: string; payload?: string | null }>
+            changes?: PublishedChange[]
             error?: string
           } | null,
         })),
@@ -88,29 +96,46 @@ const readChanges = (since: number, headers: Record<string, string>) =>
   )
 
 /**
- * Whether the server published this restore after `since`. «No» proves nothing: the copy may still
- * be on its way. A lost network often takes the first questions too, so it asks three times.
+ * Whether the changes the server published after `since` have what a request without an answer
+ * asked for. «No» proves nothing: it may still be on its way. A lost network often takes the first
+ * questions too, so it asks three times.
  */
-const wasRestored = (restoreId: string, since: number, headers: Record<string, string>) =>
+const wasPublished = (
+  isPublished: (changes: PublishedChange[]) => boolean,
+  since: number,
+  headers: Record<string, string>,
+) =>
   Effect.gen(function* () {
     for (let attempt = 1; ; attempt += 1) {
       const changes = (yield* readChanges(since, headers))?.body?.changes
-      if (changes || attempt === 3) {
-        const published = JSON.stringify(restoreId)
-        return Boolean(
-          changes?.some(
-            ({ entityType, payload }) => entityType === 'reset' && payload === published,
-          ),
-        )
-      }
+      if (changes) return isPublished(changes)
+      if (attempt === 3) return false
       yield* Effect.sleep(3000)
     }
   })
 
+const wasRestored = (restoreId: string, since: number, headers: Record<string, string>) => {
+  const published = JSON.stringify(restoreId)
+  return wasPublished(
+    (changes) =>
+      changes.some(({ entityType, payload }) => entityType === 'reset' && payload === published),
+    since,
+    headers,
+  )
+}
+
+/** Whether everything was deleted after `since`, with no copy restored on top. */
+export const wasWiped = (since: number, headers: Record<string, string>) =>
+  wasPublished(
+    (changes) =>
+      changes.findLast(({ entityType }) => entityType === 'reset')?.changeType === 'remove',
+    since,
+    headers,
+  )
+
 /**
  * Sends the copy once. The revision read before it is what tells later, if the answer is lost,
  * whether it was restored; a server that does not even answer that is not sent the copy.
- * With `userId`, the server refuses it if another account signed in meanwhile.
  */
 export const restoreBackup = (
   content: string,
@@ -135,13 +160,13 @@ export const restoreBackup = (
       }
     }
 
-    const headers: Record<string, string> = userId ? { 'X-Finance-User-Id': userId } : {}
+    const headers = identityHeaders(userId)
     const restoreId = newId()
     // Past any revision: only the current one comes back, without the changes.
     const before = yield* readChanges(Number.MAX_SAFE_INTEGER, headers)
     const revision = before?.body?.revision
     if (revision === undefined) {
-      return { ok: false, error: before?.body?.error ?? 'El servidor no responde.' }
+      return { ok: false, error: before?.body?.error ?? NO_ANSWER }
     }
 
     const response = yield* sendWithinSilence('/api/data/import?mode=replace', {
