@@ -141,13 +141,31 @@ test.describe('en la primera visita, cuando no se descarga el código de la app'
     expect(loads).toBe(2)
 
     // Still down: it says so at once and leaves the next try to the person.
+    const failedAgain = page.waitForEvent('requestfailed', (request) =>
+      APP_SCRIPT.test(request.url()),
+    )
     await failure.getByRole('button', { name: 'Reintentar' }).click()
-    await expect.poll(() => loads).toBe(3)
+    await failedAgain
     await expect(failure).toBeVisible()
+    expect(loads).toBe(3)
 
     await page.unroute(APP_SCRIPT)
     await failure.getByRole('button', { name: 'Reintentar' }).click()
     await expect(tracker.dashboardSection).toBeVisible()
     expect(loads).toBe(4)
+  })
+})
+
+// `base`: here the form fails to hydrate on purpose.
+base.describe('en el acceso', () => {
+  base.use({ serviceWorkers: 'block' })
+
+  base('un formulario que no se descarga lo dice en su lugar', async ({ page, tracker }) => {
+    await page.route(/\/_astro\/NeonAccessForm\./, (route) => route.abort('connectionreset'))
+
+    await page.goto('/login')
+    await expect(tracker.loadError(APP_NOT_OPENED)).toBeVisible()
+    // Without its code, sending the form would put the password in the address.
+    await expect(page.getByLabel('Contraseña', { exact: true })).toHaveCount(0)
   })
 })
