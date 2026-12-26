@@ -106,6 +106,7 @@ export function mobileAccountGroups(
 }
 
 export interface MonthEntry {
+  year: number
   month: Month
   /** «Octubre». */
   label: string
@@ -115,19 +116,16 @@ export interface MonthEntry {
   aria: string
 }
 
-/** «Cada mes»: every month of the year so far, the latest first. */
-export function monthHistory(view: WealthViewModel): MonthEntry[] {
-  return monthTable(view)
-    .months.map(({ month, closed }) => {
-      const label = formatMonthName(month)
-      const net = formatMoney(monthTotals(view, month).net, view.currency)
-      return {
-        month,
-        label,
-        net,
-        closed,
-        aria: `${label}, ${closed ? 'cerrado' : 'sin cerrar'}: ${net}`,
-      }
+/** «Cada mes»: every month of the year so far, the latest first, with `lastYear`'s December. */
+export function monthHistory(
+  view: WealthViewModel,
+  lastYear: WealthViewModel | null = null,
+): MonthEntry[] {
+  return monthTable(view, lastYear)
+    .months.map(({ year, month, name, closed, aria }) => {
+      const source = lastYear?.year === year ? lastYear : view
+      const net = formatMoney(monthTotals(source, month).net, view.currency)
+      return { year, month, label: name, net, closed, aria: `${aria}: ${net}` }
     })
     .reverse()
 }

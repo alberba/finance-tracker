@@ -71,7 +71,7 @@ it('un cierre en duda se vuelve a pedir en la siguiente ronda sin bloquear mient
   const wrapper = mount(
     defineComponent({
       setup() {
-        close = useCloseProposals({ month: ref<Month>(3), closed: ref(false) })
+        close = useCloseProposals({ year: ref(2026), month: ref<Month>(3), closed: ref(false) })
         return () => null
       },
     }),

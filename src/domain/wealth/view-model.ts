@@ -54,6 +54,7 @@ export interface WealthHistoryRow {
 }
 
 export interface WealthViewModel {
+  year: number
   /** The base currency every value is in. */
   currency: string
   groups: SnapshotGroupViewModel[]
@@ -95,7 +96,8 @@ export function formatSnapshotInput(value: number | null): string {
   return value === null ? '' : String(value).replace('.', ',')
 }
 
-function visibleMonthLimit(year: number, now: Date): Month {
+/** The last month of a year reached so far. */
+export function visibleMonthLimit(year: number, now: Date): Month {
   return year === now.getFullYear() ? monthFromDate(now) : 12
 }
 
@@ -176,6 +178,7 @@ export function buildWealthViewModel(
   rows.push({ key: 'total', kind: 'total', label: 'Total', values: total.map(round2) })
 
   return {
+    year,
     currency: baseCurrencyOf(state),
     groups,
     months,

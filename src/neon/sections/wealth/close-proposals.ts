@@ -34,13 +34,23 @@ export interface CloseEntry extends CloseProposal {
  * they leave something in doubt. Nothing for a closed month, nor for one still to
  * come.
  */
-export function useCloseProposals({ month, closed }: { month: Ref<Month>; closed: Ref<boolean> }): {
+export function useCloseProposals({
+  year,
+  month,
+  closed,
+}: {
+  year: Ref<number>
+  month: Ref<Month>
+  closed: Ref<boolean>
+}): {
   entries: Ref<CloseEntry[]>
   /** The values to start the fields with, by account id. */
   proposals: Ref<ReadonlyMap<string, number>>
   loading: Ref<boolean>
 } {
-  const { state } = storeToRefs(useFinancialStateStore())
+  const financialStateStore = useFinancialStateStore()
+  // The month is read with its own year, which may not be the active one.
+  const state = computed(() => ({ ...financialStateStore.state, year: year.value }))
   const marketStore = useMarketStore()
   const { investmentToday, fxRates, now } = storeToRefs(marketStore)
   /** By `closesKey`; null while it is on its way, no closes when it failed. */

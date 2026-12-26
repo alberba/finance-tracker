@@ -2,7 +2,7 @@ import { storeToRefs } from 'pinia'
 import { computed, ref } from 'vue'
 
 import { useToday } from '../../../composables/useToday'
-import { buildWealthViewModel } from '../../../domain/wealth/view-model'
+import { buildWealthViewModel, visibleMonthLimit } from '../../../domain/wealth/view-model'
 import { formatAsOf, formatMonthName } from '../../../lib/format'
 import { toSnapshotDate } from '../../../scripts/contribution-workflow'
 import type { AccountKind } from '../../../scripts/types'
@@ -15,7 +15,6 @@ import {
   closeCard,
   closeStatus,
   composition,
-  coverMonth,
   evolution,
   holdings,
   monthTotals,
@@ -36,7 +35,7 @@ export function useWealthCover() {
   const screens = useNeonWealthScreens()
   const { range } = storeToRefs(screens)
 
-  const month = computed(() => coverMonth(wealthStore.viewModel))
+  const month = computed(() => visibleMonthLimit(financialStateStore.year, today.value))
   // The shared view-model is the month close's: at the month it is on and without
   // quotes. The cover reads its own month, with the investment at market.
   const view = computed(() =>

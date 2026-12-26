@@ -2,7 +2,6 @@
 import { storeToRefs } from 'pinia'
 
 import { useMoneyFormatter } from '../../../composables/useMoneyFormatter'
-import type { Month } from '../../../lib/month'
 import type { AccountKind } from '../../../scripts/types'
 import NeonButton from '../../ui/NeonButton.vue'
 import NeonMonthStepper from '../../ui/NeonMonthStepper.vue'
@@ -10,6 +9,7 @@ import NeonWealthCloseField from './NeonWealthCloseField.vue'
 import NeonWealthCloseNote from './NeonWealthCloseNote.vue'
 import NeonWealthCloseReasons from './NeonWealthCloseReasons.vue'
 import { useMonthClose } from './month-close'
+import type { MonthEntry } from './mobile-view-model'
 import { useNeonWealthScreens, type MonthsView } from './wealth-screens'
 
 // «Balance por meses» in the mobile frame (artboard «Patrimonio · móvil ·
@@ -25,6 +25,7 @@ const {
   totals,
   changes,
   valid,
+  snapshotYear,
   snapshotMonth,
   monthName,
   monthLower,
@@ -55,8 +56,8 @@ const SWATCH: Record<AccountKind, string> = {
   liability: 'bg-peach',
 }
 
-function open(month: Month): void {
-  pick(month)
+function open(entry: MonthEntry): void {
+  pick(entry)
   monthsView.value = 'close'
   focusTitle()
 }
@@ -242,13 +243,19 @@ function open(month: Month): void {
     >
       <h2 id="wealth-history-title" class="sr-only">Cada mes</h2>
       <ul>
-        <li v-for="entry in history" :key="entry.month" class="border-line not-first:border-t">
+        <li
+          v-for="entry in history"
+          :key="`${entry.year}-${entry.month}`"
+          class="border-line not-first:border-t"
+        >
           <button
             type="button"
-            :aria-current="entry.month === snapshotMonth ? 'date' : undefined"
+            :aria-current="
+              entry.year === snapshotYear && entry.month === snapshotMonth ? 'date' : undefined
+            "
             :aria-label="entry.aria"
             class="text-text outline-accent gap-sibling flex min-h-13 w-full items-center justify-between text-start focus-visible:outline-2 focus-visible:-outline-offset-2"
-            @click="open(entry.month)"
+            @click="open(entry)"
           >
             <span class="gap-item flex min-w-0 items-center text-[16px] font-extrabold">
               <span
