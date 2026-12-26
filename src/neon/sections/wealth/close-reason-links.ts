@@ -8,6 +8,7 @@ import { operationDefaults } from '../../../domain/investment/operation-defaults
 import type { CloseReason } from '../../../domain/investment/positions'
 import { isTrade } from '../../../domain/transactions/movement-types'
 import { accountById } from '../../../lib/accounts'
+import type { Instrument, State } from '../../../scripts/types'
 import { useFinancialStateStore } from '../../../stores/financial-state'
 import { closeReasonText } from './view-model'
 import { useNeonWealthScreens } from './wealth-screens'
@@ -23,6 +24,25 @@ export function hasSolution(reason: CloseReason): boolean {
 /** The field of an account in «Cerrar {mes}», where the focus goes when its reason is gone. */
 export function closeFieldOf(accountId: string): HTMLElement | null {
   return document.querySelector<HTMLElement>(`[data-close-field="${CSS.escape(accountId)}"]`)
+}
+
+/**
+ * The symbol given when the account was created: no operation ties it to the account yet, so it is
+ * only sure while it is the one instrument, and this the one account, without any.
+ */
+function untradedInstrument(state: State, accountId: string): Instrument | undefined {
+  const traded = new Set(
+    state.transactions.flatMap((tx) =>
+      isTrade(tx.type) ? [tx.instrumentId, tx.accountId, tx.destinationAccountId] : [],
+    ),
+  )
+  const accounts = state.accounts.filter(
+    ({ id, kind, manualClose }) => kind === 'investment' && !manualClose && !traded.has(id),
+  )
+  const instruments = state.instruments.filter(({ id }) => !traded.has(id))
+  return accounts.length === 1 && accounts[0].id === accountId && instruments.length === 1
+    ? instruments[0]
+    : undefined
 }
 
 /** Takes what an account lacks to where it is solved (#703). */
@@ -46,11 +66,14 @@ export function useCloseReasonLinks() {
       .filter((tx) => isTrade(tx.type) && tx.destinationAccountId === accountId)
       .toSorted((a, b) => a.date.localeCompare(b.date))
       .at(-1)
+    const instrument =
+      state.instruments.find(({ id }) => id === instrumentId) ??
+      untradedInstrument(state, accountId)
     openInvestmentEntry(
       {
         side: 'opening',
-        symbol: state.instruments.find(({ id }) => id === instrumentId)?.symbol ?? '',
-        instrumentId: instrumentId ?? undefined,
+        symbol: instrument?.symbol ?? '',
+        instrumentId: instrument?.id,
         before,
         ...operationDefaults(state, account, last),
       },

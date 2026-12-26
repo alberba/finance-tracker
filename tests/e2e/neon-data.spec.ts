@@ -189,6 +189,35 @@ test.describe('Datos', () => {
     await expect(tracker.transactionsSection.getByText(MOVEMENT).first()).toBeVisible()
   })
 
+  test('un extracto del banco se rechaza al elegirlo, sin avisar de que sustituirá los datos', async ({
+    page,
+    tracker,
+  }) => {
+    await tracker.goto()
+    await tracker.openData()
+    await section(page)
+      .getByRole('button', { name: /Importar/ })
+      .click()
+    const file = section(page).locator('#import-json')
+    await file.setInputFiles({
+      name: 'extracto.csv',
+      mimeType: 'text/csv',
+      buffer: Buffer.from('Fecha;Concepto;Importe\n01/12/2026;Nómina;2.000,00\n', 'latin1'),
+    })
+    await expect(section(page).getByRole('alert')).toHaveText(
+      'El archivo no es una copia de esta app; los extractos del banco no se pueden importar.',
+    )
+    await expect(section(page).getByText('sustituirá todos tus datos')).toHaveCount(0)
+
+    await file.setInputFiles({
+      name: 'copia.json',
+      mimeType: 'application/json',
+      buffer: Buffer.from('{"format":"finance-tracker/export"}'),
+    })
+    await expect(section(page).getByRole('button', { name: 'Sustituir mis datos' })).toBeVisible()
+    await expect(section(page).getByRole('alert')).toHaveCount(0)
+  })
+
   test('una copia guardada con otra codificación se rechaza y no cambia los datos', async ({
     page,
     tracker,
@@ -207,9 +236,9 @@ test.describe('Datos', () => {
         mimeType: 'application/json',
         buffer: Buffer.from(JSON.stringify(backup), 'latin1'),
       })
-    await section(page).getByRole('button', { name: 'Sustituir mis datos' }).click()
 
-    await expect(tracker.toast).toContainText('guardado con otra codificación')
+    await expect(section(page).getByRole('alert')).toContainText('guardado con otra codificación')
+    await expect(section(page).getByRole('button', { name: 'Sustituir mis datos' })).toHaveCount(0)
     const { accounts, transactions } = await readScenarioState(page)
     expect(accounts.map(({ name }) => name).join()).not.toMatch(/\ufffd|nómina/)
     expect(transactions.map(({ description }) => description)).toContain(MOVEMENT)
@@ -362,7 +391,7 @@ test.describe('Datos', () => {
       .setInputFiles({
         name: 'copia.json',
         mimeType: 'application/json',
-        buffer: Buffer.from('{}'),
+        buffer: Buffer.from('{"format":"finance-tracker/export"}'),
       })
     await section(page).getByRole('button', { name: 'Cambiar origen' }).press('Enter')
     await expect(section(page).locator('[data-origin]').first()).toBeFocused()
@@ -408,7 +437,7 @@ test.describe('Datos', () => {
       .setInputFiles({
         name: 'copia.json',
         mimeType: 'application/json',
-        buffer: Buffer.from('{}'),
+        buffer: Buffer.from('{"format":"finance-tracker/export"}'),
       })
     await expect(section(page).locator('[data-import-blocked]')).toContainText('antes de importar')
     await expect(section(page).getByRole('button', { name: 'Sustituir mis datos' })).toBeDisabled()

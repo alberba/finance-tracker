@@ -263,4 +263,97 @@ test.describe('Puesta en marcha (sync)', () => {
       await source.close()
     }
   })
+
+  test('una cuenta o inversión escrita sin añadir no se descarta al seguir ni al ir atrás', async ({
+    page,
+    context,
+  }) => {
+    await initialize(context.request)
+    await openSetup(page)
+    await setup(page).getByRole('button', { name: 'Empezar de cero' }).click()
+    await next(page)
+    const name = setup(page).getByLabel('Nombre')
+    await name.fill('Cuenta nómina')
+    await setup(page).getByRole('button', { name: 'Añadir cuenta' }).click()
+    await expect(name).toHaveValue('')
+    await name.fill('Ahorro')
+    await setup(page).getByLabel('Saldo actual').fill('4000')
+
+    await next(page)
+    await expect(title(page)).toHaveText('Tus cuentas')
+    await expect(name).toBeFocused()
+    await expect(name).toHaveAccessibleDescription('Añádela o bórrala antes de seguir.')
+
+    await setup(page).getByRole('button', { name: 'Atrás' }).last().click()
+    await expect(title(page)).toHaveText('Moneda y tema')
+    await next(page)
+    await expect(name).toHaveValue('Ahorro')
+    await setup(page).getByRole('button', { name: 'Añadir cuenta' }).click()
+    await expect(setup(page).getByRole('list', { name: 'Cuentas creadas' })).toContainText('Ahorro')
+    await next(page)
+    await expect(title(page)).toHaveText('Ingresos y gastos fijos')
+
+    await next(page, 'Saltar')
+    await setup(page).getByRole('button', { name: 'Sí, lo llevo a mano' }).click()
+    await name.fill('Fondo indexado')
+    await setup(page).getByRole('button', { name: 'Atrás' }).last().click()
+    await expect(title(page)).toHaveText('Ingresos y gastos fijos')
+    await next(page, 'Saltar')
+    await expect(name).toHaveValue('Fondo indexado')
+  })
+
+  test('el símbolo dado en la puesta en marcha ya está en la apertura que falta', async ({
+    page,
+    context,
+  }) => {
+    await page.clock.setFixedTime(new Date('2026-12-26T12:00:00Z'))
+    await initialize(context.request)
+    const tracker = await openSetup(page)
+    await setup(page).getByRole('button', { name: 'Empezar de cero' }).click()
+    await next(page)
+    await setup(page).getByLabel('Nombre').fill('Cuenta nómina')
+    await setup(page).getByRole('button', { name: 'Añadir cuenta' }).click()
+    await next(page)
+    await next(page, 'Saltar')
+    await setup(page).getByRole('button', { name: 'Sí, lo llevo a mano' }).click()
+    await expect(
+      setup(page).getByText('Para seguir la cotización, añade después tus títulos.'),
+    ).toBeVisible()
+    await setup(page).getByLabel('Nombre').fill('Fondo indexado')
+    await setup(page).getByLabel('Valor actual').fill('3000')
+    await setup(page).getByLabel('Símbolo (opcional)').fill('VWCE')
+    await setup(page).getByRole('button', { name: 'Añadir activo' }).click()
+    await next(page)
+    await next(page)
+    await next(page, 'Entendido')
+    await page.getByRole('button', { name: 'Saltar el recorrido' }).click()
+
+    await tracker.openWealth()
+    const wealth = page.locator('#wealth')
+    await wealth.getByRole('button', { name: 'Cerrar diciembre' }).first().click()
+    await wealth.getByRole('button', { name: 'Faltan títulos anteriores a 2026' }).click()
+    await expect(page.getByRole('dialog', { name: 'Apertura de VWCE' })).toBeVisible()
+  })
+
+  test.describe('en el móvil', () => {
+    test.use({ viewport: { width: 390, height: 844 } })
+
+    test('el foco sigue en el formulario de cuentas al plegarlo y al abrirlo', async ({
+      page,
+      context,
+    }) => {
+      await initialize(context.request)
+      await openSetup(page)
+      await setup(page).getByRole('button', { name: 'Empezar de cero' }).click()
+      await next(page)
+      const name = setup(page).getByLabel('Nombre')
+      await name.fill('Cuenta nómina')
+      await setup(page).getByLabel('Saldo actual').press('Enter')
+      await expect(name).toBeHidden()
+      const add = setup(page).getByRole('button', { name: 'Añadir cuenta' })
+      await expect(add).toBeFocused()
+      await add.press('Enter')
+      await expect(name).toBeFocused()
+    })
+  })
 })

@@ -36,6 +36,7 @@ const rowList = useTemplateRef<HTMLElement>('rowList')
 const importOpen = ref(false)
 const origin = ref<ImportOrigin | null>(null)
 const file = ref<File | null>(null)
+const fileError = ref('')
 const done = ref<ImportResult | null>(null)
 const lastImport = ref('')
 const lastExport = ref('')
@@ -67,6 +68,7 @@ async function closeImport(): Promise<void> {
 function reset(): void {
   origin.value = null
   file.value = null
+  fileError.value = ''
   done.value = null
 }
 
@@ -75,15 +77,17 @@ function pick(next: ImportOrigin): void {
   if (next === 'json') fileInput.value?.click()
 }
 
-function onFileChange(event: Event): void {
+async function onFileChange(event: Event): Promise<void> {
   const input = event.target
   if (!(input instanceof HTMLInputElement)) return
   const chosen = input.files?.[0]
   input.value = ''
   if (!chosen) return
-  file.value = chosen
+  const problem = await dataStore.fileProblem(chosen)
+  reset()
+  if (problem) fileError.value = problem
+  else file.value = chosen
   origin.value = 'json'
-  done.value = null
   importOpen.value = true
 }
 
@@ -234,6 +238,7 @@ function syncNow(): void {
       :origin="origin"
       :server-import="backsUpServerData"
       :file-name="file?.name ?? null"
+      :file-error="fileError"
       :blocked="pendingCount > 0"
       :syncing="syncStatus === 'syncing'"
       :can-sync="canSyncNow(connection === 'online', syncStatus)"
