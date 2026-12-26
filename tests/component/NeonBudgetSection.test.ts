@@ -232,6 +232,24 @@ describe('Revisar un mes a medias', () => {
     expect(wrapper.text()).toContain('0 de 1 revisadas')
   })
 
+  it('lo aplicado al salir mientras se guarda tampoco vuelve al deshacerlo', async () => {
+    mountSection('review')
+    await press('Subir')
+    let finish: (saved: boolean) => void = vi.fn()
+    vi.spyOn(useSyncStore(), 'publishShown').mockReturnValueOnce(
+      new Promise((resolve) => (finish = resolve)),
+    )
+    await press('Aplicar cambios')
+    await press('Este mes')
+    finish(true)
+    await flushPromises()
+    await useNeonBudgetScreens().reviewed?.undo()
+
+    await pressEntry('Revisar febrero')
+
+    expect(wrapper.text()).toContain('0 de 1 revisadas')
+  })
+
   it('en móvil, «Aceptar» en la portada aplica las sugerencias, no lo dejado a medias', async () => {
     stubMobile()
     mountSection('review')

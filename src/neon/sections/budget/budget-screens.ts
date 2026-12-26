@@ -96,7 +96,7 @@ export const useNeonBudgetScreens = defineStore('neon-budget-screens', () => {
   }
 
   function setReviewPeriod(position: ReviewPosition | null): void {
-    const period = position ? `${position.year}-${position.closed}` : ''
+    const period = position ? `${position.year}-${position.closed}-${position.applyYear}` : ''
     if (reviewPeriod === period) return
     reviewPeriod = period
     clearReviewDraft()

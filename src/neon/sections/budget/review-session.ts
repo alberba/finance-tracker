@@ -73,8 +73,6 @@ export function useReviewSession() {
   // The mobile cover moves on to the next closed month: what was decided was for the other.
   watch(position, (current) => screens.setReviewPeriod(current), { immediate: true, flush: 'sync' })
   const { decisions, plans: decidedOn } = screens.reviewDraft
-  // Left while saving, what was applied is still there.
-  if (applied.value) screens.clearReviewDraft()
   // Coming back, a plan changed meanwhile («El año», another device) is newer than the decision,
   // and an amount left half typed decided nothing.
   for (const { categoryId, plan, adjustable } of categories.value) {
@@ -84,7 +82,9 @@ export function useReviewSession() {
     if (outdated || !isDecided(decision)) decisions[categoryId] = undefined
   }
   // Applied, they are no longer pending; until leaving, the desktop screen shows them.
+  let left = false
   onBeforeUnmount(() => {
+    left = true
     if (applied.value) screens.clearReviewDraft()
   })
   const totals = computed(() => reviewTotals(categories.value, decisions))
@@ -176,6 +176,7 @@ export function useReviewSession() {
     )
     saving.value = false
     if (!saved) return false
+    if (left) screens.clearReviewDraft()
     screens.reviewed = {
       month: current.closed,
       summary: `Cambios aplicados a ${applyRange(current)}`,
