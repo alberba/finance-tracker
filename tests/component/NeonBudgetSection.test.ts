@@ -250,18 +250,47 @@ describe('Revisar un mes a medias', () => {
     expect(wrapper.text()).toContain('0 de 1 revisadas')
   })
 
-  it('en móvil, «Aceptar» en la portada aplica las sugerencias, no lo dejado a medias', async () => {
+  /** Decides on the desktop screen, by category, and goes to the mobile cover. */
+  async function leaveDecided(choices: Record<string, string>): Promise<void> {
+    const ids = ['cat-ocio', 'cat-cenas']
+    mountSection('review', {
+      categories: ids.map((id, sortOrder) => ({ id, kind: 'expense', name: id, sortOrder })),
+      budgetCells: ids.flatMap((categoryId) => cells(100).map((cell) => ({ ...cell, categoryId }))),
+      transactions: ids.map(lastNovember),
+    })
+    for (const [id, choice] of Object.entries(choices)) {
+      const group = wrapper.get(`[aria-label="Qué hacer con el presupuesto de ${id}"]`)
+      await group
+        .findAll('button')
+        .find((button) => button.text() === choice)!
+        .trigger('click')
+    }
+    await press('Este mes')
+    wrapper.unmount()
     stubMobile()
-    mountSection('review')
-    await press('Dejar')
-    await wrapper.get('[aria-label="Volver a este mes"]').trigger('click')
+    show()
+  }
+  const closing = () => wrapper.find('section[aria-label="Cierre del mes"]')
+
+  it('en móvil, «Aceptar» aplica las sugerencias que enseña: ni lo que se deja ni lo que está a medias', async () => {
+    await leaveDecided({ 'cat-ocio': 'Mantener', 'cat-cenas': 'Subir' })
+    expect(closing().text()).toContain('cat-cenas: 100 → 0 €')
+    expect(closing().text()).not.toContain('cat-ocio')
 
     await press('Aceptar')
 
-    expect(limits('cat-ocio')).toEqual([100, 100, ...Array(10).fill(0)])
+    expect(limits('cat-ocio')).toEqual(Array(12).fill(100))
+    expect(limits('cat-cenas')).toEqual([100, 100, ...Array(10).fill(0)])
     await press('Deshacer')
     await pressEntry('Revisar febrero')
-    expect(wrapper.text()).toContain('1 por revisar')
+    expect(wrapper.text()).toContain('2 por revisar')
+  })
+
+  it('en móvil, si todas las sugerencias se dejan como están, la portada no ofrece aceptarlas', async () => {
+    await leaveDecided({ 'cat-ocio': 'Mantener', 'cat-cenas': 'Mantener' })
+
+    expect(closing().exists()).toBe(false)
+    expect(wrapper.text()).toContain('Revisar febrero')
   })
 })
 

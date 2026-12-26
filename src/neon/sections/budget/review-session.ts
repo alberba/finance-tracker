@@ -96,6 +96,10 @@ export function useReviewSession() {
   const exceptions = computed(() =>
     categories.value.filter((category) => category.suggestion.mode !== 'keep'),
   )
+  /** What «Aceptar» on the cover would change: not the ones already decided to stay as they are. */
+  const acceptable = computed(() =>
+    exceptions.value.filter(({ categoryId }) => decisions[categoryId]?.mode !== 'keep'),
+  )
   /** Nothing suggested, but over budget this month: always in sight. */
   const overspent = computed(() =>
     categories.value.filter(
@@ -191,10 +195,10 @@ export function useReviewSession() {
     return save(changes.value)
   }
 
-  /** Applies every suggestion as it is, whatever was left half decided in «Revisar». */
+  /** Applies the suggestions as they are, not the amounts left half decided in «Revisar». */
   async function acceptAll(): Promise<void> {
     const suggested = Object.fromEntries(
-      exceptions.value.map((category) => {
+      acceptable.value.map((category) => {
         const { mode } = category.suggestion
         return [category.categoryId, { mode, draft: defaultDraft(category, mode) }]
       }),
@@ -211,6 +215,7 @@ export function useReviewSession() {
     position,
     categories,
     exceptions,
+    acceptable,
     overspent,
     inOrder,
     showInOrder,
