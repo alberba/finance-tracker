@@ -69,9 +69,11 @@ export const onRequest = defineMiddleware(async (context, next) => {
   // Idempotente. En Node nadie más inicializa Sentry: sin esto no sale ningún evento.
   initServerErrorTracking(env?.SENTRY_DSN)
 
-  if (isMaintenanceMode(env)) return maintenanceResponse(context.request)
-  // Una vez por proceso: el healthcheck pide /login, así que no espera a que alguien abra la app.
+  const healthCheck = new URL(context.request.url).pathname === '/api/health'
+  if (isMaintenanceMode(env)) return healthCheck ? next() : maintenanceResponse(context.request)
+  // Una vez por proceso: basta la petición del healthcheck, sin esperar a que alguien abra la app.
   startAutomaticSync({ env, dev: import.meta.env.DEV, db: getDb })
+  if (healthCheck) return next()
 
   try {
     return await answer(context, next, env)
@@ -146,11 +148,15 @@ async function answer(
 
   const db = getDb()
   const auth = authenticationFor(db, env)
-  const sessionResponse = await auth.api.getSession({
-    headers: context.request.headers,
-    query: { disableCookieCache: true },
-    asResponse: true,
-  })
+  const readSession = (disableRefresh: boolean) =>
+    auth.api.getSession({
+      headers: context.request.headers,
+      query: { disableCookieCache: true, disableRefresh },
+      asResponse: true,
+    })
+  let sessionResponse = await readSession(false)
+  // With a full disk the hourly renewal cannot be written, but the session is still valid to read.
+  if (sessionResponse.status >= 500) sessionResponse = await readSession(true)
   // Better Auth answers a database failure with a 500 of its own instead of throwing.
   if (sessionResponse.status >= 500) throw new Error('Better Auth no pudo leer la sesión.')
   const session = (await sessionResponse.json()) as {

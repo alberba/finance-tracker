@@ -28,6 +28,8 @@ export function getDb(locals?: App.Locals): Db {
     sqlite.pragma('foreign_keys = ON')
     sqlite.pragma('journal_mode = WAL')
     sqlite.pragma('busy_timeout = 5000')
+    // A long read (the daily backup) makes the WAL grow; without a limit the file never shrinks back.
+    sqlite.pragma('journal_size_limit = 16777216')
     db = createDb(sqlite)
   }
   return db
