@@ -157,6 +157,18 @@ test('revoked invitation refuses new admission', async ({ page, browser }, info)
   await context.close()
 })
 
+test('an invitation that cannot be checked asks to try again', async ({ page }) => {
+  executeSql('ALTER TABLE auth_invitation RENAME TO broken')
+  try {
+    await new AuthenticationPage(page).goto('/login?invitation=any')
+    await expect(page.getByRole('alert')).toHaveText(
+      'No se pudo comprobar la invitación. Inténtalo de nuevo.',
+    )
+  } finally {
+    executeSql('ALTER TABLE broken RENAME TO auth_invitation')
+  }
+})
+
 test('passkey registration and login use a verified virtual authenticator', async ({
   page,
   context,

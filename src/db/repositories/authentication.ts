@@ -10,6 +10,9 @@ export async function hashAuthenticationToken(token: string): Promise<string> {
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('')
 }
 
+/** A refusal written for whoever signs up. Any other error is a failure of the server. */
+export class RegistrationRefusal extends Error {}
+
 const UNAVAILABLE_INVITATION = 'Invitación caducada, revocada o sin plazas disponibles.'
 
 function isInvitationAvailable(invitation: typeof authInvitation.$inferSelect): boolean {
@@ -25,11 +28,13 @@ async function registrationInvitationSql(db: Db, token?: string): Promise<string
       .from(authInvitation)
       .where(eq(authInvitation.tokenHash, await hashAuthenticationToken(token)))
       .limit(1)
-    if (!invitation || !isInvitationAvailable(invitation)) throw new Error(UNAVAILABLE_INVITATION)
+    if (!invitation || !isInvitationAvailable(invitation))
+      throw new RegistrationRefusal(UNAVAILABLE_INVITATION)
     return invitation.id
   }
   const [policy] = await db.select().from(authPolicy).where(eq(authPolicy.id, 'registration'))
-  if (!policy?.publicRegistration) throw new Error('Necesitas una invitación para registrarte.')
+  if (!policy?.publicRegistration)
+    throw new RegistrationRefusal('Necesitas una invitación para registrarte.')
   return null
 }
 
@@ -158,7 +163,7 @@ async function assertNewFinancialEmailSql(db: Db, email: string): Promise<void> 
     .where(eq(users.email, email.trim().toLowerCase()))
     .limit(1)
   if (existing)
-    throw new Error(
+    throw new RegistrationRefusal(
       'Hay datos existentes para este correo. Completa la migración de tu identidad antes de registrarte.',
     )
 }

@@ -12,6 +12,7 @@ import {
   assertNewFinancialEmail,
   authenticatedPrincipal,
   registrationInvitation,
+  RegistrationRefusal,
 } from '../../../db/repositories/authentication'
 import type { RuntimeEnv } from '../runtime-env'
 import { DEMO_MODE_COOKIE } from '../demo-access'
@@ -295,10 +296,8 @@ export function createAuthentication(
               const invitationId = await runWithDb(db, registrationInvitation(token))
               return { data: { ...user, email: user.email.trim().toLowerCase(), invitationId } }
             } catch (error) {
-              throw ownRefusal(
-                'FORBIDDEN',
-                error instanceof Error ? error.message : 'Registro no disponible.',
-              )
+              if (error instanceof RegistrationRefusal) throw ownRefusal('FORBIDDEN', error.message)
+              throw error
             }
           },
         },

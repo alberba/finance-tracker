@@ -12,7 +12,7 @@ export interface ApiRouteFailure {
   withoutRequest?: boolean
 }
 
-/** A failed query's message lists its parameters (session tokens, emails): its cause does not. */
+/** A failed query's message lists its parameters: its cause does not. */
 export function withoutQueryParameters(error: unknown): unknown {
   for (let origin = error; origin instanceof Error; origin = origin.cause)
     if (origin instanceof DrizzleQueryError)
