@@ -353,6 +353,53 @@ describe('round trip: recurring rules and pending movements', () => {
     },
   )
 
+  it.each([
+    ['no tocar', /^$/],
+    ['editar', /^No se ha guardado .*: Alquiler/],
+    ['saltar', /^$/],
+  ])(
+    'al %s un pendiente generado sin conexión cuya regla borró otro dispositivo, avisa solo si se pierde algo',
+    async (action, notice) => {
+      vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-02-10T10:00:00Z') })
+      trip = await startRoundTrip(async (db, userId) => {
+        await seedRentPending(db, userId, 'cash-rent')
+      })
+      await useRecurringStore().refreshPending()
+      await trip.reload()
+      trip.setOffline(true)
+      vi.setSystemTime(new Date('2026-03-01T10:00:00Z'))
+      await useRecurringStore().refreshPending()
+      const generated = useFinancialStateStore().state.pendingMovements.find(
+        (item) => item.occurrenceDate === '2026-03-01',
+      )!
+      if (action === 'editar') {
+        const edit = { ...confirmFieldsFromPending(generated)!, date: '2026-03-01', amount: 950 }
+        expect(await useRecurringStore().editPending(generated.id, edit)).toBe(true)
+      }
+      if (action === 'saltar') await useRecurringStore().skipPending(generated.id)
+      const { version } = (await runWithDb(trip.testDb.db, rules.get(trip.userId, 'rule-rent')))!
+      await trip.asOtherDevice([
+        {
+          commandId: 'otro-borra-regla',
+          action: 'remove',
+          entityType: 'recurringRule',
+          entityId: 'rule-rent',
+          baseVersion: version,
+        },
+      ])
+      trip.setOffline(false)
+      await vi.waitFor(async () => {
+        await trip!.syncStore.syncNow()
+        expect(await trip!.pending()).toEqual([])
+      })
+
+      expect(trip.syncStore.unsavedNotice).toMatch(notice)
+      await trip.syncStore.syncNow()
+      expect(trip.syncStore.failedIntentCount).toBe(0)
+      expect(useFinancialStateStore().state.pendingMovements).toEqual([])
+    },
+  )
+
   it('keeps a pending accounting month through sync and into the confirmed movement (#573)', async () => {
     trip = await startRoundTrip(async (db, userId) => {
       await seedRentPending(db, userId, 'cash-rent')

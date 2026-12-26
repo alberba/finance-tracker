@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test'
 import { test, expect } from './fixtures'
+import { FinanceTrackerPage } from './pages/FinanceTrackerPage'
 import { breakLocalWrites, expectSyncCommand } from './pages/sync'
 import { splitFundInstrument } from './seed-sync'
 
@@ -140,6 +141,11 @@ test.describe('Configuración', () => {
     await balance.press('Tab')
     await expect(balance).toHaveAccessibleDescription('El saldo inicial no es un número.')
     await expect(balance).toHaveValue('abc')
+    // What was refused waits, with its reason, for the person to come back.
+    await tracker.openTransactions()
+    await tracker.openSettings()
+    await expect(balance).toHaveValue('abc')
+    await expect(balance).toHaveAccessibleDescription('El saldo inicial no es un número.')
     await balance.fill('1.234,5')
     await balance.press('Enter')
     await renamed
@@ -154,6 +160,34 @@ test.describe('Configuración', () => {
         .first()
         .getByLabel(/^Saldo inicial de /),
     ).toHaveValue(/^1\.234,50/)
+  })
+
+  test('lo rechazado no tapa el nombre que cambió otro dispositivo', async ({
+    page,
+    tracker,
+    context,
+  }) => {
+    const name = (of: Page) =>
+      section(of).locator('[data-account-id]').first().getByLabel('Nombre de la cuenta')
+    await tracker.openSettings()
+    await name(page).fill('')
+    await name(page).press('Tab')
+    await expect(name(page)).toHaveAccessibleDescription('Indica un nombre.')
+    await tracker.openTransactions()
+
+    const other = await context.newPage()
+    const otherTracker = new FinanceTrackerPage(other)
+    await otherTracker.goto()
+    await otherTracker.openSettings()
+    await name(other).fill('Cuenta compartida')
+    await name(other).press('Enter')
+
+    await expect(
+      page.getByText('Cuenta compartida').filter({ visible: true }).first(),
+    ).toBeVisible()
+    await tracker.openSettings()
+    await expect(name(page)).toHaveValue('Cuenta compartida')
+    await expect(name(page)).toHaveAccessibleDescription('')
   })
 
   test('vincula al activo la compra que está en otro instrumento con su símbolo', async ({
@@ -211,7 +245,9 @@ test.describe('Configuración', () => {
     await confirm.getByRole('button', { name: 'Eliminar cuenta' }).click()
     await expect(row).toHaveCount(0)
 
-    await section(page).getByRole('link', { name: /^Categorías/ }).click()
+    await section(page)
+      .getByRole('link', { name: /^Categorías/ })
+      .click()
     const expenses = section(page).locator('[data-category-list="expenseCategories"]')
     const categories = expenses.locator('[data-category]')
     const count = await categories.count()

@@ -71,6 +71,7 @@ const ROW =
         <NeonSettingsField
           id="settings-year"
           :model-value="String(viewModel.year)"
+          draft-key="year"
           label="Año de trabajo"
           kind="value"
           inputmode="numeric"
@@ -83,6 +84,7 @@ const ROW =
         <NeonSettingsField
           id="settings-currency"
           :model-value="viewModel.currency"
+          draft-key="currency"
           label="Moneda"
           kind="value"
           maxlength="3"

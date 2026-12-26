@@ -349,6 +349,42 @@ test.describe('Movimientos', () => {
     expect(csv.match(/e2e-csv-\w+/g)?.toSorted()).toEqual(['e2e-csv-a', 'e2e-csv-b'])
   })
 
+  test('el informe y su CSV llevan solo la categoría elegida, sin la fecha exacta', async ({
+    page,
+    tracker,
+  }) => {
+    await addMovements(page, tracker, [
+      { id: 'e2e-cat-a', type: 'expense', amount: 11, date: '2026-03-11' },
+      { id: 'e2e-cat-b', type: 'expense', amount: 12, date: '2026-03-12' },
+      { id: 'e2e-cat-otro', type: 'income', amount: 13, date: '2026-03-12' },
+    ])
+    await tracker.transactionSearch.fill('e2e-cat')
+    await section(page)
+      .getByRole('button', { name: /^Comida: .* movimientos/ })
+      .click()
+    await section(page)
+      .getByRole('button', { name: /^Fecha: / })
+      .click()
+    await page
+      .getByLabel('Fecha exacta', { exact: true })
+      .and(page.locator('input'))
+      .fill('2026-03-11')
+    await page.keyboard.press('Escape')
+    await expect(tracker.transactionRows).toHaveCount(1)
+
+    await section(page).getByRole('button', { name: 'Exportar' }).click()
+    const panel = page.getByRole('dialog', { name: 'Informe mensual' })
+    await panel.getByLabel('Desde').fill('2026-03-11')
+    await panel.getByLabel('Hasta').fill('2026-03-12')
+    await expect(panel).toContainText('2 movimientos')
+    await expect(panel).toContainText('Categoría: Comida')
+
+    const download = page.waitForEvent('download')
+    await panel.getByRole('button', { name: 'Descargar CSV' }).click()
+    const csv = await readFile(await (await download).path(), 'utf8')
+    expect(csv.match(/e2e-cat-\w+/g)?.toSorted()).toEqual(['e2e-cat-a', 'e2e-cat-b'])
+  })
+
   test('selecciona varios movimientos, los cambia de golpe y los borra tras confirmar', async ({
     page,
     tracker,

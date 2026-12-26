@@ -12,6 +12,11 @@ import {
   type CurrencyAmount,
 } from '../../../domain/investment/operation-exchange'
 import {
+  previousMonthPeriod,
+  type MonthlyReportPeriod,
+} from '../../../domain/monthly-report/period'
+import type { MonthlyReportExtraFilters } from '../../../domain/monthly-report/view-model'
+import {
   accountingYear,
   inPeriod,
   signedAmount,
@@ -119,6 +124,40 @@ export function amountFilterLabel(extra: ExtraFilters, currency = 'EUR'): string
   if (min !== null) return `desde ${formatMoney(min, currency)}`
   if (max !== null) return `hasta ${formatMoney(max, currency)}`
   return 'Cualquiera'
+}
+
+/**
+ * The extra filters as the report takes them. The exact day stays out: the report has its own
+ * period.
+ */
+export function reportExtraFilters(
+  extra: ExtraFilters,
+  categories: readonly Category[],
+  currency = 'EUR',
+): MonthlyReportExtraFilters {
+  const described: string[] = []
+  if (amountBound(extra.min) !== null || amountBound(extra.max) !== null)
+    described.push(`Importe: ${amountFilterLabel(extra, currency)}`)
+  if (extra.categoryId !== undefined)
+    described.push(`Categoría: ${resolveCategoryName(categories, extra.categoryId)}`)
+  if (extra.only) described.push(extra.only.label)
+  return { matches: extraMatcher({ ...extra, date: '' }), described }
+}
+
+/**
+ * The period the report opens with: the previous month or, for the movements asked for alone,
+ * which show whatever their month, the days they span.
+ */
+export function reportPeriod(
+  { only }: ExtraFilters,
+  transactions: readonly Transaction[],
+  today: string,
+): MonthlyReportPeriod {
+  const dates = transactions
+    .filter(({ id, date }) => only?.ids.includes(id) && date <= today)
+    .map(({ date }) => date)
+    .toSorted()
+  return dates.length ? { from: dates[0], to: dates.at(-1)! } : previousMonthPeriod(today)
 }
 
 export function hasExtraFilters(extra: ExtraFilters): boolean {

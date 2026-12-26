@@ -173,6 +173,12 @@ describe('buildMonthlyReportDocument', () => {
     expect(drawnTexts((await drawn(1942)).content)).toBe(drawnTexts((await drawn(1)).content))
   })
 
+  it('numbers the sections of a report without movements in a row', () => {
+    const text = allText(buildMonthlyReportDocument(report([])))
+
+    expect(text.match(/^\d{2}(?=\s{2}$)/gm)).toEqual(['01', '02', '03'])
+  })
+
   it('lists a category with a net refund with no bar nor percentage', () => {
     const refunded = report([movement('super', 'expense', 100), movement('dev', 'expense', -40)])
     const [row] = refunded.expenseCategories

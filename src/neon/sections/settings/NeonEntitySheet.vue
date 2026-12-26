@@ -69,7 +69,8 @@ watch(
       symbol: props.row?.ticker ?? '',
     })
     name.value = form.name
-    balance.value = form.balance
+    // What comes back typed may carry the symbol of a currency that is no longer the base one.
+    balance.value = form.balance === saved.balance ? form.balance : withoutCurrency(form.balance)
     symbol.value = form.symbol
   },
   { immediate: true },

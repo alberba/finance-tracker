@@ -55,6 +55,7 @@ import {
   type VersionedEntityRow,
 } from './entity-registry'
 import { safeParse } from '../../schema'
+import { importUnmatchedReviews, reviewsProposing } from '../reconciliation/service'
 import { recordSyncChange, recordSyncChanges, type RecordSyncChangeInput } from './record-change'
 import {
   resolveOccurrenceWithinTransaction,
@@ -717,6 +718,10 @@ export function applyOneCommand(
     if (replay) {
       return replay
     }
+    const comparedReviews =
+      command.action === 'remove' && command.entityType === 'transaction'
+        ? yield* reviewsProposing(userId, command.entityId)
+        : []
 
     const exit = yield* Effect.exit(
       transaction(
@@ -733,6 +738,8 @@ export function applyOneCommand(
       ),
     )
     if (Exit.isSuccess(exit)) {
+      // In its own transaction: a record that cannot be imported does not undo the removal.
+      if (exit.value.status === 'applied') yield* importUnmatchedReviews(userId, comparedReviews)
       return { commandId: command.commandId, replayed: false, ...exit.value }
     }
 

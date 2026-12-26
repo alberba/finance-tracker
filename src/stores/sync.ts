@@ -2271,6 +2271,12 @@ export const useSyncStore = defineStore('sync', () => {
             (entry.intent !== undefined || (yield* closesPending(entry)))
           // Removing what another device already removed loses nothing either.
           const alreadyRemoved = result.status === 'not_found' && entry.command.action === 'remove'
+          // Nor does an occurrence the app generated and nobody edited, or one skipped before it was sent.
+          const nothingWritten =
+            entry.automatic ||
+            (entry.command.action === 'create' &&
+              entry.command.entityType === 'pendingMovement' &&
+              entry.command.data.status === 'skipped')
           if (entry.intent) {
             intentOutcomes.push({
               entry,
@@ -2280,7 +2286,7 @@ export const useSyncStore = defineStore('sync', () => {
           } else {
             plainAcked.push(entry.seq)
           }
-          if (!removedDependency && !alreadyRemoved) {
+          if (!removedDependency && !alreadyRemoved && !nothingWritten) {
             lastDropMessage = result.message ?? `No se pudo aplicar un cambio (${result.status}).`
             refused.push(
               unsavedChange(

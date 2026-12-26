@@ -51,6 +51,7 @@ import type {
 } from '../../../db/repositories/transactions'
 import {
   LINK_REASON,
+  RECONCILIATION_REASONS,
   matchesManualMovement,
   mergedDescription,
   localExecutionDateTime,
@@ -62,6 +63,7 @@ import {
   type RecurringOccurrenceCandidate,
   type RecurringOccurrenceProposal,
 } from '../../../domain/reconciliation'
+import { isTrade } from '../../../domain/transactions/movement-types'
 import type {
   ProviderOperationCompatibility,
   ProviderOperationSide,
@@ -1633,6 +1635,46 @@ export function resolveReconciliationReview(
     return yield* reconcileProviderOperation(userId, reconcileInputFromOperation(operation), {
       decision,
     })
+  })
+}
+
+/** The records in review that have this movement among their candidates. */
+export function reviewsProposing(
+  userId: string,
+  transactionId: string,
+): Effect.Effect<string[], DatabaseError, Database> {
+  return Effect.gen(function* () {
+    // Reading the reviews loads every movement of the user: not for each expense of a bulk delete.
+    const movement = yield* transactionsRepository.get(userId, transactionId)
+    if (!movement || !isTrade(movement.type)) return []
+    return (yield* listPendingReconciliationReviews(userId))
+      .filter(({ proposals }) => findManualProposal(proposals, transactionId))
+      .map(({ operation }) => operation.id)
+  })
+}
+
+/**
+ * Imports the records whose last candidate the person has just deleted, if that likeness was all
+ * that kept them in review. One that cannot be imported stays there.
+ */
+export function importUnmatchedReviews(
+  userId: string,
+  operationIds: readonly string[],
+): Effect.Effect<void, DatabaseError, Database> {
+  return Effect.gen(function* () {
+    if (operationIds.length === 0) return
+    const likeness: readonly (string | null)[] = Object.values(RECONCILIATION_REASONS)
+    for (const { operation, proposals } of yield* listPendingReconciliationReviews(userId)) {
+      if (!operationIds.includes(operation.id) || proposals.length > 0) continue
+      if (!likeness.includes(operation.compatibilityReason)) continue
+      yield* resolveReconciliationReview(userId, operation.id, { kind: 'create' }).pipe(
+        Effect.catch((error) =>
+          error instanceof RejectedCommandError || error.cause instanceof RejectedCommandError
+            ? Effect.void
+            : Effect.fail(error),
+        ),
+      )
+    }
   })
 }
 

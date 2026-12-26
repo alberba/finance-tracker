@@ -810,6 +810,7 @@ function publishPendingStep(
         // the publication transaction itself (#493): a read before it could let
         // two tabs queue the same occurrence.
         occurrence: { ruleId, dueDate: pending.occurrenceDate },
+        automatic: true,
       },
     ])
   })
@@ -851,6 +852,7 @@ function publishCalendarStep(
           baseVersion: target.version,
           patch,
         },
+        automatic: true,
       },
     ])
   })
@@ -858,7 +860,7 @@ function publishCalendarStep(
 
 function publishCommands(
   intentId: string,
-  commands: Array<{ step: string; command: OutboxCommandInput; occurrence?: IntentOccurrence }>,
+  commands: IntentCommandInput[],
 ): Effect.Effect<PublicationOutcome, IntentionError, ClientRuntimeServices> {
   return Effect.gen(function* () {
     const result = yield* useSyncStore().publishIntentCommandsEffect(intentId, commands)
@@ -1241,8 +1243,6 @@ function pendingAlreadyShown(pending: PendingMovement): boolean {
 function ruleInState(ruleId: string): boolean {
   return useFinancialStateStore().state.recurringRules.some((rule) => rule.id === ruleId)
 }
-
-type IntentOccurrence = NonNullable<IntentCommandInput['occurrence']>
 
 // -- persistence --------------------------------------------------------------
 
