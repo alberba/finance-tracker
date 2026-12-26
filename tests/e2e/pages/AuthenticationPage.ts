@@ -5,7 +5,7 @@ export class AuthenticationPage {
   get sessionNotice(): Locator {
     return this.page.locator('#session-banner')
   }
-  private get demoNotice(): Locator {
+  get demoNotice(): Locator {
     return this.page.getByText('Modo demo · datos ficticios')
   }
   async goto(invitation?: string) {

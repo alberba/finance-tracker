@@ -253,6 +253,10 @@ test('the demo opened while signed in does not touch the connections of the acco
   expect(asked).toEqual([])
 
   await page.getByRole('button', { name: /^Salir/ }).click()
+  await expect(access.demoNotice).toBeHidden()
+  // The account may still open its own tour, which covers the page and goes to the Dashboard.
+  await access.ready()
+  await access.openConnections()
   await expect(access.connection('Stock Events')).toBeEnabled()
   await expect(page.getByText('En la demo no se pueden cambiar las conexiones.')).toBeHidden()
   await new FinanceTrackerPage(page).logout()
