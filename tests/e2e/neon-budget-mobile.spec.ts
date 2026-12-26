@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test'
 import { seedHistory } from './budget-review'
 import { test, expect } from './fixtures'
-import { expectNotCut, useLargeText } from './pages/controls'
+import { expectNotCut, expectOnScreen, useLargeText } from './pages/controls'
 import { expectSyncCommand } from './pages/sync'
 import { editScenarioState } from './seed-sync'
 
@@ -348,4 +348,15 @@ test('a 320 px con la letra al doble, los accesos del mes no se pisan ni se sale
   await expectNotCut(
     section(page).getByRole('group', { name: 'Para hacer este mes' }).getByRole('button'),
   )
+})
+
+test('a 320 px con la letra al doble, los tipos y las flechas de «El año» quedan en pantalla', async ({
+  page,
+  tracker,
+}) => {
+  await tracker.openBudget()
+  await section(page).getByRole('button', { name: 'Ver el año' }).click()
+  await useLargeText(page)
+  await expect(section(page).getByRole('button', { name: 'Mes siguiente' })).toBeVisible()
+  await expectOnScreen(section(page).getByRole('button'))
 })

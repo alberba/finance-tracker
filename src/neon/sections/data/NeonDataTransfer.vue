@@ -178,7 +178,7 @@ function syncNow(): void {
           @click="row.busy || row.action()"
         >
           <span
-            class="bg-panel2 text-accent-text grid size-10 shrink-0 place-items-center rounded-full"
+            class="bg-panel2 text-accent-text grid size-[40px] shrink-0 place-items-center rounded-full"
             aria-hidden="true"
           >
             <svg

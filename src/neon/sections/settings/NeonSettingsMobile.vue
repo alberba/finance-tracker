@@ -219,11 +219,15 @@ function newRule(): void {
 </script>
 
 <template>
-  <div v-if="!current" class="gap-card grid min-w-0" data-settings-mobile="index">
+  <div
+    v-if="!current"
+    class="gap-card grid min-w-0 grid-cols-[minmax(0,1fr)]"
+    data-settings-mobile="index"
+  >
     <h1
       id="settings-title"
       tabindex="-1"
-      class="font-display text-h1 motion-safe:animate-rise font-bold outline-none"
+      class="font-display text-h1 motion-safe:animate-rise font-bold outline-none @max-[16rem]:text-[28px]"
     >
       Configuración
     </h1>
@@ -363,7 +367,7 @@ function newRule(): void {
       <div
         role="group"
         aria-label="Tipo de categoría"
-        class="bg-panel2 rounded-pill gap-bond p-bond flex w-fit max-w-full justify-self-center"
+        class="bg-panel2 rounded-pill gap-bond p-bond @max-[16rem]:rounded-card flex w-fit max-w-full justify-self-center @max-[16rem]:flex-wrap"
       >
         <button
           v-for="tab in CATEGORY_KINDS"

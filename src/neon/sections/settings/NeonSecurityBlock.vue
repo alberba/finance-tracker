@@ -28,7 +28,7 @@ const linked = computed(() => methods.accounts.value.map((account) => account.pr
 const hasPassword = computed(() => linked.value.includes('credential'))
 
 const ROW =
-  'border-line grid min-h-16 min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-sibling border-t py-item pointer-fine:hover:bg-panel2'
+  'border-line grid min-h-16 min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-sibling border-t py-item @max-[16rem]:grid-cols-[minmax(0,1fr)] @max-[16rem]:justify-items-start pointer-fine:hover:bg-panel2'
 const TITLE = 'min-w-0 truncate text-[16px] font-bold'
 const META = 'text-muted min-w-0 truncate text-meta'
 const SUBTITLE = 'text-block-title font-sans font-extrabold'
@@ -71,7 +71,7 @@ const error = computed(() =>
 <template>
   <NeonSettingsBlock v-if="available" id="seguridad" title="Acceso y seguridad">
     <p v-if="error" role="alert" class="text-loss text-note">{{ error }}</p>
-    <div class="gap-card grid grid-cols-[repeat(auto-fit,minmax(300px,1fr))] items-start">
+    <div class="gap-card grid grid-cols-[repeat(auto-fit,minmax(min(300px,100%),1fr))] items-start">
       <div class="grid min-w-0 content-start" data-settings-methods>
         <h3 :class="SUBTITLE">Métodos de acceso</h3>
         <p class="text-muted text-note mbe-item">También puedes entrar con un código por correo.</p>

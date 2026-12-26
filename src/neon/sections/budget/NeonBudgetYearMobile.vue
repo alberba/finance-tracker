@@ -116,11 +116,11 @@ async function savePlan(plan: number[]): Promise<boolean> {
 }
 
 const circle =
-  'border-ctrl-line text-text outline-accent grid size-11 place-items-center rounded-full border focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-35'
+  'border-ctrl-line text-text outline-accent grid size-[44px] shrink-0 place-items-center rounded-full border focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-35'
 </script>
 
 <template>
-  <div class="gap-group grid min-w-0 content-start">
+  <div class="gap-group grid min-w-0 grid-cols-[minmax(0,1fr)] content-start">
     <NeonButton class="ps-sibling justify-self-start" @click="screens.go('month')">
       <svg
         class="size-[18px]"
@@ -148,14 +148,14 @@ const circle =
     <div
       role="group"
       aria-label="Tipo de presupuesto"
-      class="bg-panel2 rounded-pill gap-bond p-bond flex"
+      class="bg-panel2 rounded-pill gap-bond p-bond @max-[16rem]:rounded-card flex @max-[16rem]:flex-wrap"
     >
       <button
         v-for="id in BUDGET_TYPES"
         :key="id"
         type="button"
         :aria-pressed="type === id"
-        class="outline-accent rounded-pill px-bond min-h-11 min-w-0 flex-1 text-[13px] font-extrabold focus-visible:outline-2 focus-visible:-outline-offset-2"
+        class="outline-accent rounded-pill px-bond min-h-11 min-w-0 flex-1 text-[13px] font-extrabold focus-visible:outline-2 focus-visible:-outline-offset-2 @max-[16rem]:flex-auto"
         :class="type === id ? 'bg-sel-bg text-sel-text' : 'text-soft'"
         @click="pickType(id)"
       >

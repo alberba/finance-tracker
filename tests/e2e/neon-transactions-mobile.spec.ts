@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test'
 import type { Month } from '../../src/lib/month'
 import type { TransactionType } from '../../src/scripts/types'
 import { test, expect } from './fixtures'
-import { expectNotCut, useLargeText } from './pages/controls'
+import { expectNotCut, expectOnScreen, useLargeText } from './pages/controls'
 import type { FinanceTrackerPage } from './pages/FinanceTrackerPage'
 import { addTrades, editScenarioState } from './seed-sync'
 
@@ -135,4 +135,22 @@ test('a 320 px con la letra al doble, el nombre de cada movimiento se lee entero
     .boundingBox()
   const name = await names.first().boundingBox()
   expect(pick!.x + pick!.width).toBeLessThanOrEqual(name!.x)
+})
+
+test('la barra de selección cabe con una cuenta de nombre largo y con la letra al doble', async ({
+  page,
+  tracker,
+}) => {
+  await editScenarioState(page, (state) => {
+    state.accounts[0].name = 'Cuenta conjunta de los gastos de casa'
+  })
+  await tracker.openTransactions()
+  await ledger(page)
+    .getByRole('button', { name: /^Seleccionar / })
+    .first()
+    .click()
+  const controls = page.locator('[data-bulk-bar]').locator('button, select')
+  await expectOnScreen(controls)
+  await useLargeText(page)
+  await expectOnScreen(controls)
 })

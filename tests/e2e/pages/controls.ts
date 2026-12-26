@@ -63,3 +63,20 @@ export async function expectNotCut(items: Locator): Promise<void> {
     )
     .toEqual([])
 }
+
+/** Every element is whole between the two sides of the screen, so it can be read and pressed. */
+export async function expectOnScreen(items: Locator): Promise<void> {
+  await expect(items).not.toHaveCount(0)
+  await expect
+    .poll(() =>
+      items.evaluateAll((elements) =>
+        elements
+          .filter((element) => {
+            const { left, right } = element.getBoundingClientRect()
+            return left < -1 || right > window.innerWidth + 1
+          })
+          .map((element) => element.getAttribute('aria-label') ?? element.textContent?.trim()),
+      ),
+    )
+    .toEqual([])
+}

@@ -67,10 +67,12 @@ const sections = APP_SECTIONS.filter((section) => !BAR_SECTION_IDS.includes(sect
     <span data-more-sync-text></span>
   </p>
 
-  <nav class="grid grid-cols-2 gap-bond" aria-label="Más secciones">
-    {sections.map((section) => (
-      <NeonNavItem section={section} activeSection={activeSection} />
-    ))}
+  <nav class="@container" aria-label="Más secciones">
+    <div class="grid grid-cols-2 gap-bond @max-[17rem]:grid-cols-1">
+      {sections.map((section) => (
+        <NeonNavItem section={section} activeSection={activeSection} />
+      ))}
+    </div>
   </nav>
 
   <section class="mbs-group grid gap-bond" aria-labelledby="mobile-reports-title">

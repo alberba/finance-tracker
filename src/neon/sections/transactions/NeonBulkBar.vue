@@ -100,19 +100,19 @@ async function apply(): Promise<void> {
 }
 
 const selectClass =
-  'bg-panel border-ctrl-line text-text outline-accent rounded-pill min-h-11 min-w-0 border ps-group pe-region text-[14px] font-extrabold focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50'
+  'bg-panel border-ctrl-line text-text outline-accent rounded-pill min-h-11 max-w-full min-w-0 @max-[16rem]:min-h-[44px] @max-[16rem]:flex-auto @max-[16rem]:px-[10px] border ps-group pe-region text-[14px] font-extrabold focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50'
 </script>
 
 <template>
   <div
     ref="bar"
-    class="neon-bulk motion-safe:animate-sheet-in bg-panel border-line rounded-card frame:inset-be-group gap-sibling px-card py-sibling sticky inset-be-30 z-10 grid border"
+    class="neon-bulk motion-safe:animate-sheet-in bg-panel border-line rounded-card frame:inset-be-group gap-sibling px-card py-sibling sticky inset-be-30 z-10 grid grid-cols-[minmax(0,1fr)] border @max-[16rem]:inset-be-[88px] @max-[16rem]:gap-[8px] @max-[16rem]:p-[12px]"
     role="region"
     aria-label="Acciones sobre la selección"
     data-bulk-bar
   >
     <div class="gap-x-group gap-y-item flex flex-wrap items-center justify-between">
-      <p class="gap-sibling flex items-baseline" aria-live="polite">
+      <p class="gap-x-sibling flex flex-wrap items-baseline" aria-live="polite">
         <span
           :key="summary.count"
           class="motion-safe:animate-swap inline-block text-[15px] font-extrabold"
@@ -124,12 +124,16 @@ const selectClass =
         </span>
       </p>
       <div class="gap-bond flex flex-wrap items-center">
-        <NeonButton :disabled="props.allShownSelected" @click="emit('selectAll')">
+        <NeonButton
+          class="@max-[16rem]:min-h-[44px] @max-[16rem]:px-[10px]"
+          :disabled="props.allShownSelected"
+          @click="emit('selectAll')"
+        >
           Seleccionar todo
         </NeonButton>
         <button
           type="button"
-          class="border-ctrl-line text-soft outline-accent grid size-11 shrink-0 place-items-center rounded-full border focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:transition-transform motion-safe:duration-140 motion-safe:active:scale-[0.97]"
+          class="border-ctrl-line text-soft outline-accent grid size-[44px] shrink-0 place-items-center rounded-full border focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:transition-transform motion-safe:duration-140 motion-safe:active:scale-[0.97]"
           aria-label="Terminar la selección"
           @click="emit('done')"
         >
@@ -165,7 +169,7 @@ const selectClass =
           </template>
         </span>
       </p>
-      <div class="gap-bond ms-auto flex items-center">
+      <div class="gap-bond ms-auto flex flex-wrap items-center justify-end">
         <NeonButton @click="cancelDelete">Cancelar</NeonButton>
         <NeonButton danger @click="confirmDelete">Eliminar {{ deleteLabel }}</NeonButton>
       </div>
@@ -198,11 +202,22 @@ const selectClass =
           {{ category.name }}
         </option>
       </select>
-      <div class="gap-bond ms-auto flex items-center">
-        <NeonButton danger :disabled="!editable.length" data-bulk-delete @click="askDelete">
+      <div class="gap-bond ms-auto flex flex-wrap items-center justify-end">
+        <NeonButton
+          danger
+          class="@max-[16rem]:min-h-[44px] @max-[16rem]:px-[10px]"
+          :disabled="!editable.length"
+          data-bulk-delete
+          @click="askDelete"
+        >
           Eliminar
         </NeonButton>
-        <NeonButton variant="primary" :disabled="!editable.length || !hasChange" @click="apply">
+        <NeonButton
+          variant="primary"
+          class="@max-[16rem]:min-h-[44px] @max-[16rem]:px-[16px]"
+          :disabled="!editable.length || !hasChange"
+          @click="apply"
+        >
           Aplicar
         </NeonButton>
       </div>

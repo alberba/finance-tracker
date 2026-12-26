@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 import { test, expect } from './fixtures'
-import { expectItemsFit, useLargeText } from './pages/controls'
+import { expectItemsFit, expectNotCut, useLargeText } from './pages/controls'
 import { expectSyncCommand } from './pages/sync'
 import { editScenarioState, splitFundInstrument } from './seed-sync'
 
@@ -340,12 +340,14 @@ test.describe('con un año de trabajo futuro', () => {
   })
 })
 
-test('con la letra al doble, «Más secciones» se abre con un toque y no lo tapa «Apuntar»', async ({
+test('con la letra al doble, «Más secciones» se abre con un toque y se leen sus nombres', async ({
   page,
 }) => {
   await page.addStyleTag({ content: 'html { font-size: 200% !important }' })
   await page.getByRole('button', { name: 'Más secciones' }).click()
-  await expect(page.getByRole('dialog', { name: 'Más secciones' })).toBeVisible()
+  const more = page.getByRole('dialog', { name: 'Más secciones' })
+  await expect(more).toBeVisible()
+  await expectNotCut(more.getByRole('navigation').locator('button > span'))
 })
 
 test('a 320 px con la letra al doble, los botones de la barra superior caben sin pisar el título', async ({

@@ -129,12 +129,15 @@ function askDelete(tag: CategoryTagViewModel): void {
           @click="edit(tag)"
         >
           <span
-            class="bg-panel2 grid size-10 shrink-0 place-items-center rounded-full text-[18px]"
+            class="bg-panel2 grid size-[40px] shrink-0 place-items-center rounded-full text-[18px]"
             aria-hidden="true"
           >
             {{ tag.emoji }}
           </span>
-          <span class="min-w-0 flex-1 truncate text-[16px] font-bold">{{ tag.name }}</span>
+          <span
+            class="min-w-0 flex-1 truncate text-[16px] font-bold @max-[16rem]:wrap-anywhere @max-[16rem]:whitespace-normal"
+            >{{ tag.name }}</span
+          >
           <svg
             class="text-muted size-[18px] shrink-0 motion-safe:transition-transform motion-safe:duration-160"
             :class="editing === tag.id ? 'rotate-180' : ''"

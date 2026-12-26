@@ -58,7 +58,7 @@ function onClosed(): void {
   <NeonSettingsBlock id="conexiones" title="Conexiones">
     <p v-if="demo" class="text-muted text-note">En la demo no se pueden cambiar las conexiones.</p>
     <ul
-      class="gap-group grid grid-cols-[repeat(auto-fit,minmax(300px,1fr))]"
+      class="gap-group grid grid-cols-[repeat(auto-fit,minmax(min(300px,100%),1fr))]"
       aria-label="Servicios conectados"
     >
       <li v-for="provider in PROVIDERS" :key="provider.info.id" class="flex">

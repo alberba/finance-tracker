@@ -42,17 +42,20 @@ const ROW =
           :is="editLabel ? 'button' : 'span'"
           :type="editLabel ? 'button' : undefined"
           :aria-label="editLabel?.(row)"
-          class="rounded-field gap-sibling flex min-h-11 min-w-0 flex-1 items-center text-start"
+          class="rounded-field gap-x-sibling gap-y-bond flex min-h-11 min-w-0 flex-1 items-center text-start @max-[16rem]:flex-col @max-[16rem]:items-stretch @max-[16rem]:justify-center"
           :class="editLabel ? PRESS : ''"
           @click="editLabel && emit('edit', row)"
         >
           <span class="gap-bond grid min-w-0 flex-1" :class="row.muted ? 'opacity-60' : ''">
-            <span class="text-row truncate font-bold">{{ row.title }}</span>
+            <span
+              class="text-row truncate font-bold @max-[16rem]:wrap-anywhere @max-[16rem]:whitespace-normal"
+              >{{ row.title }}</span
+            >
             <span v-if="row.meta" class="text-muted text-meta truncate">{{ row.meta }}</span>
           </span>
           <span
             v-if="row.amount"
-            class="font-display shrink-0 text-[15px] font-semibold whitespace-nowrap tabular-nums"
+            class="font-display shrink-0 text-[15px] font-semibold whitespace-nowrap tabular-nums @max-[16rem]:text-[13px]"
             :class="row.gain ? 'text-gain' : 'text-text'"
             data-settings-row-amount
           >
@@ -62,6 +65,7 @@ const ROW =
         <slot name="trailing" :row="row" />
         <NeonDeleteButton
           v-if="deleteLabel"
+          class="@max-[16rem]:size-[44px]!"
           :label="deleteLabel(row)"
           @click="emit('remove', row)"
         />

@@ -214,7 +214,7 @@ function onFormClosed(): void {
         </NeonButton>
         <NeonButton variant="primary" data-goal-new @click="openForm(null)">
           <svg
-            class="size-5"
+            class="size-5 @max-[16rem]:hidden"
             viewBox="0 0 24 24"
             fill="none"
             stroke="currentColor"
