@@ -215,6 +215,47 @@ test.describe('Datos', () => {
     expect(transactions.map(({ description }) => description)).toContain(MOVEMENT)
   })
 
+  test('si se pierde la respuesta al empezar de cero, dice que no lo sabe y se puede repetir', async ({
+    page,
+    tracker,
+  }) => {
+    await seedMovement(page)
+    await tracker.openData()
+    await section(page).getByRole('button', { name: 'Empezar de cero' }).click()
+    const confirmation = section(page).getByRole('alertdialog')
+    const download = page.waitForEvent('download')
+    await confirmation.getByRole('button', { name: 'Descargar copia' }).click()
+    await download
+
+    let sent = 0
+    await page.route('**/api/state/reset', async (route) => {
+      sent += 1
+      await (sent === 1 ? route.abort('connectionreset') : route.continue())
+    })
+    const erase = confirmation.getByRole('button', { name: 'Mantén pulsado para borrar' })
+    await erase.click({ delay: 2_000 })
+    await expect(confirmation).toContainText('No sabemos si tus datos se borraron.')
+    await expect(erase).toBeEnabled()
+    expect(sent).toBe(1)
+
+    const reloaded = page.waitForEvent('framenavigated', (frame) => frame === page.mainFrame())
+    await erase.click({ delay: 2_000 })
+    await reloaded
+    await expect(page.locator('html[data-finance-ready="true"]')).toBeVisible()
+    expect((await readScenarioState(page)).transactions).toHaveLength(0)
+  })
+
+  test('si se pierde la red al exportar la copia, lo dice en español', async ({
+    page,
+    tracker,
+  }) => {
+    await tracker.goto()
+    await tracker.openData()
+    await page.route('**/api/data/export', (route) => route.abort())
+    await section(page).getByRole('button', { name: 'Exportar copia completa' }).click()
+    await expect(tracker.toast).toHaveText('No se pudo exportar: El servidor no responde.')
+  })
+
   for (const { name, applied } of [
     { name: 'si la copia se restauró pero se perdió la respuesta, enseña la copia', applied: true },
     { name: 'si no se sabe si la copia se restauró, lo dice y no la repite', applied: false },

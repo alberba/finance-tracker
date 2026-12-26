@@ -134,9 +134,7 @@ async function answer(
       }
       if (testPrincipal) {
         if (wrongQueueIdentity(context.request, pathname, testPrincipal.userId)) {
-          return jsonUnauthorized(
-            'La cola pertenece a otra identidad. Vuelve a entrar con el mismo usuario.',
-          )
+          return jsonUnauthorized('Has entrado con otra cuenta. Vuelve a entrar con la de antes.')
         }
         context.locals.principal = testPrincipal
         const response = await next()
@@ -175,9 +173,7 @@ async function answer(
     context.locals.principal &&
     wrongQueueIdentity(context.request, pathname, context.locals.principal.userId)
   ) {
-    return jsonUnauthorized(
-      'La cola pertenece a otra identidad. Vuelve a entrar con el mismo usuario.',
-    )
+    return jsonUnauthorized('Has entrado con otra cuenta. Vuelve a entrar con la de antes.')
   }
   const response = await next()
   for (const cookie of sessionResponse.headers.getSetCookie())
