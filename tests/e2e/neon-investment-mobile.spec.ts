@@ -124,5 +124,10 @@ test('con la letra ampliada, el nombre de cada posición se lee entero y su peso
   ]) {
     await useLargeText(page, percent, width)
     await expectNotCut(rows.locator('[data-position-name], [data-position-weight]'))
+    // The lead figure keeps its currency on the same line.
+    const lines = await page.locator('[data-investment-value]').evaluate((value) => {
+      return value.clientHeight / parseFloat(getComputedStyle(value).lineHeight)
+    })
+    expect(Math.round(lines)).toBe(1)
   }
 })

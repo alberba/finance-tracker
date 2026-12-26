@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 import { test, expect } from './fixtures'
-import { expectItemsFit, expectNotCut, useLargeText } from './pages/controls'
+import { expectItemsFit, expectNotCut, expectOnScreen, useLargeText } from './pages/controls'
 import { expectSyncCommand } from './pages/sync'
 import { editScenarioState, readScenarioState } from './seed-sync'
 import type { RecurringRule } from '../../src/scripts/types'
@@ -129,4 +129,21 @@ test('con la letra ampliada, las pestañas, los totales del mes, los movimientos
   expect(figure!.x + figure!.width).toBeLessThanOrEqual(pending!.x)
   await useLargeText(page, 130, 390)
   await expectItemsFit(lists, 3)
+})
+
+test('a 320 px, las entradas y salidas de siete cifras quedan en pantalla', async ({
+  page,
+  tracker,
+}) => {
+  await editScenarioState(page, (state) => {
+    for (const type of ['income', 'expense', 'investment'] as const) {
+      const tx = state.transactions.find((candidate) => candidate.type === type)!
+      Object.assign(tx, { date: '2026-07-08', month: 7, amount: 1234567.89 })
+    }
+  })
+  await page.setViewportSize({ width: 320, height: 690 })
+  await tracker.openDashboard()
+  const flows = dashboard(page).getByRole('list', { name: 'Entradas y salidas del mes' })
+  await expect(flows.getByText('1.234.567,89 €')).toHaveCount(3)
+  await expectOnScreen(flows.getByRole('listitem'))
 })

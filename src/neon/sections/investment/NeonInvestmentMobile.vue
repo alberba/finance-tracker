@@ -246,7 +246,8 @@ const BLEED = '-mx-gutter'
       >
         <span class="text-muted text-note font-bold">{{ lead.when ?? valueLabel }}</span>
         <span
-          class="font-display text-[clamp(1.75rem,11.5cqi,2.75rem)] leading-[1.05] font-bold tracking-[-0.04em] wrap-anywhere tabular-nums"
+          class="font-display text-[min(clamp(1.75rem,11.5cqi,2.75rem),calc(139cqi/var(--chars)))] leading-[1.05] font-bold tracking-[-0.04em] wrap-anywhere tabular-nums"
+          :style="{ '--chars': lead.value.length }"
           data-investment-value
         >
           {{ lead.value }}
