@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { storeToRefs } from 'pinia'
+import { computed } from 'vue'
 
 import { useMoneyFormatter } from '../../../composables/useMoneyFormatter'
 import type { AccountKind } from '../../../scripts/types'
@@ -45,10 +46,10 @@ const {
   stepMonth,
 } = useMonthClose()
 
-const VIEWS: { value: MonthsView; label: string }[] = [
-  { value: 'close', label: 'Cerrar mes' },
+const views = computed<{ value: MonthsView; label: string }[]>(() => [
+  { value: 'close', label: status.value.coming ? 'Saldos' : 'Cerrar mes' },
   { value: 'history', label: 'Historial' },
-]
+])
 
 const SWATCH: Record<AccountKind, string> = {
   cash: 'bg-faint',
@@ -125,7 +126,7 @@ function open(entry: MonthEntry): void {
       class="bg-panel2 rounded-pill gap-bond p-bond mx-auto flex"
     >
       <button
-        v-for="option in VIEWS"
+        v-for="option in views"
         :key="option.value"
         type="button"
         :aria-pressed="monthsView === option.value"
@@ -192,6 +193,7 @@ function open(entry: MonthEntry): void {
                   :placeholder="row.placeholder"
                   :filled="noteOf(row.kind, row.id)?.filled ?? false"
                   :described-by="describedBy(row.kind, row.id)"
+                  :disabled="status.coming"
                   class="min-w-[clamp(112px,38cqi,150px)]"
                   @input="(text) => edit.set(row.kind, row.id, text)"
                 />
