@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 import { test, expect } from './fixtures'
-import { expectItemsFit, expectWholeFigure, useDoubleText } from './pages/controls'
+import { expectItemsFit, expectWholeFigure, useLargeText } from './pages/controls'
 import { holdQuotedAndUnquoted, leaveTitlesOut, serveMarchCloses } from './seed-sync'
 
 /**
@@ -74,6 +74,6 @@ test('a 320 px con la letra al doble, cada filtro de cuentas cabe en su botón',
   tracker,
 }) => {
   await tracker.openWealth()
-  await useDoubleText(page)
+  await useLargeText(page)
   await expectItemsFit(section(page).getByRole('group', { name: 'Filtrar cuentas' }), 4)
 })

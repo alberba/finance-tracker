@@ -20,10 +20,10 @@ export async function expectWholeFigure(field: Locator): Promise<void> {
     .toEqual({ field: 0, page: 0 })
 }
 
-/** With the browser's text at double size on a 320 px phone. */
-export async function useDoubleText(page: Page): Promise<void> {
-  await page.setViewportSize({ width: 320, height: 690 })
-  await page.addStyleTag({ content: 'html { font-size: 200% !important }' })
+/** With the browser's text enlarged on a phone: at double size and 320 px wide unless told otherwise. */
+export async function useLargeText(page: Page, percent = 200, width = 320): Promise<void> {
+  await page.setViewportSize({ width, height: 690 })
+  await page.addStyleTag({ content: `html { font-size: ${percent}% !important }` })
 }
 
 /** Every item is read whole: its text stays inside its group, on screen, and off the other items. */

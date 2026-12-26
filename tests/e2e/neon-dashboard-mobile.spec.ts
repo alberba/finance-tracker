@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 import { test, expect } from './fixtures'
-import { expectItemsFit, useDoubleText } from './pages/controls'
+import { expectItemsFit, useLargeText } from './pages/controls'
 import { expectSyncCommand } from './pages/sync'
 import { editScenarioState, readScenarioState } from './seed-sync'
 import type { RecurringRule } from '../../src/scripts/types'
@@ -88,13 +88,16 @@ test('confirma un pendiente desde la hoja «Por confirmar» de la cifra', async 
   expect(statusOf('Gimnasio')).toBe('pending')
 })
 
-test('a 320 px con la letra al doble, las pestañas y los totales del mes se leen enteros', async ({
+test('con la letra ampliada, las pestañas y los totales del mes se leen enteros', async ({
   page,
   tracker,
 }) => {
   await tracker.openDashboard()
-  await useDoubleText(page)
+  await useLargeText(page)
   await expectItemsFit(dashboard(page).getByRole('navigation', { name: 'Cifras del inicio' }), 3)
   await expectItemsFit(dashboard(page).getByRole('list', { name: 'Entradas y salidas del mes' }), 3)
-  await expectItemsFit(dashboard(page).getByRole('tablist', { name: 'Listas del inicio' }), 3)
+  const lists = dashboard(page).getByRole('tablist', { name: 'Listas del inicio' })
+  await expectItemsFit(lists, 3)
+  await useLargeText(page, 130, 390)
+  await expectItemsFit(lists, 3)
 })

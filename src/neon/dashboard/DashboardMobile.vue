@@ -594,9 +594,9 @@ const PRESS =
     </button>
 
     <section class="min-w-0" aria-label="Listas del inicio">
-      <div class="bg-bg py-bond top-16 z-[4] @min-[16rem]:sticky">
+      <div class="bg-bg py-bond top-16 z-[4] @min-[17.75rem]:sticky">
         <div
-          class="bg-panel2 gap-bond p-bond flex flex-wrap rounded-[1.625rem] @min-[16rem]:flex-nowrap"
+          class="bg-panel2 gap-bond p-bond flex flex-wrap rounded-[1.625rem] @min-[17.75rem]:flex-nowrap"
           role="tablist"
           aria-label="Listas del inicio"
           @keydown="moveTab"
