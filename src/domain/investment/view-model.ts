@@ -13,7 +13,6 @@ import { accountValuesAt, twrLiquidityAt } from './calculations'
 import { twrSeries } from './contributions'
 import {
   accountLedgers,
-  balancesDate,
   investedCapital,
   monthEnd,
   totalInvestedCapital,
@@ -170,9 +169,7 @@ export function buildInvestmentDashboardViewModel(
 
   return {
     currency: baseCurrencyOf(state),
-    asOf: today
-      ? balancesDate(ledgers, state.year, month, today.date)
-      : toSnapshotDate(state.year, month),
+    asOf: toSnapshotDate(state.year, month),
     portfolioValue,
     investedCapital: investedTotal,
     gain: portfolioValue - investedTotal,

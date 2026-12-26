@@ -1,5 +1,6 @@
 import { asMonth, monthIndex, YEAR_START, type Month } from '../../lib/month'
 import { wealthTotals } from '../../lib/finance-core'
+import { toSnapshotDate } from '../../scripts/contribution-workflow'
 import {
   formatAsOf,
   formatAxisMoney,
@@ -31,7 +32,6 @@ import { buildGoalsViewModel, buildSavingGoals } from '../../domain/goals/view-m
 import { goalPlans, monthLabel } from '../sections/goals/view-model'
 import {
   accountLedgers,
-  balancesDate,
   monthEnd,
   totalInvestedCapital,
   type AccountLedgers,
@@ -100,7 +100,7 @@ export interface NeonDashboardViewModel {
   /** What the picker says for the range in use: «último año», «desde mayo». */
   rangeLabel: string
   selectedRange: ChartRange
-  /** When the resting figures are from: «hoy», or «a 31 dic 2024» in another year, up to today in a coming one. */
+  /** When the resting figures are from: «hoy», «a 31 dic 2024» in a past year, «según lo apuntado» in a coming one. */
   asOf: string
   rangeBounds: { firstYear: number; endYear: number; endMonth: Month }
   month: {
@@ -343,7 +343,7 @@ export function buildNeonDashboardViewModel({
     })),
     rangeLabel: rangeLabel(period, range),
     selectedRange: range,
-    asOf: formatAsOf(period.year, balancesDate(ledgers, period.year, period.month, today), today),
+    asOf: formatAsOf(toSnapshotDate(period.year, period.month), today),
     rangeBounds,
     month: {
       name: monthName,

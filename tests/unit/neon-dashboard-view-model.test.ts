@@ -361,16 +361,9 @@ describe('los atajos cruzan el año', () => {
     expect(vm.wealth.steps.at(-1)?.month?.label).toBe('en diciembre')
   })
 
-  it('con un año futuro, las cifras son de hoy hasta que hay algo apuntado en él', () => {
+  it('con un año futuro, las cifras no dicen ningún día: son lo apuntado', () => {
     const wealthSnapshots = [close(2025, 12, { bank: 1000 })]
-    const asOf = (transactions: Transaction[]) =>
-      build({ year: 2027, transactions, wealthSnapshots }).asOf
-
-    expect(asOf([tx('2026-10-28', 'income', 100)])).toBe('a 9 oct 2026')
-    // The cover of a coming year is its January: what is recorded later is not in its figures.
-    expect(asOf([tx('2027-03-05', 'income', 100)])).toBe('a 9 oct 2026')
-    expect(asOf([tx('2026-12-05', 'income', 100)])).toBe('a 31 dic 2026')
-    expect(asOf([tx('2027-01-05', 'income', 100)])).toBe('a 31 ene 2027')
+    expect(build({ year: 2027, wealthSnapshots }).asOf).toBe('según lo apuntado')
   })
 
   it('en diciembre las cifras del mes no cambian y «último año» suma el diciembre anterior', () => {

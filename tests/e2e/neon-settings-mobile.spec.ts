@@ -281,14 +281,14 @@ test('con un año de trabajo pasado, ninguna portada dice que sus cifras son de 
   await expect(tracker.section('investment').getByText('Valor a 31 dic 2024')).toBeVisible()
   await tracker.openBudget()
   await expect(
-    tracker.section('budget').getByRole('region', { name: 'Lo que queda en diciembre' }),
-  ).toContainText('Gastado en diciembre')
+    tracker.section('budget').getByRole('region', { name: 'Lo que queda en diciembre 2024' }),
+  ).toContainText('Gastado en diciembre 2024')
 })
 
 test.describe('con un año de trabajo futuro', () => {
   test.use({ fixedTime: '2026-03-20T12:00:00Z' })
 
-  test('las portadas dicen que sus saldos son del día en que se miran', async ({
+  test('las portadas dicen que sus saldos son los apuntados, sin ponerles día', async ({
     page,
     tracker,
   }) => {
@@ -299,14 +299,14 @@ test.describe('con un año de trabajo futuro', () => {
 
     await tracker.openDashboard()
     await expect(
-      tracker.section('dashboard').getByRole('heading', { name: 'Patrimonio a 20 mar 2026' }),
+      tracker.section('dashboard').getByRole('heading', { name: 'Patrimonio según lo apuntado' }),
     ).toBeAttached()
     await tracker.openWealth()
     await expect(
-      tracker.section('wealth').getByText('A 20 mar 2026', { exact: true }),
+      tracker.section('wealth').getByText('Según lo apuntado', { exact: true }),
     ).toBeVisible()
     await tracker.openInvestment()
-    await expect(tracker.section('investment').getByText('Valor a 20 mar 2026')).toBeVisible()
+    await expect(tracker.section('investment').getByText('Valor según lo apuntado')).toBeVisible()
   })
 })
 
