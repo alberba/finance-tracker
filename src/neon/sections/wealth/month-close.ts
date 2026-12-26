@@ -4,7 +4,7 @@ import { computed, nextTick, onMounted } from 'vue'
 import { buildWealthViewModel, snapshotKey } from '../../../domain/wealth/view-model'
 import { useSnapshotEdit } from '../../../composables/useSnapshotEdit'
 import { useToday } from '../../../composables/useToday'
-import { formatMonthName } from '../../../lib/format'
+import { formatMonthName, formatMonthYear } from '../../../lib/format'
 import { atMonth, type Month } from '../../../lib/month'
 import type { AccountKind } from '../../../scripts/types'
 import { useFinancialStateStore } from '../../../stores/financial-state'
@@ -31,19 +31,28 @@ import {
 export function useMonthClose() {
   const financialStateStore = useFinancialStateStore()
   const wealthStore = useWealthStore()
-  const { viewModel, snapshotMonth } = storeToRefs(wealthStore)
+  const { viewModel, snapshotYear, snapshotMonth } = storeToRefs(wealthStore)
   const { closeDraft, returnTo } = storeToRefs(useNeonWealthScreens())
   const { investmentToday } = storeToRefs(useMarketStore())
   const day = useToday()
 
-  const status = computed(() => closeStatus(viewModel.value, snapshotMonth.value))
+  // The December of the year before says its year.
+  const monthName = computed(() =>
+    snapshotYear.value === financialStateStore.year
+      ? formatMonthName(snapshotMonth.value)
+      : formatMonthYear(snapshotMonth.value, snapshotYear.value),
+  )
+  const monthLower = computed(() => monthName.value.toLowerCase())
+
+  const status = computed(() => closeStatus(viewModel.value, snapshotMonth.value, monthName.value))
   const { entries, proposals, loading } = useCloseProposals({
+    year: snapshotYear,
     month: snapshotMonth,
     closed: computed(() => status.value.closed),
   })
   const edit = useSnapshotEdit({
     groups: computed(() => viewModel.value.groups),
-    context: computed(() => `${financialStateStore.year}:${snapshotMonth.value}`),
+    context: computed(() => `${snapshotYear.value}:${snapshotMonth.value}`),
     proposals,
     draft: closeDraft,
     commit: () => undefined,
@@ -66,14 +75,33 @@ export function useMonthClose() {
       ? 'Balance por meses'
       : `Balance por meses de ${year}`
   })
-  const monthName = computed(() => formatMonthName(snapshotMonth.value))
-  const monthLower = computed(() => monthName.value.toLowerCase())
+  // The active year, whichever month is on screen.
+  const yearView = computed(() => {
+    const { state, year } = financialStateStore
+    if (snapshotYear.value === year) return viewModel.value
+    return buildWealthViewModel(state, snapshotMonth.value, year, undefined, day.value)
+  })
+  // In January the December before can still be closed, and it stays while it is on screen.
+  const lastYear = computed(() => {
+    const { state, year } = financialStateStore
+    if (snapshotYear.value !== year) return viewModel.value
+    if (day.value.getFullYear() !== year || day.value.getMonth() > 0) return null
+    const before = { ...state, year: year - 1 }
+    return buildWealthViewModel(before, 12, before.year, undefined, day.value)
+  })
   // The months that can be closed (the year so far), and the neighbours of the
   // one on screen: the arrows of «Cerrar {mes}» walk this list.
-  const closeMonths = computed(() =>
-    viewModel.value.months.filter((entry) => entry.available).map((entry) => entry.month),
+  const closeMonths = computed(() => [
+    ...(lastYear.value ? [{ year: lastYear.value.year, month: 12 as const }] : []),
+    ...yearView.value.months
+      .filter((entry) => entry.available)
+      .map(({ month }) => ({ year: yearView.value.year, month })),
+  ])
+  const position = computed(() =>
+    closeMonths.value.findIndex(
+      ({ year, month }) => year === snapshotYear.value && month === snapshotMonth.value,
+    ),
   )
-  const position = computed(() => closeMonths.value.indexOf(snapshotMonth.value))
   const previousMonth = computed(() =>
     position.value > 0 ? closeMonths.value[position.value - 1] : null,
   )
@@ -83,7 +111,7 @@ export function useMonthClose() {
       : null,
   )
   const previousName = computed(() =>
-    previousMonth.value === null ? '—' : formatMonthName(previousMonth.value),
+    snapshotMonth.value === 1 ? '—' : formatMonthName((snapshotMonth.value - 1) as Month),
   )
   const notes = computed(
     () =>
@@ -95,10 +123,11 @@ export function useMonthClose() {
       ),
   )
   const pending = computed(() => [...notes.value.values()].filter((note) => note.pending).length)
-  const groups = computed(() => ledgerGroups(viewModel.value, snapshotMonth.value))
+  const groups = computed(() => ledgerGroups(viewModel.value, snapshotMonth.value, monthName.value))
   const action = computed(() =>
     closeAction({
       month: snapshotMonth.value,
+      name: monthName.value,
       closed: status.value.closed,
       changes: changes.value,
       invalid: !valid.value,
@@ -111,12 +140,12 @@ export function useMonthClose() {
   const byMonth = computed(() => {
     const today = investmentToday.value
     const { state, year } = financialStateStore
-    if (today.year === year && atMonth(viewModel.value.months, today.month).saved)
-      return viewModel.value
+    if (today.year === year && atMonth(yearView.value.months, today.month).saved)
+      return yearView.value
     return buildWealthViewModel(state, snapshotMonth.value, year, today, day.value)
   })
-  const table = computed(() => monthTable(byMonth.value))
-  const history = computed(() => monthHistory(byMonth.value))
+  const table = computed(() => monthTable(byMonth.value, lastYear.value))
+  const history = computed(() => monthHistory(byMonth.value, lastYear.value))
 
   async function close(): Promise<void> {
     if (!action.value.label || action.value.locked) return
@@ -148,8 +177,9 @@ export function useMonthClose() {
     )
   }
 
-  function pick(month: Month): void {
-    wealthStore.setMonth(month)
+  function pick({ year, month }: { year: number; month: Month }): void {
+    if (year === financialStateStore.year) wealthStore.setMonth(month)
+    else wealthStore.openLastDecember()
   }
 
   function stepMonth(delta: -1 | 1): void {
@@ -170,6 +200,7 @@ export function useMonthClose() {
 
   return {
     title,
+    snapshotYear,
     snapshotMonth,
     edit,
     totals,

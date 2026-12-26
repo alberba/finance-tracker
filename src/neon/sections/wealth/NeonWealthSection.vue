@@ -1,12 +1,10 @@
 <script setup lang="ts">
 import type { DiagnosticCode } from '../../../domain/reports/diagnostic'
-import { buildWealthViewModel } from '../../../domain/wealth/view-model'
+import { buildWealthViewModel, visibleMonthLimit } from '../../../domain/wealth/view-model'
 import { atMonth } from '../../../lib/month'
 import { useFinancialStateStore } from '../../../stores/financial-state'
-import { useUiStore } from '../../../stores/ui'
 import { useWealthStore } from '../../../stores/wealth'
 import { useScreenDiagnostic } from '../../reports/use-report-diagnostic'
-import { coverMonth } from './view-model'
 import { storeToRefs } from 'pinia'
 import { nextTick, watch } from 'vue'
 
@@ -34,17 +32,15 @@ const { screen } = storeToRefs(screens)
 const desktopFrame = useMediaQuery(FRAME_QUERY)
 const wealth = useWealthStore()
 const financial = useFinancialStateStore()
-const ui = useUiStore().ui
 const today = useToday()
 useScreenDiagnostic('wealth', () => {
-  const view = wealth.viewModel
   const home = screen.value === 'home'
-  const month = home ? coverMonth(view) : ui.snapshotMonth
-  const entry = atMonth(view.months, month)
-  const period =
-    month === ui.snapshotMonth
-      ? view
-      : buildWealthViewModel(financial.state, month, financial.year, undefined, today.value)
+  const year = home ? financial.year : wealth.snapshotYear
+  const month = home ? visibleMonthLimit(year, today.value) : wealth.snapshotMonth
+  const period = home
+    ? buildWealthViewModel(financial.state, month, year, undefined, today.value)
+    : wealth.viewModel
+  const entry = atMonth(period.months, month)
   const groups =
     home && !desktopFrame.value
       ? period.groups.filter((group) => screens.filter === 'all' || group.kind === screens.filter)
@@ -63,7 +59,7 @@ useScreenDiagnostic('wealth', () => {
       : desktopFrame.value
         ? 'months'
         : screens.monthsView,
-    year: financial.year,
+    year,
     month,
     options: home ? [screens.range, ...(desktopFrame.value ? [] : [screens.filter])] : [],
     checks,

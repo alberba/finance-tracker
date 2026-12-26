@@ -6,19 +6,17 @@ import { currencyName } from '../../../lib/format'
 import type { Month } from '../../../lib/month'
 import type { AccountKind } from '../../../scripts/types'
 import NeonScrollArea from '../../ui/NeonScrollArea.vue'
-import type { MonthTableRow, FigureTone } from './view-model'
+import type { FigureTone, MonthTableRow, TableMonth } from './view-model'
 
 // «Balance por meses»: every account at the close of each month, in whole
 // euros. A month's header opens it in «Cerrar {mes}»; a filled dot marks a
 // closed month. The month being closed is kept in sight.
 const props = defineProps<{
-  table: {
-    months: { month: Month; short: string; closed: boolean; aria: string }[]
-    rows: MonthTableRow[]
-  }
+  table: { months: TableMonth[]; rows: MonthTableRow[] }
+  year: number
   month: Month
 }>()
-const emit = defineEmits<{ pick: [month: Month] }>()
+const emit = defineEmits<{ pick: [entry: TableMonth] }>()
 const { currency, currencySymbol } = useMoneyFormatter()
 
 const colored = computed(() =>
@@ -29,7 +27,7 @@ const colored = computed(() =>
 
 const area = useTemplateRef('area')
 watch(
-  () => props.month,
+  () => [props.year, props.month],
   async () => {
     await nextTick()
     const scroller = area.value?.scroller
@@ -92,19 +90,21 @@ const TONE_CLASS: Record<FigureTone, string> = {
           >
           <span
             v-for="entry in table.months"
-            :key="entry.month"
+            :key="`${entry.year}-${entry.month}`"
             role="columnheader"
             class="min-w-0"
           >
             <button
               type="button"
-              :aria-pressed="entry.month === month"
+              :aria-pressed="entry.year === year && entry.month === month"
               :aria-label="entry.aria"
-              class="outline-accent text-note gap-item px-bond flex min-h-11 w-full scroll-ms-52 items-center justify-end border-b-2 font-extrabold focus-visible:outline-2 focus-visible:outline-offset-2"
+              class="outline-accent text-note gap-item px-bond flex min-h-11 w-full scroll-ms-52 items-center justify-end border-b-2 font-extrabold whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2"
               :class="
-                entry.month === month ? 'border-accent text-text' : 'text-muted border-transparent'
+                entry.year === year && entry.month === month
+                  ? 'border-accent text-text'
+                  : 'text-muted border-transparent'
               "
-              @click="emit('pick', entry.month)"
+              @click="emit('pick', entry)"
             >
               <span
                 class="size-2 flex-none rounded-full border-[1.5px]"

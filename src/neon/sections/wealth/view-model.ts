@@ -11,6 +11,7 @@ import {
 import {
   formatMoney,
   formatMonthName,
+  formatMonthYear,
   formatNumber,
   formatWholeAmount,
   formatPercent,
@@ -67,9 +68,10 @@ export function monthTotals(view: WealthViewModel, month: Month): MonthTotals {
 export function closeStatus(
   view: WealthViewModel,
   month: Month,
+  name = formatMonthName(month),
 ): { closed: boolean; text: string } {
   const closed = atMonth(view.months, month).saved
-  return { closed, text: `${formatMonthName(month)} ${closed ? 'cerrado' : 'sin cerrar'}` }
+  return { closed, text: `${name} ${closed ? 'cerrado' : 'sin cerrar'}` }
 }
 
 export interface EvolutionPoint {
@@ -257,7 +259,10 @@ export function accountDetail(
       previous === null
         ? null
         : {
-            text: current === previous ? 'Sin cambios' : formatSignedMoney(current - previous, view.currency),
+            text:
+              current === previous
+                ? 'Sin cambios'
+                : formatSignedMoney(current - previous, view.currency),
             note: `desde ${formatMonthName(view.history.months[index - 1]).toLowerCase()}`,
             tone: figureTone(round2(current - previous)),
           },
@@ -312,9 +317,9 @@ export interface LedgerRow {
 export function ledgerGroups(
   view: WealthViewModel,
   month: Month,
+  name = formatMonthName(month),
 ): { kind: AccountKind; title: string; rows: LedgerRow[] }[] {
   const index = column(view, month)
-  const monthName = formatMonthName(month).toLowerCase()
   return view.groups.map((group) => ({
     kind: group.kind,
     title: GROUP_TITLE[group.kind],
@@ -325,9 +330,10 @@ export function ledgerGroups(
         id: row.id,
         kind: group.kind,
         name: row.name,
-        prev: before === undefined ? '—' : formatMoney(GROUP_SIGN[group.kind] * before, view.currency),
+        prev:
+          before === undefined ? '—' : formatMoney(GROUP_SIGN[group.kind] * before, view.currency),
         placeholder: formatNumber(row.calculated, 2),
-        aria: `Saldo de ${row.name} en ${monthName}`,
+        aria: `Saldo de ${row.name} en ${name.toLowerCase()}`,
       }
     }),
   }))
@@ -412,6 +418,7 @@ function movementsWithoutUnits({
  */
 export function closeAction({
   month,
+  name = formatMonthName(month),
   closed,
   changes,
   invalid,
@@ -419,6 +426,7 @@ export function closeAction({
   loading = false,
 }: {
   month: Month
+  name?: string
   closed: boolean
   changes: number
   invalid: boolean
@@ -428,11 +436,7 @@ export function closeAction({
   loading?: boolean
 }): { label: string | null; text: string; locked: boolean } {
   const edited = `${changes} ${changes === 1 ? 'saldo editado' : 'saldos editados'}`
-  const label = closed
-    ? changes
-      ? 'Guardar cambios'
-      : null
-    : `Cerrar ${formatMonthName(month).toLowerCase()}`
+  const label = closed ? (changes ? 'Guardar cambios' : null) : `Cerrar ${name.toLowerCase()}`
   let text = closed
     ? changes
       ? `${edited}, sin guardar`
@@ -483,6 +487,22 @@ export interface MonthTableRow {
   cells: { text: string; tone: FigureTone }[]
 }
 
+export interface TableMonth {
+  year: number
+  month: Month
+  /** «Diciembre 2026» in another year. */
+  name: string
+  short: string
+  closed: boolean
+  aria: string
+}
+
+function tableMonth(view: WealthViewModel, month: Month, name: string, short: string): TableMonth {
+  const { saved: closed } = atMonth(view.months, month)
+  const aria = `${name}, ${closed ? 'cerrado' : 'sin cerrar'}`
+  return { year: view.year, month, name, short, closed, aria }
+}
+
 const FLAG_AMOUNT = 300
 const FLAG_SHARE = 0.1
 
@@ -490,19 +510,26 @@ const FLAG_SHARE = 0.1
  * «Balance por meses»: every account at the close of each month, in whole
  * euros. Color only for what stands out: a closed month that moves more than
  * 10 % and 300 € from the closed month before. An open month reads muted.
+ * `lastYear`, the year before, puts its December first.
  */
-export function monthTable(view: WealthViewModel): {
-  months: { month: Month; short: string; closed: boolean; aria: string }[]
-  rows: MonthTableRow[]
-} {
-  const closed = view.history.months.map((month) => atMonth(view.months, month).saved)
-  const months = view.history.months.map((month, i) => ({
-    month,
-    short: formatMonthName(month).slice(0, 3),
-    closed: closed[i],
-    aria: `${formatMonthName(month)}, ${closed[i] ? 'cerrado' : 'sin cerrar'}`,
-  }))
-  const rows = view.history.rows.map((row) => ({
+export function monthTable(
+  view: WealthViewModel,
+  lastYear: WealthViewModel | null = null,
+): { months: TableMonth[]; rows: MonthTableRow[] } {
+  const months = view.history.months.map((month) => {
+    const name = formatMonthName(month)
+    return tableMonth(view, month, name, name.slice(0, 3))
+  })
+  if (lastYear) {
+    const { year } = lastYear
+    months.unshift(tableMonth(lastYear, 12, formatMonthYear(12, year), `Dic ${year}`))
+  }
+  const closed = months.map((entry) => entry.closed)
+  const series = view.history.rows.map((row) => {
+    const december = lastYear?.history.rows.find(({ key }) => key === row.key)
+    return { ...row, values: [...(december?.values.slice(-1) ?? []), ...row.values] }
+  })
+  const rows = series.map((row) => ({
     key: row.key,
     kind: row.kind,
     group: row.group,
