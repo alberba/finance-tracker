@@ -6,6 +6,7 @@ import { buildBudgetViewModel, type BudgetViewModel } from '../../../domain/budg
 import type { Month } from '../../../lib/month'
 import { useFinancialStateStore } from '../../../stores/financial-state'
 import type { PrepareTarget, StartMode } from './prepare-view-model'
+import type { Decision, ReviewPosition } from './review-view-model'
 
 // Presentation state of Presupuesto (#433): which of its four screens
 // is showing, and what the user finished this session from the cover's
@@ -72,6 +73,12 @@ export const useNeonBudgetScreens = defineStore('neon-budget-screens', () => {
   const copied = ref<CopyOutcome | null>(null)
   const prepareDraft = reactive(emptyPrepareDraft())
   let preparePeriod = ''
+  /** What was decided in «Revisar {mes}» and not applied yet, and the plan each was decided on. */
+  const reviewDraft = reactive({
+    decisions: {} as Record<string, Decision | undefined>,
+    plans: {} as Record<string, number>,
+  })
+  let reviewPeriod = ''
 
   function clearPrepareDraft(): void {
     Object.assign(prepareDraft, emptyPrepareDraft())
@@ -82,6 +89,17 @@ export const useNeonBudgetScreens = defineStore('neon-budget-screens', () => {
     if (preparePeriod === period) return
     preparePeriod = period
     clearPrepareDraft()
+  }
+
+  function clearReviewDraft(): void {
+    for (const id of Object.keys(reviewDraft.decisions)) delete reviewDraft.decisions[id]
+  }
+
+  function setReviewPeriod(position: ReviewPosition | null): void {
+    const period = position ? `${position.year}-${position.closed}-${position.applyYear}` : ''
+    if (reviewPeriod === period) return
+    reviewPeriod = period
+    clearReviewDraft()
   }
 
   function go(next: BudgetScreen): void {
@@ -102,6 +120,9 @@ export const useNeonBudgetScreens = defineStore('neon-budget-screens', () => {
     prepareDraft,
     clearPrepareDraft,
     setPreparePeriod,
+    reviewDraft,
+    clearReviewDraft,
+    setReviewPeriod,
     go,
   }
 })

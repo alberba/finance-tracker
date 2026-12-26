@@ -197,6 +197,104 @@ describe('Presupuesto con la app abierta al cambiar de mes', () => {
   })
 })
 
+describe('Revisar un mes a medias', () => {
+  const back = async () => {
+    wrapper.unmount()
+    await nextTick()
+    show()
+  }
+  const cells = (amount: number) =>
+    ALL_MONTHS.map((month) => ({ categoryId: 'cat-ocio', year: 2026, month, amount }))
+
+  it('lo decidido sobre un plan que cambió fuera no se conserva al volver', async () => {
+    mountSection('review')
+    await press('Subir')
+    await wrapper.get('input[inputmode="decimal"]').setValue('160')
+    await back()
+    expect(wrapper.get<HTMLInputElement>('input[inputmode="decimal"]').element.value).toBe('160')
+
+    useFinancialStateStore().commitState((draft) => (draft.budgetCells = cells(200)))
+    await back()
+
+    expect(wrapper.text()).toContain('0 de 1 revisadas')
+  })
+
+  it('lo ya aplicado no vuelve como pendiente al deshacerlo desde la portada', async () => {
+    mountSection('review')
+    await press('Subir')
+    await press('Aplicar cambios')
+    await press('Este mes')
+    await useNeonBudgetScreens().reviewed?.undo()
+    await flushPromises()
+
+    await pressEntry('Revisar febrero')
+
+    expect(wrapper.text()).toContain('0 de 1 revisadas')
+  })
+
+  it('lo aplicado al salir mientras se guarda tampoco vuelve al deshacerlo', async () => {
+    mountSection('review')
+    await press('Subir')
+    let finish: (saved: boolean) => void = vi.fn()
+    vi.spyOn(useSyncStore(), 'publishShown').mockReturnValueOnce(
+      new Promise((resolve) => (finish = resolve)),
+    )
+    await press('Aplicar cambios')
+    await press('Este mes')
+    finish(true)
+    await flushPromises()
+    await useNeonBudgetScreens().reviewed?.undo()
+
+    await pressEntry('Revisar febrero')
+
+    expect(wrapper.text()).toContain('0 de 1 revisadas')
+  })
+
+  /** Decides on the desktop screen, by category, and goes to the mobile cover. */
+  async function leaveDecided(choices: Record<string, string>): Promise<void> {
+    const ids = ['cat-ocio', 'cat-cenas']
+    mountSection('review', {
+      categories: ids.map((id, sortOrder) => ({ id, kind: 'expense', name: id, sortOrder })),
+      budgetCells: ids.flatMap((categoryId) => cells(100).map((cell) => ({ ...cell, categoryId }))),
+      transactions: ids.map(lastNovember),
+    })
+    for (const [id, choice] of Object.entries(choices)) {
+      const group = wrapper.get(`[aria-label="Qué hacer con el presupuesto de ${id}"]`)
+      await group
+        .findAll('button')
+        .find((button) => button.text() === choice)!
+        .trigger('click')
+    }
+    await press('Este mes')
+    wrapper.unmount()
+    stubMobile()
+    show()
+  }
+  const closing = () => wrapper.find('section[aria-label="Cierre del mes"]')
+
+  it('en móvil, «Aceptar» aplica las sugerencias que enseña: ni lo que se deja ni lo que está a medias', async () => {
+    await leaveDecided({ 'cat-ocio': 'Mantener', 'cat-cenas': 'Subir' })
+    expect(closing().text()).toContain('cat-cenas: 100 → 0 €')
+    expect(closing().text()).not.toContain('cat-ocio')
+
+    await press('Aceptar')
+
+    expect(limits('cat-ocio')).toEqual(Array(12).fill(100))
+    expect(limits('cat-cenas')).toEqual([100, 100, ...Array(10).fill(0)])
+    await press('Deshacer')
+    expect(closing().text()).not.toContain('cat-ocio')
+    await pressEntry('Revisar febrero')
+    expect(wrapper.text()).toContain('1 por revisar')
+  })
+
+  it('en móvil, si todas las sugerencias se dejan como están, la portada no ofrece aceptarlas', async () => {
+    await leaveDecided({ 'cat-ocio': 'Mantener', 'cat-cenas': 'Mantener' })
+
+    expect(closing().exists()).toBe(false)
+    expect(wrapper.text()).toContain('Revisar febrero')
+  })
+})
+
 describe('Preparar un mes que cambia en otro dispositivo', () => {
   const ids = ['cat-ocio', 'cat-cenas']
   const cells = (amounts: number[]) =>

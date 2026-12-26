@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 
 import { useMoneyFormatter } from '../../../composables/useMoneyFormatter'
 import { monthIndex } from '../../../lib/month'
 import NeonButton from '../../ui/NeonButton.vue'
 import NeonEmptyState from '../../ui/NeonEmptyState.vue'
+import NeonBudgetReviewAmount from './NeonBudgetReviewAmount.vue'
 import { useNeonBudgetScreens } from './budget-screens'
 import { MONTH_INITIALS } from './month-view-model'
 import {
@@ -12,6 +13,7 @@ import {
   applyRangeProse,
   barsLabel,
   decisionOptions,
+  isInvalidAmount,
   SKIPS_MONTHS_NOTE,
 } from './review-view-model'
 import { useReviewSession } from './review-session'
@@ -21,7 +23,7 @@ import { useReviewSession } from './review-session'
 // and a decision (keep, raise or lower) for each, and the summary of the
 // changes that «Aplicar cambios» writes from the current month through December.
 const screens = useNeonBudgetScreens()
-const { formatMoney, currency, currencySymbol } = useMoneyFormatter()
+const { formatMoney, currency } = useMoneyFormatter()
 const {
   position,
   categories,
@@ -31,6 +33,7 @@ const {
   monthLower,
   from,
   copied,
+  decisions,
   totals,
   changes,
   summary,
@@ -56,13 +59,29 @@ const lists = computed(() => [
   { key: 'in-order', folds: true, categories: inOrderShown.value },
 ])
 
+const root = ref<HTMLElement | null>(null)
+
+/** An amount still to be fixed is not left out unseen: the focus goes to it. */
+async function applyChanges(): Promise<void> {
+  const invalid = lists.value
+    .flatMap((list) => list.categories)
+    .find(({ categoryId }) => isInvalidAmount(decisions[categoryId]))
+  if (!invalid) {
+    await apply()
+    return
+  }
+  root.value
+    ?.querySelector<HTMLElement>(`[data-review-amount="${CSS.escape(invalid.categoryId)}"] input`)
+    ?.focus()
+}
+
 function barClass(kind: 'over' | 'closed' | 'normal'): string {
   return kind === 'over' ? 'bg-loss' : kind === 'closed' ? 'bg-soft' : 'bg-neutral-bar'
 }
 </script>
 
 <template>
-  <div class="gap-card grid min-w-0">
+  <div ref="root" class="gap-card grid min-w-0">
     <button
       type="button"
       class="text-text rounded-pill outline-accent -ms-sibling gap-item ps-sibling pe-group inline-flex min-h-11 items-center self-start text-sm font-extrabold underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2"
@@ -198,24 +217,13 @@ function barClass(kind: 'over' | 'closed' | 'normal'): string {
                       {{ option.label }}
                     </button>
                   </div>
-                  <label
+                  <NeonBudgetReviewAmount
                     v-if="showAmount(category)"
-                    class="text-muted gap-item grid text-[13px] font-bold"
-                  >
-                    <span>Nuevo presupuesto</span>
-                    <span class="gap-item flex items-center">
-                      <input
-                        type="text"
-                        inputmode="decimal"
-                        :value="draftOf(category)"
-                        class="border-ctrl-line bg-panel text-text font-display outline-accent px-group min-h-[46px] w-full min-w-0 flex-1 rounded-[14px] border text-end text-base font-semibold tabular-nums focus-visible:outline-2 focus-visible:outline-offset-2"
-                        @input="setDraft(category, ($event.target as HTMLInputElement).value)"
-                      />
-                      <span aria-hidden="true" class="text-muted text-base">{{
-                        currencySymbol
-                      }}</span>
-                    </span>
-                  </label>
+                    :data-review-amount="category.categoryId"
+                    :draft="draftOf(category)"
+                    :invalid="isInvalidAmount(decisions[category.categoryId])"
+                    @update:draft="setDraft(category, $event)"
+                  />
                   <span v-if="category.suggestion.text" class="text-muted text-[13px]">{{
                     category.suggestion.text
                   }}</span>
@@ -264,7 +272,7 @@ function barClass(kind: 'over' | 'closed' | 'normal'): string {
           <p v-if="copied.length" class="text-muted text-sm">
             Al aplicar, se copia también el plan de {{ position.year }}.
           </p>
-          <NeonButton v-if="from" variant="primary" :disabled="!canApply" @click="apply">
+          <NeonButton v-if="from" variant="primary" :disabled="!canApply" @click="applyChanges">
             Aplicar cambios
           </NeonButton>
           <div
