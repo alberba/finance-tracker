@@ -41,6 +41,8 @@ export interface WealthMonthViewModel {
   saved: boolean
   /** Past or current month; later months of the current year are not yet. */
   available: boolean
+  /** Its first day has come: a month of a coming year is shown, but cannot be closed yet. */
+  reached: boolean
 }
 
 export interface WealthHistoryRow {
@@ -154,6 +156,7 @@ export function buildWealthViewModel(
       name: name.toLowerCase(),
       saved: hasSnapshotBalances(wealthSnapshotOf(state.wealthSnapshots, year, entryMonth)),
       available: entryMonth <= limit,
+      reached: entryMonth <= limit && year <= now.getFullYear(),
     }
   })
 

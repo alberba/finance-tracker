@@ -69,9 +69,11 @@ export function closeStatus(
   view: WealthViewModel,
   month: Month,
   name = formatMonthName(month),
-): { closed: boolean; text: string } {
-  const closed = atMonth(view.months, month).saved
-  return { closed, text: `${name} ${closed ? 'cerrado' : 'sin cerrar'}` }
+): { closed: boolean; coming: boolean; text: string } {
+  const { saved: closed, reached } = atMonth(view.months, month)
+  const coming = !closed && !reached
+  const state = closed ? 'cerrado' : coming ? 'aún no ha llegado' : 'sin cerrar'
+  return { closed, coming, text: `${name} ${state}` }
 }
 
 export interface EvolutionPoint {
@@ -422,6 +424,7 @@ export function closeAction({
   month,
   name = formatMonthName(month),
   closed,
+  coming = false,
   changes,
   invalid,
   pending = 0,
@@ -430,6 +433,8 @@ export function closeAction({
   month: Month
   name?: string
   closed: boolean
+  /** The month is still to come: there is nothing to close yet. */
+  coming?: boolean
   changes: number
   invalid: boolean
   /** Investments still to be written down by hand. */
@@ -437,6 +442,7 @@ export function closeAction({
   /** Prices are on their way. */
   loading?: boolean
 }): { label: string | null; text: string; locked: boolean } {
+  if (coming) return { label: null, text: 'Podrás cerrarlo cuando llegue', locked: false }
   const edited = `${changes} ${changes === 1 ? 'saldo editado' : 'saldos editados'}`
   const label = closed ? (changes ? 'Guardar cambios' : null) : `Cerrar ${name.toLowerCase()}`
   let text = closed
@@ -568,7 +574,15 @@ export function closeCard(
 ): { title: string; note: string; action: string } {
   const name = formatMonthName(month)
   const lower = name.toLowerCase()
-  return closeStatus(view, month).closed
+  const { closed, coming } = closeStatus(view, month)
+  if (coming) {
+    return {
+      title: `${name} aún no ha llegado`,
+      note: 'Podrás cerrarlo cuando llegue.',
+      action: 'Ver balance por meses',
+    }
+  }
+  return closed
     ? {
         title: `${name} está cerrado`,
         note: `Los saldos de ${lower} ya están apuntados. Puedes corregirlos o ver los meses anteriores.`,

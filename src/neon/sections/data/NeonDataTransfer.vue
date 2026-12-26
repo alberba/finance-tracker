@@ -27,7 +27,7 @@ const dataStore = useDataStore()
 const syncStore = useSyncStore()
 // A plain value of the store, not a ref: `storeToRefs` would leave it out.
 const backsUpServerData = dataStore.backsUpServerData
-const { restoring: working, restoreUnknown } = storeToRefs(dataStore)
+const { restoring: working, restoreUnknown, exporting } = storeToRefs(dataStore)
 const { pendingCount, syncStatus, connection } = storeToRefs(syncStore)
 
 const fileInput = useTemplateRef<HTMLInputElement>('fileInput')
@@ -133,7 +133,8 @@ const rows = computed(() => [
   {
     id: 'export-json',
     expands: false,
-    label: 'Exportar copia completa',
+    label: exporting.value ? 'Exportando…' : 'Exportar copia completa',
+    busy: exporting.value,
     description: 'JSON, sirve para restaurar',
     icon: EXPORT_ICON,
     action: exportJson,
@@ -164,11 +165,13 @@ function syncNow(): void {
         <button
           :id="row.id"
           type="button"
-          class="text-text outline-accent gap-sibling py-item flex min-h-16 w-full items-center text-start focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:transition-transform motion-safe:duration-160 motion-safe:ease-out motion-safe:active:scale-[0.97]"
+          class="text-text outline-accent gap-sibling py-item flex min-h-16 w-full items-center text-start focus-visible:outline-2 focus-visible:outline-offset-2 aria-disabled:cursor-not-allowed aria-disabled:opacity-50 motion-safe:transition-transform motion-safe:duration-160 motion-safe:ease-out motion-safe:active:scale-[0.97]"
           :aria-expanded="row.expands ? importOpen : undefined"
           :aria-controls="row.expands ? 'data-import-flow' : undefined"
           :data-import-toggle="row.expands ? '' : undefined"
-          @click="row.action"
+          :aria-disabled="row.busy"
+          :aria-busy="row.busy"
+          @click="row.busy || row.action()"
         >
           <span
             class="bg-panel2 text-accent-text grid size-10 shrink-0 place-items-center rounded-full"

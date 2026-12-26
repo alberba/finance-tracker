@@ -13,6 +13,7 @@ import {
   categoryDetail,
   monthCategories,
   monthHero,
+  monthNameOf,
   monthPhrase,
   monthPosition,
   spendChart,
@@ -57,7 +58,7 @@ export function useMonthCover() {
   const unbudgeted = computed(() => unbudgetedCategories(expenseRows.value, position.value))
   const hero = computed(() => monthHero(categories.value, position.value))
   const chart = computed(() => spendChart(financialStateStore.state.transactions, position.value))
-  const monthName = computed(() => formatMonthName(position.value.month).toLowerCase())
+  const monthName = computed(() => monthNameOf(position.value, today.value))
 
   const inMonth = computed(() => monthPhrase(position.value, today.value))
 

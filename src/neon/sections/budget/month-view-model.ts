@@ -46,11 +46,15 @@ export function paceMarkLabel({ year, month, day }: MonthPosition, now: Date): s
     : formatDayMonth(todayISO(new Date(year, month - 1, Math.max(day, 1))))
 }
 
+/** «octubre», or «diciembre 2024» when the cover is on another year's. */
+export function monthNameOf({ year, month }: MonthPosition, now: Date): string {
+  const name = formatMonthName(month).toLowerCase()
+  return year === now.getFullYear() ? name : `${name} ${year}`
+}
+
 /** «este mes», or «en diciembre 2024» when the cover is on another year's. */
-export function monthPhrase({ year, month }: MonthPosition, now: Date): string {
-  return year === now.getFullYear()
-    ? 'este mes'
-    : `en ${formatMonthName(month).toLowerCase()} ${year}`
+export function monthPhrase(position: MonthPosition, now: Date): string {
+  return position.year === now.getFullYear() ? 'este mes' : `en ${monthNameOf(position, now)}`
 }
 
 export type CategoryStatus = 'over' | 'spent' | 'ahead' | 'slack' | 'on-pace'

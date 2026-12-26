@@ -62,11 +62,12 @@ function follow(event: MouseEvent, section: SectionId): void {
 }
 
 // --- The three figures ---
-const SLIDES = [
-  { key: 'month', label: 'Este mes' },
+const slides = computed(() => [
+  // Another year's month is named by the title below.
+  { key: 'month', label: month.value.phrase === 'este mes' ? 'Este mes' : 'Mes' },
   { key: 'wealth', label: 'Patrimonio' },
   { key: 'investments', label: 'Inversión' },
-] as const
+])
 const track = useTemplateRef<HTMLElement>('track')
 const slide = shallowRef(0)
 function onScroll(): void {
@@ -282,7 +283,7 @@ const PRESS =
     >
       <nav class="gap-bond flex flex-wrap justify-center" aria-label="Cifras del inicio">
         <button
-          v-for="(item, index) in SLIDES"
+          v-for="(item, index) in slides"
           :key="item.key"
           type="button"
           class="outline-accent px-sibling min-h-11 rounded-sm text-sm font-extrabold underline decoration-2 underline-offset-8 focus-visible:outline-2 motion-safe:transition-colors motion-safe:duration-200"
@@ -691,7 +692,7 @@ const PRESS =
         data-dashboard-categories
       >
         <NeonEmptyState v-if="!viewModel.categories.length" class="mbs-item">
-          Aún no hay gastos ni límites este mes.
+          Aún no hay gastos ni límites {{ viewModel.month.phrase }}.
         </NeonEmptyState>
         <template v-else>
           <ul class="px-bond flex flex-col">

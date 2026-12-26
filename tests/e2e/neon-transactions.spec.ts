@@ -349,6 +349,23 @@ test.describe('Movimientos', () => {
     expect(csv.match(/e2e-csv-\w+/g)?.toSorted()).toEqual(['e2e-csv-a', 'e2e-csv-b'])
   })
 
+  test('la hoja del informe enseña lo invertido cuando es lo único del periodo', async ({
+    page,
+    tracker,
+  }) => {
+    await addTrades(page, [{ id: 'e2e-invertido', category: 'Fondos Indexados', amount: 350 }])
+    await tracker.open('transactions')
+    await tracker.transactionSearch.fill('e2e-invertido')
+    await section(page).getByRole('button', { name: 'Exportar' }).click()
+    const panel = page.getByRole('dialog', { name: 'Informe mensual' })
+    await panel.getByLabel('Desde').fill('2026-03-10')
+    await panel.getByLabel('Hasta').fill('2026-03-10')
+    const summary = panel.locator('[data-report-summary]')
+    await expect(summary).toContainText('1 movimiento')
+    await expect(summary.getByRole('definition').last()).toHaveText('350,00 €')
+    await expect(summary.getByRole('term').last()).toHaveText('Inversión')
+  })
+
   test('el informe y su CSV llevan solo la categoría elegida, sin la fecha exacta', async ({
     page,
     tracker,

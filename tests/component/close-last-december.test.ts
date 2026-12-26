@@ -111,6 +111,17 @@ it('en febrero, enero se sigue comparando con el diciembre cerrado', async () =>
   expect(cash).toMatch(/Banco\s*750,00/)
 })
 
+it('un mes de un año futuro enseña sus saldos sin ofrecer cerrarlo', async () => {
+  const wrapper = await openJanuary('2026-12-26T10:00:00Z')
+
+  expect(wrapper.findAll('button').filter((b) => b.text().startsWith('Cerrar'))).toEqual([])
+  expect(wrapper.get('[data-close-status]').text()).toBe('Podrás cerrarlo cuando llegue')
+  const bank = wrapper.get<HTMLInputElement>('input[aria-label="Saldo de Banco en enero"]').element
+  expect(bank.placeholder).toBe('800,00')
+  expect(bank.disabled).toBe(true)
+  expect(wrapper.findAll('[role="table"] button[aria-label*="sin cerrar"]')).toHaveLength(12)
+})
+
 it.each([
   ['un año de trabajo futuro, sin terminar diciembre', '2026-12-26T10:00:00Z'],
   ['un año de trabajo futuro, en enero', '2026-01-15T10:00:00Z'],

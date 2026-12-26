@@ -245,14 +245,28 @@ test.describe('Datos', () => {
     expect((await readScenarioState(page)).transactions).toHaveLength(0)
   })
 
-  test('si se pierde la red al exportar la copia, lo dice en español', async ({
+  test('la copia se pide una sola vez mientras llega, y si se pierde la red lo dice', async ({
     page,
     tracker,
   }) => {
     await tracker.goto()
     await tracker.openData()
-    await page.route('**/api/data/export', (route) => route.abort())
-    await section(page).getByRole('button', { name: 'Exportar copia completa' }).click()
+    let sent = 0
+    let answer = () => {}
+    const held = new Promise<void>((resolve) => (answer = resolve))
+    await page.route('**/api/data/export', async (route) => {
+      sent += 1
+      await held
+      await route.abort()
+    })
+    const exportCopy = section(page).getByRole('button', { name: 'Exportar copia completa' })
+    await exportCopy.click()
+    const exporting = section(page).getByRole('button', { name: 'Exportando…' })
+    await expect(exporting).toBeDisabled()
+    await exporting.press('Enter')
+    answer()
+    await expect(exportCopy).toBeEnabled()
+    expect(sent).toBe(1)
     await expect(tracker.toast).toHaveText('No se pudo exportar: El servidor no responde.')
   })
 

@@ -146,6 +146,7 @@ export function useMonthClose() {
       month: snapshotMonth.value,
       name: monthName.value,
       closed: status.value.closed,
+      coming: status.value.coming,
       changes: changes.value,
       invalid: !valid.value,
       pending: pending.value,
