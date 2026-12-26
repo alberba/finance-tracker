@@ -27,14 +27,17 @@ let stopping = false
 
 const [astro] = httpServer.listeners('request')
 httpServer.removeAllListeners('request')
-httpServer.on('request', (_req, /** @type {import('node:http').ServerResponse} */ res) => {
-  inProgress.add(res)
-  if (stopping) res.setHeader('Connection', 'close')
-  res.on('close', () => {
-    inProgress.delete(res)
-    exitWhenAnswered()
-  })
-})
+httpServer.on(
+  'request',
+  (/** @type {unknown} */ _req, /** @type {import('node:http').ServerResponse} */ res) => {
+    inProgress.add(res)
+    if (stopping) res.setHeader('Connection', 'close')
+    res.on('close', () => {
+      inProgress.delete(res)
+      exitWhenAnswered()
+    })
+  },
+)
 httpServer.on(
   'request',
   createRequestListener({
