@@ -223,7 +223,7 @@ Círculo (`border-radius: 50%`) solo con icono, sin texto: 64px en móvil, bajo 
 
 **Role:** «Apuntar» en móvil
 
-Círculo de 64px con fondo `--color-accent` y el icono «+» de 28px en `--color-on-accent` (`stroke-width: 2.25`), sin texto; su nombre accesible es «Apuntar». Va a la derecha de la cápsula de la barra inferior, a su misma altura y separado 8px, con su misma sombra. Pulsado, `scale(0.94)`. La hoja de alta crece desde él (ver **Alta desde «Apuntar» en móvil**).
+Círculo de 64px con fondo `--color-accent` y el icono «+» de 28px en `--color-on-accent` (`stroke-width: 2.25`), sin texto; su nombre accesible es «Apuntar». Va a la derecha de la cápsula de la barra inferior, a su misma altura y separado 8px, con su misma sombra. Tampoco crece con el tamaño de letra. Pulsado, `scale(0.94)`. La hoja de alta crece desde él (ver **Alta desde «Apuntar» en móvil**).
 
 Está en todas las secciones. Una pantalla que acopla su propia barra de acción abajo («Aplicar», «Guardar» en Presupuesto) la sustituye: el FAB se oculta mientras esa barra está en pantalla.
 
@@ -237,7 +237,7 @@ Está en todas las secciones. Una pantalla que acopla su propia barra de acción
 
 **Role:** navegación de secciones en móvil
 
-Cápsula flotante de 64px de alto, a 12px de los lados y 16px del borde inferior, con fondo `--color-panel`, borde `--color-line`, radio completo y sombra `0 10px 24px oklch(0% 0 none / 0.35)`. Lleva las cuatro entradas (tres secciones y «Más») como iconos de 22px dentro de una píldora de 52×40px, repartidos a partes iguales; el nombre de cada sección va solo para lectores de pantalla. En reposo, icono `--color-muted`; el activo va en `--color-text` con `aria-current="page"` y su píldora se pinta con `color-mix(in oklch, var(--color-accent) 24%, transparent)`. Esa píldora es una sola marca que se desliza al ítem activo al cambiar de sección (`translate` en 420ms, `cubic-bezier(0.32, 0.72, 0, 1)`), mientras el icono pasa a `--color-text`; sin ítem activo (Mis reportes) se desvanece, y sin movimiento cambia de sitio en el acto. Los ítems se pulsan con `scale(0.97)`. La cápsula deja a su derecha el hueco del FAB; cuando el FAB se oculta, ocupa todo el ancho.
+Cápsula flotante de 64px de alto, a 12px de los lados y 16px del borde inferior, con fondo `--color-panel`, borde `--color-line`, radio completo y sombra `0 10px 24px oklch(0% 0 none / 0.35)`. Lleva las cuatro entradas (tres secciones y «Más») como iconos de 22px dentro de una píldora de 52×40px, repartidos a partes iguales; el nombre de cada sección va solo para lectores de pantalla. En reposo, icono `--color-muted`; el activo va en `--color-text` con `aria-current="page"` y su píldora se pinta con `color-mix(in oklch, var(--color-accent) 24%, transparent)`. Esa píldora es una sola marca que se desliza al ítem activo al cambiar de sección (`translate` en 420ms, `cubic-bezier(0.32, 0.72, 0, 1)`), mientras el icono pasa a `--color-text`; sin ítem activo (Mis reportes) se desvanece, y sin movimiento cambia de sitio en el acto. Los ítems se pulsan con `scale(0.97)`. La cápsula deja a su derecha el hueco del FAB; cuando el FAB se oculta, ocupa todo el ancho. Sus medidas no crecen con el tamaño de letra, para que las cuatro entradas quepan a 320px.
 
 La hoja «Más» dice el estado de la sincronización bajo su título solo si queda algo sin enviar o si ha fallado; en escritorio va siempre bajo el correo, con las mismas palabras (`src/lib/sync-status.ts`).
 
@@ -371,7 +371,7 @@ Mono 700 a 13px, `letter-spacing: 0.04em`, `padding: 4px 8px`, `border-radius: 8
 
 **Role:** cada elemento de una lista de datos (movimientos, cuentas, posiciones)
 
-`min-height: 64px; padding: 8px 0; gap: 12px`, `border-top: 1px solid --color-line`. Izquierda: icono de categoría en círculo de 40px, texto de fila (Manrope 700 16px) y meta (13px muted, una línea con elipsis). Derecha: cifra de fila Unbounded 600, alineada a la derecha y `tabular-nums`. Seleccionada: `box-shadow: inset 3px 0 0 --color-accent`.
+`min-height: 64px; padding: 8px 0; gap: 12px`, `border-top: 1px solid --color-line`. Izquierda: icono de categoría en círculo de 40px, texto de fila (Manrope 700 16px) y meta (13px muted, una línea con elipsis). Derecha: cifra de fila Unbounded 600, alineada a la derecha y `tabular-nums`. Seleccionada: `box-shadow: inset 3px 0 0 --color-accent`. Con la letra ampliada en un móvil (contenedor de menos de 16rem), el nombre se lee entero y la cifra baja a la línea de debajo; el icono no crece.
 
 **Variante de tres líneas** (movimientos de inversión): flecha de compra o venta a la izquierda, grande y centrada en vertical, sustituye al círculo de categoría; en el centro, la operación con la fecha y la comisión debajo, todas pegadas al borde izquierdo; a la derecha, el importe en cifra de fila con «títulos × precio» debajo en 12px muted. Mantiene el `min-height: 64px` y crece con las tres líneas.
 

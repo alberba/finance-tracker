@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test'
 import { test, expect } from './fixtures'
+import { expectItemsFit, useLargeText } from './pages/controls'
 import { expectSyncCommand } from './pages/sync'
 import { editScenarioState, splitFundInstrument } from './seed-sync'
 
@@ -370,4 +371,11 @@ test('a 320 px con la letra al doble, los botones de la barra superior caben sin
       )
       .toBe(true)
   }
+})
+
+test('a 320 px con la letra al doble, cada apartado del índice se lee con su contador', async ({
+  page,
+}) => {
+  await useLargeText(page)
+  await expectItemsFit(index(page).getByRole('list').first(), 5)
 })

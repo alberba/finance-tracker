@@ -69,11 +69,15 @@ test.describe('con inversiones que cotizan', () => {
   })
 })
 
-test('a 320 px con la letra al doble, cada filtro de cuentas cabe en su botón', async ({
+test('a 320 px con la letra al doble, cada filtro y cada cuenta caben en su sitio', async ({
   page,
   tracker,
 }) => {
   await tracker.openWealth()
   await useLargeText(page)
   await expectItemsFit(section(page).getByRole('group', { name: 'Filtrar cuentas' }), 4)
+  const cash = section(page)
+    .getByRole('region', { name: /^Efectivo/ })
+    .getByRole('list')
+  await expectItemsFit(cash, await cash.getByRole('listitem').count())
 })

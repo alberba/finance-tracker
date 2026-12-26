@@ -234,7 +234,7 @@ function newRule(): void {
         >
           {{ group.title }}
         </h2>
-        <ul class="grid">
+        <ul class="grid grid-cols-[minmax(0,1fr)]">
           <li v-for="item in group.items" :key="item.id" class="border-line border-t">
             <button
               type="button"
@@ -244,11 +244,11 @@ function newRule(): void {
               @click="emit('open', item.id)"
             >
               <span
-                class="bg-panel2 text-soft grid size-10 shrink-0 place-items-center rounded-full"
+                class="bg-panel2 text-soft grid size-[40px] shrink-0 place-items-center rounded-full"
                 aria-hidden="true"
               >
                 <svg
-                  class="size-5"
+                  class="size-[20px]"
                   viewBox="0 0 24 24"
                   fill="none"
                   stroke="currentColor"
@@ -259,16 +259,23 @@ function newRule(): void {
                   <path :d="item.icon" />
                 </svg>
               </span>
-              <span class="text-row min-w-0 flex-1 truncate font-bold">{{ item.label }}</span>
               <span
-                v-if="item.meta"
-                class="text-muted text-meta shrink-0 font-bold"
-                :data-settings-meta="item.id"
+                class="gap-x-sibling flex min-w-0 flex-1 items-center @max-[16rem]:flex-col @max-[16rem]:items-stretch"
               >
-                {{ item.meta }}
+                <span
+                  class="text-row min-w-0 flex-1 truncate font-bold @max-[16rem]:wrap-anywhere @max-[16rem]:whitespace-normal"
+                  >{{ item.label }}</span
+                >
+                <span
+                  v-if="item.meta"
+                  class="text-muted text-meta shrink-0 font-bold"
+                  :data-settings-meta="item.id"
+                >
+                  {{ item.meta }}
+                </span>
               </span>
               <svg
-                class="text-muted size-[18px] shrink-0"
+                class="text-muted size-[18px] shrink-0 @max-[16rem]:hidden"
                 viewBox="0 0 24 24"
                 fill="none"
                 stroke="currentColor"

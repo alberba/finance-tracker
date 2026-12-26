@@ -97,7 +97,7 @@ function dash(fill: number): string {
   <section
     v-if="closing"
     aria-label="Cierre del mes"
-    class="bg-panel border-line gap-group p-group grid min-w-0 rounded-[22px] border"
+    class="bg-panel border-line gap-group p-group grid min-w-0 grid-cols-[minmax(0,1fr)] rounded-[22px] border"
   >
     <div class="gap-item grid">
       <span
@@ -112,7 +112,7 @@ function dash(fill: number): string {
       <span class="text-soft text-[15px]">{{ closing.line }}</span>
       <span v-if="closing.skipsMonths" class="text-muted text-[13px]">{{ SKIPS_MONTHS_NOTE }}</span>
     </div>
-    <div class="gap-sibling flex">
+    <div class="gap-sibling flex flex-wrap">
       <NeonButton class="flex-1" @click="screens.go('review')">Revisar</NeonButton>
       <NeonButton
         v-if="review.from.value && !review.copied.value.length"
@@ -151,7 +151,7 @@ function dash(fill: number): string {
       @click="action.open"
     >
       <span
-        class="bg-panel border-line relative grid size-14 place-items-center rounded-full border"
+        class="bg-panel border-line relative grid size-[56px] place-items-center rounded-full border"
         :class="action.done ? 'text-muted' : 'text-text'"
       >
         <svg
@@ -168,7 +168,7 @@ function dash(fill: number): string {
         </svg>
         <span
           v-if="action.pending"
-          class="bg-accent ring-bg top-bond right-bond absolute size-3 rounded-full ring-[3px]"
+          class="bg-accent ring-bg absolute top-[4px] right-[4px] size-[12px] rounded-full ring-[3px]"
           aria-hidden="true"
         ></span>
       </span>
@@ -221,14 +221,14 @@ function dash(fill: number): string {
       <li v-for="category in categories" :key="category.categoryId" class="border-line border-t">
         <button
           type="button"
-          class="text-text outline-accent gap-sibling py-item grid min-h-16 w-full grid-cols-[40px_minmax(0,1fr)_auto] items-center text-start focus-visible:outline-2 focus-visible:-outline-offset-2 motion-safe:transition-transform motion-safe:duration-140 motion-safe:active:scale-[0.99]"
+          class="text-text outline-accent gap-sibling py-item grid min-h-16 w-full grid-cols-[40px_minmax(0,1fr)_auto] items-center text-start focus-visible:outline-2 focus-visible:-outline-offset-2 motion-safe:transition-transform motion-safe:duration-140 motion-safe:active:scale-[0.99] @max-[16rem]:grid-cols-[40px_minmax(0,1fr)]"
           aria-haspopup="dialog"
           :aria-expanded="openCategory === category.categoryId"
           :aria-label="categoryAria(category, currency)"
           :data-budget-category="category.category"
           @click="showCategory(category.categoryId)"
         >
-          <span class="relative grid size-10 place-items-center" aria-hidden="true">
+          <span class="relative grid size-[40px] place-items-center" aria-hidden="true">
             <svg
               class="absolute inset-0 -rotate-90"
               width="40"
@@ -252,7 +252,10 @@ function dash(fill: number): string {
             }}</span>
           </span>
           <span class="gap-bond grid min-w-0">
-            <span class="truncate text-[16px] font-bold">{{ category.category }}</span>
+            <span
+              class="truncate text-[16px] font-bold @max-[16rem]:wrap-anywhere @max-[16rem]:whitespace-normal"
+              >{{ category.category }}</span
+            >
             <span
               class="text-[13px] font-bold"
               :class="isWarning(category.status) ? 'text-loss' : 'text-muted'"
@@ -261,7 +264,7 @@ function dash(fill: number): string {
               {{ STATUS_LABEL[category.status] }}
             </span>
           </span>
-          <span class="gap-bond grid justify-items-end">
+          <span class="gap-bond grid justify-items-end @max-[16rem]:col-start-2">
             <span
               class="font-display text-[16px] font-semibold"
               :class="category.left < 0 ? 'text-loss' : 'text-text'"

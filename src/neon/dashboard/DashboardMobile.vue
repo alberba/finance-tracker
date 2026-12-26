@@ -654,16 +654,24 @@ const PRESS =
               v-for="item in viewModel.recent.items.slice(0, RECENT_SHOWN)"
               :key="item.id"
               :class="ROW"
+              class="@max-[16rem]:gap-y-bond @max-[16rem]:grid @max-[16rem]:grid-cols-[auto_minmax(0,1fr)]"
             >
-              <NeonCategoryIcon :path="categoryIcon(item.type, item.category)" />
+              <NeonCategoryIcon
+                :path="categoryIcon(item.type, item.category)"
+                class="@max-[16rem]:row-span-2"
+              />
               <span class="flex min-w-0 flex-1 flex-col">
-                <span class="text-row truncate font-bold">{{ item.description }}</span>
+                <span
+                  class="text-row truncate font-bold @max-[16rem]:wrap-anywhere @max-[16rem]:whitespace-normal"
+                  data-recent-name
+                  >{{ item.description }}</span
+                >
                 <span class="text-muted text-meta truncate"
                   >{{ item.category }} · {{ item.date }}</span
                 >
               </span>
               <span
-                class="font-display text-figure-row font-semibold whitespace-nowrap tabular-nums"
+                class="font-display text-figure-row font-semibold whitespace-nowrap tabular-nums @max-[16rem]:col-start-2 @max-[16rem]:text-end"
                 :class="AMOUNT_TEXT[item.type]"
               >
                 {{ item.amount }}
@@ -709,7 +717,7 @@ const PRESS =
               :key="item.category"
               class="border-line gap-item py-sibling flex flex-col border-t first:border-t-0"
             >
-              <div class="gap-sibling flex items-baseline justify-between">
+              <div class="gap-x-sibling flex items-baseline justify-between @max-[16rem]:flex-wrap">
                 <span class="truncate text-[15px] font-bold">{{ item.category }}</span>
                 <span class="text-muted text-meta whitespace-nowrap">
                   <span
@@ -761,7 +769,7 @@ const PRESS =
             :key="goal.key"
             class="border-line gap-item py-sibling flex flex-col border-t first:border-t-0"
           >
-            <div class="gap-sibling flex items-baseline justify-between">
+            <div class="gap-x-sibling flex items-baseline justify-between @max-[16rem]:flex-wrap">
               <span class="truncate text-[15px] font-bold">{{ goal.name }}</span>
               <span class="font-display text-[15px] font-semibold tabular-nums">
                 {{ goal.progress }}

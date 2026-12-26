@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 import { test, expect } from './fixtures'
-import { expectItemsFit, useLargeText } from './pages/controls'
+import { expectItemsFit, expectNotCut, useLargeText } from './pages/controls'
 import { expectSyncCommand } from './pages/sync'
 import { editScenarioState, readScenarioState } from './seed-sync'
 import type { RecurringRule } from '../../src/scripts/types'
@@ -88,16 +88,39 @@ test('confirma un pendiente desde la hoja «Por confirmar» de la cifra', async 
   expect(statusOf('Gimnasio')).toBe('pending')
 })
 
-test('con la letra ampliada, las pestañas y los totales del mes se leen enteros', async ({
+test('con la letra ampliada, las pestañas, los totales del mes, los movimientos y la barra inferior caben', async ({
   page,
   tracker,
 }) => {
+  await editScenarioState(page, (state) => {
+    state.transactions.push({
+      id: 'market',
+      date: '2026-07-08',
+      month: 7,
+      type: 'expense',
+      accountId: state.accounts[0].id,
+      categoryId: state.categories.find((c) => c.kind === 'expense')!.id,
+      description: 'Supermercado Norte',
+      amount: 1240.85,
+    })
+  })
   await tracker.openDashboard()
   await useLargeText(page)
   await expectItemsFit(dashboard(page).getByRole('navigation', { name: 'Cifras del inicio' }), 3)
   await expectItemsFit(dashboard(page).getByRole('list', { name: 'Entradas y salidas del mes' }), 3)
   const lists = dashboard(page).getByRole('tablist', { name: 'Listas del inicio' })
   await expectItemsFit(lists, 3)
+  await expectNotCut(
+    dashboard(page)
+      .getByRole('list', { name: 'Movimientos recientes' })
+      .locator('[data-recent-name]'),
+  )
+  const sections = page.getByRole('navigation', { name: 'Navegación principal' })
+  const widths = await sections
+    .getByRole('button')
+    .evaluateAll((items) => items.map((item) => item.getBoundingClientRect().width))
+  expect(widths).toHaveLength(4)
+  expect(Math.min(...widths)).toBeGreaterThanOrEqual(44)
   await useLargeText(page, 130, 390)
   await expectItemsFit(lists, 3)
 })

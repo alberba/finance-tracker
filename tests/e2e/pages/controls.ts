@@ -49,3 +49,17 @@ export async function expectItemsFit(group: Locator, count: number): Promise<voi
     )
     .toEqual({ count, cut: [] })
 }
+
+/** What each element holds fits its own box: no name ends in «…» and nothing sticks out. */
+export async function expectNotCut(items: Locator): Promise<void> {
+  await expect(items).not.toHaveCount(0)
+  await expect
+    .poll(() =>
+      items.evaluateAll((elements) =>
+        elements
+          .filter((element) => element.scrollWidth > element.clientWidth)
+          .map((element) => element.textContent?.trim()),
+      ),
+    )
+    .toEqual([])
+}
