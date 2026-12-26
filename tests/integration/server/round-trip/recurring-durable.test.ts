@@ -492,7 +492,10 @@ describe('confirmación recurrente durable (#492)', () => {
     })
   })
 
-  it('adopta el id canónico del resultado, retira el movimiento fantasma y no duplica tras respuesta perdida', async () => {
+  it.each([
+    ['con la respuesta del servidor', false],
+    ['tras perderse la respuesta', true],
+  ])('adopta el movimiento canónico sin perder la edición local, %s', async (_case, lost) => {
     trip.setOffline(true)
     const confirmed = await confirmFirstPending({ amount: 925, description: 'Alquiler local' })
     expect(confirmed.accepted).toBe(true)
@@ -538,9 +541,9 @@ describe('confirmación recurrente durable (#492)', () => {
       },
     ])
 
-    // The response carrying the canonical resolution is lost; the same
-    // commandId retries and the client still adopts the canonical link.
-    trip.loseNextResponse()
+    // Without the response, the same commandId retries and the client still
+    // adopts the canonical link.
+    if (lost) trip.loseNextResponse()
     held.release()
     const synced = await trip.reload()
     expect(synced.transactions).toHaveLength(1)
@@ -934,9 +937,9 @@ describe('adopción del id canónico de una ocurrencia materializada por el serv
       description: 'Alquiler local',
     })
     expect(await trip.pending()).toHaveLength(0)
-    expect(
-      await runWithDb(trip.testDb.db, pendingRepository.listByUser(trip.userId)),
-    ).toHaveLength(1)
+    expect(await runWithDb(trip.testDb.db, pendingRepository.listByUser(trip.userId))).toHaveLength(
+      1,
+    )
     const creates = trip
       .commandBatches()
       .flat()
