@@ -224,6 +224,50 @@ describe('el saldo de una cuenta al cambiar de año', () => {
     expect(wealthTimeline(state, [], 2027).at(-1)).toMatchObject({ month: 12, value: december })
   })
 
+  describe('con el saldo inicial del 1 de enero de 2026', () => {
+    /** Se cobran 300 € en diciembre y se gastan 50 el 1 de enero. */
+    const since2026 = (overrides: Partial<State> = {}) => {
+      const state = household(
+        {
+          transactions: [
+            move('nómina', '2026-12-05', 'income', 300),
+            move('compra', '2027-01-01', 'expense', 50),
+          ],
+          ...overrides,
+        },
+        { bank: 1000, savings: 200, loan: 800 },
+      )
+      return {
+        ...state,
+        accounts: state.accounts.map((account) => ({ ...account, openingYear: 2026 })),
+      }
+    }
+
+    it('sin cierres, el año nuevo no se deja fuera lo de 2026', () => {
+      const state = since2026({ transactions: [...since2026().transactions, buy('fund')] })
+
+      expect(balances(state, 2026, 12)).toMatchObject({ bank: 300, broker: 1000, loan: -800 })
+      expect(balances(state, 2027, 1)).toMatchObject({ bank: 250, broker: 1000, loan: -800 })
+    })
+
+    it('cerrar por primera vez en enero de 2027 no cambia diciembre', () => {
+      const state = since2026({ wealthSnapshots: [close(2027, 1, { bank: 1250 })] })
+
+      expect(balances(state, 2026, 12).bank).toBe(1300)
+      expect(buildWealthViewModel(state, 1).groups[0].rows[0].calculated).toBe(1250)
+    })
+
+    it('un cierre de un año anterior adelanta el comienzo', () => {
+      const state = since2026({
+        transactions: [move('nómina', '2025-12-05', 'income', 300)],
+        wealthSnapshots: [close(2025, 11, { bank: 4000 })],
+      })
+
+      expect(balances(state, 2027, 1).bank).toBe(4300)
+      expect(balances(state, 2025, 10).bank).toBe(1000)
+    })
+  })
+
   it('un ahorro de diciembre posterior al último cierre sigue en las dos cuentas', () => {
     const state = household(
       {

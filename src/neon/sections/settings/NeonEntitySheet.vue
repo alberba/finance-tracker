@@ -150,7 +150,7 @@ const labelClass = 'text-muted grid min-w-0 gap-item text-meta font-bold'
       </div>
       <div class="gap-item grid">
         <label :class="labelClass">
-          {{ words.balance }}
+          {{ words.amount }} {{ actions.balanceDate(row?.id) }}
           <input
             v-model="balance"
             name="balance"

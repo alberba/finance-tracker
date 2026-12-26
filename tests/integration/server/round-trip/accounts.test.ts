@@ -7,7 +7,7 @@
  */
 
 import { Effect } from 'effect'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { startRoundTrip, type RoundTrip } from './harness'
 import { accountsOfKind } from '../../../../src/lib/accounts'
 
@@ -66,6 +66,20 @@ describe('round trip: cuentas por id', () => {
     )
     // The single collection holds the account once, under its new kind.
     expect(reloaded.accounts.filter((item) => item.id === accountId)).toHaveLength(1)
+  })
+
+  it('una cuenta creada sin conexión en Nochevieja es de ese año aunque se suba en enero', async () => {
+    onTestFinished(() => void vi.useRealTimers())
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-31T12:00:00Z') })
+    const { useSettingsStore } = await import('../../../../src/stores/settings')
+    trip.setOffline(true)
+    await useSettingsStore().addEntity('cash', 'Banco', '1000')
+    expect((await trip.reloadOffline()).accounts[0]?.openingYear).toBe(2026)
+
+    vi.setSystemTime(new Date('2027-01-02T12:00:00Z'))
+    trip.setOffline(false)
+
+    expect((await trip.reload()).accounts[0]?.openingYear).toBe(2026)
   })
 
   it('una cuenta marcada como liquidez al crearla lo sigue siendo tras recargar', async () => {

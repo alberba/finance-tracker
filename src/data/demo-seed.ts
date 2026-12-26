@@ -399,7 +399,7 @@ export function buildDemoSeed(now: Date = new Date()): State {
     // would add them to the portfolio at each month's close but not to the
     // contributions of the 3rd, and the TWR would swing every month.
     twrLiquidityAccountIds: [],
-    accounts,
+    accounts: accounts.map((account) => ({ ...account, openingYear: year - 1 })),
     categories: [
       { id: 'demo-category-income-1', kind: 'income', name: 'Nómina', sortOrder: 0 },
       { id: 'demo-category-income-2', kind: 'income', name: 'Extra', sortOrder: 1 },

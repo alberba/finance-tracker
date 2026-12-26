@@ -38,6 +38,7 @@ export function publishAccountCreate(
       kind: account.kind,
       currency: useFinancialStateStore().currency,
       openingBalance: account.openingBalance,
+      openingYear: account.openingYear,
       ...(account.archived ? { isArchived: true } : {}),
       ...(account.manualClose ? { isManualClose: true } : {}),
     })

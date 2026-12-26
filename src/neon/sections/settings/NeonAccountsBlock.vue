@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 
 import { useMoneyFormatter } from '../../../composables/useMoneyFormatter'
 import { useSettingsStore } from '../../../stores/settings'
@@ -16,12 +16,16 @@ import { useEntityActions } from './entity-actions'
 
 // Cuentas: the starting balance of each account and, under its name, that its
 // cash counts as liquidity of the portfolio. Name and balance are edited in place.
-defineProps<{ table: AccountsTable }>()
+const props = defineProps<{ table: AccountsTable }>()
 const emit = defineEmits<{ ask: [deletion: PendingDeletion] }>()
 
 const settingsStore = useSettingsStore()
 const { formatMoney } = useMoneyFormatter()
 const actions = useEntityActions('cash')
+const sharedDate = computed(() => actions.sharedBalanceDate(props.table.rows))
+const balanceHead = computed(() =>
+  sharedDate.value ? `${actions.words.amount} ${sharedDate.value}` : actions.words.balance,
+)
 const COLUMNS = 'grid-cols-[minmax(0,2fr)_190px_44px]'
 
 function rename(row: AccountRow, name: string): Promise<boolean> {
@@ -45,7 +49,7 @@ const adding = ref(false)
       <div role="table" aria-label="Cuentas de liquidez" class="grid min-w-[560px]">
         <div role="row" :class="[HEAD_ROW, COLUMNS]">
           <span role="columnheader">Nombre</span>
-          <span role="columnheader" class="text-end">Saldo inicial</span>
+          <span role="columnheader" class="text-end">{{ balanceHead }}</span>
           <span />
         </div>
         <div
@@ -71,11 +75,14 @@ const adding = ref(false)
             <NeonSettingsField
               :model-value="formatMoney(row.openingBalance)"
               :draft-key="`balance-${row.id}`"
-              :label="`Saldo inicial de ${row.name}`"
+              :label="`Saldo de ${row.name} ${actions.balanceDate(row.id)}`"
               kind="figure"
               :check="actions.balanceProblem"
               :save="(text) => rebalance(row, text)"
             />
+            <span v-if="!sharedDate" class="text-muted text-note px-sibling block text-end">
+              {{ actions.balanceDate(row.id) }}
+            </span>
           </span>
           <span role="cell" class="flex justify-end">
             <NeonDeleteButton :label="`Eliminar ${row.name}`" @click="askDelete(row)" />

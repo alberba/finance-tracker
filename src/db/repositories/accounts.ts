@@ -8,6 +8,7 @@
 
 import { and, eq, inArray } from 'drizzle-orm'
 import { lift } from '../database'
+import { yearInSpain } from '../../lib/year-in-spain'
 import { fromMinorUnits, toMinorUnits } from '../../lib/money'
 import {
   accounts,
@@ -79,6 +80,8 @@ export interface CreateAccountInput {
   kind: string
   currency: string
   openingBalance: number
+  /** Without it, the current year. */
+  openingYear?: number
   isArchived?: boolean
   isManualClose?: boolean
 }
@@ -88,6 +91,7 @@ export interface UpdateAccountInput {
   kind?: string
   currency?: string
   openingBalance?: number
+  openingYear?: number
   isArchived?: boolean
   isManualClose?: boolean
 }
@@ -127,6 +131,7 @@ async function createSql(db: Db, userId: string, input: CreateAccountInput): Pro
       kind: input.kind,
       currency: input.currency,
       openingBalanceMinor: toMinorUnits(input.openingBalance, input.currency),
+      openingYear: input.openingYear ?? yearInSpain(now),
       isArchived: toFlag(input.isArchived),
       isManualClose: toFlag(input.isManualClose),
       createdAt: now,
@@ -156,6 +161,7 @@ async function updateSql(
       kind: input.kind ?? existing.kind,
       currency: nextCurrency,
       openingBalanceMinor: toMinorUnits(nextOpeningBalance, nextCurrency),
+      openingYear: input.openingYear ?? existing.openingYear,
       isArchived: toFlag(input.isArchived, existing.isArchived ? 1 : 0),
       isManualClose: toFlag(input.isManualClose, existing.isManualClose ? 1 : 0),
       updatedAt: nowIso(),

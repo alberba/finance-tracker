@@ -52,6 +52,45 @@ describe("POST /api/sync", () => {
     expect(response.status).toBe(401);
   });
 
+  it("un cliente que no conoce el año del saldo inicial no lo pierde ni lo cambia", async () => {
+    // Las 00:30 del 1 de enero en España, todavía 31 de diciembre en UTC.
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-31T23:30:00Z") });
+    try {
+      const { POST } = await import("../../../../src/pages/api/sync");
+      const send = (command: object) =>
+        POST({
+          request: postJson("https://example.test/api/sync", { commands: [command] }),
+          locals: { principal },
+        } as never);
+      const account = { name: "Cuenta", kind: "cash", currency: "EUR", openingBalance: 100 };
+      const create = { action: "create", entityType: "account" };
+      await send({ ...create, commandId: "old", data: { id: "sin-ano", ...account } });
+      await send({
+        ...create,
+        commandId: "new",
+        data: { id: "de-2025", ...account, openingYear: 2025 },
+      });
+      await send({
+        commandId: "edit",
+        action: "update",
+        entityType: "account",
+        entityId: "de-2025",
+        baseVersion: 1,
+        patch: { openingBalance: 250 },
+      });
+
+      const rows = await runWithDb(testDb.db, accountsRepository.listByUser(principal.userId));
+      expect(
+        rows.map(({ id, openingYear, openingBalance }) => [id, openingYear, openingBalance]),
+      ).toEqual([
+        ["sin-ano", 2027, 100],
+        ["de-2025", 2025, 250],
+      ]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("applies a create command and bumps the revision", async () => {
     const { POST } = await import("../../../../src/pages/api/sync");
     const response = await POST({

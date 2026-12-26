@@ -228,6 +228,7 @@ export const useSettingsStore = defineStore('settings', () => {
       kind,
       name: trimmedName,
       openingBalance: financialStateStore.roundAmount(parseFloatSafe(openingBalance, 0)),
+      openingYear: new Date().getFullYear(),
     }
 
     let createdCategories: Category[] = []

@@ -142,8 +142,23 @@ function costedOpenings(
 }
 
 /**
- * The opening balance is the account's value when its first year begins: the
- * first one with a close of the account or, without closes, the state's. What
+ * The year an account begins: the one its opening balance is from or, when it is earlier,
+ * the first one with a close of the account. An account cached before that year was kept
+ * reads its first close or, without closes, the working year.
+ */
+function firstYearOf(
+  { openingYear }: Account,
+  closes: readonly { year: number }[],
+  workingYear: number,
+): number {
+  const closed = closes[0]?.year
+  return openingYear === undefined
+    ? (closed ?? workingYear)
+    : Math.min(openingYear, closed ?? openingYear)
+}
+
+/**
+ * The opening balance is the account's value when its first year begins. What
  * moved in earlier years is already in it, unless it is 0.
  */
 function accountLedger(
@@ -160,7 +175,7 @@ function accountLedger(
         : []
     })
     .toSorted((a, b) => a.at - b.at)
-  const firstYear = closes[0]?.year ?? state.year
+  const firstYear = firstYearOf(account, closes, state.year)
   const monthOf = (tx: Transaction) => monthEnd(accountingYear(tx) ?? state.year, tx.month)
   const moves = entries.map(({ tx, amount }) => {
     const year = accountingYear(tx) ?? state.year

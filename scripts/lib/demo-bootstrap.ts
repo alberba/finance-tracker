@@ -35,6 +35,7 @@ export function buildDemoBootstrap(): Record<string, unknown> {
     kind: account.kind,
     currency,
     openingBalance: account.openingBalance,
+    openingYear: account.openingYear,
     isArchived: account.archived === true,
     version: 1,
   }))
