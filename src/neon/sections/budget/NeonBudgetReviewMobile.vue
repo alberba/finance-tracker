@@ -223,7 +223,7 @@ const segment =
     <template v-else>
       <div class="gap-bond ps-bond grid grid-cols-[minmax(0,1fr)]">
         <span
-          class="font-display leading-[1.05] font-bold tracking-[-0.035em]"
+          class="font-display leading-[1.05] font-bold tracking-[-0.035em] whitespace-nowrap"
           :class="[
             verdict.tone,
             verdict.figure.length > 10 ? 'text-[min(38px,10.7cqi)]' : 'text-[38px]',

@@ -387,7 +387,7 @@ test('a 320 px, las cifras de siete dígitos de «Revisar» se leen enteras', as
   await tracker.openBudget()
   await page.setViewportSize({ width: 320, height: 690 })
   await closingCard(page).getByRole('button', { name: 'Revisar' }).click()
-  await expectOnScreen(section(page).locator('[data-review-figure]'))
+  await expectNotCut(section(page).locator('[data-review-figure]'))
   const total = await section(page).locator('[data-review-total]').boundingBox()
   const apply = await section(page).getByRole('button', { name: 'Aplicar' }).boundingBox()
   expect(total!.x + total!.width <= apply!.x || total!.y + total!.height <= apply!.y).toBe(true)
