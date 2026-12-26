@@ -16,11 +16,15 @@ import type { Plugin } from 'vite'
  * The imports are appended after the chunk's own: a module reached through an
  * earlier import has already been evaluated by then, so evaluation order does
  * not change. No module is added to the page; they were all loaded anyway.
+ *
+ * It runs after Vite's own clean-up (`enforce: 'post'`), which deletes the chunks
+ * that only held styles: importing one of those is a 404 and the page never starts.
  */
 export function hoistTransitiveImports(): Plugin {
   return {
     name: 'finance:hoist-transitive-imports',
     apply: 'build',
+    enforce: 'post',
     applyToEnvironment: (environment) => environment.name === 'client',
     generateBundle(_options, bundle) {
       const chunks = new Map(
@@ -40,7 +44,8 @@ export function hoistTransitiveImports(): Plugin {
           pending.push(...(chunks.get(fileName)?.imports ?? []))
         }
         const hoisted = [...reached].filter(
-          (fileName) => !direct.has(fileName) && fileName !== chunk.fileName,
+          (fileName) =>
+            chunks.has(fileName) && !direct.has(fileName) && fileName !== chunk.fileName,
         )
         if (hoisted.length === 0) continue
         const from = dirname(chunk.fileName)
