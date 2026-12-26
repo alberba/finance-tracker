@@ -14,8 +14,10 @@
 import { Effect } from 'effect'
 
 import { DATA_EXPORT_FORMAT } from '../data-export-format'
-import { readJson, sendRequest, sendWithinSilence, type ClientHttp } from './http'
+import { readJson, sendWithinSilence, type ClientHttp } from './http'
 import { newId } from './ids'
+
+const NO_ANSWER = 'El servidor no responde.'
 
 export type BackupResult<T> = { ok: true; value: T } | { ok: false; error: string }
 
@@ -27,17 +29,10 @@ export type RestoreResult = BackupResult<{ skipped: number | null }> | { ok: fal
 
 export const fetchBackup = (): Effect.Effect<BackupResult<string>, never, ClientHttp> =>
   Effect.gen(function* () {
-    const attempt = yield* sendRequest('/api/data/export').pipe(
-      Effect.match({
-        onSuccess: (response) => ({ ok: true as const, response }),
-        onFailure: (cause) => ({
-          ok: false as const,
-          error: cause.cause instanceof Error ? cause.cause.message : 'Error de red',
-        }),
-      }),
+    const response = yield* sendWithinSilence('/api/data/export').pipe(
+      Effect.orElseSucceed(() => null),
     )
-    if (!attempt.ok) return attempt
-    const response = attempt.response
+    if (!response) return { ok: false, error: NO_ANSWER }
     if (!response.ok) {
       return { ok: false, error: `El servidor respondió ${response.status}` }
     }
@@ -141,7 +136,7 @@ export const restoreBackup = (
     const before = yield* readChanges(Number.MAX_SAFE_INTEGER, headers)
     const revision = before?.body?.revision
     if (revision === undefined) {
-      return { ok: false, error: before?.body?.error ?? 'El servidor no responde.' }
+      return { ok: false, error: before?.body?.error ?? NO_ANSWER }
     }
 
     const response = yield* sendWithinSilence('/api/data/import?mode=replace', {

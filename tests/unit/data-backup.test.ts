@@ -1,7 +1,7 @@
 import { Effect } from 'effect'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 
-import { restoreBackup } from '../../src/lib/client/data-backup'
+import { fetchBackup, restoreBackup } from '../../src/lib/client/data-backup'
 import { ClientHttp } from '../../src/lib/client/http'
 
 function runRestore(content: string, request: typeof fetch) {
@@ -113,5 +113,29 @@ describe('restoreBackup — identificador de formato', () => {
     await vi.advanceTimersByTimeAsync(10_000)
 
     expect(await result).toEqual(expected)
+  })
+})
+
+describe('fetchBackup — sin respuesta', () => {
+  it.each<[string, typeof fetch]>([
+    ['se pierde la red', () => Promise.reject(new TypeError('Failed to fetch'))],
+    [
+      'el servidor se cuelga',
+      (_input, init) =>
+        new Promise((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => reject(new Error('aborted')))
+        }),
+    ],
+  ])('si %s, acaba y lo dice en español', async (_, request) => {
+    vi.useFakeTimers()
+    onTestFinished(() => void vi.useRealTimers())
+    let result: unknown
+    void Effect.runPromise(Effect.provideService(fetchBackup(), ClientHttp, { request })).then(
+      (value) => (result = value),
+    )
+
+    await vi.advanceTimersByTimeAsync(60_000)
+
+    expect(result).toEqual({ ok: false, error: 'El servidor no responde.' })
   })
 })

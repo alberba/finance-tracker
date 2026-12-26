@@ -215,6 +215,17 @@ test.describe('Datos', () => {
     expect(transactions.map(({ description }) => description)).toContain(MOVEMENT)
   })
 
+  test('si se pierde la red al exportar la copia, lo dice en español', async ({
+    page,
+    tracker,
+  }) => {
+    await tracker.goto()
+    await tracker.openData()
+    await page.route('**/api/data/export', (route) => route.abort())
+    await section(page).getByRole('button', { name: 'Exportar copia completa' }).click()
+    await expect(tracker.toast).toHaveText('No se pudo exportar: El servidor no responde.')
+  })
+
   for (const { name, applied } of [
     { name: 'si la copia se restauró pero se perdió la respuesta, enseña la copia', applied: true },
     { name: 'si no se sabe si la copia se restauró, lo dice y no la repite', applied: false },
