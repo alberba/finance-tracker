@@ -188,22 +188,25 @@ it('records a failed session renewal without the data of the query', async () =>
   expect(recorded).toContain('SQLITE_CONSTRAINT_TRIGGER')
   expect(recorded).not.toContain(token)
 })
-it.each(['sign-in', 'sign-up'])('records a failed %s without the data of the query', async (action) => {
-  const log = vi.spyOn(console, 'error').mockImplementation(() => {})
-  const email = 'someone@example.com'
-  database.sqlite.exec('ALTER TABLE auth_user RENAME TO broken')
+it.each(['sign-in', 'sign-up'])(
+  'records a failed %s without the data of the query',
+  async (action) => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const email = 'someone@example.com'
+    database.sqlite.exec('ALTER TABLE auth_user RENAME TO broken')
 
-  const request = new Request(`http://localhost:4321/api/auth/${action}/email`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', origin: 'http://localhost:4321' },
-    body: JSON.stringify({ email, password: 'an-invented-password', name: 'Someone' }),
-  })
-  const response = await accessRoute({ request, locals: { runtimeEnv: env } } as never)
-  expect(response.status).toBe(503)
-  const recorded = inspect(log.mock.calls, { depth: null })
-  expect(recorded).toContain('SQLITE_ERROR')
-  expect(recorded).not.toContain(email)
-})
+    const request = new Request(`http://localhost:4321/api/auth/${action}/email`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', origin: 'http://localhost:4321' },
+      body: JSON.stringify({ email, password: 'an-invented-password', name: 'Someone' }),
+    })
+    const response = await accessRoute({ request, locals: { runtimeEnv: env } } as never)
+    expect(response.status).toBe(503)
+    const recorded = inspect(log.mock.calls, { depth: null })
+    expect(recorded).toContain('SQLITE_ERROR')
+    expect(recorded).not.toContain(email)
+  },
+)
 it('renews an active session and expires an inactive one', async () => {
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(new Date('2026-10-06T00:00:00Z'))
