@@ -215,10 +215,11 @@ export function createAuthentication(
         hooks: {
           after: [
             {
-              // Reading the session renews it: that is nobody signing in.
-              matcher: (context) => context.path !== '/get-session',
+              matcher: () => true,
               handler: createAuthMiddleware(async (context) => {
-                if (context.context.newSession)
+                // Any endpoint that reads the session may renew it: that is nobody signing in.
+                const { newSession, session } = context.context
+                if (newSession && newSession.session.token !== session?.session.token)
                   context.setCookie(DEMO_MODE_COOKIE, '', { path: '/', maxAge: 0, sameSite: 'lax' })
               }),
             },
