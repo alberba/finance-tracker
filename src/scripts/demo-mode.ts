@@ -10,8 +10,6 @@
  */
 export const DEMO_NAMESPACE = 'demo'
 export const DEMO_MODE_COOKIE = 'finance-demo-mode'
-/** Marks what a demo tab asks; the cookie is shared with the tabs that show the account. */
-export const DEMO_REQUEST_HEADER = 'X-Finance-Demo'
 
 function setDemoCookie(enabled: boolean): void {
   const secure = window.location.protocol === 'https:' ? '; Secure' : ''

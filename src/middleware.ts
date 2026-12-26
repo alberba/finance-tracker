@@ -19,7 +19,6 @@ import './lib/server/provider-adapters'
 import { publicOrigin } from './lib/server/public-origin'
 import {
   isLocalTestRequest,
-  rejectDemoRequest,
   rejectUnsafeApiMutation,
   requiresAuthentication,
 } from './lib/server/request-security'
@@ -111,8 +110,6 @@ async function answer(
 
   const unsafeMutation = rejectUnsafeApiMutation(context.request, publicOrigin(env))
   if (unsafeMutation) return unsafeMutation
-  const demoRequest = rejectDemoRequest(context.request)
-  if (demoRequest) return demoRequest
   if (publicAuthentication) return next()
 
   // The test identity header is inert unless both conditions hold. Cf-Access
