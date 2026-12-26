@@ -22,10 +22,7 @@ const emit = defineEmits<{ ask: [deletion: PendingDeletion] }>()
 const settingsStore = useSettingsStore()
 const { formatMoney } = useMoneyFormatter()
 const actions = useEntityActions('cash')
-const sharedDate = computed(() => actions.sharedBalanceDate(props.table.rows))
-const balanceHead = computed(() =>
-  sharedDate.value ? `${actions.words.amount} ${sharedDate.value}` : actions.words.balance,
-)
+const commonDate = computed(() => actions.commonBalanceDate(props.table.rows))
 const COLUMNS = 'grid-cols-[minmax(0,2fr)_190px_44px]'
 
 function rename(row: AccountRow, name: string): Promise<boolean> {
@@ -49,7 +46,9 @@ const adding = ref(false)
       <div role="table" aria-label="Cuentas de liquidez" class="grid min-w-[560px]">
         <div role="row" :class="[HEAD_ROW, COLUMNS]">
           <span role="columnheader">Nombre</span>
-          <span role="columnheader" class="text-end text-balance">{{ balanceHead }}</span>
+          <span role="columnheader" class="text-end text-balance"
+            >{{ actions.words.amount }} {{ commonDate }}</span
+          >
           <span />
         </div>
         <div
@@ -80,7 +79,10 @@ const adding = ref(false)
               :check="actions.balanceProblem"
               :save="(text) => rebalance(row, text)"
             />
-            <span v-if="!sharedDate" class="text-muted text-note px-sibling block text-end">
+            <span
+              v-if="actions.balanceDate(row.id) !== commonDate"
+              class="text-muted text-note px-sibling block text-end"
+            >
               {{ actions.balanceDate(row.id) }}
             </span>
           </span>

@@ -75,10 +75,11 @@ export function useEntityActions(kind: EntityKind) {
     return `a 1 de enero de ${year}`
   }
 
-  /** The date all the rows share, for the head of their column; empty when they differ. */
-  function sharedBalanceDate(rows: ReadonlyArray<{ id: string }>): string {
-    const dates = new Set(rows.map(({ id }) => balanceDate(id)))
-    return dates.size === 1 ? [...dates][0] : ''
+  /** The date most rows share, for the head of their column: only the others say theirs. */
+  function commonBalanceDate(rows: ReadonlyArray<{ id: string }>): string {
+    const counts = new Map<string, number>()
+    for (const { id } of rows) counts.set(balanceDate(id), (counts.get(balanceDate(id)) ?? 0) + 1)
+    return [...counts].toSorted((a, b) => b[1] - a[1])[0]?.[0] ?? balanceDate()
   }
 
   /** Notes that a value was refused, for the reports, and passes on why. */
@@ -194,7 +195,7 @@ export function useEntityActions(kind: EntityKind) {
   return {
     words,
     balanceDate,
-    sharedBalanceDate,
+    commonBalanceDate,
     nameProblem,
     balanceProblem,
     save,

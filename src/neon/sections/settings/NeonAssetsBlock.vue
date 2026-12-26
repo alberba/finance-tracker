@@ -23,10 +23,7 @@ const emit = defineEmits<{ ask: [deletion: PendingDeletion] }>()
 const settingsStore = useSettingsStore()
 const { formatMoney } = useMoneyFormatter()
 const actions = useEntityActions('investment')
-const sharedDate = computed(() => actions.sharedBalanceDate(props.table.rows))
-const balanceHead = computed(() =>
-  sharedDate.value ? `${actions.words.amount} ${sharedDate.value}` : actions.words.balance,
-)
+const commonDate = computed(() => actions.commonBalanceDate(props.table.rows))
 // A proposal for each asset whose movements carry a symbol but that has none to be quoted by.
 const suggestions = useTickerSuggestions(() =>
   props.table.rows.filter((row) => !row.ticker && row.symbol).map((row) => row.symbol),
@@ -60,7 +57,9 @@ const adding = ref(false)
         <div role="row" :class="[HEAD_ROW, COLUMNS]">
           <span role="columnheader">Activo</span>
           <span role="columnheader">Cotización</span>
-          <span role="columnheader" class="text-end text-balance">{{ balanceHead }}</span>
+          <span role="columnheader" class="text-end text-balance"
+            >{{ actions.words.amount }} {{ commonDate }}</span
+          >
           <span />
         </div>
         <div
@@ -133,7 +132,10 @@ const adding = ref(false)
               :check="actions.balanceProblem"
               :save="(text) => rebalance(row, text)"
             />
-            <span v-if="!sharedDate" class="text-muted text-note px-sibling block text-end">
+            <span
+              v-if="actions.balanceDate(row.id) !== commonDate"
+              class="text-muted text-note px-sibling block text-end"
+            >
               {{ actions.balanceDate(row.id) }}
             </span>
           </span>
