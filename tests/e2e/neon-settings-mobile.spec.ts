@@ -277,6 +277,9 @@ test('con un año de trabajo pasado, ninguna portada dice que sus cifras son de 
   await expect(tracker.section('dashboard')).toContainText(
     'Aún no hay movimientos en diciembre 2024.',
   )
+  await expect(
+    tracker.section('dashboard').getByRole('button', { name: 'Mes', exact: true }),
+  ).toBeVisible()
   await tracker.section('dashboard').getByRole('tab', { name: 'Categorías' }).click()
   await expect(tracker.section('dashboard')).toContainText(
     'Aún no hay gastos ni límites en diciembre 2024.',
@@ -298,6 +301,9 @@ test('con un año de trabajo pasado, ninguna portada dice que sus cifras son de 
   await expect(
     tracker.section('budget').getByRole('heading', { name: 'Gastado en diciembre 2024' }),
   ).toBeVisible()
+  await expect(tracker.section('budget')).toContainText(
+    'Aún no hay presupuesto de gastos para diciembre 2024.',
+  )
 })
 
 test.describe('con un año de trabajo futuro', () => {

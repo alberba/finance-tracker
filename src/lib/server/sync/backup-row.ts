@@ -63,25 +63,9 @@ const rowValidators = { ...entityRowValidators, ...readOnlyEntityRowValidators }
  * so the import skips it instead of writing it. Its id is not decided yet.
  */
 export function isReadableRow(entityType: ReadModelEntityType, input: object): boolean {
-  return parseRow(entityType, input).success
-}
-
-function parseRow(entityType: ReadModelEntityType, input: object) {
   const { operation, ...fields } = input as BackupRow
   return rowValidators[entityType].safeParse({ ...fields, tradeDetail: operation, id: 'new' })
-}
-
-/** The field that stops a row from being used, when it is known: one of its values, or one of what it decodes to. */
-export function faultyField(
-  entityType: ReadModelEntityType,
-  row: BackupRow,
-  input: unknown,
-): string | undefined {
-  const unusable = unusableField(row)
-  if (unusable || !isObject(input)) return unusable
-  const parsed = parseRow(entityType, input)
-  // The validator only says where in its message: «at ["kind"]».
-  return parsed.success ? undefined : /at \["(\w+)"\]/.exec(parsed.issues[0].message)?.[1]
+    .success
 }
 
 type DecodeEffect<A> = Effect.Effect<A, DatabaseError, Database>
@@ -137,20 +121,15 @@ const NESTED_LISTS = ['allocations', 'balances']
  * the read-only integration rows, whose decimals travel as text.
  */
 export function hasUsableValues(row: BackupRow): boolean {
-  return (
-    unusableField(row) === undefined && (!isObject(row.operation) || hasUsableValues(row.operation))
-  )
-}
-
-function unusableField(row: BackupRow): string | undefined {
   const given = (field: string) => row[field] !== undefined && row[field] !== null
   return (
-    NUMBER_FIELDS.find((field) => given(field) && !Number.isFinite(row[field])) ??
-    DATE_FIELDS.find(
+    NUMBER_FIELDS.every((field) => !given(field) || Number.isFinite(row[field])) &&
+    DATE_FIELDS.every(
       (field) =>
-        given(field) && row[field] !== '' && !isValidISODate(String(row[field]).slice(0, 10)),
-    ) ??
-    NESTED_LISTS.find((field) => given(field) && !Array.isArray(row[field]))
+        !given(field) || row[field] === '' || isValidISODate(String(row[field]).slice(0, 10)),
+    ) &&
+    NESTED_LISTS.every((field) => !given(field) || Array.isArray(row[field])) &&
+    (!isObject(row.operation) || hasUsableValues(row.operation))
   )
 }
 

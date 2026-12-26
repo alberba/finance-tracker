@@ -24,7 +24,6 @@ const {
   unbudgeted,
   hero,
   chart,
-  chartMonth,
   monthName,
   inMonth,
   entries,
@@ -89,7 +88,7 @@ function dash(fill: number): string {
 <template>
   <h1 id="budget-title" tabindex="-1" class="sr-only">Presupuesto</h1>
 
-  <NeonBudgetSpendChart bare :chart="chart" :month="chartMonth" :day="position.day" />
+  <NeonBudgetSpendChart bare :chart="chart" :month="monthName" :day="position.day" />
 
   <section
     v-if="closing"
