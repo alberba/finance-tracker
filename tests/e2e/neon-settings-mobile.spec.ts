@@ -270,6 +270,9 @@ test('con un año de trabajo pasado, ninguna portada dice que sus cifras son de 
 
   await tracker.openDashboard()
   await expect(
+    tracker.section('dashboard').getByRole('heading', { name: 'Te quedaron en diciembre 2024' }),
+  ).toBeVisible()
+  await expect(
     tracker.section('dashboard').getByRole('heading', { name: 'Patrimonio a 31 dic 2024' }),
   ).toBeAttached()
   await expect(
