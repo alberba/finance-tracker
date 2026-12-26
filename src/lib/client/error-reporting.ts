@@ -25,6 +25,7 @@ export function recentApiErrorEventId(): string | undefined {
 export async function reportApiErrorToSentry(error: ApiClientError): Promise<void> {
   try {
     const Sentry = await loadSentry()
+    if (!Sentry) return
     Sentry.withScope((scope) => {
       scope.setTag('api.endpoint', apiEndpointPath(error.endpoint))
       scope.setTag('api.category', error.category)

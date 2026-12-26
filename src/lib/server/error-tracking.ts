@@ -2,6 +2,9 @@
 
 import * as Sentry from '@sentry/node'
 import { DrizzleQueryError } from 'drizzle-orm/errors'
+import { isLoopbackHost } from '../loopback-host'
+import { publicOrigin } from './public-origin'
+import type { RuntimeEnv } from './runtime-env'
 import { sentryServerOptions } from './sentry-options'
 
 export interface ApiRouteFailure {
@@ -88,10 +91,14 @@ let initialized = false
 
 /**
  * Inicializa Sentry en el servidor. Sin DSN no se inicializa, y
- * `captureException` queda en no-op.
+ * `captureException` queda en no-op. Tampoco en desarrollo ni con un
+ * `BETTER_AUTH_URL` de esta misma máquina, aunque el entorno traiga un DSN.
  */
-export function initServerErrorTracking(dsn: string | undefined): void {
-  if (initialized || !dsn) return
+export function initServerErrorTracking(env: RuntimeEnv | undefined): void {
+  const dsn = env?.SENTRY_DSN
+  if (initialized || !dsn || import.meta.env.DEV) return
+  const origin = publicOrigin(env)
+  if (origin && isLoopbackHost(new URL(origin).hostname)) return
   initialized = true
   try {
     Sentry.init(sentryServerOptions(dsn))

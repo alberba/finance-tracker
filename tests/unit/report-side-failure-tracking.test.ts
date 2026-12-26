@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 // Se mockea el SDK para que el real nunca se cargue: lo que se fija aquí es lo
 // que sale hacia Sentry y cuándo se inicializa en el destino Node.
@@ -50,16 +50,41 @@ describe('reportReportSideFailure', () => {
 })
 
 describe('initServerErrorTracking', () => {
+  // Se inicializa una vez por módulo: cada caso parte de uno sin inicializar.
+  beforeEach(() => {
+    vi.resetModules()
+    vi.stubEnv('DEV', false)
+  })
+
+  afterEach(() => {
+    vi.unstubAllEnvs()
+  })
+
   it('con DSN inicializa una sola vez, aunque se llame en cada petición', async () => {
     const { initServerErrorTracking } = await loadTracking()
+    const env = {
+      SENTRY_DSN: 'https://clave@sentry.example/1',
+      BETTER_AUTH_URL: 'https://app.example.test',
+    }
 
-    initServerErrorTracking('https://clave@sentry.example/1')
-    initServerErrorTracking('https://clave@sentry.example/1')
+    initServerErrorTracking(env)
+    initServerErrorTracking(env)
 
     expect(sentry.init).toHaveBeenCalledTimes(1)
     expect(sentry.init.mock.calls[0]?.[0]).toMatchObject({
       dsn: 'https://clave@sentry.example/1',
       dataCollection: { userInfo: false, cookies: false, httpBodies: [] },
     })
+  })
+
+  it('en local no se inicializa aunque el entorno traiga un DSN', async () => {
+    const { initServerErrorTracking } = await loadTracking()
+
+    initServerErrorTracking({
+      SENTRY_DSN: 'https://clave@sentry.example/1',
+      BETTER_AUTH_URL: 'http://localhost:4321',
+    })
+
+    expect(sentry.init).not.toHaveBeenCalled()
   })
 })

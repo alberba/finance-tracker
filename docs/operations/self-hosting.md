@@ -255,6 +255,9 @@ prepara el correo y backups del volumen y de las
 claves. El puerto de Compose solo escucha en loopback para conectar tu proxy inverso.
 Detrás de un proxy inverso, define `CLIENT_IP_HEADER` como en Oracle. Para Sentry del
 servidor, añade `SENTRY_DSN` al `.env`; sin él no se envía ningún evento del servidor.
+Tampoco si `BETTER_AUTH_URL` apunta a `localhost` o `127.0.0.1`. El navegador envía sus errores
+salvo que la app se abra en una de esas direcciones, por ejemplo con un túnel SSH: por el dominio
+y por la IP de Tailscale sí.
 
 ## Orca
 

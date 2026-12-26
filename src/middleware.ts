@@ -67,7 +67,7 @@ function authenticationFor(db: ReturnType<typeof getDb>, env: RuntimeEnv): Authe
 export const onRequest = defineMiddleware(async (context, next) => {
   const env = getRuntimeEnv(context.locals)
   // Idempotente. En Node nadie más inicializa Sentry: sin esto no sale ningún evento.
-  initServerErrorTracking(env?.SENTRY_DSN)
+  initServerErrorTracking(env)
 
   const healthCheck = new URL(context.request.url).pathname === '/api/health'
   if (isMaintenanceMode(env)) return healthCheck ? next() : maintenanceResponse(context.request)
