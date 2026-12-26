@@ -7,13 +7,7 @@ vi.mock('../../src/scripts/demo-mode', () => ({
   isDemoMode: vi.fn(() => false),
 }))
 
-import {
-  listAll,
-  openStorage,
-  putEntity,
-  wipeIdbCache,
-  wipeOutbox,
-} from '../helpers/client-storage'
+import { listAll, openStorage, wipeIdbCache, wipeOutbox } from '../helpers/client-storage'
 import {
   syncCreate as syncCreateEffect,
   syncRemove as syncRemoveEffect,
@@ -120,19 +114,17 @@ describe('command-mapping (WP7b)', () => {
       outboxDb.close()
     })
 
-    it('syncUpdate enqueues with the version the intention carries, not the cached row’s (#624)', async () => {
+    it('syncUpdate enqueues with the version the intention carries, not the State’s (#624)', async () => {
       await initSyncStore()
-      // The cache may hold a newer version (another tab/device synced first);
+      // The State may hold a newer version (another tab/device synced first);
       // an edit must still go out with the version the person saw, so the
       // server conflicts and ADR 0003 rebases it with a notice instead of
       // silently overwriting the other change.
-      const cacheDb = await openStorage(USER_ID)
-      await putEntity(cacheDb, 'account', {
-        id: 'server-acc-1',
-        version: 99,
-        name: 'Cuenta',
+      useFinancialStateStore().commitState((draft) => {
+        draft.accounts = [
+          { id: 'server-acc-1', name: 'Cuenta', kind: 'cash', openingBalance: 0, version: 99 },
+        ]
       })
-      cacheDb.close()
 
       await syncUpdate('account', 'server-acc-1', { name: 'Nueva' }, 3)
 
@@ -197,14 +189,13 @@ describe('command-mapping (WP7b)', () => {
       }
     })
 
-    it('syncRemove enqueues a remove with the version the intention carries, not the cached row’s (#624)', async () => {
+    it('syncRemove enqueues a remove with the version the intention carries, not the State’s (#624)', async () => {
       await initSyncStore()
-      const cacheDb = await openStorage(USER_ID)
-      await putEntity(cacheDb, 'account', {
-        id: 'server-acc-3',
-        version: 99,
+      useFinancialStateStore().commitState((draft) => {
+        draft.accounts = [
+          { id: 'server-acc-3', name: 'Cuenta', kind: 'cash', openingBalance: 0, version: 99 },
+        ]
       })
-      cacheDb.close()
 
       await syncRemove('account', 'server-acc-3', 1)
 

@@ -19,7 +19,6 @@ import type { SyncBootstrap } from '../../src/lib/client/state-projection'
 import * as wipe from '../../src/lib/client/wipe'
 
 export type { ClientStorageHandles }
-export type { CachedEntity } from '../../src/lib/client/idb-cache'
 export type {
   OutboxCommandInput,
   OutboxEntry,
@@ -59,16 +58,6 @@ export async function openStorage(userId: string): Promise<TestStorage> {
 }
 
 // -- cache ---------------------------------------------------------------------
-
-export const getAllEntities = <T extends cache.CachedEntity = cache.CachedEntity>(
-  storage: ClientStorageHandles,
-  entityType: cache.ReadModelEntityType,
-) => runWithStorage(storage, cache.getAllEntities<T>(entityType))
-
-export const putEntity = (
-  storage: ClientStorageHandles,
-  ...args: Parameters<typeof cache.putEntity>
-) => runWithStorage(storage, cache.putEntity(...args))
 
 export const getRevision = (storage: ClientStorageHandles) =>
   runWithStorage(storage, cache.getRevision())

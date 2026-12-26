@@ -3,11 +3,9 @@ import { beforeEach, describe, expect, it } from 'vitest'
 
 import {
   advanceReadModel,
-  getAllEntities,
   getRevision,
   loadCachedReadModel,
   openStorage,
-  putEntity,
   saveReadModel,
   setRevision,
   wipeIdbCache,
@@ -59,8 +57,8 @@ describe('idb-cache', () => {
   it('scopes storage per user id', async () => {
     const dbA = await openStorage(USER_ID)
     const dbB = await openStorage(`${USER_ID}-other`)
-    await putEntity(dbA, 'account', { id: 'acc-1' })
-    expect(await getAllEntities(dbB, 'account')).toEqual([])
+    await saveReadModel(dbA, emptyReadModel())
+    expect(await loadCachedReadModel(dbB)).toBeNull()
     dbA.close()
     dbB.close()
     await wipeIdbCache(`${USER_ID}-other`)

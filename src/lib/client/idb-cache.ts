@@ -21,7 +21,7 @@ import { parseCachedReadModel, READ_MODEL_SHAPE_VERSION } from './sync-read-mode
 import type { SyncBootstrap } from './state-projection'
 import { attemptStorage, ClientStorage, type ClientStorageError } from './storage'
 
-import { READ_MODEL_ENTITY_TYPES, type ReadModelEntityType } from '../server/sync/command-schemas'
+import { READ_MODEL_ENTITY_TYPES } from '../server/sync/command-schemas'
 
 const DB_VERSION = 3
 const META_STORE = '__meta'
@@ -29,11 +29,6 @@ const REVISION_KEY = 'revision'
 const SETTINGS_KEY = 'settings'
 const BOOTSTRAP_KEY = 'bootstrap'
 const SHAPE_VERSION_KEY = 'readModelShapeVersion'
-
-export interface CachedEntity {
-  id: string
-  [key: string]: unknown
-}
 
 function dbNameFor(userId: string): string {
   return `finance-tracker-cache:${userId}`
@@ -90,29 +85,6 @@ const withCache = <A>(
   Effect.gen(function* () {
     const { cache } = yield* ClientStorage
     return yield* attemptStorage(message, () => run(cache))
-  })
-
-/** Returns every cached record for one entity type. */
-export const getAllEntities = <T extends CachedEntity = CachedEntity>(
-  entityType: ReadModelEntityType,
-): Effect.Effect<T[], ClientStorageError, ClientStorage> =>
-  withCache('No se pudo leer la caché IndexedDB.', async (db) => {
-    const tx = db.transaction(entityType, 'readonly')
-    const store = tx.objectStore(entityType)
-    const result = await requestToPromise(store.getAll() as IDBRequest<T[]>)
-    await txDone(tx)
-    return result
-  })
-
-/** Upserts one record. */
-export const putEntity = (
-  entityType: ReadModelEntityType,
-  entity: CachedEntity,
-): Effect.Effect<void, ClientStorageError, ClientStorage> =>
-  withCache('No se pudo escribir en la caché IndexedDB.', async (db) => {
-    const tx = db.transaction(entityType, 'readwrite')
-    tx.objectStore(entityType).put(entity)
-    await txDone(tx)
   })
 
 /** Reads the last-applied `/api/changes` revision cursor, defaulting to 0. */
@@ -343,5 +315,3 @@ export const advanceReadModel = (
     savedAs.set(next, save!)
     return next
   })
-
-export type { ReadModelEntityType }

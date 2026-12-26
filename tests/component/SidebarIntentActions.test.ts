@@ -10,7 +10,6 @@ import {
   commitDurableIntentCommands,
   listAll,
   openStorage,
-  putEntity,
   wipeIdbCache,
   wipeOutbox,
   type OutboxEntry,
@@ -56,21 +55,6 @@ async function setupPendingConfirmation(): Promise<{ pendingId: string; transact
   await syncStore.init(USER_ID)
   syncStore.connection = 'offline'
   activeStore = syncStore
-
-  const cacheDb = await openStorage(USER_ID)
-  await putEntity(cacheDb, 'account', { id: 'srv-account', version: 0 })
-  await putEntity(cacheDb, 'recurringRule', { id: 'srv-rule', version: 0 })
-  await putEntity(cacheDb, 'pendingMovement', {
-    id: 'srv-pending',
-    version: 1,
-  })
-  await putEntity(cacheDb, 'category', {
-    id: 'srv-cat-vivienda',
-    kind: 'expense',
-    name: 'Vivienda',
-    version: 0,
-  })
-  cacheDb.close()
 
   useFinancialStateStore().replaceState(
     makeState({
@@ -123,7 +107,6 @@ async function setupPendingConfirmation(): Promise<{ pendingId: string; transact
       plainSeqs: [],
       outcomes: [{ entry: movement, status: 'confirmed' }],
     })
-    await putEntity(db, 'transaction', { id: outcome.transactionId, version: 1 })
   } finally {
     db.close()
   }
