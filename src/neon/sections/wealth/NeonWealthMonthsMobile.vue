@@ -38,6 +38,7 @@ const {
   noteOf,
   describedBy,
   action,
+  warning,
   history,
   close,
   discard,
@@ -225,11 +226,13 @@ function open(entry: MonthEntry): void {
               Descartar
             </NeonButton>
           </div>
+          <p v-if="warning" id="wealth-close-warning" class="text-note text-soft">{{ warning }}</p>
           <NeonButton
             v-if="action.label"
             variant="primary"
             class="w-full"
             :disabled="action.locked"
+            :aria-describedby="warning ? 'wealth-close-warning' : undefined"
             @click="close"
           >
             {{ action.label }}

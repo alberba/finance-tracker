@@ -34,6 +34,7 @@ const {
   noteOf,
   describedBy,
   action,
+  warning,
   table,
   close,
   discard,
@@ -186,19 +187,19 @@ const SWATCH: Record<AccountKind, string> = {
         <div
           class="border-line gap-x-group gap-y-group pt-group mt-auto flex flex-wrap items-center justify-between border-t"
         >
-          <span
-            class="text-note"
-            :class="valid ? 'text-muted' : 'text-loss'"
-            role="status"
-            data-close-status
-            >{{ action.text }}</span
-          >
+          <div class="gap-bond text-note grid min-w-0 flex-[1_1_240px]">
+            <span :class="valid ? 'text-muted' : 'text-loss'" role="status" data-close-status>{{
+              action.text
+            }}</span>
+            <p v-if="warning" id="wealth-close-warning" class="text-soft">{{ warning }}</p>
+          </div>
           <div class="gap-sibling flex items-center">
             <NeonButton v-if="changes > 0" @click="discard">Descartar</NeonButton>
             <NeonButton
               v-if="action.label"
               variant="primary"
               :disabled="action.locked"
+              :aria-describedby="warning ? 'wealth-close-warning' : undefined"
               @click="close"
             >
               {{ action.label }}
