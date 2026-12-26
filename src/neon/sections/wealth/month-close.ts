@@ -81,14 +81,23 @@ export function useMonthClose() {
     if (snapshotYear.value === year) return viewModel.value
     return buildWealthViewModel(state, snapshotMonth.value, year, undefined, day.value)
   })
-  // In January the December before can still be closed, and it stays while it is on screen.
-  const lastYear = computed(() => {
+  // The year before, read with its own year as the active one.
+  const december = computed(() => {
     const { state, year } = financialStateStore
     if (snapshotYear.value !== year) return viewModel.value
-    if (day.value.getFullYear() !== year || day.value.getMonth() > 0) return null
     const before = { ...state, year: year - 1 }
     return buildWealthViewModel(before, 12, before.year, undefined, day.value)
   })
+  // In January the December before can still be closed, and it stays while it is on screen.
+  const lastYear = computed(() => {
+    const { year } = financialStateStore
+    const january = day.value.getFullYear() === year && day.value.getMonth() === 0
+    return january || snapshotYear.value !== year ? december.value : null
+  })
+  // What January compares with: that December, once it is closed or while it can be.
+  const beforeJanuary = computed(
+    () => lastYear.value ?? (closeStatus(december.value, 12).closed ? december.value : null),
+  )
   // The months that can be closed (the year so far), and the neighbours of the
   // one on screen: the arrows of «Cerrar {mes}» walk this list.
   const closeMonths = computed(() => [
@@ -110,9 +119,10 @@ export function useMonthClose() {
       ? closeMonths.value[position.value + 1]
       : null,
   )
-  const previousName = computed(() =>
-    snapshotMonth.value === 1 ? '—' : formatMonthName((snapshotMonth.value - 1) as Month),
-  )
+  const previousName = computed(() => {
+    if (snapshotMonth.value > 1) return formatMonthName((snapshotMonth.value - 1) as Month)
+    return beforeJanuary.value ? `Dic ${beforeJanuary.value.year}` : '—'
+  })
   const notes = computed(
     () =>
       new Map<string, CloseNote>(
@@ -123,7 +133,14 @@ export function useMonthClose() {
       ),
   )
   const pending = computed(() => [...notes.value.values()].filter((note) => note.pending).length)
-  const groups = computed(() => ledgerGroups(viewModel.value, snapshotMonth.value, monthName.value))
+  const groups = computed(() =>
+    ledgerGroups(
+      viewModel.value,
+      snapshotMonth.value,
+      monthName.value,
+      snapshotMonth.value === 1 ? beforeJanuary.value : null,
+    ),
+  )
   const action = computed(() =>
     closeAction({
       month: snapshotMonth.value,

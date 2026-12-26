@@ -86,8 +86,12 @@ it('en enero, diciembre se propone con los saldos y los precios de fin de su añ
   expect(field('Bróker').value).toBe('300,00')
 })
 
-it('con un año de trabajo futuro no ofrece el diciembre que aún no ha terminado', async () => {
-  const wrapper = await openJanuary('2026-12-26T10:00:00Z')
+it.each([
+  ['un año de trabajo futuro, sin terminar diciembre', '2026-12-26T10:00:00Z'],
+  ['un año de trabajo futuro, en enero', '2026-01-15T10:00:00Z'],
+  ['febrero', '2027-02-10T10:00:00Z'],
+])('no ofrece el diciembre anterior con %s', async (_, now) => {
+  const wrapper = await openJanuary(now)
 
   const previous = wrapper.get('button[aria-label="Mes anterior"]')
   expect(previous.attributes('aria-disabled')).toBe('true')

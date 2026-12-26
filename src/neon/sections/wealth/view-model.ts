@@ -306,7 +306,7 @@ export interface LedgerRow {
   id: string
   kind: AccountKind
   name: string
-  /** The month before, as it was kept; «—» in January. */
+  /** The month before, as it was kept; «—» in January without the year before. */
   prev: string
   /** The calculated balance, the hint of an empty field. */
   placeholder: string
@@ -318,14 +318,16 @@ export function ledgerGroups(
   view: WealthViewModel,
   month: Month,
   name = formatMonthName(month),
+  lastYear: WealthViewModel | null = null,
 ): { kind: AccountKind; title: string; rows: LedgerRow[] }[] {
-  const index = column(view, month)
+  const source = month === 1 ? lastYear : view
+  const index = month === 1 ? 11 : column(view, month) - 1
   return view.groups.map((group) => ({
     kind: group.kind,
     title: GROUP_TITLE[group.kind],
     rows: group.rows.map((row) => {
-      const history = view.history.rows.find((r) => r.key === snapshotKey(group.kind, row.id))
-      const before = index > 0 ? history?.values[index - 1] : undefined
+      const history = source?.history.rows.find((r) => r.key === snapshotKey(group.kind, row.id))
+      const before = history?.values[index]
       return {
         id: row.id,
         kind: group.kind,

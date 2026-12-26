@@ -144,6 +144,9 @@ test.describe('Cerrar diciembre en enero', () => {
 
     await section(page).getByRole('button', { name: 'Mes siguiente' }).click()
     await expect(section(page).getByRole('heading', { name: 'Cerrar enero' })).toBeVisible()
+    await expect(
+      section(page).locator('[data-ledger-group="cash"]').getByText('5.000,00 €', { exact: true }),
+    ).toBeVisible()
   })
 })
 
