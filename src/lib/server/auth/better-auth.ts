@@ -14,6 +14,7 @@ import {
   registrationInvitation,
 } from '../../../db/repositories/authentication'
 import type { RuntimeEnv } from '../runtime-env'
+import { DEMO_MODE_COOKIE } from '../demo-access'
 import { accountCreatorPlugin } from './account-creator'
 import { runWithDb } from '../../../db/database'
 
@@ -203,6 +204,22 @@ export function createAuthentication(
                     'SERVICE_UNAVAILABLE',
                     'No se pudo enviar el correo. Inténtalo de nuevo.',
                   )
+              }),
+            },
+          ],
+        },
+      },
+      {
+        // Whoever signs in, by any way, gets their own data and not the demo they were looking at.
+        id: 'leave-demo',
+        hooks: {
+          after: [
+            {
+              // Reading the session renews it: that is nobody signing in.
+              matcher: (context) => context.path !== '/get-session',
+              handler: createAuthMiddleware(async (context) => {
+                if (context.context.newSession)
+                  context.setCookie(DEMO_MODE_COOKIE, '', { path: '/', maxAge: 0, sameSite: 'lax' })
               }),
             },
           ],

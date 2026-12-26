@@ -146,6 +146,8 @@ it('renews an active session and expires an inactive one', async () => {
   const renewed = await api('/api/session', cookie)
   expect(renewed.status).toBe(200)
   expect(renewed.headers.getSetCookie().length).toBeGreaterThan(0)
+  // Whoever opened the demo on purpose stays in it: only signing in leaves it.
+  expect(renewed.headers.getSetCookie().join()).not.toContain('finance-demo-mode')
   vi.setSystemTime(new Date('2026-11-06T00:00:01Z'))
   expect((await api('/api/session', cookie)).status).toBe(401)
 })

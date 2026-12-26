@@ -4,11 +4,11 @@
  *
  * La activación ocurre antes de que cargue cualquier script de la app
  * (script inline en AppShell.astro): el menú de usuario o
- * `?demo=1` persisten el flag y fijan `window.__FINANCE_NAMESPACE__ = 'demo'`;
- * `?demo=0`, el mismo menú o el botón del distintivo lo desactivan.
+ * `?demo=1` guardan la cookie y fijan `window.__FINANCE_NAMESPACE__ = 'demo'`;
+ * `?demo=0`, el mismo menú o el botón del distintivo la borran, y el servidor
+ * también al abrir una sesión (`src/lib/server/auth/better-auth.ts`).
  */
 export const DEMO_NAMESPACE = 'demo'
-export const DEMO_MODE_STORAGE_KEY = 'finance-demo-mode'
 export const DEMO_MODE_COOKIE = 'finance-demo-mode'
 
 function setDemoCookie(enabled: boolean): void {
@@ -40,17 +40,6 @@ export function isDemoMode(): boolean {
 }
 
 export function setDemoModeEnabled(enabled: boolean): void {
-  try {
-    if (enabled) {
-      localStorage.setItem(DEMO_MODE_STORAGE_KEY, '1')
-    } else {
-      localStorage.removeItem(DEMO_MODE_STORAGE_KEY)
-    }
-  } catch {
-    // La recarga mantiene el comportamiento seguro aunque storage no esté disponible.
-  }
-
   setDemoCookie(enabled)
-
   window.location.reload()
 }

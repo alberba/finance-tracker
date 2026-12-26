@@ -35,39 +35,30 @@ const activeSection = page === 'reports' ? null : getSectionFromPath(Astro.url.p
       // Modo demo: `?demo=1` activa (persistente), `?demo=0` desactiva. Debe
       // correr antes que los scripts de la app para fijar el namespace `demo`
       // (datos sintéticos aislados) antes de la hidratación del estado.
+      // La cookie es la única marca: el servidor la borra al abrir una sesión.
       ;(function () {
-        try {
-          const params = new URLSearchParams(window.location.search)
-          const flag = params.get('demo')
-          if (flag !== null) {
-            if (['1', 'on', 'true'].includes(flag.toLowerCase())) {
-              localStorage.setItem('finance-demo-mode', '1')
-              document.cookie =
-                'finance-demo-mode=1; Path=/; Max-Age=2592000; SameSite=Lax' +
-                (window.location.protocol === 'https:' ? '; Secure' : '')
-            } else {
-              localStorage.removeItem('finance-demo-mode')
-              document.cookie =
-                'finance-demo-mode=; Path=/; Max-Age=0; SameSite=Lax' +
-                (window.location.protocol === 'https:' ? '; Secure' : '')
-            }
-            params.delete('demo')
-            const query = params.toString()
-            history.replaceState(
-              null,
-              '',
-              window.location.pathname + (query ? '?' + query : '') + window.location.hash,
-            )
-          }
-          if (!window.__FINANCE_NAMESPACE__ && localStorage.getItem('finance-demo-mode') === '1') {
+        const secure = window.location.protocol === 'https:' ? '; Secure' : ''
+        const params = new URLSearchParams(window.location.search)
+        const flag = params.get('demo')
+        let demo = /(?:^|;\s*)finance-demo-mode=1(?:;|$)/.test(document.cookie)
+        if (flag !== null) {
+          demo = ['1', 'on', 'true'].includes(flag.toLowerCase())
+          params.delete('demo')
+          const query = params.toString()
+          history.replaceState(
+            null,
+            '',
+            window.location.pathname + (query ? '?' + query : '') + window.location.hash,
+          )
+        }
+        if (demo) {
+          document.cookie = 'finance-demo-mode=1; Path=/; Max-Age=2592000; SameSite=Lax' + secure
+          if (!window.__FINANCE_NAMESPACE__) {
             window.__FINANCE_NAMESPACE__ = 'demo'
             document.documentElement.dataset.demo = '1'
-            document.cookie =
-              'finance-demo-mode=1; Path=/; Max-Age=2592000; SameSite=Lax' +
-              (window.location.protocol === 'https:' ? '; Secure' : '')
           }
-        } catch {
-          /* storage no disponible — sin modo demo */
+        } else if (flag !== null) {
+          document.cookie = 'finance-demo-mode=; Path=/; Max-Age=0; SameSite=Lax' + secure
         }
       })()
     </script>
