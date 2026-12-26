@@ -370,7 +370,7 @@ const BLEED = '-mx-gutter'
         <template v-for="(item, index) in items" :key="item.id">
           <li
             v-if="item.kind === 'heading'"
-            class="border-line gap-sibling pbs-sibling pbe-bond flex items-baseline justify-between border-bs"
+            class="border-line gap-x-sibling pbs-sibling pbe-bond flex items-baseline justify-between border-bs @max-[16rem]:flex-wrap"
             :data-investment-type="item.section.id"
           >
             <h3 class="text-muted text-label tracking-label m-0 font-extrabold uppercase">
@@ -395,13 +395,16 @@ const BLEED = '-mx-gutter'
           >
             <button
               type="button"
-              class="outline-accent gap-x-item gap-y-bond py-item grid min-h-16 w-full grid-cols-[minmax(0,1fr)_auto_3.6rem] items-baseline text-start focus-visible:outline-2 focus-visible:-outline-offset-2 motion-safe:transition-transform motion-safe:duration-160 motion-safe:ease-out motion-safe:active:scale-[0.99]"
+              class="outline-accent gap-x-item gap-y-bond py-item grid min-h-16 w-full grid-cols-[minmax(0,1fr)_auto_3.6rem] items-baseline text-start focus-visible:outline-2 focus-visible:-outline-offset-2 motion-safe:transition-transform motion-safe:duration-160 motion-safe:ease-out motion-safe:active:scale-[0.99] @max-[16rem]:grid-cols-[minmax(0,1fr)_auto]"
               :aria-label="item.row.openLabel"
               :data-investment-account="list.grouping === 'account' ? item.row.id : undefined"
               :data-investment-instrument="list.grouping === 'account' ? undefined : item.row.id"
               @click="emit('open', item.row.id)"
             >
-              <span class="text-row min-w-0 truncate font-bold">
+              <span
+                class="text-row min-w-0 truncate font-bold @max-[16rem]:-order-1 @max-[16rem]:col-span-full @max-[16rem]:wrap-anywhere @max-[16rem]:whitespace-normal"
+                data-position-name
+              >
                 {{ item.row.name }}
                 <span v-if="typeLabel(item.row)" class="text-muted text-meta font-bold">
                   {{ typeLabel(item.row) }}
@@ -412,11 +415,14 @@ const BLEED = '-mx-gutter'
               >
                 {{ item.row.value }}
               </span>
-              <span class="text-meta gap-item flex min-w-0 items-center">
+              <span
+                class="text-meta gap-item flex min-w-0 items-center @max-[16rem]:-order-1 @max-[16rem]:col-span-full"
+                data-position-weight
+              >
                 <span v-if="item.row.holdings" class="text-muted font-bold">
                   {{ item.row.holdings }}
                 </span>
-                <span class="bg-line rounded-pill h-[3px] w-11 flex-none" aria-hidden="true">
+                <span class="bg-line rounded-pill h-[3px] w-[44px] flex-none" aria-hidden="true">
                   <span
                     class="bg-neutral-bar rounded-pill block h-full"
                     :style="{ inlineSize: `${(item.row.weightPct / maxWeight) * 100}%` }"

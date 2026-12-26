@@ -1,4 +1,5 @@
 import { test, expect } from './fixtures'
+import { expectNotCut, useLargeText } from './pages/controls'
 import { editScenarioState } from './seed-sync'
 import type { FinanceTrackerPage } from './pages/FinanceTrackerPage'
 
@@ -110,4 +111,18 @@ test('en la demo, la hoja de la portada acaba donde empieza la barra inferior', 
       return Math.round(sheet.y + sheet.height - y)
     })
     .toBe(0)
+})
+
+test('con la letra ampliada, el nombre de cada posición se lee entero y su peso no pisa la ganancia', async ({
+  page,
+  tracker,
+}) => {
+  const rows = tracker.investmentAccounts.locator('[data-investment-account]')
+  for (const [percent, width] of [
+    [200, 320],
+    [150, 390],
+  ]) {
+    await useLargeText(page, percent, width)
+    await expectNotCut(rows.locator('[data-position-name], [data-position-weight]'))
+  }
 })
