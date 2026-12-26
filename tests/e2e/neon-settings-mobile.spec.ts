@@ -317,3 +317,28 @@ test('con la letra al doble, «Más secciones» se abre con un toque y no lo tap
   await page.getByRole('button', { name: 'Más secciones' }).click()
   await expect(page.getByRole('dialog', { name: 'Más secciones' })).toBeVisible()
 })
+
+test('a 320 px con la letra al doble, los botones de la barra superior caben sin pisar el título', async ({
+  page,
+  tracker,
+}) => {
+  await page.setViewportSize({ width: 320, height: 690 })
+  await page.addStyleTag({ content: 'html { font-size: 200% !important }' })
+  // The brand and two buttons, and the registry's title and three.
+  for (const open of [() => tracker.openDashboard(), () => tracker.openTransactions()]) {
+    await open()
+    await expect(page.locator('[data-search-trigger]')).toBeVisible()
+    await expect
+      .poll(() =>
+        page.locator('[data-mobile-app-bar]').evaluate((bar) => {
+          const [title, ...buttons] = [
+            [...bar.querySelectorAll('p')].find((text) => text.checkVisibility())!,
+            ...[...bar.querySelectorAll('button')].filter((button) => button.checkVisibility()),
+          ].map((element) => element.getBoundingClientRect())
+          const edges = [title, ...buttons, { left: innerWidth, right: innerWidth }]
+          return edges.slice(1).every((next, index) => edges[index].right <= next.left)
+        }),
+      )
+      .toBe(true)
+  }
+})

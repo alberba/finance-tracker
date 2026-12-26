@@ -14,6 +14,9 @@ import NeonSearchButton from './NeonSearchButton.vue'
  * dashboard). Below the frame breakpoint only; the desktop frame has the
  * sidebar instead.
  *
+ * The buttons keep their size in px when the text grows: three of them have to fit beside the
+ * title at 320 px.
+ *
  * Inside the detail of an element (an asset) the bar keeps only the arrow back
  * and the symbol, «‹ VWCE» (DESIGN.md, «Cabecera de detalle»): teleport it into the title slot
  * with `NeonBarDetail` (`[data-bar-detail]`), which hides the controls on the right.
