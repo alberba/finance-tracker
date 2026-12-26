@@ -41,7 +41,11 @@ const left = computed(() => splitDecimals(month.value.left.text))
 // show, so reading another month never resizes them (nor the slide).
 function heroSize(...texts: string[]): string {
   const length = Math.max(...texts.map((text) => splitDecimals(text).whole.length))
-  return length > 7 ? 'text-[42px]' : length > 5 ? 'text-[48px]' : 'text-[52px]'
+  return length > 7
+    ? 'text-[42px] @max-[16rem]:text-[min(42px,13cqi)]'
+    : length > 5
+      ? 'text-[48px]'
+      : 'text-[52px]'
 }
 
 /** Scroll (px) past which the figure moves into the top bar (DESIGN.md, «Barra superior móvil»). */
