@@ -128,10 +128,10 @@ const iconButton =
         <li
           v-for="(row, index) in view.rows"
           :key="row.id"
-          class="border-line gap-sibling py-sibling flex items-center justify-between border-t"
+          class="border-line gap-sibling py-sibling flex flex-wrap items-center border-t"
           :data-split-row="row.name"
         >
-          <span class="gap-sibling flex min-w-0 items-start">
+          <span class="gap-sibling flex min-w-0 flex-[1_1_10rem] items-start">
             <span
               class="mbs-item size-2.5 shrink-0 rounded-[3px]"
               :class="hue(index)"
@@ -144,7 +144,7 @@ const iconButton =
               </span>
             </span>
           </span>
-          <span class="gap-item flex shrink-0 items-center">
+          <span class="gap-item ms-auto flex shrink-0 items-center">
             <button
               type="button"
               :class="iconButton"
@@ -164,7 +164,7 @@ const iconButton =
               </svg>
             </button>
             <span
-              class="border-ctrl-line bg-panel rounded-field gap-bond px-item flex min-h-11 w-29 items-center border"
+              class="border-ctrl-line bg-panel rounded-field gap-bond px-item flex min-h-11 w-40 items-center border"
             >
               <input
                 :value="shareText(row.id)"

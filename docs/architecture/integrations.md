@@ -205,6 +205,11 @@ Lo que pide atención en una conexión (clave rechazada u operaciones en revisi�
 de ahí lo leen el panel, la tarjeta de Conexiones e Inversión, sea cual sea el proveedor. Un rechazo de
 la clave se publica en el registro de cambios para que llegue a las páginas ya abiertas.
 
+Si la persona borra el último Movimiento manual que era candidato de un registro en revisión y ese parecido era el
+único motivo guardado, el registro se importa como uno sin candidatos (`importUnmatchedReviews`, al aplicar el
+borrado y en su propia transacción). Con otro motivo, con otro candidato o si no se puede importar, sigue en
+revisión. Deshacer el borrado crea el movimiento con otro id, y entonces se pregunta si es el importado.
+
 La incompatibilidad guardada no es definitiva: cada lectura del proveedor vuelve a evaluarla. Si el
 adaptador la declara otra vez, sigue incompatible; si la causa era local (faltaba la cuenta de
 inversión, el Instrumento…) y ya está resuelta, el registro se concilia como uno nuevo.

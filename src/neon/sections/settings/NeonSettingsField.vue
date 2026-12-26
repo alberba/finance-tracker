@@ -3,6 +3,7 @@ import { nextTick, ref, watch } from 'vue'
 
 import { useFieldError } from '../../ui/field-error'
 import NeonFieldError from '../../ui/NeonFieldError.vue'
+import { useFormDraft } from './form-draft'
 
 // Field of the ledger tables of Configuración (DESIGN.md, Campo): it shows the
 // saved value and sends it up with `commit` when the user leaves it or presses
@@ -11,6 +12,8 @@ import NeonFieldError from '../../ui/NeonFieldError.vue'
 // value it was given. With `save` it waits to know whether the change was saved:
 // if not, what was typed comes back, and Enter tries again. With v-model it also
 // follows each keystroke, which is how a new item keeps what is typed before «Añadir».
+// With `draftKey`, what was refused comes back with its reason after leaving Configuración,
+// unless the saved value has changed meanwhile.
 defineOptions({ inheritAttrs: false })
 const props = withDefaults(
   defineProps<{
@@ -24,8 +27,17 @@ const props = withDefaults(
     check?: (value: string) => string | null
     /** Saves the value instead of `commit`; false when it was not saved. */
     save?: (value: string) => Promise<boolean>
+    /** Names the field in all of Configuración. */
+    draftKey?: string
   }>(),
-  { kind: 'text', placeholder: undefined, type: 'text', check: undefined, save: undefined },
+  {
+    kind: 'text',
+    placeholder: undefined,
+    type: 'text',
+    check: undefined,
+    save: undefined,
+    draftKey: undefined,
+  },
 )
 const emit = defineEmits<{ commit: [value: string]; 'update:modelValue': [value: string] }>()
 
@@ -38,6 +50,20 @@ watch(
 const fieldError = useFieldError({ value: text })
 
 const NOT_SAVED = 'No se ha guardado.'
+
+if (props.draftKey) {
+  // `over` is the saved value it was typed over.
+  const draft = useFormDraft(() =>
+    text.value !== props.modelValue && (fieldError.error.value || props.check?.(text.value))
+      ? { value: text.value, over: props.modelValue }
+      : null,
+  )
+  const left = draft.open(props.draftKey, { value: props.modelValue, over: '' })
+  if (left.over === props.modelValue && left.value !== props.modelValue) {
+    text.value = left.value
+    fieldError.mark('value', props.check?.(text.value) ?? NOT_SAVED)
+  }
+}
 
 async function commit(): Promise<void> {
   if (text.value === props.modelValue || fieldError.error.value) return

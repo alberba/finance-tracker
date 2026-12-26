@@ -14,9 +14,16 @@
 import { Effect } from 'effect'
 
 import { DATA_EXPORT_FORMAT } from '../data-export-format'
-import { readJson, sendRequest, type ClientHttp } from './http'
+import { readJson, sendRequest, sendWithinSilence, type ClientHttp } from './http'
+import { newId } from './ids'
 
 export type BackupResult<T> = { ok: true; value: T } | { ok: false; error: string }
+
+/**
+ * `skipped` is null when the answer was lost but the server did restore the copy. `unknown`: the
+ * copy was sent and nothing tells whether it was restored.
+ */
+export type RestoreResult = BackupResult<{ skipped: number | null }> | { ok: false; unknown: true }
 
 export const fetchBackup = (): Effect.Effect<BackupResult<string>, never, ClientHttp> =>
   Effect.gen(function* () {
@@ -62,9 +69,53 @@ export function decodeBackup(content: ArrayBuffer): string | null {
   }
 }
 
+/** The server's changes after `since`; null when the app did not answer. */
+const readChanges = (since: number, headers: Record<string, string>) =>
+  sendWithinSilence(`/api/changes?since=${since}`, { headers }).pipe(
+    Effect.flatMap((response) =>
+      readJson(response).pipe(
+        Effect.map((body) => ({
+          status: response.status,
+          body: body as {
+            revision?: number
+            changes?: Array<{ entityType: string; payload?: string | null }>
+            error?: string
+          } | null,
+        })),
+      ),
+    ),
+    Effect.orElseSucceed(() => null),
+  )
+
+/**
+ * Whether the server published this restore after `since`. «No» proves nothing: the copy may still
+ * be on its way. A lost network often takes the first questions too, so it asks three times.
+ */
+const wasRestored = (restoreId: string, since: number, headers: Record<string, string>) =>
+  Effect.gen(function* () {
+    for (let attempt = 1; ; attempt += 1) {
+      const changes = (yield* readChanges(since, headers))?.body?.changes
+      if (changes || attempt === 3) {
+        const published = JSON.stringify(restoreId)
+        return Boolean(
+          changes?.some(
+            ({ entityType, payload }) => entityType === 'reset' && payload === published,
+          ),
+        )
+      }
+      yield* Effect.sleep(3000)
+    }
+  })
+
+/**
+ * Sends the copy once. The revision read before it is what tells later, if the answer is lost,
+ * whether it was restored; a server that does not even answer that is not sent the copy.
+ * With `userId`, the server refuses it if another account signed in meanwhile.
+ */
 export const restoreBackup = (
   content: string,
-): Effect.Effect<BackupResult<{ skipped: number }>, never, ClientHttp> =>
+  userId: string | null = null,
+): Effect.Effect<RestoreResult, never, ClientHttp> =>
   Effect.gen(function* () {
     let payload: unknown
     try {
@@ -84,29 +135,34 @@ export const restoreBackup = (
       }
     }
 
-    const attempt = yield* sendRequest('/api/data/import?mode=replace', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: content,
-    }).pipe(
-      Effect.match({
-        onSuccess: (response) => ({ ok: true as const, response }),
-        onFailure: (cause) => ({
-          ok: false as const,
-          error: cause.cause instanceof Error ? cause.cause.message : 'Error de red',
-        }),
-      }),
-    )
-    if (!attempt.ok) return attempt
-    const response = attempt.response
+    const headers: Record<string, string> = userId ? { 'X-Finance-User-Id': userId } : {}
+    const restoreId = newId()
+    // Past any revision: only the current one comes back, without the changes.
+    const before = yield* readChanges(Number.MAX_SAFE_INTEGER, headers)
+    const revision = before?.body?.revision
+    if (revision === undefined) {
+      return { ok: false, error: before?.body?.error ?? 'El servidor no responde.' }
+    }
 
-    const body = (yield* readJson(response).pipe(Effect.orElseSucceed(() => null))) as {
+    const response = yield* sendWithinSilence('/api/data/import?mode=replace', {
+      method: 'POST',
+      headers: { ...headers, 'Content-Type': 'application/json', 'X-Restore-Id': restoreId },
+      body: content,
+    }).pipe(Effect.orElseSucceed(() => null))
+    const body = (response &&
+      (yield* readJson(response).pipe(Effect.orElseSucceed(() => null)))) as {
       ok?: boolean
       error?: string
       skipped?: Record<string, number>
     } | null
-    if (!response.ok || !body?.ok) {
-      return { ok: false, error: body?.error ?? `El servidor respondió ${response.status}` }
+    if (!body?.ok) {
+      if (body?.error) return { ok: false, error: body.error }
+      if (response && response.status >= 400 && response.status < 500) {
+        return { ok: false, error: `El servidor respondió ${response.status}` }
+      }
+      return (yield* wasRestored(restoreId, revision, headers))
+        ? { ok: true, value: { skipped: null } }
+        : { ok: false, unknown: true }
     }
     const skipped = Object.values(body.skipped ?? {}).reduce((total, count) => total + count, 0)
     return { ok: true, value: { skipped } }

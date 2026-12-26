@@ -11,7 +11,7 @@ const { theme } = useNeonTheme()
 
 <template>
   <div
-    class="gap-item grid grid-cols-2 @lg:grid-cols-4"
+    class="gap-item grid @xs:grid-cols-2 @lg:grid-cols-4"
     role="group"
     aria-label="Tema"
     data-theme-picker

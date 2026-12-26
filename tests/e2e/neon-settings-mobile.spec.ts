@@ -229,3 +229,32 @@ test('«Más» dice que hay cambios sin enviar, y solo entonces', async ({
   await page.getByRole('button', { name: 'Más secciones' }).click()
   await expect(pending).toBeVisible()
 })
+
+test('un saldo a medio escribir no conserva el símbolo de la moneda anterior', async ({
+  page,
+  tracker,
+}) => {
+  await openPart(page, 'Cuentas')
+  const edit = section(page)
+    .getByRole('button', { name: /^Editar / })
+    .first()
+  const balance = page.getByRole('dialog', { name: 'Editar cuenta' }).getByLabel('Saldo inicial')
+  await edit.click()
+  await balance.fill('1.250,00 €')
+  // The first «Atrás» waits for the sheet; the second leaves Configuración.
+  await page.goBack()
+  await expect(balance).toBeVisible()
+  await page.goBack()
+  await expect(section(page)).toHaveCount(0)
+
+  await tracker.openSettings()
+  await openPart(page, 'Preferencias')
+  const currency = section(page).getByLabel('Moneda')
+  await currency.fill('USD')
+  await currency.press('Enter')
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Cambiar moneda' }).click()
+  await section(page).getByRole('button', { name: 'Ajustes' }).click()
+  await openPart(page, 'Cuentas')
+  await edit.click()
+  await expect(balance).toHaveValue('1.250,00')
+})

@@ -8,7 +8,12 @@ vi.mock('../../src/lib/client/data-backup', async (original) => ({
   restoreBackup: vi.fn(),
 }))
 
-const syncStore = { flush: vi.fn(), pendingCount: 0, recountPending: vi.fn(async () => 0) }
+const syncStore = {
+  userId: 'user-1',
+  flush: vi.fn(),
+  pendingCount: 0,
+  recountPending: vi.fn(async () => 0),
+}
 vi.mock('../../src/stores/sync', () => ({ useSyncStore: () => syncStore }))
 vi.mock('../../src/scripts/demo-mode', () => ({ isDemoMode: vi.fn(() => false) }))
 
@@ -90,7 +95,7 @@ describe('useDataStore — JSON backup through sync', () => {
     await useDataStore().importJson(backupFile)
 
     expect(syncStore.flush).toHaveBeenCalledTimes(1)
-    expect(restoreBackup).toHaveBeenCalledWith('{"format":"finance-tracker/export"}')
+    expect(restoreBackup).toHaveBeenCalledWith('{"format":"finance-tracker/export"}', 'user-1')
     expect(reload).toHaveBeenCalledTimes(1)
   })
 
@@ -105,7 +110,7 @@ describe('useDataStore — JSON backup through sync', () => {
 
     await useDataStore().importJson(new File([content], 'copia.json'))
 
-    expect(restoreBackup).toHaveBeenCalledWith('Nómina ñ €')
+    expect(restoreBackup).toHaveBeenCalledWith('Nómina ñ €', 'user-1')
   })
 
   it.each([false, true])('no importa una copia en otra codificación (demo: %s)', async (demo) => {

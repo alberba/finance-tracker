@@ -729,11 +729,18 @@ export const useMovementsStore = defineStore('movements', () => {
    * Puts back a movement deleted a moment ago (the undo of a delete), with all
    * its data. It gets a new identity: the old one may already be deleted on the
    * server, and a row is never created twice under the same id (ADR 0001).
-   * Null when it was not saved.
+   * Deleting it may have imported the operation it resembled, so «no es la importada» is
+   * asked again. Null when it was not saved.
    */
   async function restoreTransaction(movement: Transaction): Promise<string | null> {
     const id = uid('tx')
-    const restored = { ...movement, id, version: undefined, createdAt: undefined }
+    const restored = {
+      ...movement,
+      id,
+      version: undefined,
+      createdAt: undefined,
+      notImported: false,
+    }
     financialStateStore.commitState((draft) => {
       draft.transactions.push(restored)
     })
