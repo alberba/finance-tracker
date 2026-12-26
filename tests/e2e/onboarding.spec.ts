@@ -296,4 +296,26 @@ test.describe('Puesta en marcha (sync)', () => {
     await wealth.getByRole('button', { name: 'Faltan títulos anteriores a 2026' }).click()
     await expect(page.getByRole('dialog', { name: 'Apertura de VWCE' })).toBeVisible()
   })
+
+  test.describe('en el móvil', () => {
+    test.use({ viewport: { width: 390, height: 844 } })
+
+    test('el foco sigue en el formulario de cuentas al plegarlo y al abrirlo', async ({
+      page,
+      context,
+    }) => {
+      await initialize(context.request)
+      await openSetup(page)
+      await setup(page).getByRole('button', { name: 'Empezar de cero' }).click()
+      await next(page)
+      const name = setup(page).getByLabel('Nombre')
+      await name.fill('Cuenta nómina')
+      await setup(page).getByLabel('Saldo actual').press('Enter')
+      await expect(name).toBeHidden()
+      const add = setup(page).getByRole('button', { name: 'Añadir cuenta' })
+      await expect(add).toBeFocused()
+      await add.press('Enter')
+      await expect(name).toBeFocused()
+    })
+  })
 })

@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, nextTick, ref, useTemplateRef } from 'vue'
 
 import { useMediaQuery } from '../../../composables/useMediaQuery'
 import { useMoneyFormatter } from '../../../composables/useMoneyFormatter'
 import { accountsOfKind } from '../../../lib/accounts'
+import { recoverFocus } from '../../../lib/client/focus'
 import { withoutCurrency } from '../../../lib/number'
 import type { AccountKind } from '../../../scripts/types'
 import { useFinancialStateStore } from '../../../stores/financial-state'
@@ -33,11 +34,20 @@ const liquidity = computed(() => new Set(financial.state.twrLiquidityAccountIds)
 const name = ref('')
 const balance = ref('')
 const symbol = ref('')
-const fieldError = useFieldError({ name, balance })
 const liquid = ref(true)
+const fieldError = useFieldError({ name, balance })
 // On a phone the form stays folded behind «Añadir» until it is needed.
 const formOpen = ref(rows.value.length === 0)
 const showForm = computed(() => desktopFrame.value || formOpen.value)
+
+const nameField = useTemplateRef<HTMLInputElement>('nameField')
+const addButton = useTemplateRef<HTMLButtonElement>('addButton')
+
+async function openForm(): Promise<void> {
+  formOpen.value = true
+  await nextTick()
+  nameField.value?.focus()
+}
 
 const saving = ref(false)
 
@@ -63,6 +73,8 @@ async function submit(): Promise<void> {
   balance.value = ''
   symbol.value = ''
   formOpen.value = false
+  await nextTick()
+  recoverFocus(addButton.value)
 }
 
 const FIELD =
@@ -108,6 +120,7 @@ const LABEL = 'text-muted text-[13px] font-bold'
         <label class="gap-item grid">
           <span :class="LABEL">Nombre</span>
           <input
+            ref="nameField"
             v-model="name"
             :readonly="saving"
             v-bind="fieldError.attrs('name')"
@@ -178,9 +191,10 @@ const LABEL = 'text-muted text-[13px] font-bold'
 
     <button
       v-if="!showForm"
+      ref="addButton"
       type="button"
       class="border-line rounded-card text-text outline-accent gap-sibling px-group flex min-h-15 items-center border border-dashed text-[15px] font-extrabold focus-visible:outline-2"
-      @click="formOpen = true"
+      @click="openForm"
     >
       <svg
         viewBox="0 0 24 24"
