@@ -5,7 +5,7 @@ import { buildWealthViewModel, snapshotKey } from '../../../domain/wealth/view-m
 import { useSnapshotEdit } from '../../../composables/useSnapshotEdit'
 import { useToday } from '../../../composables/useToday'
 import { formatMonthName, formatMonthYear } from '../../../lib/format'
-import { atMonth, type Month } from '../../../lib/month'
+import { atMonth, monthFromDate, type Month } from '../../../lib/month'
 import type { AccountKind } from '../../../scripts/types'
 import { useFinancialStateStore } from '../../../stores/financial-state'
 import { useMarketStore } from '../../../stores/market'
@@ -153,6 +153,15 @@ export function useMonthClose() {
       loading: loading.value,
     }),
   )
+  // A close does not take in what is written down later in its month (ADR 0013).
+  const warning = computed(() => {
+    const inProgress =
+      snapshotYear.value === day.value.getFullYear() &&
+      snapshotMonth.value === monthFromDate(day.value)
+    return inProgress && action.value.label
+      ? `El cierre no incluirá lo que apuntes después en ${monthLower.value}; podrás corregirlo.`
+      : null
+  })
   // The month in progress is at market here too (ADR 0013), like its fields, until it
   // is closed: from then on this screen shows the balances it was closed with.
   const byMonth = computed(() => {
@@ -234,6 +243,7 @@ export function useMonthClose() {
     noteOf,
     describedBy,
     action,
+    warning,
     table,
     history,
     close,
