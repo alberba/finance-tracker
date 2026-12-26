@@ -345,7 +345,7 @@ Burbujas ancladas al control real, sin cambiar de sección: el recorrido empieza
 
 **Role:** 2–4 opciones excluyentes (Gastos / Ingresos / Inversión, 3M / 6M / 1A)
 
-Pista `display: flex; padding: 4px; gap: 4px; background: --color-panel2; border-radius: 999px`. Segmento `min-height: 36px; padding: 0 8px; border-radius: 999px`, Manrope 800 a 14px; activo con fondo `--color-sel-bg` y texto `--color-sel-text`.
+Pista `display: flex; padding: 4px; gap: 4px; background: --color-panel2; border-radius: 999px`. Segmento `min-height: 36px; padding: 0 8px; border-radius: 999px`, Manrope 800 a 14px; activo con fondo `--color-sel-bg` y texto `--color-sel-text`. Con la letra ampliada, los segmentos que no caben bajan a otra línea en vez de cortarse; la pista pasa entonces a radio 1.625rem.
 
 ### Delta
 
