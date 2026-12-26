@@ -52,8 +52,12 @@ done.catch((/** @type {unknown} */ error) => {
   process.exit(1)
 })
 
+/** Half a second later: with the process goes the container's network, and what it had yet to send. */
 function exitWhenAnswered() {
-  if (stopping && inProgress.size === 0) process.exit(0)
+  if (!stopping || inProgress.size > 0) return
+  setTimeout(() => {
+    if (inProgress.size === 0) process.exit(0)
+  }, 500)
 }
 
 function stop() {

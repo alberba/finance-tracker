@@ -198,6 +198,31 @@ La base anterior sigue en el volumen, en `anterior-<fecha>`, con sus `-wal` y `-
 antes. Cuando compruebes que lo restaurado está bien, bórrala:
 `docker run --rm -v finance-data:/data alpine rm -r /data/anterior-<fecha>`.
 
+Para volver a ella, pon su nombre en `anterior`. Lo restaurado queda en `descartada-<fecha>`. No muevas solo
+`finance.sqlite`: los últimos cambios pueden estar en su `-wal`.
+
+```sh
+(
+  anterior=anterior-<fecha>
+  set -e
+  cd ~/finance-prod
+  docker compose stop
+  docker run --rm -v finance-data:/data alpine sh -c '
+    set -e
+    cd /data
+    test -e "$1/finance.sqlite"
+    descartada=descartada-$(date -u +%Y%m%dT%H%M%SZ)
+    mkdir "$descartada"
+    for fichero in finance.sqlite-wal finance.sqlite-shm finance.sqlite; do
+      if [ -e "$fichero" ]; then mv "$fichero" "$descartada/"; fi
+    done
+    mv "$1"/* .
+    rmdir "$1"
+  ' sh "$anterior"
+  docker compose up -d
+)
+```
+
 ### Un 502 en el dominio
 
 NPM devuelve 502 cuando el contenedor no responde en `<ip-tailscale>:4321`; casi siempre es que
