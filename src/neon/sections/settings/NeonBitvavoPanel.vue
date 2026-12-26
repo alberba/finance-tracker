@@ -87,10 +87,12 @@ const previewHeadline = computed(
 )
 
 const connectionForm = useTemplateRef('connection-form')
+const panel = useTemplateRef('panel')
 
 /** Saving disables the form and may fold it, which would drop the focus. */
 async function save(): Promise<void> {
   await connect()
+  if (!error.value) panel.value?.typedSaved()
   await nextTick()
   const element = connectionForm.value
   const active = document.activeElement
@@ -125,6 +127,7 @@ const LABEL = 'text-muted grid min-w-0 gap-item text-meta font-bold'
 
 <template>
   <NeonDetailPanel
+    ref="panel"
     v-model:open="open"
     title="Bitvavo"
     kicker="Conexión · Historial de cuenta"

@@ -239,6 +239,7 @@ async function onSubmit(): Promise<void> {
       class="gap-group frame:gap-card grid grid-cols-[minmax(0,1fr)]"
       autocomplete="off"
       novalidate
+      data-keeps-typed
       @submit.prevent="onSubmit"
     >
       <div class="gap-item grid">

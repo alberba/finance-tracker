@@ -21,6 +21,8 @@ import NeonEntryInvestmentSetup from './NeonEntryInvestmentSetup.vue'
 import NeonEntryPicker from './NeonEntryPicker.vue'
 import NeonChoiceMenu from '../ui/NeonChoiceMenu.vue'
 import { createBackdropDismiss } from '../ui/dialog-backdrop'
+import { useDiscardGuard } from '../ui/discard-guard'
+import NeonDiscardDialog from '../ui/NeonDiscardDialog.vue'
 import { FLICK_WINDOW_MS, releaseVelocity, shouldCloseSheet, TAP_SLOP } from '../ui/sheet-drag'
 import NeonFieldError from '../ui/NeonFieldError.vue'
 import NeonScrollArea from '../ui/NeonScrollArea.vue'
@@ -40,7 +42,9 @@ const { formatMoney } = useMoneyFormatter()
 const uiStore = useUiStore()
 
 const dialog = useTemplateRef<HTMLDialogElement>('dialog')
-const backdrop = createBackdropDismiss(() => dialog.value, closeEntrySheet)
+const guard = useDiscardGuard(dialog, closeEntrySheet)
+const { asking } = guard
+const backdrop = createBackdropDismiss(() => dialog.value, guard.dismiss)
 const scrollBox = useTemplateRef('scrollBox')
 const scrollArea = computed(() => scrollBox.value?.scroller)
 const grip = useTemplateRef<HTMLElement>('grip')
@@ -132,6 +136,7 @@ const {
   validateDate: () => datePicker.value?.validate() ?? false,
   saveInvestment,
   afterReset: () => {
+    guard.reset()
     if (scrollArea.value) scrollArea.value.scrollTop = 0
     amountInput.value?.focus({ preventScroll: true })
   },
@@ -462,6 +467,7 @@ function present(): void {
   element.removeAttribute('data-entering')
   element.removeAttribute('data-leaving')
   resetDrag()
+  guard.reset()
   // Always empty (or the pending movement's data), even when reopened while
   // the exit animation still runs.
   fromInvestment.value =
@@ -504,6 +510,7 @@ function present(): void {
 function dismiss(): void {
   const element = dialog.value
   if (!element?.open) return
+  guard.reset()
   const finish = () => {
     element.removeAttribute('data-closing')
     element.removeAttribute('data-entering')
@@ -540,12 +547,6 @@ onBeforeUnmount(() => {
   window.visualViewport?.removeEventListener('resize', placeDialog)
   window.visualViewport?.removeEventListener('scroll', placeDialog)
 })
-
-function onCancel(event: Event): void {
-  // Escape: the shared flag drives the close so state and dialog stay in step.
-  event.preventDefault()
-  closeEntrySheet()
-}
 
 // --- Drag to close (bottom sheet only) -----------------------------------
 
@@ -621,9 +622,8 @@ function onDragEnd(event: PointerEvent): void {
   dragStart = lastMove = previousMove = null
   dragPointer = null
   dragging = false
-  if (close) {
+  if (close && guard.dismiss()) {
     element.style.setProperty('--entry-drag-from', `${Math.max(delta, 0)}px`)
-    closeEntrySheet()
   } else if (wasDragging) {
     setOffset(0, true)
   } else {
@@ -649,7 +649,6 @@ const labelClass = ENTRY_LABEL_CLASS
           : 'entry-mini rounded-sheet shadow-float backdrop:bg-[oklch(0%_none_none/0.28)]'
     "
     aria-labelledby="neon-entry-title"
-    @cancel="onCancel"
     @pointerdown="backdrop.pointerdown"
     @pointercancel="backdrop.pointercancel"
     @click="backdrop.click"
@@ -698,7 +697,11 @@ const labelClass = ENTRY_LABEL_CLASS
           </button>
           <h2 id="neon-entry-title" class="sr-only">Nuevo movimiento</h2>
           <!-- The title is the type: «Gasto ▾» opens the four types. -->
-          <div class="justify-self-center text-[16px] tracking-tight" data-entry-type-menu>
+          <div
+            class="justify-self-center text-[16px] tracking-tight"
+            data-entry-type-menu
+            data-edits
+          >
             <NeonChoiceMenu
               look="link"
               placement="start"
@@ -1215,7 +1218,12 @@ const labelClass = ENTRY_LABEL_CLASS
           v-else-if="full"
           class="bg-panel gap-bond px-sibling pbs-bond sticky inset-be-0 z-1 mx-[calc(var(--entry-gutter)*-1)] grid pbe-[max(var(--spacing-sibling),env(safe-area-inset-bottom,0px))]"
         >
-          <div class="gap-item pbe-bond grid grid-cols-5" role="group" aria-label="Operaciones">
+          <div
+            class="gap-item pbe-bond grid grid-cols-5"
+            role="group"
+            aria-label="Operaciones"
+            data-edits
+          >
             <button
               v-for="{ op, label } in CALC_OPS"
               :key="op"
@@ -1236,7 +1244,7 @@ const labelClass = ENTRY_LABEL_CLASS
               =
             </button>
           </div>
-          <div class="grid grid-cols-3" role="group" aria-label="Teclado del importe">
+          <div class="grid grid-cols-3" role="group" aria-label="Teclado del importe" data-edits>
             <button
               v-for="key in PAD_KEYS"
               :key="key"
@@ -1300,6 +1308,7 @@ const labelClass = ENTRY_LABEL_CLASS
       </NeonScrollArea>
     </div>
   </dialog>
+  <NeonDiscardDialog v-model:open="asking" @discard="closeEntrySheet" />
 </template>
 
 <style scoped>

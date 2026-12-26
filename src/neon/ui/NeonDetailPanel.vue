@@ -3,6 +3,8 @@ import { nextTick, onBeforeUnmount, onMounted, useTemplateRef, watch } from 'vue
 
 import { recoverFocus } from '../../lib/client/focus'
 import { createBackdropDismiss } from './dialog-backdrop'
+import { useDiscardGuard } from './discard-guard'
+import NeonDiscardDialog from './NeonDiscardDialog.vue'
 import {
   dragOffset,
   FLICK_WINDOW_MS,
@@ -17,7 +19,8 @@ import NeonScrollArea from './NeonScrollArea.vue'
 // edit view of one element of a section. A modal <dialog>: a full-height side
 // panel on the desktop frame, a bottom sheet below it. It closes with its
 // button, Escape, the scrim and, as a sheet, by dragging the grip or the
-// header; focus goes back to what opened it. Every detail panel is the same
+// header; with something typed, all but the button ask first (`useDiscardGuard`).
+// Focus goes back to what opened it. Every detail panel is the same
 // size, whatever the section.
 const props = defineProps<{
   title: string
@@ -50,10 +53,11 @@ const EASE_DRAWER = 'cubic-bezier(0.32, 0.72, 0, 1)'
 
 const dialog = useTemplateRef<HTMLDialogElement>('dialog')
 const scrollArea = useTemplateRef('scrollArea')
-const backdrop = createBackdropDismiss(
-  () => dialog.value,
-  () => (open.value = false),
-)
+const guard = useDiscardGuard(dialog, () => (open.value = false))
+const { asking } = guard
+const backdrop = createBackdropDismiss(() => dialog.value, guard.dismiss)
+/** For a sheet that stays open after saving: what was typed is no longer at stake. */
+defineExpose({ typedSaved: guard.reset })
 let opener: HTMLElement | null = null
 let animations: Animation[] = []
 let syncRun = 0
@@ -144,6 +148,7 @@ async function sync(shouldOpen: boolean): Promise<void> {
   const element = dialog.value
   if (!element) return
   const run = ++syncRun
+  guard.reset()
   stopAnimations()
   element.style.transition = ''
   if (shouldOpen) {
@@ -177,12 +182,6 @@ onBeforeUnmount(() => {
   syncRun++
   stopAnimations()
 })
-
-function onCancel(event: Event): void {
-  // Escape: the model drives the close so the state and the dialog stay in step.
-  event.preventDefault()
-  open.value = false
-}
 
 // Dragging the grip and the header, as a bottom sheet only.
 const DRAG_IGNORE = 'button, a, input, select, textarea, summary, label, [role="button"]'
@@ -237,9 +236,8 @@ function onDragEnd(event: PointerEvent): void {
     shouldCloseSheet(offset, element.getBoundingClientRect().height, velocity)
   dragStart = lastSample = previousSample = null
   dragging = false
-  if (close) {
+  if (close && guard.dismiss()) {
     element.style.transition = ''
-    open.value = false
     return
   }
   dragOffsetPx = 0
@@ -258,7 +256,6 @@ function onDragEnd(event: PointerEvent): void {
     ref="dialog"
     class="bg-panel text-text rounded-t-sheet shadow-sheet frame:m-0 frame:ms-auto frame:h-(--ui-dvh) frame:max-h-(--ui-dvh) frame:w-[min(460px,100%)] frame:max-w-none frame:rounded-none frame:border-s frame:border-line frame:shadow-float motion-safe:max-frame:open:animate-sheet-in motion-safe:frame:open:animate-side-in motion-safe:backdrop:animate-fade-in mx-auto mbs-auto mbe-0 max-h-[88%] w-full max-w-140 overflow-hidden p-0 backdrop:bg-[oklch(0%_none_none/0.55)] open:flex open:flex-col"
     :aria-label="title"
-    @cancel="onCancel"
     @pointerdown="backdrop.pointerdown"
     @pointercancel="backdrop.pointercancel"
     @click="backdrop.click"
@@ -325,5 +322,6 @@ function onDragEnd(event: PointerEvent): void {
         <slot name="footer" />
       </footer>
     </div>
+    <NeonDiscardDialog v-model:open="asking" @discard="open = false" />
   </dialog>
 </template>

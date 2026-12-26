@@ -3,11 +3,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
 
 import NeonDetailPanel from '../../src/neon/ui/NeonDetailPanel.vue'
+import { buttonByText } from '../helpers/buttons'
 
 const cleanups: Array<() => void> = []
 
 /** The panel with its model wired like a parent would, plus a button that «opens» it. */
-function mountPanel(open = false) {
+function mountPanel(open = false, content = '<p>Vence mañana</p>') {
   const opener = document.createElement('button')
   opener.textContent = 'Abrir detalle'
   document.body.append(opener)
@@ -21,7 +22,7 @@ function mountPanel(open = false) {
         wrapper.setProps({ open: value } as Record<string, unknown>),
     },
     slots: {
-      default: '<p>Vence mañana</p>',
+      default: content,
       footer: '<button type="button">Confirmar</button>',
     },
   })
@@ -99,6 +100,52 @@ describe('NeonDetailPanel', () => {
         { y: 60, at: 300 },
         { y: 130, at: 700 },
       ])
+
+      expect(wrapper.emitted('update:open')).toEqual([[false]])
+    })
+  })
+
+  describe('cerrar sin querer con algo escrito', () => {
+    const FORM = '<form><input name="nombre" /></form>'
+
+    async function escape(dialog: HTMLDialogElement): Promise<void> {
+      dialog.dispatchEvent(new Event('cancel', { cancelable: true }))
+      await nextTick()
+      await nextTick()
+    }
+
+    it('pregunta y, al seguir, deja lo escrito y el foco en su campo', async () => {
+      const { wrapper, dialog } = mountPanel(true, FORM)
+      const field = wrapper.get('input')
+      field.element.focus()
+      await field.setValue('Viaje')
+      // As pressing the scrim does.
+      field.element.blur()
+
+      await escape(dialog)
+      const question = wrapper.get<HTMLDialogElement>('[role="alertdialog"]')
+      expect(question.element.open).toBe(true)
+      expect(wrapper.emitted('update:open')).toBeUndefined()
+
+      await buttonByText(wrapper, 'Seguir escribiendo').trigger('click')
+      await nextTick()
+      expect(question.element.open).toBe(false)
+      expect(document.activeElement).toBe(field.element)
+      expect(field.element.value).toBe('Viaje')
+
+      await escape(dialog)
+      await buttonByText(wrapper, 'Descartar').trigger('click')
+      expect(wrapper.emitted('update:open')).toEqual([[false]])
+    })
+
+    it.each([
+      ['no se ha tocado nada', FORM, false],
+      ['lo cambiado se aplica al momento', '<input type="checkbox" />', true],
+    ])('cierra sin preguntar si %s', async (_case, content, edit) => {
+      const { wrapper, dialog } = mountPanel(true, content)
+      if (edit) await wrapper.get('input').setValue(true)
+
+      await escape(dialog)
 
       expect(wrapper.emitted('update:open')).toEqual([[false]])
     })

@@ -15,6 +15,8 @@ import NeonButton from './NeonButton.vue'
 const props = defineProps<{
   title: string
   confirmLabel?: string
+  /** Instead of «Cancelar», when it would not say what stays. */
+  cancelLabel?: string
   /** What stands in the way, folded: only whoever asks reads the breakdown. */
   uses?: Array<{ label: string; count: number }>
   /** The action is under way: closing does not answer. */
@@ -114,7 +116,9 @@ function confirm(): void {
       </details>
       <slot name="actions" :cancel="cancel">
         <div class="gap-sibling pbs-item flex flex-wrap justify-end">
-          <NeonButton @click="cancel">{{ confirmLabel ? 'Cancelar' : 'Entendido' }}</NeonButton>
+          <NeonButton @click="cancel">{{
+            confirmLabel ? (cancelLabel ?? 'Cancelar') : 'Entendido'
+          }}</NeonButton>
           <NeonButton
             v-if="confirmLabel"
             :variant="safe ? 'primary' : undefined"
