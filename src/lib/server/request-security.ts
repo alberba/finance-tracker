@@ -1,5 +1,6 @@
 import { publicOrigin } from './public-origin'
 import type { RuntimeEnv } from './runtime-env'
+import { DEMO_REQUEST_HEADER } from '../../scripts/demo-mode'
 
 const MUTATION_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE'])
 const JSON_BODY_METHODS = new Set(['POST', 'PUT', 'PATCH'])
@@ -45,6 +46,14 @@ export function rejectUnsafeApiMutation(request: Request, trustedOrigin?: string
   }
 
   return null
+}
+
+/** The demo neither reads nor changes the account of whoever is signed in; it can only sign out. */
+export function rejectDemoRequest(request: Request): Response | null {
+  const { pathname } = new URL(request.url)
+  if (!request.headers.has(DEMO_REQUEST_HEADER) || !pathname.startsWith('/api/')) return null
+  if (pathname === '/api/auth/sign-out') return null
+  return jsonError('En la demo no se puede cambiar tu cuenta.', 403)
 }
 
 function isLoopback(url: string): boolean {

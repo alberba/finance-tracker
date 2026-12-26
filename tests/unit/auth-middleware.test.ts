@@ -195,6 +195,28 @@ describe('authentication middleware', () => {
     expect(forged.status).toBe(403)
   })
 
+  it('refuses what the demo asks about the signed-in account, except signing out', async () => {
+    setSession({ id: 'auth-user', emailVerified: true })
+    const ask = async (path: string, method: string) => {
+      const next = makeNext()
+      const response = (await onRequest(
+        makeContext({
+          url: `https://app.example.test${path}`,
+          method,
+          headers: { 'X-Finance-Demo': '1', 'Content-Type': 'application/json' },
+        }),
+        next,
+      )) as Response
+      return { status: response.status, reached: vi.mocked(next).mock.calls.length > 0 }
+    }
+
+    const refused = { status: 403, reached: false }
+    expect(await ask('/api/integrations/stockevents', 'PUT')).toEqual(refused)
+    expect(await ask('/api/auth/revoke-other-sessions', 'POST')).toEqual(refused)
+    expect(await ask('/api/auth/list-sessions', 'GET')).toEqual(refused)
+    expect(await ask('/api/auth/sign-out', 'POST')).toEqual({ status: 200, reached: true })
+  })
+
   it('rejects cross-site API mutations before authentication', async () => {
     const context = makeContext({
       method: 'POST',

@@ -10,6 +10,8 @@
 
 import { Context, Data, Effect } from 'effect'
 
+import { isDemoMode } from '../../scripts/demo-mode'
+
 /** The request never produced a response (`fetch` rejected). */
 export class ClientNetworkError extends Data.TaggedError('ClientNetworkError')<{
   readonly cause: unknown
@@ -24,11 +26,15 @@ export class ClientHttp extends Context.Service<ClientHttp, { readonly request: 
   'finance/client/ClientHttp',
 ) {}
 
+/** The demo has no server: whoever opens it may be signed in, and `/api/**` is their own account. */
 export const sendRequest = (
   input: string,
   init?: RequestInit,
 ): Effect.Effect<Response, ClientNetworkError, ClientHttp> =>
   Effect.gen(function* () {
+    if (isDemoMode()) {
+      return yield* Effect.fail(new ClientNetworkError({ cause: new Error('Modo demo') }))
+    }
     const http = yield* ClientHttp
     // Call the request as a free function: invoking it as `http.request(...)`
     // makes the service object its `this`, and the browser's `fetch` rejects

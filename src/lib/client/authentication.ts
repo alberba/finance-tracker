@@ -10,9 +10,13 @@ import { createAuthClient } from 'better-auth/client'
 import { emailOTPClient } from 'better-auth/client/plugins'
 import { passkeyClient } from '@better-auth/passkey/client'
 
+import { DEMO_REQUEST_HEADER, isDemoMode } from '../../scripts/demo-mode'
 import { isKnownAccessError } from './access-errors'
 
-export const authentication = createAuthClient({ plugins: [emailOTPClient(), passkeyClient()] })
+export const authentication = createAuthClient({
+  plugins: [emailOTPClient(), passkeyClient()],
+  fetchOptions: isDemoMode() ? { headers: { [DEMO_REQUEST_HEADER]: '1' } } : {},
+})
 
 export function openFinanzas(): void {
   window.location.assign('/')
