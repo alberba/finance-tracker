@@ -53,11 +53,54 @@ test('revisa el mes categoría a categoría y aplica los cambios', async ({ page
 
   const apply = section(page).getByRole('button', { name: 'Aplicar' })
   await expect(apply).toBeDisabled()
-  await section(page)
-    .getByRole('button', { name: /^Aceptar la sugerencia para/ })
+  const rows = section(page).locator('[data-review-category]')
+  const head = (index: number) => rows.nth(index).getByRole('button').first()
+  await expect(head(0)).toHaveAttribute('aria-expanded', 'true')
+  await rows
     .first()
+    .getByRole('button', { name: /^Aceptar la sugerencia para/ })
     .click()
-  await expect(section(page).getByRole('status')).toBeVisible()
+  await expect(head(0)).toHaveAttribute('aria-expanded', 'false')
+  await expect(head(0)).not.toContainText('Por revisar')
+  await expect(head(1)).toHaveAttribute('aria-expanded', 'true')
+  // Down the list the page scrolls and leaves the next button under the finger: the second tap of
+  // a double tap does not decide it.
+  await rows
+    .nth(1)
+    .getByRole('button', { name: /^Aceptar la sugerencia para/ })
+    .hover()
+  await page.mouse.down({ clickCount: 2 })
+  await page.mouse.up({ clickCount: 2 })
+  await expect(head(1)).toContainText('Por revisar')
+  await rows
+    .nth(1)
+    .getByRole('button', { name: /^Dejar el presupuesto/ })
+    .press('Enter')
+  await expect(head(1)).toContainText('Se queda en')
+  await expect(head(2)).toBeFocused()
+
+  // Choosing again what was chosen takes the decision back.
+  await head(1).click()
+  await rows
+    .nth(1)
+    .getByRole('button', { name: /^Dejar el presupuesto/ })
+    .press('Enter')
+  await expect(head(1)).toContainText('Por revisar')
+  // An amount that is not one is not swapped for the suggested one.
+  await rows
+    .nth(1)
+    .getByRole('button', { name: /^Otro importe/ })
+    .click()
+  const sheet = page.getByRole('dialog')
+  await sheet.getByRole('button', { name: 'Subir' }).click()
+  const amount = sheet.getByLabel('Nuevo presupuesto')
+  await amount.fill('abc')
+  await sheet.getByRole('button', { name: 'Listo' }).click()
+  await expect(amount).toHaveAccessibleDescription('Escribe un importe de 0 o más.')
+  await page.keyboard.press('Escape')
+  await expect(sheet).toBeHidden()
+  await expect(head(1)).toContainText('Por revisar')
+  await expect(section(page).getByRole('status')).toHaveText(/^\d+ por revisar, sin cambios$/)
   await expect(apply).toBeEnabled()
   const saved = expectSyncCommand(page, budgetEntry)
   await apply.click()
