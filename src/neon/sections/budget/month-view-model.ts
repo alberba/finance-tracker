@@ -2,7 +2,7 @@ import type { BudgetRow, BudgetViewModel } from '../../../domain/budget/view-mod
 import { formatDayMonth, formatMoney, formatMonthName } from '../../../lib/format'
 import { ALL_MONTHS, asMonth, atMonth, type Month } from '../../../lib/month'
 import { round2 } from '../../../lib/number'
-import { dailyCumulative } from '../../../domain/transactions/registry'
+import { dailyCumulative, recordedBy } from '../../../domain/transactions/registry'
 import type { Transaction } from '../../../scripts/types'
 import { todayISO } from '../../../scripts/utils'
 
@@ -46,11 +46,15 @@ export function paceMarkLabel({ year, month, day }: MonthPosition, now: Date): s
     : formatDayMonth(todayISO(new Date(year, month - 1, Math.max(day, 1))))
 }
 
+/** «octubre», or «diciembre 2024» when the cover is on another year's. */
+export function monthNameOf({ year, month }: MonthPosition, now: Date): string {
+  const name = formatMonthName(month).toLowerCase()
+  return year === now.getFullYear() ? name : `${name} ${year}`
+}
+
 /** «este mes», or «en diciembre 2024» when the cover is on another year's. */
-export function monthPhrase({ year, month }: MonthPosition, now: Date): string {
-  return year === now.getFullYear()
-    ? 'este mes'
-    : `en ${formatMonthName(month).toLowerCase()} ${year}`
+export function monthPhrase(position: MonthPosition, now: Date): string {
+  return position.year === now.getFullYear() ? 'este mes' : `en ${monthNameOf(position, now)}`
 }
 
 export type CategoryStatus = 'over' | 'spent' | 'ahead' | 'slack' | 'on-pace'
@@ -187,7 +191,7 @@ export interface SpendChart {
   total: number
   /** What is spent up to today: where the line ends and what is compared. */
   atDay: number
-  /** The month before, when there is one in the year. */
+  /** The month before, when there is one in the year and something was recorded by then. */
   previous: { name: string; atDay: number; total: number; points: ChartPoint[] } | null
   points: ChartPoint[]
   /** Spending minus the month before's at the same day; null without a month before. */
@@ -205,7 +209,9 @@ export function spendChart(
 ): SpendChart {
   const { year, month, day, days } = position
   const current = dailyCumulative(transactions, year, month, day)
-  const before = month > 1 ? asMonth(month - 1) : null
+  const earlier = month > 1 ? asMonth(month - 1) : null
+  const recorded = earlier && recordedBy(transactions, { year, month: earlier })
+  const before = recorded ? earlier : null
   const beforeDays = before ? daysIn(year, before) : 0
   const previous = before ? dailyCumulative(transactions, year, before, beforeDays) : []
   const total = dailyCumulative(transactions, year, month, days).at(-1) ?? 0

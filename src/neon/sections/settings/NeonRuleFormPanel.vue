@@ -73,6 +73,7 @@ function settle(): void {
 watch([() => form.type, () => form.accountId, categories, destinations], settle)
 
 const draft = useFormDraft(() => (open.value ? form : null))
+const { recovered } = draft
 
 watch(
   open,
@@ -133,7 +134,12 @@ const labelClass = 'text-muted grid min-w-0 gap-item text-[13px] font-bold'
 </script>
 
 <template>
-  <NeonDetailPanel v-model:open="open" title="Nueva regla" kicker="Regla recurrente">
+  <NeonDetailPanel
+    v-model:open="open"
+    title="Nueva regla"
+    kicker="Regla recurrente"
+    :typed="recovered"
+  >
     <form
       :id="FORM_ID"
       class="gap-group frame:gap-card grid grid-cols-[minmax(0,1fr)]"
@@ -144,6 +150,7 @@ const labelClass = 'text-muted grid min-w-0 gap-item text-[13px] font-bold'
         class="rounded-pill bg-panel2 gap-bond p-bond flex"
         role="group"
         aria-label="Tipo de regla"
+        data-form-kind
       >
         <button
           v-for="type in TYPES"

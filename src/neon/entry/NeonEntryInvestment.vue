@@ -374,7 +374,13 @@ const numberClass = `${ENTRY_FIELD_CLASS} font-display text-end tabular-nums`
 </script>
 
 <template>
-  <NeonTonalRadios v-model="form.side" :options="SIDES" class="p-bond" aria-label="Operación" />
+  <NeonTonalRadios
+    v-model="form.side"
+    :options="SIDES"
+    class="p-bond"
+    aria-label="Operación"
+    data-form-kind
+  />
 
   <div class="gap-item grid grid-cols-[minmax(0,1fr)_5.5rem]">
     <label :class="ENTRY_LABEL_CLASS">

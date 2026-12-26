@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, ref, useTemplateRef, watch } from 'vue'
 
 import { useMoneyFormatter } from '../../../composables/useMoneyFormatter'
 import { type BudgetRow } from '../../../domain/budget/view-model'
@@ -67,6 +67,12 @@ const figures = computed(() =>
 
 const TONE_TEXT = { gain: 'text-gain', loss: 'text-loss' } as const
 
+// The month in progress is the one to set first, and it may be far down the twelve.
+const months = useTemplateRef<HTMLElement[]>('months')
+function showCurrentMonth(): void {
+  months.value?.[props.currentMonth - 1]?.scrollIntoView({ block: 'center', behavior: 'instant' })
+}
+
 const saving = ref(false)
 
 async function submit(): Promise<void> {
@@ -84,6 +90,7 @@ async function submit(): Promise<void> {
     v-model:open="open"
     :title="row?.category ?? ''"
     :kicker="planKicker(year, type)"
+    @opened="showCurrentMonth"
   >
     <template v-if="row && figures">
       <dl
@@ -123,6 +130,7 @@ async function submit(): Promise<void> {
           <li
             v-for="month in ALL_MONTHS"
             :key="month"
+            ref="months"
             class="border-line gap-sibling grid min-h-[58px] grid-cols-[minmax(0,1fr)_132px] items-center border-t"
           >
             <span class="grid min-w-0">

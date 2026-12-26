@@ -204,6 +204,9 @@ test('un enlace abre su apartado, y «Atrás» y «Ajustes» deshacen el camino 
   await openPart(page, 'Cuentas')
   await add.click()
   await expect(name).toHaveValue('Cuenta Vacaciones')
+  await page.keyboard.press('Escape')
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Seguir escribiendo' }).click()
+  await expect(name).toHaveValue('Cuenta Vacaciones')
   await page.getByRole('dialog').getByRole('button', { name: 'Cancelar' }).click()
   await add.click()
   await expect(name).toHaveValue('')
@@ -274,6 +277,16 @@ test('con un año de trabajo pasado, ninguna portada dice que sus cifras son de 
   await expect(
     tracker.section('dashboard').getByRole('heading', { name: 'Te quedaron en diciembre 2024' }),
   ).toBeVisible()
+  await expect(tracker.section('dashboard')).toContainText(
+    'Aún no hay movimientos en diciembre 2024.',
+  )
+  await expect(
+    tracker.section('dashboard').getByRole('button', { name: 'Mes', exact: true }),
+  ).toBeVisible()
+  await tracker.section('dashboard').getByRole('tab', { name: 'Categorías' }).click()
+  await expect(tracker.section('dashboard')).toContainText(
+    'Aún no hay gastos ni límites en diciembre 2024.',
+  )
   await expect(
     tracker.section('dashboard').getByRole('heading', { name: 'Patrimonio a 31 dic 2024' }),
   ).toBeAttached()
@@ -288,12 +301,18 @@ test('con un año de trabajo pasado, ninguna portada dice que sus cifras son de 
   await expect(
     tracker.section('budget').getByRole('region', { name: 'Lo que queda en diciembre 2024' }),
   ).toContainText('Gastado en diciembre 2024')
+  await expect(
+    tracker.section('budget').getByRole('heading', { name: 'Gastado en diciembre 2024' }),
+  ).toBeVisible()
+  await expect(tracker.section('budget')).toContainText(
+    'Aún no hay presupuesto de gastos para diciembre 2024.',
+  )
 })
 
 test.describe('con un año de trabajo futuro', () => {
   test.use({ fixedTime: '2026-03-20T12:00:00Z' })
 
-  test('las portadas dicen que sus saldos son los apuntados, sin ponerles día', async ({
+  test('las portadas dicen que sus saldos son los apuntados, sin ponerles día ni ofrecer cerrarlos', async ({
     page,
     tracker,
   }) => {
@@ -310,6 +329,11 @@ test.describe('con un año de trabajo futuro', () => {
     await expect(
       tracker.section('wealth').getByText('Según lo apuntado', { exact: true }),
     ).toBeVisible()
+    await tracker.section('wealth').getByRole('button', { name: 'Revisar diciembre' }).click()
+    await expect(tracker.section('wealth').locator('[data-wealth-status]')).toHaveText(
+      'Diciembre aún no ha llegado',
+    )
+    await expect(tracker.section('wealth').getByRole('button', { name: /^Cerrar/ })).toHaveCount(0)
     await tracker.openInvestment()
     await expect(tracker.section('investment').getByText('Valor según lo apuntado')).toBeVisible()
   })

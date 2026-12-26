@@ -130,6 +130,27 @@ const COLLECTION_LABEL: Record<ReadModelEntityType, string> = {
   movementLink: 'vínculos de una integración',
 }
 
+/** The fields of an account, the only row that refuses the backup when one is not valid. */
+const ACCOUNT_FIELD_LABEL: Readonly<Record<string, string>> = {
+  name: 'El nombre',
+  kind: 'El tipo de cuenta',
+  openingBalance: 'El saldo inicial',
+  openingYear: 'El año del saldo inicial',
+}
+const GOOD_ACCOUNT = { name: 'x', kind: 'cash', openingBalance: 0, openingYear: 2026 }
+
+/** What stops an account from being restored: the field that would also spoil a good one. */
+function accountFault(row: Row, input: unknown): string {
+  const values = isObject(input) ? input : row
+  const field = Object.keys(ACCOUNT_FIELD_LABEL).find((key) => {
+    const probe = { ...GOOD_ACCOUNT, [key]: values[key] }
+    return !hasUsableValues(probe) || !isReadableRow('account', probe)
+  })
+  return field
+    ? `${ACCOUNT_FIELD_LABEL[field]} falta o no es válido.`
+    : 'Le falta un dato o no es del tipo esperado.'
+}
+
 /** What the summary's `skipped` counts, by its key, in the user's words. */
 const SKIPPED_LABEL: Readonly<Record<string, string>> = {
   ...Object.fromEntries([
@@ -395,7 +416,7 @@ export async function restoreBackup(
       const input = hasUsableValues(row) ? await runServer(tx, backup.decode(row, refs)) : null
       if (!input || !isReadableRow(entityType, input)) {
         if (entityType === 'account') {
-          throw invalidRow(entityType, row, 'Le falta un dato o no es del tipo esperado.')
+          throw invalidRow(entityType, row, accountFault(row, input))
         }
         skip(collection, row)
       } else if (backup.restoreMany) {

@@ -1,19 +1,22 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, inject, nextTick, onBeforeUnmount, ref, useTemplateRef } from 'vue'
 
 import { useMediaQuery } from '../../../composables/useMediaQuery'
 import { useMoneyFormatter } from '../../../composables/useMoneyFormatter'
 import { accountsOfKind } from '../../../lib/accounts'
+import { recoverFocus } from '../../../lib/client/focus'
 import { withoutCurrency } from '../../../lib/number'
 import type { AccountKind } from '../../../scripts/types'
 import { useFinancialStateStore } from '../../../stores/financial-state'
 import { useSettingsStore } from '../../../stores/settings'
 import { useEntityActions } from '../../sections/settings/entity-actions'
+import { useFormDraft } from '../../sections/settings/form-draft'
 import NeonFieldError from '../../ui/NeonFieldError.vue'
 import NeonFigure from '../../ui/NeonFigure.vue'
 import NeonSwitch from '../../ui/NeonSwitch.vue'
 import { useFieldError } from '../../ui/field-error'
 import { FRAME_QUERY } from '../../ui/sheet-drag'
+import { SETUP_HOLD } from '../setup-steps'
 
 // The accounts, or the investments, created in the wizard: one row each, and
 // a form to add another. An account also says whether it is liquidity, and an
@@ -33,13 +36,50 @@ const liquidity = computed(() => new Set(financial.state.twrLiquidityAccountIds)
 const name = ref('')
 const balance = ref('')
 const symbol = ref('')
-const fieldError = useFieldError({ name, balance })
 const liquid = ref(true)
+// What was typed and not added comes back with the step.
+const draft = useFormDraft(() => ({
+  name: name.value,
+  balance: balance.value,
+  symbol: symbol.value,
+  liquid: liquid.value,
+}))
+const left = draft.open(`setup-${props.kind}`, { name: '', balance: '', symbol: '', liquid: true })
+name.value = left.name
+balance.value = left.balance
+symbol.value = left.symbol
+liquid.value = left.liquid
+const fieldError = useFieldError({ name, balance })
+const typed = () => [name, balance, symbol].some(({ value }) => value.trim())
 // On a phone the form stays folded behind «Añadir» until it is needed.
-const formOpen = ref(rows.value.length === 0)
+const formOpen = ref(rows.value.length === 0 || typed())
 const showForm = computed(() => desktopFrame.value || formOpen.value)
 
+const nameField = useTemplateRef<HTMLInputElement>('nameField')
+const addButton = useTemplateRef<HTMLButtonElement>('addButton')
+
+async function openForm(): Promise<void> {
+  formOpen.value = true
+  await nextTick()
+  nameField.value?.focus()
+}
+
 const saving = ref(false)
+
+// «Siguiente» does not leave behind what is typed and not added.
+const hold = inject(SETUP_HOLD, null)
+if (hold) {
+  hold.value = () => {
+    if (saving.value) return true
+    if (!typed()) return false
+    // Narrowing the window may have folded it.
+    formOpen.value = true
+    const add = isAccounts ? 'Añádela o bórrala' : 'Añádelo o bórralo'
+    fieldError.refuse('name', `${add} antes de seguir.`)
+    return true
+  }
+  onBeforeUnmount(() => (hold.value = null))
+}
 
 async function submit(): Promise<void> {
   if (saving.value) return
@@ -63,6 +103,8 @@ async function submit(): Promise<void> {
   balance.value = ''
   symbol.value = ''
   formOpen.value = false
+  await nextTick()
+  recoverFocus(addButton.value)
 }
 
 const FIELD =
@@ -108,6 +150,7 @@ const LABEL = 'text-muted text-[13px] font-bold'
         <label class="gap-item grid">
           <span :class="LABEL">Nombre</span>
           <input
+            ref="nameField"
             v-model="name"
             :readonly="saving"
             v-bind="fieldError.attrs('name')"
@@ -178,9 +221,10 @@ const LABEL = 'text-muted text-[13px] font-bold'
 
     <button
       v-if="!showForm"
+      ref="addButton"
       type="button"
       class="border-line rounded-card text-text outline-accent gap-sibling px-group flex min-h-15 items-center border border-dashed text-[15px] font-extrabold focus-visible:outline-2"
-      @click="formOpen = true"
+      @click="openForm"
     >
       <svg
         viewBox="0 0 24 24"

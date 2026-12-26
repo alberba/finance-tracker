@@ -78,7 +78,10 @@ function onPointerDown(event: Event): void {
 }
 
 function onKeyDown(event: KeyboardEvent): void {
-  if (event.key === 'Escape') close(true)
+  if (event.key !== 'Escape') return
+  // Inside a sheet, the same press would close the sheet too.
+  event.preventDefault()
+  close(true)
 }
 
 function focusOption(option: HTMLElement): void {

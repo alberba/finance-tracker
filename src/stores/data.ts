@@ -7,6 +7,8 @@ import { ref } from 'vue'
 import { buildTransactionsCsv } from '../domain/data/view-model'
 import { useToast } from '../composables/useToast'
 import {
+  backupFileProblem,
+  DAMAGED_BACKUP,
   decodeBackup,
   fetchBackup,
   identityHeaders,
@@ -81,8 +83,21 @@ export const useDataStore = defineStore('data', () => {
     downloadBlob(backup, 'application/json', `finance-tracker-${todayISO()}.json`)
   }
 
+  /** A copy being made: it outlives the screen that asked for it. */
+  const exporting = ref(false)
+
   /** Resolves to whether the file was produced; the toast already says why not. */
   async function exportJson(): Promise<boolean> {
+    if (exporting.value) return false
+    exporting.value = true
+    try {
+      return await produceJson()
+    } finally {
+      exporting.value = false
+    }
+  }
+
+  async function produceJson(): Promise<boolean> {
     if (backsUpServerData) {
       const result = await runClientHttp(fetchBackup(useSyncStore().userId))
       if (!result.ok) {
@@ -112,6 +127,15 @@ export const useDataStore = defineStore('data', () => {
   const restoring = ref(false)
   const restoreUnknown = ref(false)
 
+  /** Why a file just chosen cannot be restored, or null; `importJson` checks it again. */
+  async function fileProblem(file: File): Promise<string | null> {
+    try {
+      return backupFileProblem(await file.arrayBuffer(), !backsUpServerData)
+    } catch {
+      return 'No se pudo leer el archivo.'
+    }
+  }
+
   /** Resolves to whether the copy was restored; the toast already says why not. */
   async function importJson(file: File): Promise<boolean> {
     if (restoring.value) return false
@@ -133,9 +157,7 @@ export const useDataStore = defineStore('data', () => {
       return false
     }
     if (content === null) {
-      showToast(
-        'No se pudo importar: el archivo está dañado o guardado con otra codificación. Usa la copia original.',
-      )
+      showToast(`No se pudo importar: ${DAMAGED_BACKUP}`)
       return false
     }
     return backsUpServerData ? restoreJson(content) : restoreInDemo(content)
@@ -265,7 +287,9 @@ export const useDataStore = defineStore('data', () => {
 
   return {
     exportJson,
+    exporting,
     exportTransactionsCsv,
+    fileProblem,
     importJson,
     restoring,
     restoreUnknown,

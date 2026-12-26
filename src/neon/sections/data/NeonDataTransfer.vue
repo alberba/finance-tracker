@@ -27,7 +27,7 @@ const dataStore = useDataStore()
 const syncStore = useSyncStore()
 // A plain value of the store, not a ref: `storeToRefs` would leave it out.
 const backsUpServerData = dataStore.backsUpServerData
-const { restoring: working, restoreUnknown } = storeToRefs(dataStore)
+const { restoring: working, restoreUnknown, exporting } = storeToRefs(dataStore)
 const { pendingCount, syncStatus, connection } = storeToRefs(syncStore)
 
 const fileInput = useTemplateRef<HTMLInputElement>('fileInput')
@@ -36,6 +36,7 @@ const rowList = useTemplateRef<HTMLElement>('rowList')
 const importOpen = ref(false)
 const origin = ref<ImportOrigin | null>(null)
 const file = ref<File | null>(null)
+const fileError = ref('')
 const done = ref<ImportResult | null>(null)
 const lastImport = ref('')
 const lastExport = ref('')
@@ -67,6 +68,7 @@ async function closeImport(): Promise<void> {
 function reset(): void {
   origin.value = null
   file.value = null
+  fileError.value = ''
   done.value = null
 }
 
@@ -75,15 +77,17 @@ function pick(next: ImportOrigin): void {
   if (next === 'json') fileInput.value?.click()
 }
 
-function onFileChange(event: Event): void {
+async function onFileChange(event: Event): Promise<void> {
   const input = event.target
   if (!(input instanceof HTMLInputElement)) return
   const chosen = input.files?.[0]
   input.value = ''
   if (!chosen) return
-  file.value = chosen
+  const problem = await dataStore.fileProblem(chosen)
+  reset()
+  if (problem) fileError.value = problem
+  else file.value = chosen
   origin.value = 'json'
-  done.value = null
   importOpen.value = true
 }
 
@@ -133,7 +137,8 @@ const rows = computed(() => [
   {
     id: 'export-json',
     expands: false,
-    label: 'Exportar copia completa',
+    label: exporting.value ? 'Exportando…' : 'Exportar copia completa',
+    busy: exporting.value,
     description: 'JSON, sirve para restaurar',
     icon: EXPORT_ICON,
     action: exportJson,
@@ -164,11 +169,13 @@ function syncNow(): void {
         <button
           :id="row.id"
           type="button"
-          class="text-text outline-accent gap-sibling py-item flex min-h-16 w-full items-center text-start focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:transition-transform motion-safe:duration-160 motion-safe:ease-out motion-safe:active:scale-[0.97]"
+          class="text-text outline-accent gap-sibling py-item flex min-h-16 w-full items-center text-start focus-visible:outline-2 focus-visible:outline-offset-2 aria-disabled:cursor-not-allowed aria-disabled:opacity-50 motion-safe:transition-transform motion-safe:duration-160 motion-safe:ease-out motion-safe:active:scale-[0.97]"
           :aria-expanded="row.expands ? importOpen : undefined"
           :aria-controls="row.expands ? 'data-import-flow' : undefined"
           :data-import-toggle="row.expands ? '' : undefined"
-          @click="row.action"
+          :aria-disabled="row.busy"
+          :aria-busy="row.busy"
+          @click="row.busy || row.action()"
         >
           <span
             class="bg-panel2 text-accent-text grid size-10 shrink-0 place-items-center rounded-full"
@@ -231,6 +238,7 @@ function syncNow(): void {
       :origin="origin"
       :server-import="backsUpServerData"
       :file-name="file?.name ?? null"
+      :file-error="fileError"
       :blocked="pendingCount > 0"
       :syncing="syncStatus === 'syncing'"
       :can-sync="canSyncNow(connection === 'online', syncStatus)"

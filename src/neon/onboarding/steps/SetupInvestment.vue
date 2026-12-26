@@ -3,6 +3,7 @@ import { computed, defineAsyncComponent, ref, shallowRef, type Component } from 
 
 import { useFinancialStateStore } from '../../../stores/financial-state'
 import { PROVIDERS } from '../../providers'
+import { useFormDraft } from '../../sections/settings/form-draft'
 import NeonButton from '../../ui/NeonButton.vue'
 import SetupEntityList from './SetupEntityList.vue'
 
@@ -12,10 +13,12 @@ import SetupEntityList from './SetupEntityList.vue'
 // from the same provider registry as Conexiones.
 type Choice = 'no' | 'manual' | 'service'
 const financial = useFinancialStateStore()
+// An investment typed and not added is on screen again when the step is.
+const typed = useFormDraft(() => null).has('setup-investment')
 const choice = ref<Choice | null>(
   financial.state.stockEvents.enabled
     ? 'service'
-    : financial.investmentAccounts.length
+    : financial.investmentAccounts.length || typed
       ? 'manual'
       : null,
 )
@@ -63,7 +66,9 @@ const CHOICES: ReadonlyArray<{ value: Choice; label: string }> = [
 
     <template v-else-if="choice === 'manual'">
       <SetupEntityList kind="investment" />
-      <p class="text-muted text-note max-w-[640px]">Con el símbolo, la app busca la cotización.</p>
+      <p class="text-muted text-note max-w-[640px]">
+        Para seguir la cotización, añade después tus títulos.
+      </p>
     </template>
 
     <ul

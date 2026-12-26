@@ -91,6 +91,19 @@ it('una regla de ahorro sin categorías crea la suya, con el nombre de la regla'
   expect(open.value).toBe(false)
 })
 
+it('lo escrito que vuelve no se pierde con un Escape sin preguntar', async () => {
+  const left = openPanel()
+  await left.field('description').setValue('Alquiler')
+  unmount()
+
+  const { open, wrapper } = openPanel()
+  await wrapper.get('dialog').trigger('cancel')
+  await flushPromises()
+
+  expect(wrapper.get('[role="alertdialog"]').text()).toContain('¿Descartar lo escrito?')
+  expect(open.value).toBe(true)
+})
+
 it('lo escrito vuelve sin la cuenta que se borró mientras tanto, y pide otra', async () => {
   const left = openPanel()
   await left.field('description').setValue('Alquiler')

@@ -21,6 +21,8 @@ const props = defineProps<{
   /** The account's server provider imports need the server; the demo does not have it. */
   serverImport: boolean
   fileName: string | null
+  /** Why the file just chosen is not a backup; empty when nothing is wrong. */
+  fileError: string
   /** Changes still waiting to be sent: a restore would drop them. */
   blocked: boolean
   syncing: boolean
@@ -185,7 +187,8 @@ watch(
         </div>
       </template>
       <template v-else>
-        <p class="text-soft text-[15px]">Elige una copia JSON exportada desde Datos.</p>
+        <p v-if="fileError" class="text-loss text-[15px] font-bold" role="alert">{{ fileError }}</p>
+        <p v-else class="text-soft text-[15px]">Elige una copia JSON exportada desde Datos.</p>
         <div class="gap-sibling flex flex-wrap items-center">
           <NeonButton @click="$emit('back')">Cambiar origen</NeonButton>
           <NeonButton variant="primary" @click="$emit('chooseFile')"

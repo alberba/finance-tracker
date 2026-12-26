@@ -22,6 +22,7 @@ import {
   buildMonthList,
   defaultCursor,
   gridLegend,
+  hasPlan,
   isChange,
   moveCursor,
   navigation,
@@ -311,6 +312,10 @@ async function savePlan(plan: number[]): Promise<boolean> {
             <span v-if="figure.note" class="text-muted text-[14px]">{{ figure.note }}</span>
           </div>
         </div>
+
+        <p v-if="!hasPlan(current)" class="text-muted text-note">
+          Pulsa una categoría para poner su límite.
+        </p>
 
         <NeonBudgetYearMonth
           v-if="view === 'month'"

@@ -299,6 +299,7 @@ function search(): void {
         <DashboardCategoriesCard
           v-else-if="item.id === 'categories'"
           :categories="viewModel.categories"
+          :month-phrase="viewModel.month.phrase"
           class="h-full"
           @navigate="store.navigate"
         />

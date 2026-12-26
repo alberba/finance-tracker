@@ -94,6 +94,48 @@ test.describe('Mini modal de alta', () => {
     }
   })
 
+  test('«Atrás» en el móvil con un importe a medias no lo pierde, ni repetido', async ({
+    page,
+    tracker,
+  }) => {
+    await page.setViewportSize(MOBILE)
+    await tracker.goto()
+    await page.locator('[data-fab-apuntar]').click()
+    await typeOnKeypad(sheet(page), '12,34')
+    const amount = sheet(page).getByRole('textbox', { name: 'Importe' })
+    const question = page.getByRole('alertdialog', { name: '¿Descartar lo escrito?' })
+
+    // Chrome on Android handles «Back» as Escape. Repeated without touching the page, the fifth is
+    // one it does not let the app stop: it closes the sheet, which comes back.
+    for (const asks of [true, false, true, false, true]) {
+      await page.keyboard.press('Escape')
+      await expect(question).toBeVisible({ visible: asks })
+    }
+    await question.getByRole('button', { name: 'Seguir escribiendo' }).click()
+    await expect(sheet(page)).toBeVisible()
+    await expect(amount).toHaveValue('12,34')
+
+    // An open menu goes first, on its own.
+    await sheet(page).getByRole('button', { name: 'Gasto', exact: true }).click()
+    await expect(page.getByRole('menu', { name: 'Tipo de movimiento' })).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('menu', { name: 'Tipo de movimiento' })).toBeHidden()
+    await expect(question).toBeHidden()
+
+    await page.keyboard.press('Escape')
+    await question.getByRole('button', { name: 'Descartar' }).click()
+    await expect(sheet(page)).toBeHidden()
+
+    // Another type, or an amount taken back, is nothing to lose.
+    await page.locator('[data-fab-apuntar]').click()
+    await sheet(page).getByRole('button', { name: 'Gasto', exact: true }).click()
+    await page.getByRole('menuitemradio', { name: 'Ingreso' }).click()
+    await typeOnKeypad(sheet(page), '1')
+    await sheet(page).getByRole('button', { name: 'Borrar', exact: true }).click()
+    await page.keyboard.press('Escape')
+    await expect(sheet(page)).toBeHidden()
+  })
+
   test('una compra descuenta el efectivo en Stock Events sin haber abierto Configuración', async ({
     page,
     tracker,

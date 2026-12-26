@@ -96,14 +96,14 @@ const TONE = { gain: 'text-gain', loss: 'text-loss', muted: 'text-muted' } as co
       <div
         role="group"
         aria-label="Filtrar cuentas"
-        class="bg-panel2 rounded-pill motion-safe:animate-rise gap-bond p-bond grid grid-flow-col motion-safe:[animation-delay:50ms]"
+        class="bg-panel2 motion-safe:animate-rise gap-bond p-bond flex flex-wrap rounded-[1.625rem] motion-safe:[animation-delay:50ms]"
       >
         <button
           v-for="option in ACCOUNT_FILTERS"
           :key="option.value"
           type="button"
           :aria-pressed="filter === option.value"
-          class="rounded-pill px-item min-h-9 min-w-0 text-[13px] font-extrabold pointer-coarse:min-h-11"
+          class="rounded-pill px-item min-h-9 flex-auto text-[13px] font-extrabold pointer-coarse:min-h-11"
           :class="[PRESS, filter === option.value ? 'bg-panel text-text' : 'text-muted']"
           @click="filter = option.value"
         >

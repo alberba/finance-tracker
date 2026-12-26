@@ -98,7 +98,7 @@ const SWATCH: Record<AccountKind, string> = {
             tabindex="-1"
             class="text-block-title font-extrabold outline-none"
           >
-            {{ status.closed ? 'Saldos de' : 'Cerrar' }} {{ monthLower }}
+            {{ status.closed || status.coming ? 'Saldos de' : 'Cerrar' }} {{ monthLower }}
           </h2>
           <NeonMonthStepper
             :can-previous="previousMonth !== null"
@@ -164,6 +164,7 @@ const SWATCH: Record<AccountKind, string> = {
                   :placeholder="row.placeholder"
                   :filled="noteOf(row.kind, row.id)?.filled ?? false"
                   :described-by="describedBy(row.kind, row.id)"
+                  :disabled="status.coming"
                   class="flex-1"
                   @input="(text) => edit.set(row.kind, row.id, text)"
                 />

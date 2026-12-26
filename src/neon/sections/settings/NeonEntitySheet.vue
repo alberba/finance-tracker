@@ -56,6 +56,7 @@ const formOf = (row: { name: string; openingBalance: number }) => ({
 const draft = useFormDraft(() =>
   open.value ? { name: name.value, balance: balance.value, symbol: symbol.value } : null,
 )
+const { recovered } = draft
 
 // Mounted already open the first time, so it fills in from the start too.
 watch(
@@ -134,7 +135,7 @@ const labelClass = 'text-muted grid min-w-0 gap-item text-meta font-bold'
 </script>
 
 <template>
-  <NeonDetailPanel v-model:open="open" :title="title">
+  <NeonDetailPanel v-model:open="open" :title="title" :typed="recovered">
     <form
       :id="FORM_ID"
       class="gap-group frame:gap-card grid grid-cols-[minmax(0,1fr)]"

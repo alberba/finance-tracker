@@ -288,6 +288,7 @@ const sortedCategories = computed(() =>
 
       <NeonBudgetSpendChart
         :chart="chart"
+        :month="monthName"
         :day="position.day"
         class="motion-safe:animate-rise motion-safe:[animation-delay:280ms]"
       />

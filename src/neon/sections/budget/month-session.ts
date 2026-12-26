@@ -4,6 +4,7 @@ import { computed, ref } from 'vue'
 import { useMoneyFormatter } from '../../../composables/useMoneyFormatter'
 import { useToday } from '../../../composables/useToday'
 import { previousPlan } from '../../../domain/budget/view-model'
+import { recordedBy } from '../../../domain/transactions/registry'
 import { formatMonthName } from '../../../lib/format'
 import type { BudgetType } from '../../../scripts/types'
 import { useBudgetStore } from '../../../stores/budget'
@@ -13,6 +14,7 @@ import {
   categoryDetail,
   monthCategories,
   monthHero,
+  monthNameOf,
   monthPhrase,
   monthPosition,
   spendChart,
@@ -57,16 +59,22 @@ export function useMonthCover() {
   const unbudgeted = computed(() => unbudgetedCategories(expenseRows.value, position.value))
   const hero = computed(() => monthHero(categories.value, position.value))
   const chart = computed(() => spendChart(financialStateStore.state.transactions, position.value))
-  const monthName = computed(() => formatMonthName(position.value.month).toLowerCase())
+  const monthName = computed(() => monthNameOf(position.value, today.value))
 
   const inMonth = computed(() => monthPhrase(position.value, today.value))
+
+  /** The month just closed, once something was recorded by then: a month with no spending is reviewed too. */
+  const review = computed(() => {
+    const closed = reviewPosition(viewModel.value)
+    const period = closed && { year: closed.year, month: closed.closed }
+    return period && recordedBy(financialStateStore.state.transactions, period) ? closed : null
+  })
 
   // In a past or future year there is nothing to do.
   const entries = computed<Entry[]>(() => {
     const list: Entry[] = []
-    const review = reviewPosition(viewModel.value)
-    if (review?.applyFrom) {
-      const { closed } = review
+    if (review.value?.applyFrom) {
+      const { closed } = review.value
       const name = formatMonthName(closed)
       const done = reviewed.value?.month === closed ? reviewed.value : null
       list.push({
@@ -159,6 +167,7 @@ export function useMonthCover() {
     chart,
     monthName,
     inMonth,
+    reviewable: computed(() => review.value !== null),
     entries,
     copyLabel,
     copyLabelFor,

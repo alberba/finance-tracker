@@ -286,5 +286,54 @@ test('el año sin nada apuntado ofrece prepararlo en vez de una lista a cero', a
     .getByRole('button', { name: 'Ver el año' })
     .click()
   await section(page).getByRole('button', { name: 'Fijar límites' }).click()
-  await expect(plan).toBeVisible()
+  const hint = section(page).getByText('Toca una categoría para poner su límite.')
+  await expect(hint).toBeVisible()
+  await plan.click()
+  const sheet = page.getByRole('dialog', { name: 'Ocio' })
+  await sheet.getByRole('textbox', { name: 'Presupuesto de Ocio en marzo' }).fill('100')
+  await sheet.getByRole('button', { name: 'Guardar plan' }).click()
+  await expect(sheet).toBeHidden()
+  await expect(hint).toHaveCount(0)
+})
+
+test('sin nada apuntado hasta el mes anterior no se ofrece revisarlo ni se compara con él', async ({
+  page,
+  tracker,
+}) => {
+  await tracker.goto()
+  await editScenarioState(page, (state) => {
+    state.transactions = state.transactions.filter(({ month }) => month === 3)
+  })
+  const chart = page
+    .locator('#dashboard')
+    .getByRole('slider', { name: /^Gasto acumulado de marzo/ })
+  await expect(chart).toBeVisible()
+  await expect(chart).not.toHaveAccessibleName(/febrero/)
+
+  await tracker.openBudget()
+  await expect(section(page).getByRole('button', { name: 'Preparar abril' })).toBeVisible()
+  await expect(section(page).getByRole('button', { name: /Revisar febrero$/ })).toHaveCount(0)
+  await expect(section(page).getByRole('region', { name: 'Gastado en marzo' })).not.toContainText(
+    /febrero/i,
+  )
+})
+
+test.describe('en diciembre', () => {
+  test.use({ fixedTime: '2026-12-26T12:00:00Z' })
+
+  test('la hoja de una categoría se abre con el mes en curso a la vista', async ({
+    page,
+    tracker,
+  }) => {
+    await tracker.goto()
+    await tracker.openBudget()
+    await section(page)
+      .getByRole('group', { name: 'Para hacer este mes' })
+      .getByRole('button', { name: 'Ver el año' })
+      .click()
+    await section(page).getByRole('button', { name: 'Plan de Ocio para el año' }).click()
+    const months = page.getByRole('dialog', { name: 'Ocio' }).getByRole('textbox')
+    await expect(months.last()).toHaveAccessibleName('Presupuesto de Ocio en diciembre')
+    await expect(months.last()).toBeInViewport({ ratio: 1 })
+  })
 })

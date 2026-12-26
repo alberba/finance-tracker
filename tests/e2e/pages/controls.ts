@@ -1,4 +1,4 @@
-import { expect, type Locator } from '@playwright/test'
+import { expect, type Locator, type Page } from '@playwright/test'
 
 /** ToggleSwitch draws a track over a hidden input; hit its visible label. */
 export async function setSwitch(control: Locator, checked: boolean): Promise<void> {
@@ -18,4 +18,34 @@ export async function expectWholeFigure(field: Locator): Promise<void> {
       })),
     )
     .toEqual({ field: 0, page: 0 })
+}
+
+/** With the browser's text enlarged on a phone: at double size and 320 px wide unless told otherwise. */
+export async function useLargeText(page: Page, percent = 200, width = 320): Promise<void> {
+  await page.setViewportSize({ width, height: 690 })
+  await page.addStyleTag({ content: `html { font-size: ${percent}% !important }` })
+}
+
+/** Every item is read whole: its text stays inside its group, on screen, and off the other items. */
+export async function expectItemsFit(group: Locator, count: number): Promise<void> {
+  await expect
+    .poll(() =>
+      group.evaluate((element) => {
+        const box = element.getBoundingClientRect()
+        const texts = [...element.children].map((item) => {
+          const range = document.createRange()
+          range.selectNodeContents(item)
+          return { name: item.textContent.trim(), rect: range.getBoundingClientRect(), item }
+        })
+        const cut = texts.filter(({ rect, item }) => {
+          const own = item.getBoundingClientRect()
+          return (
+            rect.left < Math.max(box.left, own.left, 0) - 1 ||
+            rect.right > Math.min(box.right, own.right, innerWidth) + 1
+          )
+        })
+        return { count: texts.length, cut: cut.map(({ name }) => name) }
+      }),
+    )
+    .toEqual({ count, cut: [] })
 }

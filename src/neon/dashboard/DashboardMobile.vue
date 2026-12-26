@@ -62,11 +62,12 @@ function follow(event: MouseEvent, section: SectionId): void {
 }
 
 // --- The three figures ---
-const SLIDES = [
-  { key: 'month', label: 'Este mes' },
+const slides = computed(() => [
+  // Another year's month is named by the title below.
+  { key: 'month', label: month.value.phrase === 'este mes' ? 'Este mes' : 'Mes' },
   { key: 'wealth', label: 'Patrimonio' },
   { key: 'investments', label: 'Inversión' },
-] as const
+])
 const track = useTemplateRef<HTMLElement>('track')
 const slide = shallowRef(0)
 function onScroll(): void {
@@ -93,31 +94,37 @@ const paceHot = shallowRef<number | null>(null)
 const pace = computed(() => {
   const chart = month.value.paceChart
   if (!chart) return null
+  const { current, previous } = chart
+  const slots = Math.max(chart.days, previous?.values.length ?? 0)
   const { lines } = sharedScale(
-    [{ values: chart.current.values }, { values: chart.previous.values }],
-    Math.max(chart.days, chart.previous.values.length),
+    [{ values: current.values }, ...(previous ? [{ values: previous.values }] : [])],
+    slots,
   )
   const short = month.value.name.slice(0, 3).toLowerCase()
-  const slots = Math.max(chart.days, chart.previous.values.length)
   const labels = Array.from({ length: slots }, (_, index) =>
     index === 0 ? `1 ${short}` : String(index + 1),
   )
-  const names = chart.current.values.map((_, index) => `${index + 1} ${short}`)
-  const day = (index: number | null) => (index ?? chart.current.values.length - 1) + 1
+  const names = current.values.map((_, index) => `${index + 1} ${short}`)
+  const day = (index: number | null) => (index ?? current.values.length - 1) + 1
   const at = (index: number | null) => ({
     when: index === null && props.viewModel.asOf === 'hoy' ? 'Hoy' : `A día ${day(index)}`,
-    current: chart.current.texts[day(index) - 1] ?? '',
-    previous: chart.previous.texts[Math.min(day(index), chart.previous.texts.length) - 1] ?? '',
+    current: current.texts[day(index) - 1] ?? '',
+    previous: previous && {
+      name: previous.name,
+      text: previous.texts[Math.min(day(index), previous.texts.length) - 1] ?? '',
+    },
   })
   return {
-    chart,
+    label: `Gasto acumulado de ${current.name}${previous ? ` frente a ${previous.name}` : ''}`,
+    ends: previous ? [null, previous.name] : [null],
     lines,
     labels,
     names,
     at,
-    valueTexts: chart.current.values.map((_, index) => {
+    valueTexts: current.values.map((_, index) => {
       const read = at(index)
-      return `${read.when}: ${chart.current.name} ${read.current}, ${chart.previous.name} ${read.previous}`
+      const against = read.previous ? `, ${read.previous.name} ${read.previous.text}` : ''
+      return `${read.when}: ${current.name} ${read.current}${against}`
     }),
   }
 })
@@ -274,15 +281,15 @@ const PRESS =
 </script>
 
 <template>
-  <div class="gap-group grid min-w-0">
+  <div class="gap-group @container grid min-w-0">
     <section
       class="motion-safe:animate-rise -mx-group flex min-w-0 flex-col"
       aria-label="Cifras del inicio"
       aria-roledescription="carrusel"
     >
-      <nav class="gap-bond flex justify-center" aria-label="Cifras del inicio">
+      <nav class="gap-bond flex flex-wrap justify-center" aria-label="Cifras del inicio">
         <button
-          v-for="(item, index) in SLIDES"
+          v-for="(item, index) in slides"
           :key="item.key"
           type="button"
           class="outline-accent px-sibling min-h-11 rounded-sm text-sm font-extrabold underline decoration-2 underline-offset-8 focus-visible:outline-2 motion-safe:transition-colors motion-safe:duration-200"
@@ -325,11 +332,14 @@ const PRESS =
               left.rest
             }}</span>
           </p>
-          <ul class="mbs-bond flex justify-center" aria-label="Entradas y salidas del mes">
+          <ul
+            class="mbs-bond gap-y-item flex flex-col justify-center @min-[16rem]:flex-row"
+            aria-label="Entradas y salidas del mes"
+          >
             <li
               v-for="row in month.rows"
               :key="row.kind"
-              class="border-line px-sibling min-[380px]:px-group grid not-first:border-s"
+              class="border-line px-sibling min-[380px]:px-group grid @min-[16rem]:not-first:border-s"
             >
               <span class="text-muted text-xs">{{ row.label }}</span>
               <span
@@ -347,8 +357,8 @@ const PRESS =
               :labels="pace.labels"
               :names="pace.names"
               :value-texts="pace.valueTexts"
-              :ends="[null, pace.chart.previous.name]"
-              :label="`Gasto acumulado de ${pace.chart.current.name} frente a ${pace.chart.previous.name}`"
+              :ends="pace.ends"
+              :label="pace.label"
             />
             <p
               v-if="paceHot !== null && paceNow"
@@ -357,8 +367,10 @@ const PRESS =
             >
               <b class="text-text font-extrabold">{{ paceNow.when }}</b>:
               <b class="font-display text-text font-semibold tabular-nums">{{ paceNow.current }}</b>
-              · en {{ pace.chart.previous.name }}
-              <span class="font-display tabular-nums">{{ paceNow.previous }}</span>
+              <template v-if="paceNow.previous">
+                · en {{ paceNow.previous.name }}
+                <span class="font-display tabular-nums">{{ paceNow.previous.text }}</span>
+              </template>
             </p>
           </template>
           <p
@@ -417,7 +429,7 @@ const PRESS =
             La evolución aparece cuando haya al menos dos meses con patrimonio.
           </p>
           <div
-            class="bg-panel2 rounded-pill mbs-sibling gap-bond p-bond flex w-[min(100%-2rem,19rem)]"
+            class="bg-panel2 mbs-sibling gap-bond p-bond flex w-[min(100%-2rem,19rem)] flex-wrap rounded-[1.625rem]"
             role="group"
             aria-label="Periodo de Patrimonio e Inversión"
           >
@@ -502,7 +514,7 @@ const PRESS =
               </span>
             </p>
             <div
-              class="bg-panel2 rounded-pill mbs-sibling gap-bond p-bond flex w-[min(100%-2rem,19rem)]"
+              class="bg-panel2 mbs-sibling gap-bond p-bond flex w-[min(100%-2rem,19rem)] flex-wrap rounded-[1.625rem]"
               role="group"
               aria-label="Periodo de Patrimonio e Inversión"
             >
@@ -591,9 +603,9 @@ const PRESS =
     </button>
 
     <section class="min-w-0" aria-label="Listas del inicio">
-      <div class="bg-bg py-bond sticky top-16 z-[4]">
+      <div class="bg-bg py-bond top-16 z-[4] @min-[17.75rem]:sticky">
         <div
-          class="bg-panel2 rounded-pill gap-bond p-bond flex"
+          class="bg-panel2 gap-bond p-bond flex flex-wrap rounded-[1.625rem] @min-[17.75rem]:flex-nowrap"
           role="tablist"
           aria-label="Listas del inicio"
           @keydown="moveTab"
@@ -688,7 +700,7 @@ const PRESS =
         data-dashboard-categories
       >
         <NeonEmptyState v-if="!viewModel.categories.length" class="mbs-item">
-          Aún no hay gastos ni límites este mes.
+          Aún no hay gastos ni límites {{ viewModel.month.phrase }}.
         </NeonEmptyState>
         <template v-else>
           <ul class="px-bond flex flex-col">

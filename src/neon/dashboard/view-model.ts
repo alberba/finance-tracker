@@ -24,6 +24,7 @@ import {
   dailyCumulative,
   inPeriod,
   monthTotals,
+  recordedBy,
   signedAmount,
 } from '../../domain/transactions/registry'
 import { isSpending, isTransfer } from '../../domain/transactions/movement-types'
@@ -84,12 +85,12 @@ export interface SpendingPace {
 
 export type DashboardChart = LabelledLineChart
 
-/** Expenses added up day by day: the month so far and the whole month before it. */
+/** Expenses added up day by day: the month so far and the whole month before it, if anything was recorded by then. */
 export interface PaceChart {
   /** Days of the shown month: the x axis runs from day 1 to this one. */
   days: number
   current: { name: string; values: number[]; texts: string[] }
-  previous: { name: string; values: number[]; texts: string[] }
+  previous: { name: string; values: number[]; texts: string[] } | null
 }
 
 export interface NeonDashboardViewModel {
@@ -106,6 +107,8 @@ export interface NeonDashboardViewModel {
   month: {
     /** «Marzo», or «Diciembre 2024» in another year. */
     name: string
+    /** «este mes», or «en diciembre 2024» in another year. */
+    phrase: string
     status: string
     /** «Te quedan», or «Te quedaron» once the month is closed. */
     leftLabel: string
@@ -247,6 +250,13 @@ function monthNameAt(period: Period, includeYear: boolean): string {
   return includeYear ? `${month} ${period.year}` : month
 }
 
+/** «este mes», or «en diciembre 2024» when the shown year is another. */
+function monthPhrase(period: ReturnType<typeof shownPeriod>): string {
+  return period.phase === 'open'
+    ? 'este mes'
+    : `en ${monthNameAt(period, true).toLocaleLowerCase('es')}`
+}
+
 function sinceLabel(start: Period, period: Period): string {
   return `desde ${monthNameAt(start, start.year !== period.year).toLocaleLowerCase('es')}`
 }
@@ -347,6 +357,7 @@ export function buildNeonDashboardViewModel({
     rangeBounds,
     month: {
       name: monthNameAt(period, period.phase !== 'open'),
+      phrase: monthPhrase(period),
       status: monthStatus(period),
       leftLabel: period.phase === 'closed' ? 'Te quedaron' : 'Te quedan',
       left: { text: money(left), tone: left < 0 ? 'loss' : 'neutral' },
@@ -600,7 +611,12 @@ function paceChart(
     values,
     texts: values.map(money),
   })
-  return { days, current: series(period, current), previous: series(before, earlier) }
+  const recorded = recordedBy(transactions, before)
+  return {
+    days,
+    current: series(period, current),
+    previous: recorded ? series(before, earlier) : null,
+  }
 }
 
 function chart(
@@ -828,7 +844,7 @@ function recentDayLabel(date: string, period: Period, today: string): string {
 function recentBlock(
   transactions: Transaction[],
   categories: readonly Category[],
-  period: Period,
+  period: ReturnType<typeof shownPeriod>,
   money: (value: number) => string,
   signed: (value: number) => string,
   today: string,
@@ -853,7 +869,7 @@ function recentBlock(
       }
     })
 
-  return { items, empty: 'Aún no hay movimientos este mes.' }
+  return { items, empty: `Aún no hay movimientos ${monthPhrase(period)}.` }
 }
 
 function categoriesBlock(
