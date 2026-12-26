@@ -8,7 +8,13 @@ import { chartLabel, deltaText, polyline, type SpendChart } from './month-view-m
 // «Gastado en octubre»: the month's expenses added up day by day, against the
 // month before (grey) when the year has one, with today marked on both lines.
 // `bare` is the mobile composition: no card, a shorter chart and a smaller figure.
-const props = defineProps<{ chart: SpendChart; day: number; bare?: boolean }>()
+const props = defineProps<{
+  chart: SpendChart
+  /** «octubre», or «diciembre 2024» in another year. */
+  month: string
+  day: number
+  bare?: boolean
+}>()
 
 const { formatMoney, currency } = useMoneyFormatter()
 
@@ -32,9 +38,7 @@ const previousTitle = computed(() => {
   >
     <div class="gap-x-card gap-y-sibling flex flex-wrap items-end justify-between">
       <div class="gap-bond grid min-w-0">
-        <h2 id="budget-spent-title" class="text-[18px] font-extrabold">
-          Gastado en {{ chart.monthName }}
-        </h2>
+        <h2 id="budget-spent-title" class="text-[18px] font-extrabold">Gastado en {{ month }}</h2>
         <span
           :class="bare ? 'text-[34px]' : 'text-[clamp(34px,3.4cqi,44px)]'"
           class="font-display leading-none font-semibold tracking-[-0.04em]"

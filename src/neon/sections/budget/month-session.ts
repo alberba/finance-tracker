@@ -13,6 +13,7 @@ import {
   categoryDetail,
   monthCategories,
   monthHero,
+  monthNameOf,
   monthPhrase,
   monthPosition,
   spendChart,
@@ -59,6 +60,7 @@ export function useMonthCover() {
   const chart = computed(() => spendChart(financialStateStore.state.transactions, position.value))
   const monthName = computed(() => formatMonthName(position.value.month).toLowerCase())
 
+  const chartMonth = computed(() => monthNameOf(position.value, today.value))
   const inMonth = computed(() => monthPhrase(position.value, today.value))
 
   // In a past or future year there is nothing to do.
@@ -158,6 +160,7 @@ export function useMonthCover() {
     hero,
     chart,
     monthName,
+    chartMonth,
     inMonth,
     entries,
     copyLabel,

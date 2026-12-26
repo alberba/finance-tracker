@@ -29,6 +29,7 @@ const {
   unbudgeted,
   hero,
   chart,
+  chartMonth,
   monthName,
   inMonth,
   entries,
@@ -288,6 +289,7 @@ const sortedCategories = computed(() =>
 
       <NeonBudgetSpendChart
         :chart="chart"
+        :month="chartMonth"
         :day="position.day"
         class="motion-safe:animate-rise motion-safe:[animation-delay:280ms]"
       />

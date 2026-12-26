@@ -274,6 +274,13 @@ test('con un año de trabajo pasado, ninguna portada dice que sus cifras son de 
   await expect(
     tracker.section('dashboard').getByRole('heading', { name: 'Te quedaron en diciembre 2024' }),
   ).toBeVisible()
+  await expect(tracker.section('dashboard')).toContainText(
+    'Aún no hay movimientos en diciembre 2024.',
+  )
+  await tracker.section('dashboard').getByRole('tab', { name: 'Categorías' }).click()
+  await expect(tracker.section('dashboard')).toContainText(
+    'Aún no hay gastos ni límites en diciembre 2024.',
+  )
   await expect(
     tracker.section('dashboard').getByRole('heading', { name: 'Patrimonio a 31 dic 2024' }),
   ).toBeAttached()
@@ -288,6 +295,9 @@ test('con un año de trabajo pasado, ninguna portada dice que sus cifras son de 
   await expect(
     tracker.section('budget').getByRole('region', { name: 'Lo que queda en diciembre 2024' }),
   ).toContainText('Gastado en diciembre 2024')
+  await expect(
+    tracker.section('budget').getByRole('heading', { name: 'Gastado en diciembre 2024' }),
+  ).toBeVisible()
 })
 
 test.describe('con un año de trabajo futuro', () => {

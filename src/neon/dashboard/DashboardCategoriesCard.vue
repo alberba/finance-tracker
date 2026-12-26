@@ -9,7 +9,11 @@ import type { NeonDashboardViewModel } from './view-model'
 
 // Gasto por categoría: what each category spent against its monthly limit.
 // The bar is neutral; it only turns to loss when the category goes over.
-defineProps<{ categories: NeonDashboardViewModel['categories'] }>()
+defineProps<{
+  categories: NeonDashboardViewModel['categories']
+  /** «este mes», or «en diciembre 2024» in another year. */
+  monthPhrase: string
+}>()
 const emit = defineEmits<{ navigate: [section: SectionId] }>()
 </script>
 
@@ -22,7 +26,7 @@ const emit = defineEmits<{ navigate: [section: SectionId] }>()
     @navigate="emit('navigate', $event)"
   >
     <NeonEmptyState v-if="!categories.length">
-      Aún no hay gastos ni límites este mes.
+      Aún no hay gastos ni límites {{ monthPhrase }}.
     </NeonEmptyState>
     <NeonFitList v-else>
       <li

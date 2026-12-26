@@ -688,7 +688,7 @@ const PRESS =
         data-dashboard-categories
       >
         <NeonEmptyState v-if="!viewModel.categories.length" class="mbs-item">
-          Aún no hay gastos ni límites este mes.
+          Aún no hay gastos ni límites {{ viewModel.month.phrase }}.
         </NeonEmptyState>
         <template v-else>
           <ul class="px-bond flex flex-col">
