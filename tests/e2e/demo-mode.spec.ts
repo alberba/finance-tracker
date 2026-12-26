@@ -104,6 +104,7 @@ test.describe('Modo demo', () => {
     })
 
     await userMenuButton.click()
+    await expect(userMenu.getByRole('button', { name: /Cerrar sesión/ })).toBeHidden()
     await userMenu.getByRole('button', { name: /Salir del modo demo/ }).click()
 
     await expect(page.locator('html')).not.toHaveAttribute('data-demo', '1')
