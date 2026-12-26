@@ -41,15 +41,6 @@ const lastNovember = (categoryId: string): Transaction => ({
   amount: 10,
 })
 
-/** The month's income: a month with nothing recorded is not offered for review. */
-const payroll = (month: Month): Transaction => ({
-  ...lastNovember('cat-nomina'),
-  id: `nomina-${month}`,
-  date: `2026-0${month}-01`,
-  month,
-  type: 'income',
-})
-
 function mountSection(screen: BudgetScreen, patch: Partial<State> = {}): void {
   pinia = createTestPinia()
   setActivePinia(pinia)
@@ -65,8 +56,8 @@ function mountSection(screen: BudgetScreen, patch: Partial<State> = {}): void {
         month: (index + 1) as Month,
         amount: 100,
       })),
+      transactions: [lastNovember('cat-ocio')],
       ...patch,
-      transactions: [...(patch.transactions ?? [lastNovember('cat-ocio')]), payroll(2), payroll(3)],
     }),
   )
   useNeonBudgetScreens().go(screen)

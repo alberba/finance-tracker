@@ -82,7 +82,8 @@ export function backupProblem(content: string, demo = false): string | null {
   try {
     payload = JSON.parse(content)
   } catch {
-    return NOT_A_BACKUP
+    // A copy cut short, not some other file.
+    return content.trimStart().startsWith('{') ? DAMAGED_BACKUP : NOT_A_BACKUP
   }
   if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return NOT_A_BACKUP
   if (demo) return 'transactions' in payload ? null : NOT_A_BACKUP

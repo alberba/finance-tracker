@@ -24,6 +24,7 @@ import {
   dailyCumulative,
   inPeriod,
   monthTotals,
+  recordedBy,
   signedAmount,
 } from '../../domain/transactions/registry'
 import { isSpending, isTransfer } from '../../domain/transactions/movement-types'
@@ -84,7 +85,7 @@ export interface SpendingPace {
 
 export type DashboardChart = LabelledLineChart
 
-/** Expenses added up day by day: the month so far and the whole month before it, if it has anything recorded. */
+/** Expenses added up day by day: the month so far and the whole month before it, if anything was recorded by then. */
 export interface PaceChart {
   /** Days of the shown month: the x axis runs from day 1 to this one. */
   days: number
@@ -600,7 +601,7 @@ function paceChart(
     values,
     texts: values.map(money),
   })
-  const recorded = transactions.some((tx) => inPeriod(tx, before))
+  const recorded = recordedBy(transactions, before)
   return {
     days,
     current: series(period, current),

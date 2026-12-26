@@ -175,6 +175,16 @@ describe('spendChart', () => {
     )
   })
 
+  it('compares with a month without spending once something was recorded before it', () => {
+    const { position } = setup()
+    const august = tx('2026-08-10', 'Ocio', 50)
+    expect(spendChart([...OCTOBER, august], position)).toMatchObject({
+      previous: { name: 'septiembre', total: 0 },
+      delta: 459.8,
+    })
+    expect(spendChart(OCTOBER, position)).toMatchObject({ previous: null, delta: null })
+  })
+
   it('counts what is dated after today in the total, not in the line nor the comparison', () => {
     const { position } = setup()
     const without = spendChart([...OCTOBER, ...SEPTEMBER], position)

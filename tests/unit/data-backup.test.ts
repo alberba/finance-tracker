@@ -1,12 +1,24 @@
 import { Effect } from 'effect'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 
-import { fetchBackup, restoreBackup } from '../../src/lib/client/data-backup'
+import { backupFileProblem, fetchBackup, restoreBackup } from '../../src/lib/client/data-backup'
 import { ClientHttp } from '../../src/lib/client/http'
 
 function runRestore(content: string, request: typeof fetch) {
   return Effect.runPromise(Effect.provideService(restoreBackup(content), ClientHttp, { request }))
 }
+
+describe('backupFileProblem', () => {
+  it.each([
+    ['un extracto', 'Fecha;Importe\n01/12/2026;2.000,00', 'no es una copia de esta app'],
+    ['una copia cortada', '{"format":"finance-tracker/export","data":{"acc', 'está dañado'],
+    ['una copia', '{"format":"finance-tracker/export"}', null],
+  ])('distingue %s', (_name, content, problem) => {
+    const found = backupFileProblem(new TextEncoder().encode(content).buffer, false)
+    if (problem) expect(found).toContain(problem)
+    else expect(found).toBeNull()
+  })
+})
 
 describe('restoreBackup — identificador de formato', () => {
   it('rechaza un fichero con el identificador antiguo sin enviarlo al servidor', async () => {

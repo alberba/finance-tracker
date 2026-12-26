@@ -72,6 +72,8 @@ if (hold) {
   hold.value = () => {
     if (saving.value) return true
     if (!typed()) return false
+    // Narrowing the window may have folded it.
+    formOpen.value = true
     const add = isAccounts ? 'Añádela o bórrala' : 'Añádelo o bórralo'
     fieldError.refuse('name', `${add} antes de seguir.`)
     return true

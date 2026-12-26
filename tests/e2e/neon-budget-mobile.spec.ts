@@ -296,7 +296,7 @@ test('el año sin nada apuntado ofrece prepararlo en vez de una lista a cero', a
   await expect(hint).toHaveCount(0)
 })
 
-test('sin nada apuntado en el mes anterior no se ofrece revisarlo ni se compara con él', async ({
+test('sin nada apuntado hasta el mes anterior no se ofrece revisarlo ni se compara con él', async ({
   page,
   tracker,
 }) => {

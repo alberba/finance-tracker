@@ -438,11 +438,12 @@ export function monthAria(type: BudgetType, month: Month): string {
   return `Lista de ${TYPE_LABEL[type].toLowerCase()} de ${monthName(month)}`
 }
 
-/** Whether some month of the year has something planned or recorded. */
+/** Whether some month of the year has something planned. */
 export function hasPlan(view: BudgetTypeViewModel): boolean {
   return view.rows.some((row) => row.cells.some((cell) => cell.planned))
 }
 
+/** Whether some month of the year has something planned or recorded. */
 export function hasFigures(view: BudgetTypeViewModel): boolean {
   return view.rows.some((row) => row.cells.some((cell) => cell.planned || cell.actual))
 }

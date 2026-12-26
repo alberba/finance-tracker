@@ -42,6 +42,18 @@ export function inPeriod(
   return Number(tx.month) === month && accountingYear(tx) === year
 }
 
+/** Whether anything was recorded in that month or before it. */
+export function recordedBy(
+  transactions: readonly Dated[],
+  { year, month }: { readonly year: number; readonly month: Month },
+): boolean {
+  return transactions.some((tx) => {
+    const txYear = accountingYear(tx)
+    if (txYear === null) return false
+    return txYear < year || (txYear === year && Number(tx.month) <= month)
+  })
+}
+
 /** What came in, went out and was invested in one month of a year. */
 export function monthTotals(transactions: Transaction[], year: number, month: Month): MonthTotals {
   const totals = { income: 0, expense: 0, saving: 0, investment: 0 }

@@ -4,7 +4,7 @@ import { computed, ref } from 'vue'
 import { useMoneyFormatter } from '../../../composables/useMoneyFormatter'
 import { useToday } from '../../../composables/useToday'
 import { previousPlan } from '../../../domain/budget/view-model'
-import { inPeriod } from '../../../domain/transactions/registry'
+import { recordedBy } from '../../../domain/transactions/registry'
 import { formatMonthName } from '../../../lib/format'
 import type { BudgetType } from '../../../scripts/types'
 import { useBudgetStore } from '../../../stores/budget'
@@ -62,13 +62,11 @@ export function useMonthCover() {
 
   const inMonth = computed(() => monthPhrase(position.value, today.value))
 
-  /** The month just closed, when something was recorded in it. */
+  /** The month just closed, once something was recorded by then: a month with no spending is reviewed too. */
   const review = computed(() => {
     const closed = reviewPosition(viewModel.value)
     const period = closed && { year: closed.year, month: closed.closed }
-    return period && financialStateStore.state.transactions.some((tx) => inPeriod(tx, period))
-      ? closed
-      : null
+    return period && recordedBy(financialStateStore.state.transactions, period) ? closed : null
   })
 
   // In a past or future year there is nothing to do.

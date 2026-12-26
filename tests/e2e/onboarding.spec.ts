@@ -264,7 +264,7 @@ test.describe('Puesta en marcha (sync)', () => {
     }
   })
 
-  test('una segunda cuenta escrita sin añadir no se descarta al seguir ni al ir atrás', async ({
+  test('una cuenta o inversión escrita sin añadir no se descarta al seguir ni al ir atrás', async ({
     page,
     context,
   }) => {
@@ -292,6 +292,14 @@ test.describe('Puesta en marcha (sync)', () => {
     await expect(setup(page).getByRole('list', { name: 'Cuentas creadas' })).toContainText('Ahorro')
     await next(page)
     await expect(title(page)).toHaveText('Ingresos y gastos fijos')
+
+    await next(page, 'Saltar')
+    await setup(page).getByRole('button', { name: 'Sí, lo llevo a mano' }).click()
+    await name.fill('Fondo indexado')
+    await setup(page).getByRole('button', { name: 'Atrás' }).last().click()
+    await expect(title(page)).toHaveText('Ingresos y gastos fijos')
+    await next(page, 'Saltar')
+    await expect(name).toHaveValue('Fondo indexado')
   })
 
   test('el símbolo dado en la puesta en marcha ya está en la apertura que falta', async ({
