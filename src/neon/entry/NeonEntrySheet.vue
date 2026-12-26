@@ -801,7 +801,7 @@ const labelClass = ENTRY_LABEL_CLASS
                its last digit with a tighter tracking. -->
           <label
             ref="figureLine"
-            class="font-display pbs-sibling gap-x-bond flex h-[calc(44px*1.1+0.75rem)] w-full [scrollbar-width:none] items-center [justify-content:safe_center] overflow-x-auto leading-[1.1] font-semibold tracking-[-0.025em] tabular-nums *:shrink-0"
+            class="font-display pbs-sibling gap-x-bond flex h-[calc(44px*1.1+12px)] w-full [scrollbar-width:none] items-center [justify-content:safe_center] overflow-x-auto leading-[1.1] font-semibold tracking-[-0.025em] tabular-nums *:shrink-0"
             :class="
               figureClipped && '[mask-image:linear-gradient(to_right,transparent,black_3rem)]'
             "
@@ -1320,8 +1320,15 @@ const labelClass = ENTRY_LABEL_CLASS
   transform-origin: 0 0;
 }
 
-/* Full screen on a phone. Its top and height follow the visual viewport (see placeDialog). */
+/* Full screen on a phone. Its top and height follow the visual viewport (see placeDialog).
+   Its spacing is in px, like its text: enlarged text does not push the fields under the keypad. */
 .entry-full {
+  --spacing: 4px;
+  --spacing-bond: 4px;
+  --spacing-item: 8px;
+  --spacing-sibling: 12px;
+  --spacing-group: 16px;
+  --spacing-card: 24px;
   position: fixed;
   inset: auto;
   inset-inline: 0;
