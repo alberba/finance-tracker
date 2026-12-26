@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 
 import { useMoneyFormatter } from '../../../composables/useMoneyFormatter'
 import type { Entity } from '../../../scripts/types'
@@ -16,12 +16,13 @@ import { DATA_ROW, HEAD_ROW, PLAIN_ROW, TOTAL_FIGURE } from './table-styles'
 import type { LiabilitiesTable } from './view-model'
 
 // Pasivos: loans and debts with the amount they start from, edited in place.
-defineProps<{ table: LiabilitiesTable }>()
+const props = defineProps<{ table: LiabilitiesTable }>()
 const emit = defineEmits<{ ask: [deletion: PendingDeletion] }>()
 
 const settingsStore = useSettingsStore()
 const { formatMoney } = useMoneyFormatter()
 const actions = useEntityActions('liability')
+const commonDate = computed(() => actions.commonBalanceDate(props.table.rows))
 const COLUMNS = 'grid-cols-[minmax(0,2fr)_190px_44px]'
 
 function rename(row: Entity, name: string): Promise<boolean> {
@@ -45,7 +46,9 @@ const adding = ref(false)
       <div role="table" aria-label="Pasivos y deudas" class="grid min-w-[560px]">
         <div role="row" :class="[HEAD_ROW, COLUMNS]">
           <span role="columnheader">Pasivo</span>
-          <span role="columnheader" class="text-end">Importe inicial</span>
+          <span role="columnheader" class="text-end text-balance"
+            >{{ actions.words.amount }} {{ commonDate }}</span
+          >
           <span />
         </div>
         <div
@@ -68,11 +71,17 @@ const adding = ref(false)
             <NeonSettingsField
               :model-value="formatMoney(row.openingBalance)"
               :draft-key="`balance-${row.id}`"
-              :label="`Importe inicial de ${row.name}`"
+              :label="`Importe de ${row.name} ${actions.balanceDate(row.id)}`"
               kind="figure"
               :check="actions.balanceProblem"
               :save="(text) => rebalance(row, text)"
             />
+            <span
+              v-if="actions.balanceDate(row.id) !== commonDate"
+              class="text-muted text-note px-sibling block text-end"
+            >
+              {{ actions.balanceDate(row.id) }}
+            </span>
           </span>
           <span role="cell" class="flex justify-end">
             <NeonDeleteButton :label="`Eliminar ${row.name}`" @click="askDelete(row)" />

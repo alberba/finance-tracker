@@ -46,6 +46,8 @@ export interface BackupRefs {
   id(entityType: ReadModelEntityType, oldId: unknown): string | undefined
   /** A nullable reference: `null` when the row carries none, `undefined` when it names a row that did not import. */
   optionalId(entityType: ReadModelEntityType, oldId: unknown): string | null | undefined
+  /** The year the backup was made in: its opening balances were read as of its January 1st. */
+  year: number
   /** Exported catalog id → catalog id in this deployment (#622), filled from the backup's `instruments`. */
   instruments: Map<string, string>
   /** Counts a nested child (an allocation, a balance) under its own key. */
@@ -82,6 +84,7 @@ export function isObject(value: unknown): value is BackupRow {
 const NUMBER_FIELDS = [
   'amount',
   'openingBalance',
+  'openingYear',
   'balance',
   'syncedAmount',
   'targetAmount',

@@ -41,7 +41,7 @@ test('edita una cuenta en su hoja, añade otra y la elimina', async ({ page }) =
       command.entityType === 'account' &&
       command.patch.openingBalance === 1234.5,
   )
-  await edit.getByLabel('Saldo inicial').fill('1.234,5')
+  await edit.getByLabel(/^Saldo a 1 de enero de /).fill('1.234,5')
   await edit.getByRole('button', { name: 'Guardar' }).click()
   await expect(edit).toBeHidden()
   await updated
@@ -51,7 +51,7 @@ test('edita una cuenta en su hoja, añade otra y la elimina', async ({ page }) =
   await section(page).getByRole('button', { name: 'Nueva cuenta' }).click()
   const fresh = page.getByRole('dialog', { name: 'Nueva cuenta' })
   await fresh.getByLabel('Nombre').fill('Cuenta Vacaciones')
-  await fresh.getByLabel('Saldo inicial').fill('500')
+  await fresh.getByLabel(/^Saldo a 1 de enero de /).fill('500')
   const created = expectSyncCommand(
     page,
     (command) =>
@@ -238,7 +238,9 @@ test('un saldo a medio escribir no conserva el símbolo de la moneda anterior', 
   const edit = section(page)
     .getByRole('button', { name: /^Editar / })
     .first()
-  const balance = page.getByRole('dialog', { name: 'Editar cuenta' }).getByLabel('Saldo inicial')
+  const balance = page
+    .getByRole('dialog', { name: 'Editar cuenta' })
+    .getByLabel(/^Saldo a 1 de enero de /)
   await edit.click()
   await balance.fill('1.250,00 €')
   // The first «Atrás» waits for the sheet; the second leaves Configuración.

@@ -1,6 +1,7 @@
 import type { MonthOrStart } from '../../lib/month'
 import { round2, round8 } from '../../lib/number'
 import type { CloseParts } from '../../lib/wealth-snapshots'
+import { UNDATED_OPENING_YEAR } from '../../lib/year-in-spain'
 import type { Account, AccountKind, State, Transaction } from '../../scripts/types'
 import { movementType } from '../transactions/movement-types'
 import { accountingYear } from '../transactions/registry'
@@ -142,8 +143,21 @@ function costedOpenings(
 }
 
 /**
- * The opening balance is the account's value when its first year begins: the
- * first one with a close of the account or, without closes, the state's. What
+ * The year an account begins: the one its opening balance is from or, when it is earlier,
+ * the first one with a close of the account. One cached or queued before that year was kept
+ * is from 2026, or from an earlier working year.
+ */
+function firstYearOf(
+  { openingYear }: Account,
+  closes: readonly { year: number }[],
+  workingYear: number,
+): number {
+  const opened = openingYear ?? Math.min(workingYear, UNDATED_OPENING_YEAR)
+  return Math.min(opened, closes[0]?.year ?? opened)
+}
+
+/**
+ * The opening balance is the account's value when its first year begins. What
  * moved in earlier years is already in it, unless it is 0.
  */
 function accountLedger(
@@ -160,7 +174,7 @@ function accountLedger(
         : []
     })
     .toSorted((a, b) => a.at - b.at)
-  const firstYear = closes[0]?.year ?? state.year
+  const firstYear = firstYearOf(account, closes, state.year)
   const monthOf = (tx: Transaction) => monthEnd(accountingYear(tx) ?? state.year, tx.month)
   const moves = entries.map(({ tx, amount }) => {
     const year = accountingYear(tx) ?? state.year

@@ -57,9 +57,12 @@ El saldo de toda cuenta, sea de efectivo, de inversión o un pasivo, sale de una
 corta entre años (`src/domain/investment/account-ledger.ts`), para hoy y para los meses pasados. De ella
 salen también el valor contable y el capital invertido de la inversión:
 
-- El saldo inicial es único. Corresponde al comienzo del primer año con un cierre de esa cuenta o, si
-  no hay ninguno, del año activo. Los movimientos de años anteriores ya están dentro; los demás suman
-  todos. Un saldo inicial de 0 no incluye nada: suman todos.
+- El saldo inicial es único y la cuenta guarda de qué año es (`openingYear`): vale lo que tenía el 1 de enero
+  de ese año. La cuenta empieza en el menor de ese año y el de su primer cierre. Los movimientos de años
+  anteriores a su comienzo ya están dentro; los demás suman todos. Un saldo inicial de 0 no incluye nada:
+  suman todos.
+- Una cuenta nueva toma el año en que se crea. Las que había al empezar a guardarlo, y las que llegan sin él de un
+  dispositivo con la versión anterior, son de 2026. Cambiar el saldo no cambia su año. Una copia anterior a guardarlo toma el año en que se hizo.
 - Con un saldo inicial de 0, lo que costó una apertura es dinero puesto y hace de saldo inicial: diez títulos
   a 100 € cuentan igual que con un saldo de 1.000 €, también sin precio y en la TWR. Si antes de su fecha se cerró
   un mes sin esos títulos, cuenta desde su mes, como una compra, y ese cierre no cambia. El cierre los tenía si
@@ -77,7 +80,8 @@ salen también el valor contable y el capital invertido de la inversión:
   ninguna, todo el saldo es dinero sin instrumento.
 
 Al principio solo la inversión era continua y el efectivo y los pasivos leían cada año por separado. El
-1 de enero el banco volvía a su saldo inicial y lo invertido el año anterior se contaba dos veces.
+1 de enero el banco volvía a su saldo inicial y lo invertido el año anterior se contaba dos veces. Después, una
+cuenta sin ningún cierre leía su saldo como el del año en curso, y ese salto seguía ahí para ella.
 
 ## El cierre del mes
 
@@ -144,11 +148,7 @@ llevan una marca propia, «a mano», que calla los motivos y nada más.
   de contar a mercado. Se evita dejando en el saldo solo el valor de las posiciones y apuntando el
   efectivo como un movimiento sin instrumento.
 - Guardar el primer cierre de un año anterior adelanta el comienzo de la cuenta: los movimientos de ese
-  año, que estaban dentro del saldo inicial, pasan a sumar. Sin ningún cierre, el comienzo avanza con
-  cada año nuevo y lo aportado el año anterior pasa a estar dentro del saldo.
-- La regla se aplica cuenta a cuenta. Si el banco tiene saldo inicial y ningún cierre, y la cuenta de
-  inversión empezó en 0, al cambiar de año el banco vuelve a su saldo inicial y la inversión conserva lo
-  comprado: esa compra se cuenta dos veces. Se evita con un cierre que incluya el banco.
+  año, que estaban dentro del saldo inicial, pasan a sumar.
 - Los meses anteriores al comienzo de una cuenta enseñan su saldo inicial, sin sus movimientos.
 - El coste de una apertura en otra divisa usa el cambio con el que se apuntó
   ([ADR 0014](0014-el-importe-va-en-la-moneda-base-y-la-operacion-guarda-su-cambio.md)). Una anterior a

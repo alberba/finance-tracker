@@ -79,6 +79,46 @@ test.describe('Patrimonio', () => {
   )
 })
 
+test.describe('El 2 de enero de 2027, sin ningún cierre', () => {
+  test.use({ fixedTime: '2027-01-02T12:00:00Z' })
+
+  test('el patrimonio conserva lo de 2026 y Configuración dice de cuándo es el saldo', async ({
+    page,
+    tracker,
+  }) => {
+    await editScenarioState(page, (state) => {
+      const [bank] = state.accounts
+      state.accounts = [{ ...bank, openingBalance: 1000, openingYear: 2026 }]
+      state.transactions = [
+        {
+          id: 'e2e-nomina',
+          date: '2026-12-05',
+          month: 12,
+          type: 'income',
+          accountId: bank.id,
+          categoryId: null,
+          description: 'Nómina',
+          amount: 300,
+        },
+      ]
+      state.wealthSnapshots = []
+      state.twrLiquidityAccountIds = []
+    })
+    await tracker.openWealth()
+    await expect(net(page)).toHaveText('1.300,00 €')
+
+    await tracker.openSettings()
+    const balance = page
+      .locator('#settings')
+      .getByLabel('Saldo de Revolut a 1 de enero de 2026', { exact: true })
+    await balance.fill('1500')
+    await balance.press('Enter')
+    await expect(balance).toHaveValue(/^1\.500,00/)
+    await tracker.openWealth()
+    await expect(net(page)).toHaveText('1.800,00 €')
+  })
+})
+
 /**
  * December makes the gap visible: the cover talks about the month in progress,
  * so «Cerrar diciembre» opens the form on December. The arrows of the close

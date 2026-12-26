@@ -1,3 +1,7 @@
+import { computed } from 'vue'
+
+import { useToday } from '../../../composables/useToday'
+import { accountLedgers } from '../../../domain/investment/account-ledger'
 import { observeReportOutcome } from '../../../lib/client/report-observations'
 import {
   inferInstrumentType,
@@ -31,25 +35,28 @@ interface EntityRef {
 /** The words of each kind, for titles, labels and messages. */
 export const ENTITY_WORDS: Record<
   EntityKind,
-  { one: string; fresh: string; edit: string; balance: string }
+  { one: string; fresh: string; edit: string; balance: string; amount: string }
 > = {
   cash: {
     one: 'cuenta',
     fresh: 'Nueva cuenta',
     edit: 'Editar cuenta',
     balance: 'Saldo inicial',
+    amount: 'Saldo',
   },
   investment: {
     one: 'activo',
     fresh: 'Nuevo activo',
     edit: 'Editar activo',
     balance: 'Valor inicial',
+    amount: 'Valor',
   },
   liability: {
     one: 'pasivo',
     fresh: 'Nuevo pasivo',
     edit: 'Editar pasivo',
     balance: 'Importe inicial',
+    amount: 'Importe',
   },
 }
 
@@ -58,6 +65,22 @@ export function useEntityActions(kind: EntityKind) {
   const financialStateStore = useFinancialStateStore()
   const marketStore = useMarketStore()
   const words = ENTITY_WORDS[kind]
+  const today = useToday()
+  // The year an account begins has nothing to do with its movements.
+  const ledgers = computed(() => accountLedgers({ ...financialStateStore.state, transactions: [] }))
+
+  /** «a 1 de enero de 2026»: when the starting balance of an account, or of a new one, is from. */
+  function balanceDate(id?: string): string {
+    const year = (id && ledgers.value.get(id)?.firstYear) || today.value.getFullYear()
+    return `a 1 de enero de ${year}`
+  }
+
+  /** The date most rows share, for the head of their column: only the others say theirs. */
+  function commonBalanceDate(rows: ReadonlyArray<{ id: string }>): string {
+    const counts = new Map<string, number>()
+    for (const { id } of rows) counts.set(balanceDate(id), (counts.get(balanceDate(id)) ?? 0) + 1)
+    return [...counts].toSorted((a, b) => b[1] - a[1])[0]?.[0] ?? balanceDate()
+  }
 
   /** Notes that a value was refused, for the reports, and passes on why. */
   function refused(problem: string | null): string | null {
@@ -169,5 +192,16 @@ export function useEntityActions(kind: EntityKind) {
     }
   }
 
-  return { words, nameProblem, balanceProblem, save, add, setTicker, linking, deletion }
+  return {
+    words,
+    balanceDate,
+    commonBalanceDate,
+    nameProblem,
+    balanceProblem,
+    save,
+    add,
+    setTicker,
+    linking,
+    deletion,
+  }
 }
