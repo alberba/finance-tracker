@@ -93,6 +93,12 @@ export interface MonthlyReportViewModel {
   hasMovements: boolean
 }
 
+/** Filters the registry adds on top of `RegistryFilters`: the test it lists by, and how to name them. */
+export interface MonthlyReportExtraFilters {
+  matches: (tx: Transaction) => boolean
+  described: string[]
+}
+
 function datePart(tx: Transaction): string {
   return String(tx.date).slice(0, 10)
 }
@@ -102,6 +108,7 @@ export function selectReportTransactions(input: {
   transactions: Transaction[]
   period: MonthlyReportPeriod
   filters: RegistryFilters
+  extra?: MonthlyReportExtraFilters
   categories: MonthlyReportState['categories']
 }): Transaction[] {
   const matches = registryMatcher(input.filters, (tx) =>
@@ -109,7 +116,12 @@ export function selectReportTransactions(input: {
   )
   return input.transactions.filter((tx) => {
     const date = datePart(tx)
-    return date >= input.period.from && date <= input.period.to && matches(tx)
+    return (
+      date >= input.period.from &&
+      date <= input.period.to &&
+      matches(tx) &&
+      (input.extra?.matches(tx) ?? true)
+    )
   })
 }
 
@@ -168,24 +180,26 @@ function movementsNote(left: number): string {
 
 /**
  * Everything the report shows for a period: the movements whose date falls in it (the accounting
- * month does not count here) that pass the registry's search, type and account filters, plus the
- * current position, which no filter narrows. Pure: it never changes `state`.
+ * month does not count here) that pass the registry's filters, plus the current position, which no
+ * filter narrows. Pure: it never changes `state`.
  */
 export function buildMonthlyReportViewModel(input: {
   state: MonthlyReportState
   period: MonthlyReportPeriod
   filters: RegistryFilters
+  extra?: MonthlyReportExtraFilters
   today: string
   /** The investment at market, for the position (`buildInvestmentToday`). */
   investmentToday?: InvestmentToday
 }): MonthlyReportViewModel {
-  const { state, period, filters, today, investmentToday } = input
+  const { state, period, filters, extra, today, investmentToday } = input
   const accountName = (id: string): string =>
     state.accounts.find((account) => account.id === id)?.name ?? id
   const inPeriod = selectReportTransactions({
     transactions: state.transactions,
     period,
     filters,
+    extra,
     categories: state.categories,
   })
 
@@ -219,7 +233,7 @@ export function buildMonthlyReportViewModel(input: {
     periodLabel: `${formatShortDate(period.from)} – ${formatShortDate(period.to)}`,
     generatedLabel: formatLongDate(today),
     currency: state.currency || 'EUR',
-    appliedFilters: describeFilters(filters, accountName),
+    appliedFilters: [...describeFilters(filters, accountName), ...(extra?.described ?? [])],
     summary: {
       income,
       expense,
