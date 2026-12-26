@@ -22,6 +22,7 @@ import {
   defaultCursor,
   excessTone,
   hasFigures,
+  hasPlan,
   monthAria,
   moveCursor,
   navigation,
@@ -247,6 +248,10 @@ const circle =
             :class="list.total.remainingTone ? TONE_TEXT[list.total.remainingTone] : 'text-text'"
             >{{ list.total.remaining }}</b
           >
+        </p>
+
+        <p v-if="!hasPlan(current)" class="text-muted text-note text-center">
+          Toca una categoría para poner su límite.
         </p>
 
         <ul>

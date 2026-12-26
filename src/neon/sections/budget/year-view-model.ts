@@ -439,6 +439,10 @@ export function monthAria(type: BudgetType, month: Month): string {
 }
 
 /** Whether some month of the year has something planned or recorded. */
+export function hasPlan(view: BudgetTypeViewModel): boolean {
+  return view.rows.some((row) => row.cells.some((cell) => cell.planned))
+}
+
 export function hasFigures(view: BudgetTypeViewModel): boolean {
   return view.rows.some((row) => row.cells.some((cell) => cell.planned || cell.actual))
 }

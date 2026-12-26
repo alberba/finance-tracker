@@ -32,8 +32,8 @@ const props = defineProps<{
 }>()
 
 const open = defineModel<boolean>('open', { required: true })
-/** `closed`: the exit finished and the focus is back where it belongs. */
-const emit = defineEmits<{ closed: [] }>()
+/** `opened`: it is on screen, scrolled to its start. `closed`: the exit finished and the focus is back where it belongs. */
+const emit = defineEmits<{ opened: []; closed: [] }>()
 
 const EXIT_MS = 200
 const PANEL_EXIT_MS = 240
@@ -157,6 +157,7 @@ async function sync(shouldOpen: boolean): Promise<void> {
     dragOffsetPx = 0
     scrollArea.value?.scroller?.scrollTo({ top: 0, behavior: 'instant' })
     animateContentIn(element)
+    emit('opened')
   } else if (element.open) {
     await animateOut(element, dragOffsetPx)
     if (run !== syncRun || open.value) return
