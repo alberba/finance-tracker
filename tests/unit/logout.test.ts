@@ -14,6 +14,7 @@ vi.mock('../../src/lib/client/authentication', () => ({
 
 import { requireAuthenticationResult } from '../../src/lib/client/authentication'
 import { logOut, logoutErrorMessage } from '../../src/scripts/app/logout'
+import { isDemoMode } from '../../src/scripts/demo-mode'
 import { DEMO_USER_ID } from '../../src/lib/client/demo-source'
 import { pinia } from '../../src/stores/pinia'
 import { useFinancialStateStore } from '../../src/stores/financial-state'
@@ -112,6 +113,7 @@ describe('cierre de sesión desde el demo', () => {
 
 describe('cierre de sesión con los datos del dispositivo', () => {
   beforeEach(() => {
+    vi.mocked(isDemoMode).mockReturnValue(false)
     vi.stubGlobal('window', { location: { href: '' } })
     vi.stubGlobal('localStorage', memoryStorage())
     // The store is the page's own, shared with the demo case above.

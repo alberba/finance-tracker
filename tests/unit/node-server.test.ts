@@ -1,5 +1,14 @@
+import { spawn, type ChildProcess } from 'node:child_process'
+import { once } from 'node:events'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { createServer, request, type RequestListener, type Server } from 'node:http'
+import {
+  Agent,
+  createServer,
+  request,
+  type IncomingMessage,
+  type RequestListener,
+  type Server,
+} from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -177,6 +186,75 @@ describe('servidor Node de producción', () => {
       server?.close()
       const local = await startServer(renderPage, 'http://localhost:4321')
       expect((await get(local, '/')).headers['strict-transport-security']).toBeUndefined()
+    })
+  })
+
+  describe('parada', () => {
+    let app: ChildProcess | undefined
+    const agent = new Agent({ keepAlive: true })
+
+    afterEach(() => {
+      agent.destroy()
+      app?.kill('SIGKILL')
+      app = undefined
+    })
+
+    /** `server/node.mjs` over a build whose app answers «uno» and, once the body is in, «dos». */
+    async function startApp() {
+      clientDir = mkdtempSync(join(tmpdir(), 'node-server-'))
+      mkdirSync(join(clientDir, 'client'))
+      mkdirSync(join(clientDir, 'server'))
+      writeFileSync(
+        join(clientDir, 'server/entry.mjs'),
+        `import { createServer } from 'node:http'
+        export function startServer() {
+          const server = createServer((req, res) => {
+            res.write('uno ')
+            req.on('end', () => res.end('dos')).resume()
+          })
+          server.listen(0, '127.0.0.1', () => process.send(server.address().port))
+          return { server: { server }, done: new Promise(() => {}) }
+        }`,
+      )
+      app = spawn(process.execPath, ['server/node.mjs', clientDir], {
+        stdio: ['ignore', 'inherit', 'inherit', 'ipc'],
+      })
+      const [port] = (await once(app, 'message')) as [number]
+      return { app, port, exit: once(app, 'exit') }
+    }
+
+    async function open(port: number) {
+      const outgoing = request({ port, host: '127.0.0.1', method: 'POST', agent })
+      outgoing.write('x')
+      const [response] = (await once(outgoing, 'response')) as [IncomingMessage]
+      return { outgoing, response }
+    }
+
+    it('termina la respuesta empezada, aunque la señal se repita, y sale con 0', async () => {
+      const { app, port, exit } = await startApp()
+      const { outgoing, response } = await open(port)
+
+      app.kill('SIGTERM')
+      await expect
+        .poll(() => get(port, '/').catch((error: NodeJS.ErrnoException) => error.code))
+        .toBe('ECONNREFUSED')
+      app.kill('SIGTERM')
+      outgoing.end()
+
+      expect((await response.toArray()).join('')).toBe('uno dos')
+      expect(await exit).toEqual([0, null])
+    })
+
+    it('no espera a una conexión abierta sin peticiones', async () => {
+      const { app, port, exit } = await startApp()
+      const { outgoing, response } = await open(port)
+      outgoing.end()
+      await response.toArray()
+
+      app.kill('SIGTERM')
+
+      const late = new Promise((resolve) => setTimeout(resolve, 3000, 'sigue en marcha').unref())
+      expect(await Promise.race([exit, late])).toEqual([0, null])
     })
   })
 })

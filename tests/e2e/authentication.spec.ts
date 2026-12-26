@@ -228,6 +228,37 @@ test('creating an account after looking at the demo opens the account, not the d
   await opened.expectDemo()
 })
 
+test('the demo opened while signed in does not touch the connections of the account', async ({
+  page,
+}) => {
+  const email = `demo-connections-${crypto.randomUUID()}@example.test`
+  seedAdministrator(email)
+  const access = new AuthenticationPage(page)
+  await access.goto()
+  await access.signIn(email)
+
+  const asked: string[] = []
+  page.on('request', (request) => {
+    const { origin, pathname } = new URL(request.url())
+    if (origin === new URL(page.url()).origin && pathname.startsWith('/api/'))
+      asked.push(`${request.method()} ${pathname}`)
+  })
+  await page.goto('/demo')
+  await access.expectDemo()
+  asked.length = 0
+  await access.openConnections()
+  await expect(page.getByText('En la demo no se pueden cambiar las conexiones.')).toBeVisible()
+  for (const name of ['Stock Events', 'Bitvavo'])
+    await expect(access.connection(name)).toBeDisabled()
+  expect(asked).toEqual([])
+
+  await page.getByRole('button', { name: /^Salir/ }).click()
+  await expect(access.connection('Stock Events')).toBeEnabled()
+  await expect(page.getByText('En la demo no se pueden cambiar las conexiones.')).toBeHidden()
+  await new FinanceTrackerPage(page).logout()
+  await expect(page).toHaveURL(/\/login$/)
+})
+
 test('signing in by code or password after looking at the demo opens the account', async ({
   page,
 }) => {

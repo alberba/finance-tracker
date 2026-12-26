@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, nextTick, shallowRef, type Component } from 'vue'
 
+import { isDemoMode } from '../../../scripts/demo-mode'
 import { useFinancialStateStore } from '../../../stores/financial-state'
 import { PROVIDERS } from '../../providers'
 import { attentionText } from '../../providers/attention'
@@ -10,6 +11,7 @@ import NeonSettingsBlock from './NeonSettingsBlock.vue'
 // from the explicit provider registry. This block never knows a provider by
 // name; adding one is adding its registry entry.
 const financialStateStore = useFinancialStateStore()
+const demo = isDemoMode()
 /** What each connection needs, by provider; nothing for one in order. */
 const attention = computed(
   () =>
@@ -54,6 +56,7 @@ function onClosed(): void {
 
 <template>
   <NeonSettingsBlock id="conexiones" title="Conexiones">
+    <p v-if="demo" class="text-muted text-note">En la demo no se pueden cambiar las conexiones.</p>
     <ul
       class="gap-group grid grid-cols-[repeat(auto-fit,minmax(300px,1fr))]"
       aria-label="Servicios conectados"
@@ -82,7 +85,8 @@ function onClosed(): void {
           </p>
           <button
             type="button"
-            class="text-text outline-accent -mx-group gap-item px-group inline-flex min-h-11 items-center self-start text-[15px] font-extrabold underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2"
+            class="text-text outline-accent -mx-group gap-item px-group inline-flex min-h-11 items-center self-start text-[15px] font-extrabold underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+            :disabled="demo"
             :aria-label="provider.info.name"
             aria-haspopup="dialog"
             :data-provider-open="provider.info.id"

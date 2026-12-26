@@ -20,6 +20,7 @@ import {
   type StockEventsWatchlist,
   type SymbolCheckResult,
 } from '../services/stockevents-api'
+import { isDemoMode } from '../scripts/demo-mode'
 import type { Transaction } from '../scripts/types'
 import { baseCurrencyOf } from '../domain/investment/exchange-rates'
 import { isTrade } from '../domain/transactions/movement-types'
@@ -121,7 +122,7 @@ export const useStockEventsStore = defineStore('stockEvents', () => {
   })
 
   async function initializeCredential(): Promise<void> {
-    if (credentialStatusLoaded) return
+    if (credentialStatusLoaded || isDemoMode()) return
     if (credentialInitialization) return credentialInitialization
 
     credentialInitialization = (async () => {
@@ -267,6 +268,7 @@ export const useStockEventsStore = defineStore('stockEvents', () => {
     tx: Transaction,
     options: StockEventsSyncOptions = {},
   ): Promise<StockEventsSyncResult> {
+    if (isDemoMode()) return 'skipped'
     const symbol = (tx.symbol || '').trim().toUpperCase()
     const symbolLabel = symbol || 'ese símbolo'
     const mapping = findSyncedMapping(settings.value, tx.symbol)

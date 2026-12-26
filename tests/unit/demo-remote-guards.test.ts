@@ -6,6 +6,8 @@ vi.mock('../../src/scripts/demo-mode', () => ({
 
 import { submitIssueReport } from '../../src/services/issue-report-api'
 import { fetchMarketQuotes } from '../../src/services/market-api'
+import { requestBitvavo } from '../../src/lib/client/bitvavo-api'
+import { saveStockEventsCredential } from '../../src/services/stockevents-api'
 import { runClientHttp } from '../../src/lib/client/runtime'
 
 describe('demo remote guards', () => {
@@ -19,6 +21,13 @@ describe('demo remote guards', () => {
     await expect(
       runClientHttp(fetchMarketQuotes([{ id: 'fund' } as never], fallbackQuotes as never)),
     ).resolves.toBe(fallbackQuotes)
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
+  it('never sends a change of the connections', async () => {
+    await expect(runClientHttp(saveStockEventsCredential('key'))).rejects.toThrow()
+    await expect(runClientHttp(requestBitvavo({ action: 'sync' }))).rejects.toThrow()
+    await expect(runClientHttp(requestBitvavo(undefined, 'DELETE'))).rejects.toThrow()
     expect(fetch).not.toHaveBeenCalled()
   })
 

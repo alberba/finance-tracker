@@ -75,13 +75,14 @@ const rules = computed(() =>
 const counts = computed(() => partCounts({ ...state.value, recurringRules: recurringStore.rules }))
 const alerts = computed(() => alertsLabel(assetRows.value.alerts))
 
+const demo = isDemoMode()
 // «Acceso y seguridad» only exists where Better Auth is the sign-in.
 const { available: securityAvailable } = useSecuritySettings()
 const parts = computed(() => [
   ...SETTINGS_PARTS.filter((part) => part.id !== 'seguridad' || securityAvailable.value).map(
     (part) => ({ ...part, count: counts.value[part.id] }),
   ),
-  ...(isDemoMode() ? [] : [{ ...ACCOUNT_PART, count: null }]),
+  ...(demo ? [] : [{ ...ACCOUNT_PART, count: null }]),
 ])
 const { part: current, named: mobileView, open, close } = useSettingsPart(parts)
 provide(OPEN_BLOCK, current)
@@ -233,7 +234,7 @@ function confirmDeletion(): void {
         <NeonCategoriesBlock @ask="ask" />
         <NeonRulesBlock :table="rules" @ask="ask" />
         <NeonPreferencesBlock />
-        <NeonSecurityBlock />
+        <NeonSecurityBlock v-if="!demo" />
         <NeonConnectionsBlock />
         <NeonAccountBlock />
       </div>

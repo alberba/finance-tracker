@@ -134,12 +134,18 @@ test.describe('Cerrar un mes anterior', () => {
 
     await section(page).getByRole('button', { name: 'Cerrar diciembre' }).click()
     await expect(section(page).getByRole('heading', { name: 'Cerrar diciembre' })).toBeVisible()
+    await expect(
+      section(page).getByRole('button', { name: 'Cerrar diciembre' }),
+    ).toHaveAccessibleDescription(
+      'El cierre no incluirá lo que apuntes después en diciembre; podrás corregirlo.',
+    )
     const next = section(page).getByRole('button', { name: 'Mes siguiente' })
     await expect(next).toHaveAttribute('aria-disabled', 'true')
 
     await section(page).getByRole('button', { name: 'Mes anterior' }).click()
     await expect(section(page).getByRole('heading', { name: 'Cerrar noviembre' })).toBeVisible()
     await expect(next).not.toHaveAttribute('aria-disabled', 'true')
+    await expect(section(page).getByText('El cierre no incluirá')).toHaveCount(0)
 
     await section(page).getByRole('textbox', { name: 'Saldo de Revolut en noviembre' }).fill('1')
     await section(page).getByRole('button', { name: 'Descartar' }).click()
