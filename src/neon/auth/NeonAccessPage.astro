@@ -1,4 +1,5 @@
 ---
+import NeonStartupGuard from '../app/NeonStartupGuard.astro'
 import NeonFontPreloads from '../layout/NeonFontPreloads.astro'
 import NeonInitialTheme from '../layout/NeonInitialTheme.astro'
 import NeonAccessForm from './NeonAccessForm.vue'
@@ -49,12 +50,14 @@ const props = Astro.props
           .
         </span>
       </p>
-      <section
-        class="@[480px]:border-line @[480px]:bg-panel @[480px]:rounded-card @[480px]:border @[480px]:p-region motion-safe:animate-rise px-bond [animation-delay:70ms]"
-        aria-labelledby="access-heading"
-      >
-        <NeonAccessForm client:load {...props} />
-      </section>
+      <NeonStartupGuard>
+        <section
+          class="@[480px]:border-line @[480px]:bg-panel @[480px]:rounded-card @[480px]:border @[480px]:p-region motion-safe:animate-rise px-bond [animation-delay:70ms]"
+          aria-labelledby="access-heading"
+        >
+          <NeonAccessForm client:load {...props} />
+        </section>
+      </NeonStartupGuard>
       <footer class="motion-safe:animate-rise text-center [animation-delay:140ms]">
         <a
           href="/?demo=true"

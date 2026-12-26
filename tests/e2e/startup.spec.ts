@@ -3,6 +3,9 @@ import { FinanceTrackerPage } from './pages/FinanceTrackerPage'
 
 const DATA_NOT_LOADED = 'No se han podido cargar tus datos. No se ha borrado nada.'
 
+const APP_NOT_OPENED = 'No se ha podido abrir la aplicación.'
+const APP_SCRIPT = /\/_astro\/AppShell\.astro_astro_type_script_index_1_/
+
 const test = base.extend({
   page: async ({ page }, use) => {
     const errors: string[] = []
@@ -100,5 +103,51 @@ test.describe('sin service worker ni secciones precargadas', () => {
     await context.setOffline(false)
     await failure.getByRole('button', { name: 'Reintentar' }).click()
     await expect(tracker.budgetSection).toBeVisible()
+  })
+})
+
+test.describe('en la primera visita, cuando no se descarga el código de la app', () => {
+  test.use({ serviceWorkers: 'block' })
+
+  test('un corte del script principal se recupera solo', async ({ page, tracker }) => {
+    let cut = 0
+    await page.route(
+      APP_SCRIPT,
+      (route) => {
+        cut += 1
+        return route.abort('connectionreset')
+      },
+      { times: 1 },
+    )
+
+    await tracker.goto()
+    await expect(tracker.dashboardSection).toBeVisible()
+    expect(cut).toBe(1)
+  })
+
+  test('si sigue sin llegar, recarga una sola vez y «Reintentar» la abre', async ({
+    page,
+    tracker,
+  }) => {
+    let loads = 0
+    page.on('request', (request) => {
+      if (request.isNavigationRequest()) loads += 1
+    })
+    await page.route(APP_SCRIPT, (route) => route.abort('connectionreset'))
+
+    await page.goto('/')
+    const failure = tracker.loadError(APP_NOT_OPENED)
+    await expect(failure).toBeVisible()
+    expect(loads).toBe(2)
+
+    // Still down: it says so at once and leaves the next try to the person.
+    await failure.getByRole('button', { name: 'Reintentar' }).click()
+    await expect.poll(() => loads).toBe(3)
+    await expect(failure).toBeVisible()
+
+    await page.unroute(APP_SCRIPT)
+    await failure.getByRole('button', { name: 'Reintentar' }).click()
+    await expect(tracker.dashboardSection).toBeVisible()
+    expect(loads).toBe(4)
   })
 })

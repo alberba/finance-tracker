@@ -4,6 +4,7 @@ import NeonFontPreloads from '../layout/NeonFontPreloads.astro'
 import NeonInitialTheme from '../layout/NeonInitialTheme.astro'
 import NeonFrame from '../layout/NeonFrame.astro'
 import AppWorkspace from './AppWorkspace.vue'
+import NeonStartupGuard from './NeonStartupGuard.astro'
 import { HIDE_NATIVE_BAR } from '../ui/scroll-bar'
 import { pageTitle } from '../../config/app-sections'
 import { getSectionFromPath } from '../../scripts/app/dashboard-section-routing'
@@ -128,7 +129,9 @@ const activeSection = page === 'reports' ? null : getSectionFromPath(Astro.url.p
   </head>
   <body>
     <NeonFrame activeSection={activeSection}>
-      <AppWorkspace activeSection={activeSection ?? undefined} page={page} client:only="vue" />
+      <NeonStartupGuard needsApp>
+        <AppWorkspace activeSection={activeSection ?? undefined} page={page} client:only="vue" />
+      </NeonStartupGuard>
     </NeonFrame>
 
     <!-- A manual popover, so it renders in the top layer above an open side

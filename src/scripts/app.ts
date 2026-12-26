@@ -18,6 +18,9 @@ import { registerFinanceTools, type FinanceModelContext } from '../lib/client/we
 ;(() => {
   'use strict'
 
+  // Its files have downloaded (`src/neon/app/NeonStartupGuard.astro`).
+  document.documentElement.dataset.appRunning = 'true'
+
   const financialStateStore = useFinancialStateStore(pinia)
   const uiStore = useUiStore(pinia)
   const recurringStore = useRecurringStore(pinia)
