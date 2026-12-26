@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test'
 import { test, expect } from './fixtures'
+import { expectWholeFigure } from './pages/controls'
 import { expectSyncCommand } from './pages/sync'
 
 /**
@@ -48,6 +49,9 @@ test('reparte el ahorro entre los objetivos desde la hoja', async ({ page }) => 
   const before = Number((await share.inputValue()).replace(/\D/g, ''))
   await panel.getByRole('button', { name: 'Sumar 10 € a Colchón' }).click()
   await expect(share).toHaveValue(String(before + 10))
+
+  await share.fill('12.345,67')
+  await expectWholeFigure(share)
 
   await share.fill('99,75')
   const saved = expectSyncCommand(
