@@ -69,9 +69,11 @@ export const onRequest = defineMiddleware(async (context, next) => {
   // Idempotente. En Node nadie más inicializa Sentry: sin esto no sale ningún evento.
   initServerErrorTracking(env?.SENTRY_DSN)
 
-  if (isMaintenanceMode(env)) return maintenanceResponse(context.request)
-  // Una vez por proceso: el healthcheck pide /login, así que no espera a que alguien abra la app.
+  const healthCheck = new URL(context.request.url).pathname === '/api/health'
+  if (isMaintenanceMode(env)) return healthCheck ? next() : maintenanceResponse(context.request)
+  // Una vez por proceso: basta la petición del healthcheck, sin esperar a que alguien abra la app.
   startAutomaticSync({ env, dev: import.meta.env.DEV, db: getDb })
+  if (healthCheck) return next()
 
   try {
     return await answer(context, next, env)

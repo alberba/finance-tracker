@@ -1,4 +1,4 @@
-/** Maintenance switch: while `MAINTENANCE_MODE` is "true" every request gets a 503. */
+/** Maintenance switch: while `MAINTENANCE_MODE` is "true" every request but the healthcheck gets a 503. */
 
 import type { RuntimeEnv } from './runtime-env'
 import { statusResponse } from './status-page'

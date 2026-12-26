@@ -106,10 +106,15 @@ expone la app a Internet.
 ~/finance-tracker'`) y ejecutar allí `bash ~/finance-tracker/scripts/deploy.sh <sha completo>`.
   Las migraciones pendientes se aplican al arrancar.
 - **Mantenimiento**: `MAINTENANCE_MODE=true` en el `.env` y recrear el contenedor responde 503
-  a todo (el healthcheck de `/login` marcará el contenedor como no saludable, sin reiniciarlo).
+  a todo menos al healthcheck, así que el contenedor sigue sano mientras se pueda leer la base.
   El aviso solo lo ve quien no tiene esa página guardada en el dispositivo: con copia, el service
   worker abre la app, que guarda los cambios en local y los envía al terminar.
-  Quítalo antes de desplegar: con él, la imagen nueva no pasa la prueba y no se sustituye nada.
+  Quítalo antes de desplegar: con él, la prueba de la imagen nueva solo comprueba que arranca y lee la base.
+- **Healthcheck**: `GET /api/health` lee una fila de la base y responde 200, o 503 si no puede; el motivo
+  solo sale en el log. No pide sesión ni escribe: con el disco lleno sigue sano, porque se puede leer. No
+  recorre la base entera, así que no sustituye a `integrity_check`. `~/finance-prod/compose.yaml` no se
+  actualiza al desplegar: si su healthcheck aún pide `/login`, cámbialo por `/api/health` cuando la imagen en
+  marcha y `finance-tracker:anterior` ya tengan esa ruta, o una vuelta atrás no se dará por sana.
 - **Integraciones**: el propio proceso sincroniza las conexiones importadas (Bitvavo) un minuto
   después de la primera petición y luego cada 15 minutos; no hay cron que configurar. En mantenimiento no
   corre. El contenedor de prueba de un despliegue no llama a ningún proveedor: arranca sin red.
