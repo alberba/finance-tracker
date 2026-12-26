@@ -235,9 +235,12 @@ export async function restoreBackup(
   body: Row,
   {
     replace,
+    restoreId,
     onSkipped,
   }: {
     replace: boolean
+    /** The client's name for this restore, to find it if the answer is lost. */
+    restoreId?: string
     /** Told of each row left out; without `row`, it is a nested one. */
     onSkipped?: (collection: string, row?: Row) => void
   },
@@ -509,6 +512,7 @@ export async function restoreBackup(
       entityType: 'reset',
       entityId: userId,
       changeType: 'update',
+      payload: restoreId,
     }),
   )
 

@@ -50,6 +50,8 @@ export const sendRequest = (
  * `AppShell.astro` repeats it for the request it starts from the `<head>`.
  */
 const SILENCE_LIMIT_MS = 30_000
+/** A backup of 20,000 movements takes 3.5 MB: at a second per KB, a hung server would hold it an hour. */
+const MAX_UPLOAD_MS = 300_000
 
 /**
  * `sendRequest` for what cannot wait forever: the sync, which holds a lock across tabs, and the
@@ -67,7 +69,7 @@ export const sendWithinSilence = (
       clearTimeout(timer)
       timer = setTimeout(() => silence.abort(), SILENCE_LIMIT_MS + uploadMs)
     }
-    heard(typeof init?.body === 'string' ? init.body.length : 0)
+    heard(typeof init?.body === 'string' ? Math.min(init.body.length, MAX_UPLOAD_MS) : 0)
     return yield* sendRequest(input, { ...init, signal: silence.signal }).pipe(
       Effect.flatMap((response) =>
         Effect.tryPromise({

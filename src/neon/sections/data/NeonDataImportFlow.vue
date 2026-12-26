@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, type Component } from 'vue'
+import { computed, defineAsyncComponent, useTemplateRef, watch, type Component } from 'vue'
 
+import { recoverFocus } from '../../../lib/client/focus'
 import { DATA_IMPORT_PROVIDERS } from '../../providers'
 import NeonButton from '../../ui/NeonButton.vue'
 import {
@@ -67,18 +68,37 @@ const providerComponents = Object.fromEntries(
 const activeProvider = computed(() =>
   props.origin && props.origin !== 'json' ? (providerComponents[props.origin] ?? null) : null,
 )
+
+// Each step takes away the control that led to it: the focus goes on to the new one.
+const flow = useTemplateRef<HTMLElement>('flow')
+watch(
+  () => [props.step, props.origin, props.fileName, props.blocked],
+  () =>
+    recoverFocus(
+      flow.value?.querySelector<HTMLElement>('[data-origin]') ??
+        flow.value?.querySelector<HTMLElement>('#data-flow-title'),
+    ),
+  { flush: 'post' },
+)
 </script>
 
 <template>
   <section
     id="data-import-flow"
+    ref="flow"
     aria-labelledby="data-flow-title"
     class="bg-panel2 motion-safe:animate-sheet-in gap-group p-group flex min-w-0 flex-col rounded-[18px]"
     data-import-flow
   >
     <div class="gap-sibling flex items-center justify-between">
       <div class="gap-bond grid min-w-0">
-        <h3 id="data-flow-title" class="text-block-title font-sans font-extrabold">Importar</h3>
+        <h3
+          id="data-flow-title"
+          tabindex="-1"
+          class="text-block-title font-sans font-extrabold outline-none"
+        >
+          Importar
+        </h3>
         <p class="text-muted text-meta" data-import-step>{{ importStepLabel(step) }}</p>
       </div>
       <NeonButton @click="$emit('close')">Cerrar</NeonButton>
@@ -140,11 +160,13 @@ const activeProvider = computed(() =>
           data-import-blocked
         >
           <p class="text-[15px] font-bold">Envía tus cambios pendientes antes de importar.</p>
+          <!-- Not `disabled`: that would drop the focus. -->
           <NeonButton
+            class="aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
             variant="primary"
-            :disabled="!canSync"
+            :aria-disabled="!canSync"
             :aria-busy="syncing"
-            @click="$emit('sync')"
+            @click="canSync && $emit('sync')"
           >
             {{ syncing ? 'Sincronizando…' : 'Sincronizar ahora' }}
           </NeonButton>
@@ -152,12 +174,13 @@ const activeProvider = computed(() =>
         <div class="gap-sibling flex flex-wrap items-center">
           <NeonButton @click="$emit('back')">Cambiar origen</NeonButton>
           <NeonButton
+            class="aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
             danger
-            :disabled="blocked || working"
+            :aria-disabled="blocked || working"
             :aria-busy="working"
-            @click="$emit('confirmJson')"
+            @click="blocked || working || $emit('confirmJson')"
           >
-            Sustituir mis datos
+            {{ working ? 'Restaurando…' : 'Sustituir mis datos' }}
           </NeonButton>
         </div>
       </template>

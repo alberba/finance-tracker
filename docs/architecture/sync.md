@@ -116,6 +116,10 @@ que la cola de otro dispositivo encuentre sus cuentas y movimientos. El resto re
 ya borrada (ADR 0001), una copia de otra persona o una añadida sin reemplazar. Cada tabla queda en una
 versión posterior a todas las que tenía, así que un cambio o un borrado pendiente choca y se reaplica
 encima (ADR 0003). Lo que no está en la copia ya no existe: un cambio pendiente sobre ello se rechaza y se avisa.
+Si la respuesta de la restauración se pierde, el cliente no la repite: busca, después de la
+revisión leída antes de enviarla, el `reset` con el identificador que mandó (`X-Restore-Id`). Si está, se restauró; si no,
+dice que no lo sabe, porque podría seguir en camino. El servidor no restaura dos veces el mismo identificador: el
+navegador reenvía por su cuenta una petición cuya conexión se corta.
 Tampoco se queda en la cola lo que lleva intención (regla, confirmación, vínculo): si el servidor lo rechaza y, recién
 descargado su estado, no tiene aquello de lo que depende (`serverMayHaveEffect`), se cierra y se avisa una vez
 (`abandonIntentEffect`). Cualquier otro rechazo sigue esperando a que la persona reintente o descarte. Un vencimiento que

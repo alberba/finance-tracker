@@ -2,6 +2,7 @@ import { carryImportThroughReload } from '../lib/client/report-observations'
 /** JSON backups use the authenticated relational export; demo remains local. */
 import { Effect } from 'effect'
 import { defineStore } from 'pinia'
+import { ref } from 'vue'
 
 import { buildTransactionsCsv } from '../domain/data/view-model'
 import { useToast } from '../composables/useToast'
@@ -90,8 +91,23 @@ export const useDataStore = defineStore('data', () => {
     showToast('CSV exportado.')
   }
 
+  /** A copy on its way, and one nobody knows about: they outlive the screen that sent it. */
+  const restoring = ref(false)
+  const restoreUnknown = ref(false)
+
   /** Resolves to whether the copy was restored; the toast already says why not. */
   async function importJson(file: File): Promise<boolean> {
+    if (restoring.value) return false
+    restoring.value = true
+    restoreUnknown.value = false
+    try {
+      return await importFile(file)
+    } finally {
+      restoring.value = false
+    }
+  }
+
+  async function importFile(file: File): Promise<boolean> {
     let content: string | null
     try {
       content = decodeBackup(await file.arrayBuffer())
@@ -148,17 +164,24 @@ export const useDataStore = defineStore('data', () => {
       showToast('Envía tus cambios pendientes antes de importar.')
       return false
     }
-    const result = await runClientHttp(restoreBackup(content))
+    const result = await runClientHttp(restoreBackup(content, syncStore.userId))
     if (!result.ok) {
-      showToast(`No se pudo importar: ${result.error}`)
+      if ('unknown' in result) {
+        restoreUnknown.value = true
+        showToast('No sabemos si la copia se restauró. Mira tus datos antes de repetirlo.')
+        void syncStore.syncNow()
+      } else {
+        showToast(`No se pudo importar: ${result.error}`)
+      }
       return false
     }
+    const skipped = result.value.skipped ?? 0
     showToast(
-      result.value.skipped > 0
-        ? `JSON importado; ${result.value.skipped} elementos no válidos omitidos.`
+      skipped > 0
+        ? `JSON importado; ${skipped} elementos no válidos omitidos.`
         : 'JSON importado correctamente. Recargando…',
     )
-    carryImportThroughReload(result.value.skipped > 0 ? 'import-skipped' : 'import-complete')
+    carryImportThroughReload(skipped > 0 ? 'import-skipped' : 'import-complete')
     window.location.reload()
     return true
   }
@@ -221,6 +244,8 @@ export const useDataStore = defineStore('data', () => {
     exportJson,
     exportTransactionsCsv,
     importJson,
+    restoring,
+    restoreUnknown,
     backsUpServerData,
     canStartFresh,
     startedFresh,
