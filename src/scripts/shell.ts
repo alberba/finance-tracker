@@ -234,8 +234,11 @@ function initUnsavedBanner(): void {
  */
 function initSyncMenu(): void {
   const lineEl = document.getElementById('save-status')
+  const logoutAction = document.querySelector<HTMLElement>('[data-logout-action]')
   if (isDemoMode()) {
     lineEl?.replaceChildren(DEMO_SYNC_LABEL)
+    // Signing out deletes the account's data on this device, and the demo does not know whose it is.
+    logoutAction?.toggleAttribute('hidden', true)
     return
   }
 
@@ -247,7 +250,6 @@ function initSyncMenu(): void {
   const intentActionsEl = intentEl?.querySelector<HTMLElement>('[data-intent-actions]')
   const intentRetryEl = intentEl?.querySelector<HTMLButtonElement>('[data-intent-retry]')
   const intentDiscardEl = intentEl?.querySelector<HTMLButtonElement>('[data-intent-discard]')
-  const logoutAction = document.querySelector<HTMLElement>('[data-logout-action]')
   const syncStore = useSyncStore(pinia)
 
   if (syncStore) {
