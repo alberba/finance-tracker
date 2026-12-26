@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 import { test, expect } from './fixtures'
-import { expectWholeFigure } from './pages/controls'
+import { expectItemsFit, expectWholeFigure, useLargeText } from './pages/controls'
 import { holdQuotedAndUnquoted, leaveTitlesOut, serveMarchCloses } from './seed-sync'
 
 /**
@@ -67,4 +67,13 @@ test.describe('con inversiones que cotizan', () => {
       section(page).getByRole('textbox', { name: 'Saldo de Bróker en marzo' }),
     ).toHaveAccessibleDescription('Por revisar 2 compras sin títulos')
   })
+})
+
+test('a 320 px con la letra al doble, cada filtro de cuentas cabe en su botón', async ({
+  page,
+  tracker,
+}) => {
+  await tracker.openWealth()
+  await useLargeText(page)
+  await expectItemsFit(section(page).getByRole('group', { name: 'Filtrar cuentas' }), 4)
 })

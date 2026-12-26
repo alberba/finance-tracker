@@ -274,13 +274,13 @@ const PRESS =
 </script>
 
 <template>
-  <div class="gap-group grid min-w-0">
+  <div class="gap-group @container grid min-w-0">
     <section
       class="motion-safe:animate-rise -mx-group flex min-w-0 flex-col"
       aria-label="Cifras del inicio"
       aria-roledescription="carrusel"
     >
-      <nav class="gap-bond flex justify-center" aria-label="Cifras del inicio">
+      <nav class="gap-bond flex flex-wrap justify-center" aria-label="Cifras del inicio">
         <button
           v-for="(item, index) in SLIDES"
           :key="item.key"
@@ -325,11 +325,14 @@ const PRESS =
               left.rest
             }}</span>
           </p>
-          <ul class="mbs-bond flex justify-center" aria-label="Entradas y salidas del mes">
+          <ul
+            class="mbs-bond gap-y-item flex flex-col justify-center @min-[16rem]:flex-row"
+            aria-label="Entradas y salidas del mes"
+          >
             <li
               v-for="row in month.rows"
               :key="row.kind"
-              class="border-line px-sibling min-[380px]:px-group grid not-first:border-s"
+              class="border-line px-sibling min-[380px]:px-group grid @min-[16rem]:not-first:border-s"
             >
               <span class="text-muted text-xs">{{ row.label }}</span>
               <span
@@ -417,7 +420,7 @@ const PRESS =
             La evolución aparece cuando haya al menos dos meses con patrimonio.
           </p>
           <div
-            class="bg-panel2 rounded-pill mbs-sibling gap-bond p-bond flex w-[min(100%-2rem,19rem)]"
+            class="bg-panel2 mbs-sibling gap-bond p-bond flex w-[min(100%-2rem,19rem)] flex-wrap rounded-[1.625rem]"
             role="group"
             aria-label="Periodo de Patrimonio e Inversión"
           >
@@ -502,7 +505,7 @@ const PRESS =
               </span>
             </p>
             <div
-              class="bg-panel2 rounded-pill mbs-sibling gap-bond p-bond flex w-[min(100%-2rem,19rem)]"
+              class="bg-panel2 mbs-sibling gap-bond p-bond flex w-[min(100%-2rem,19rem)] flex-wrap rounded-[1.625rem]"
               role="group"
               aria-label="Periodo de Patrimonio e Inversión"
             >
@@ -591,9 +594,9 @@ const PRESS =
     </button>
 
     <section class="min-w-0" aria-label="Listas del inicio">
-      <div class="bg-bg py-bond sticky top-16 z-[4]">
+      <div class="bg-bg py-bond top-16 z-[4] @min-[17.75rem]:sticky">
         <div
-          class="bg-panel2 rounded-pill gap-bond p-bond flex"
+          class="bg-panel2 gap-bond p-bond flex flex-wrap rounded-[1.625rem] @min-[17.75rem]:flex-nowrap"
           role="tablist"
           aria-label="Listas del inicio"
           @keydown="moveTab"
