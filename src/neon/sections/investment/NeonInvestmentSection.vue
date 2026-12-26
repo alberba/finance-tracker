@@ -309,6 +309,7 @@ const asset = computed(() =>
   route.selected.value
     ? assetDetail(state.value, vm.value, route.selected.value, {
         evolution: evolution.value,
+        latest: period.value?.latest ?? false,
       })
     : null,
 )

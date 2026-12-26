@@ -83,6 +83,15 @@ describe('yearSummary', () => {
     expect(figures[3].value).toContain('−')
     expect(figures[3].tone).toBeNull()
   })
+
+  it("does not call another year's figures today's", () => {
+    const label = (currentMonth: number) =>
+      yearSummary('expense', expense, 2026, currentMonth, 'EUR')[1].label
+
+    expect(label(vm.currentMonth)).toBe('Real hasta hoy')
+    // The month past December: the year is closed.
+    expect(label(13)).toBe('Real en 2026')
+  })
 })
 
 describe('buildGrid', () => {

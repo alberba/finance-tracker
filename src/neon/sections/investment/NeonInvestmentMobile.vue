@@ -42,7 +42,7 @@ import {
 const props = defineProps<{
   empty: boolean
   notice: QuoteNotice | null
-  /** What the lead figure is worth «at»: «Vale hoy», «Valía a 31 mar 2026». */
+  /** What the lead figure is worth «at»: «Vale hoy», «Valor a 31 dic 2024». */
   valueLabel: string
   /** The lead figure of a point of the chart, or of the period's close when null. */
   leadAt: (index: number | null) => LeadFigure
@@ -317,6 +317,7 @@ const BLEED = '-mx-gutter'
           class="motion-safe:animate-rise motion-safe:[animation-delay:50ms]"
           :chart="chart"
           :when="lead.when"
+          :resting="valueLabel"
         />
       </div>
     </div>

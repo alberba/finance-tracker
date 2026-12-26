@@ -258,3 +258,33 @@ test('un saldo a medio escribir no conserva el símbolo de la moneda anterior', 
   await edit.click()
   await expect(balance).toHaveValue('1.250,00')
 })
+
+test('con un año de trabajo pasado, ninguna portada dice que sus cifras son de hoy', async ({
+  page,
+  tracker,
+}) => {
+  await openPart(page, 'Preferencias')
+  const year = section(page).getByLabel('Año de trabajo')
+  await year.fill('2024')
+  await year.press('Enter')
+
+  await tracker.openDashboard()
+  await expect(
+    tracker.section('dashboard').getByRole('heading', { name: 'Patrimonio a 31 dic 2024' }),
+  ).toBeAttached()
+  await expect(
+    tracker.section('dashboard').getByRole('heading', { name: 'Tu cartera a 31 dic 2024' }),
+  ).toBeAttached()
+  await tracker.openWealth()
+  await expect(tracker.section('wealth').getByText('A 31 dic 2024', { exact: true })).toBeVisible()
+  await tracker.openInvestment()
+  await expect(tracker.section('investment').getByText('Valor a 31 dic 2024')).toBeVisible()
+})
+
+test('con la letra al doble, «Más secciones» se abre con un toque y no lo tapa «Apuntar»', async ({
+  page,
+}) => {
+  await page.addStyleTag({ content: 'html { font-size: 200% !important }' })
+  await page.getByRole('button', { name: 'Más secciones' }).click()
+  await expect(page.getByRole('dialog', { name: 'Más secciones' })).toBeVisible()
+})

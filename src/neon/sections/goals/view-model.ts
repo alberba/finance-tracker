@@ -162,9 +162,15 @@ export interface GoalReading {
   late: boolean
 }
 
+/** Past ten years late, the month it arrives says nothing: at that pace it does not make it. */
+const HOPELESS_MONTHS = 120
+const TOO_LATE = 'No llegas a tiempo'
+
 export function goalReading(result: GoalForecast): GoalReading {
   if (result.met) return { arrival: 'Conseguido', verdict: 'Meta alcanzada', late: false }
   if (result.arrival === null) return { arrival: 'Sin fecha', verdict: 'No avanza', late: true }
+  if (result.late !== null && result.late > HOPELESS_MONTHS)
+    return { arrival: 'Sin fecha', verdict: TOO_LATE, late: true }
   const arrival = monthLabel(result.arrival)
   if (result.late === null) return { arrival, verdict: 'Sin fecha límite', late: false }
   if (result.late > 0) return { arrival, verdict: `${months(result.late)} tarde`, late: true }
@@ -281,6 +287,7 @@ export interface SplitView {
 function splitLine(result: GoalForecast): string {
   if (result.met) return 'Conseguido'
   if (result.arrival === null) return 'No avanza'
+  if (result.late !== null && result.late > HOPELESS_MONTHS) return TOO_LATE
   const arrival = `Llegas en ${monthLabel(result.arrival)}`
   if (result.late === null) return arrival
   if (result.late > 0) return `${arrival} · ${months(result.late)} tarde`

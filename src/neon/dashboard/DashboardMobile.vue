@@ -105,7 +105,7 @@ const pace = computed(() => {
   const names = chart.current.values.map((_, index) => `${index + 1} ${short}`)
   const day = (index: number | null) => (index ?? chart.current.values.length - 1) + 1
   const at = (index: number | null) => ({
-    when: index === null ? 'Hoy' : `A día ${day(index)}`,
+    when: index === null && props.viewModel.asOf === 'hoy' ? 'Hoy' : `A día ${day(index)}`,
     current: chart.current.texts[day(index) - 1] ?? '',
     previous: chart.previous.texts[Math.min(day(index), chart.previous.texts.length) - 1] ?? '',
   })
@@ -145,10 +145,9 @@ const wealthFigure = computed(() =>
  * point being read has no such change, so the chart never moves under the finger.
  */
 const wealthChanges = computed(() => {
-  const resting = wealth.value.monthChange
   const [month, period] =
     wealthHot.value === null
-      ? [resting && { ...resting, label: 'este mes' }, wealth.value.periodChange]
+      ? [wealth.value.monthChange, wealth.value.periodChange]
       : [wealth.value.steps[wealthHot.value]?.month, wealth.value.steps[wealthHot.value]?.period]
   const rows = [
     { key: 'month', change: month ?? null },
@@ -213,7 +212,9 @@ const investNow = computed(() => {
         ? investments.value.gain
         : null
   return {
-    lead: reading ? `Tu cartera en ${reading.name.toLowerCase()}` : 'Tu cartera hoy',
+    lead: reading
+      ? `Tu cartera en ${reading.name.toLowerCase()}`
+      : `Tu cartera ${props.viewModel.asOf}`,
     value: reading?.value ?? investments.value.value,
     gain,
     invested:
@@ -384,7 +385,7 @@ const PRESS =
           <h2 id="dashboard-wealth-title" class="text-soft text-[15px] leading-[1.35] font-bold">
             {{
               wealthHot === null
-                ? 'Patrimonio hoy'
+                ? `Patrimonio ${viewModel.asOf}`
                 : `Patrimonio en ${wealthChart.names[wealthHot]?.toLowerCase()}`
             }}
           </h2>

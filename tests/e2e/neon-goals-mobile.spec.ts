@@ -53,7 +53,15 @@ test('reparte el ahorro entre los objetivos desde la hoja', async ({ page }) => 
   await share.fill('12.345,67')
   await expectWholeFigure(share)
 
+  // What is no amount is refused where it was typed, and nothing is saved.
+  await share.fill('1.2.3')
+  await panel.getByRole('button', { name: 'Guardar reparto' }).click()
+  await expect(panel.getByRole('alert')).toHaveText('Escribe un importe de 0 o más.')
+  await expect(share).toBeFocused()
+  await expect(share).toHaveValue('1.2.3')
+
   await share.fill('99,75')
+  await expect(panel.getByRole('alert')).toBeHidden()
   const saved = expectSyncCommand(
     page,
     (command) =>
@@ -67,4 +75,17 @@ test('reparte el ahorro entre los objetivos desde la hoja', async ({ page }) => 
 
   await section(page).getByRole('button', { name: 'Repartir el ahorro' }).click()
   await expect(share).toHaveValue('99,75')
+
+  // Left empty, a goal gets nothing.
+  await share.fill('')
+  const emptied = expectSyncCommand(
+    page,
+    (command) =>
+      command.action === 'update' &&
+      command.entityType === 'goal' &&
+      command.patch.monthlyAmount === 0,
+  )
+  await panel.getByRole('button', { name: 'Guardar reparto' }).click()
+  await expect(panel).toBeHidden()
+  await emptied
 })

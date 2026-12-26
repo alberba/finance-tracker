@@ -126,6 +126,11 @@ export function scoreCaption(gain: number, invested: number, currency: string): 
   return `${amount} de ${toneOf(gain) === 'loss' ? 'pérdida' : 'ganancia'}`
 }
 
+/** «Vale hoy», or «Valor a 31 dic 2024» when the figures are another year's. */
+export function valueLabel(asOf: string, latest: boolean): string {
+  return latest ? 'Vale hoy' : `Valor a ${formatShortDate(asOf)}`
+}
+
 export interface PeriodFigure {
   key: 'return' | 'value' | 'invested'
   label: string
@@ -138,7 +143,7 @@ export interface PeriodFigure {
 /**
  * The chart summary: the return of the period (simple, with the gain in
  * euros, or TWR), what the portfolio is worth and what went into it.
- * `latest` says the analysed month is the newest one, so the value is today's;
+ * `latest` says the analysed month is the one in progress, so the value is today's;
  * `twr` is the cumulative TWR at its close, from `twrSeries`.
  */
 export function periodFigures(
@@ -157,7 +162,7 @@ export function periodFigures(
     },
     {
       key: 'value',
-      label: latest ? 'Vale hoy' : `Valía a ${formatShortDate(vm.asOf)}`,
+      label: valueLabel(vm.asOf, latest),
       value: formatMoney(vm.portfolioValue, vm.currency),
       sub: '',
       tone: 'neutral',
@@ -875,17 +880,18 @@ export function quoteNotice(
 export interface PeriodOption {
   value: Month
   label: string
-  /** The newest month that can have data: its value is today's. */
+  /** The month in progress: its value is today's. */
   latest: boolean
 }
 
 /** The months the period can end at: up to today in the current year, all of a closed one. */
 export function periodOptions(year: number, now: Date): PeriodOption[] {
-  const last = year === now.getFullYear() ? now.getMonth() + 1 : 12
+  const current = year === now.getFullYear()
+  const last = current ? now.getMonth() + 1 : 12
   const months = ALL_MONTHS.filter((month) => month <= last)
   return months.map((month) => ({
     value: month,
     label: formatMonthName(month),
-    latest: month === months.at(-1),
+    latest: current && month === last,
   }))
 }

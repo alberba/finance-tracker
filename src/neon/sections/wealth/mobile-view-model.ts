@@ -99,7 +99,7 @@ export function mobileAccountGroups(
           value,
           empty: row.empty,
           change,
-          aria: `${row.name}: ${value}${change ? `, ${change.text.toLowerCase()} este mes` : ''}. Ver mes a mes`,
+          aria: `${row.name}: ${value}${change ? `, ${change.text.toLowerCase()} en ${formatMonthName(month).toLowerCase()}` : ''}. Ver mes a mes`,
         }
       }),
     }))

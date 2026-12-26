@@ -187,6 +187,11 @@ export function deviationSpan(currentMonth: number): string {
   return `hasta ${shortMonth((currentMonth - 1) as Month).toLowerCase()}.`
 }
 
+/** What is recorded in the year: up to today while it runs, all of it in any other. */
+export function actualLabel(year: number, currentMonth: number): string {
+  return currentMonth >= 1 && currentMonth <= 12 ? 'Real hasta hoy' : `Real en ${year}`
+}
+
 /** «Resumen del año»: planned, recorded so far, what is left and the deviation of the closed months. */
 export function yearSummary(
   type: BudgetType,
@@ -206,7 +211,7 @@ export function yearSummary(
       tone: null,
     },
     {
-      label: 'Real hasta hoy',
+      label: actualLabel(year, currentMonth),
       value: formatMoney(totals.actualTotal, currency),
       note: `${formatShare(share)} de lo previsto`,
       tone: null,

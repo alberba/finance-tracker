@@ -12,6 +12,7 @@ import {
   monthCategories,
   monthHero,
   monthPosition,
+  paceMarkLabel,
   spendChart,
 } from '../../src/neon/sections/budget/month-view-model'
 import type { State, Transaction } from '../../src/scripts/types'
@@ -234,5 +235,14 @@ describe('categoryDetail', () => {
     })
     expect(detail.rows[0].dev).toBe('10,00\u00a0€ por encima')
     expect(detail.bars[8].kind).toBe('over')
+  })
+})
+
+describe('paceMarkLabel', () => {
+  it('dice «hoy» solo en el año en curso; en otro, el último día al que llega', () => {
+    const position = { year: 2024, month: 12 as Month, day: 31, days: 31 }
+
+    expect(paceMarkLabel(position, new Date(2024, 11, 31))).toBe('hoy')
+    expect(paceMarkLabel(position, new Date(2026, 9, 9))).toBe('31 dic')
   })
 })

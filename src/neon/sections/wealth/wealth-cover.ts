@@ -3,8 +3,10 @@ import { computed, ref } from 'vue'
 
 import { useToday } from '../../../composables/useToday'
 import { buildWealthViewModel } from '../../../domain/wealth/view-model'
-import { formatMonthName } from '../../../lib/format'
+import { formatAsOf, formatMonthName } from '../../../lib/format'
+import { toSnapshotDate } from '../../../scripts/contribution-workflow'
 import type { AccountKind } from '../../../scripts/types'
+import { todayISO } from '../../../scripts/utils'
 import { useFinancialStateStore } from '../../../stores/financial-state'
 import { useMarketStore } from '../../../stores/market'
 import { useWealthStore } from '../../../stores/wealth'
@@ -47,6 +49,9 @@ export function useWealthCover() {
     ),
   )
 
+  const asOf = computed(() =>
+    formatAsOf(toSnapshotDate(financialStateStore.year, month.value), todayISO(today.value)),
+  )
   const monthLower = computed(() => formatMonthName(month.value).toLowerCase())
   const needsAccount = computed(() => view.value.groups.every((group) => group.rows.length === 0))
   const totals = computed<MonthTotals>(() => monthTotals(view.value, month.value))
@@ -83,6 +88,7 @@ export function useWealthCover() {
     currency: computed(() => financialStateStore.currency),
     month,
     view,
+    asOf,
     monthLower,
     needsAccount,
     totals,

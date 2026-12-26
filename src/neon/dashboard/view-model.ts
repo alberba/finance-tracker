@@ -1,6 +1,8 @@
 import { asMonth, monthIndex, YEAR_START, type Month } from '../../lib/month'
 import { wealthTotals } from '../../lib/finance-core'
+import { toSnapshotDate } from '../../scripts/contribution-workflow'
 import {
+  formatAsOf,
   formatAxisMoney,
   formatDayMonth,
   formatMoney as formatMoneyIn,
@@ -98,6 +100,8 @@ export interface NeonDashboardViewModel {
   /** What the picker says for the range in use: «último año», «desde mayo». */
   rangeLabel: string
   selectedRange: ChartRange
+  /** When the resting figures are from: «hoy», or «a 31 dic 2024» in another year. */
+  asOf: string
   rangeBounds: { firstYear: number; endYear: number; endMonth: Month }
   month: {
     name: string
@@ -126,7 +130,7 @@ export interface NeonDashboardViewModel {
   }
   wealth: {
     value: string
-    monthChange: { text: string; tone: FigureTone } | null
+    monthChange: { text: string; tone: FigureTone; label: string } | null
     /** Change since the start of the chart range, as a share; null on «1m» (it is this month's). */
     periodChange: { text: string; tone: FigureTone; label: string } | null
     /** Per chart point, the same two changes as of that month, for while it is read. */
@@ -339,6 +343,7 @@ export function buildNeonDashboardViewModel({
     })),
     rangeLabel: rangeLabel(period, range),
     selectedRange: range,
+    asOf: formatAsOf(toSnapshotDate(period.year, period.month), today),
     rangeBounds,
     month: {
       name: monthName,
@@ -656,7 +661,7 @@ function toneOf(amount: number): FigureTone {
 
 function wealthBlock(
   state: State,
-  period: Period,
+  period: ReturnType<typeof shownPeriod>,
   range: ChartRange,
   months: ChartMonth[],
   money: (value: number) => string,
@@ -673,15 +678,18 @@ function wealthBlock(
     ? PERIOD_LABEL[range as ChartPreset]
     : sinceLabel(drawn[0] ?? period, period)
 
+  /** «este mes» for the one in progress; any other, by its name. */
+  const changeLabel = (at: number) =>
+    at === nets.length - 1 && period.phase === 'open'
+      ? 'este mes'
+      : `en ${monthNameAt(months[at], includeYear).toLocaleLowerCase('es')}`
+
   // Today's point keeps the words the card shows at rest («este mes», «en 12 meses»).
   const steps = nets.slice(start).map((net, index) => {
     const at = start + index
     const today = at === nets.length - 1
-    const monthLabel = today
-      ? 'este mes'
-      : `en ${monthNameAt(months[at], includeYear).toLocaleLowerCase('es')}`
     return {
-      month: at > 0 ? { ...change(net, nets[at - 1], signed), label: monthLabel } : null,
+      month: at > 0 ? { ...change(net, nets[at - 1], signed), label: changeLabel(at) } : null,
       period:
         index > 0 && !(today && nets.length - start <= 2)
           ? {
@@ -711,7 +719,13 @@ function wealthBlock(
 
   return {
     value: money(current),
-    monthChange: nets.length > 1 ? change(current, nets[nets.length - 2], signed) : null,
+    monthChange:
+      nets.length > 1
+        ? {
+            ...change(current, nets[nets.length - 2], signed),
+            label: changeLabel(nets.length - 1),
+          }
+        : null,
     periodChange:
       nets.length - start > 2
         ? { ...shareChange(current, nets[start], signed), label: periodLabel }
