@@ -282,8 +282,9 @@ describe('Revisar un mes a medias', () => {
     expect(limits('cat-ocio')).toEqual(Array(12).fill(100))
     expect(limits('cat-cenas')).toEqual([100, 100, ...Array(10).fill(0)])
     await press('Deshacer')
+    expect(closing().text()).not.toContain('cat-ocio')
     await pressEntry('Revisar febrero')
-    expect(wrapper.text()).toContain('2 por revisar')
+    expect(wrapper.text()).toContain('1 por revisar')
   })
 
   it('en móvil, si todas las sugerencias se dejan como están, la portada no ofrece aceptarlas', async () => {

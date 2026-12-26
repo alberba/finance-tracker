@@ -17,6 +17,7 @@ import {
   reviewPosition,
   reviewSummary,
   reviewTotals,
+  type Decision,
   type DecisionMode,
   type ReviewCategory,
   type ReviewChange,
@@ -96,9 +97,14 @@ export function useReviewSession() {
   const exceptions = computed(() =>
     categories.value.filter((category) => category.suggestion.mode !== 'keep'),
   )
-  /** What «Aceptar» on the cover would change: not the ones already decided to stay as they are. */
+  /**
+   * What «Aceptar» on the cover would change: not the ones already decided to stay as they are. In a
+   * past year nothing is applied, and the card is the only way into «Revisar».
+   */
   const acceptable = computed(() =>
-    exceptions.value.filter(({ categoryId }) => decisions[categoryId]?.mode !== 'keep'),
+    exceptions.value.filter(
+      ({ categoryId }) => !from.value || decisions[categoryId]?.mode !== 'keep',
+    ),
   )
   /** Nothing suggested, but over budget this month: always in sight. */
   const overspent = computed(() =>
@@ -155,8 +161,11 @@ export function useReviewSession() {
     return mode === 'up' || mode === 'down'
   }
 
-  /** False when the changes were not saved. */
-  async function save(accepted: ReviewChange[]): Promise<boolean> {
+  /** False when the changes were not saved. Undoing them brings back `kept`. */
+  async function save(
+    accepted: ReviewChange[],
+    kept: Record<string, Decision> = {},
+  ): Promise<boolean> {
     const start = from.value
     const current = position.value
     if (!start || !current || !canSave.value || !accepted.length) return false
@@ -185,7 +194,12 @@ export function useReviewSession() {
       month: current.closed,
       summary: `Cambios aplicados a ${applyRange(current)}`,
       async undo() {
-        if (await undoPlanWrites(writes, current.applyYear, options)) screens.reviewed = null
+        if (!(await undoPlanWrites(writes, current.applyYear, options))) return
+        screens.reviewed = null
+        const { closed, applyYear } = position.value ?? {}
+        if (closed === current.closed && applyYear === current.applyYear) {
+          Object.assign(decisions, kept)
+        }
       },
     }
     return true
@@ -204,7 +218,12 @@ export function useReviewSession() {
       }),
     )
     const accepted = reviewChanges(categories.value, suggested, view.value.currency)
-    if (await save(accepted)) screens.clearReviewDraft()
+    const kept = Object.fromEntries(
+      Object.entries(decisions).flatMap(([categoryId, decision]) =>
+        decision?.mode === 'keep' ? [[categoryId, decision]] : [],
+      ),
+    )
+    if (await save(accepted, kept)) screens.clearReviewDraft()
   }
 
   async function undo(): Promise<void> {
