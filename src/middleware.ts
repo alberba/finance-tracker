@@ -146,11 +146,15 @@ async function answer(
 
   const db = getDb()
   const auth = authenticationFor(db, env)
-  const sessionResponse = await auth.api.getSession({
-    headers: context.request.headers,
-    query: { disableCookieCache: true },
-    asResponse: true,
-  })
+  const readSession = (disableRefresh: boolean) =>
+    auth.api.getSession({
+      headers: context.request.headers,
+      query: { disableCookieCache: true, disableRefresh },
+      asResponse: true,
+    })
+  let sessionResponse = await readSession(false)
+  // With a full disk the hourly renewal cannot be written, but the session is still valid to read.
+  if (sessionResponse.status >= 500) sessionResponse = await readSession(true)
   // Better Auth answers a database failure with a 500 of its own instead of throwing.
   if (sessionResponse.status >= 500) throw new Error('Better Auth no pudo leer la sesión.')
   const session = (await sessionResponse.json()) as {

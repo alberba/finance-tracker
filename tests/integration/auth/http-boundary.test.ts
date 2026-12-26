@@ -86,6 +86,12 @@ async function api(path: string, cookie: string, headerIdentity?: string) {
     throw new Error('The middleware must return an HTTP response')
   return response
 }
+function rejectSessionWrites() {
+  for (const operation of ['UPDATE', 'DELETE'])
+    database.sqlite.exec(
+      `CREATE TRIGGER full_disk_${operation} BEFORE ${operation} ON auth_session BEGIN SELECT RAISE(ABORT, 'database or disk is full'); END`,
+    )
+}
 it('resolves financial API identity from the authenticated session', async () => {
   const first = await login('first@example.com')
   const second = await login('second@example.com')
@@ -137,6 +143,33 @@ it('answers a database failure with a 500, never as an expired session', async (
   const page = await api('/', cookie)
   expect(page.status).toBe(500)
   expect(page.headers.get('Content-Type')).toContain('text/html')
+})
+it('keeps a valid session readable when its renewal cannot be written', async () => {
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date('2026-10-06T00:00:00Z'))
+  const { cookie, user } = await login('full-disk@example.com')
+  rejectSessionWrites()
+
+  vi.setSystemTime(new Date('2026-10-07T00:00:00Z'))
+  const response = await api('/api/session', cookie)
+  expect(response.status).toBe(200)
+  expect((await response.json()).user.id).toBe(user.id)
+})
+it('does not let an expired or missing session in when nothing can be written', async () => {
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date('2026-10-06T00:00:00Z'))
+  const expired = await login('expired@example.com')
+  const missing = await login('missing@example.com')
+  database.sqlite.prepare('DELETE FROM auth_session WHERE user_id = ?').run(missing.user.id)
+  rejectSessionWrites()
+
+  vi.setSystemTime(new Date('2026-10-07T00:00:00Z'))
+  expect((await api('/api/session', missing.cookie)).status).toBe(401)
+  // Better Auth cannot delete the expired row, so it answers a failure instead of «no session».
+  vi.setSystemTime(new Date('2026-11-06T00:00:00Z'))
+  expect((await api('/api/session', expired.cookie)).status).toBe(500)
 })
 it('renews an active session and expires an inactive one', async () => {
   vi.useFakeTimers({ toFake: ['Date'] })

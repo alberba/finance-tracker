@@ -47,6 +47,9 @@ recoge las decisiones de seguridad y los pasos del operador.
   otras sesiones. Perder una passkey permite recuperar por correo verificado.
 - Entrar, por cualquier vía, sale de la demo: el plugin `leave-demo` borra la cookie
   `finance-demo-mode`, única marca de la demo, al abrir una sesión. Renovarla no la toca.
+- La sesión se renueva como mucho una vez por hora. Si no se puede escribir (disco lleno), el middleware la
+  lee otra vez sin renovarla: quien ya estaba dentro sigue leyendo sus datos. Entrar, salir y guardar fallan
+  hasta que haya espacio.
 - Logout voluntario sincroniza primero. Si quedan comandos, la persona decide
   quedarse o descartarlos explícitamente. Primero se revoca la sesión remota,
   después se borra el almacenamiento. Expiración/revocación detiene la cola y
