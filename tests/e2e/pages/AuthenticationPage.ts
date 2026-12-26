@@ -5,15 +5,42 @@ export class AuthenticationPage {
   get sessionNotice(): Locator {
     return this.page.locator('#session-banner')
   }
+  private get demoNotice(): Locator {
+    return this.page.getByText('Modo demo · datos ficticios')
+  }
   async goto(invitation?: string) {
     await this.page.goto(invitation ?? '/login')
     await expect(this.page.getByRole('heading', { name: 'Accede a Finanzas' })).toBeVisible()
     await this.ready()
   }
+  /** Looks at the demo from the login and comes back with the browser's Back. */
+  async visitDemo() {
+    await this.goto()
+    await this.page.getByRole('link', { name: /^Explorar la demo/ }).click()
+    await this.expectDemo()
+    await this.page.goBack()
+    await expect(this.page).toHaveURL(/\/login$/)
+    await this.ready()
+  }
+  async expectDemo() {
+    await expect(this.demoNotice).toBeVisible()
+    await this.ready()
+  }
+  /** Inside the app with the person's own data, not the demo's. */
+  async expectOwnAccount() {
+    await expect(this.page).toHaveURL(/\/$/)
+    await this.ready()
+    await expect(this.demoNotice).toBeHidden()
+  }
   async signIn(email: string) {
     await this.submitSignInCode(email)
     await expect(this.page).toHaveURL(/\/$/)
     await this.ready()
+  }
+  async signInWithPassword(email: string, password: string) {
+    await this.page.getByLabel('Correo electrónico').fill(email)
+    await this.page.getByLabel('Contraseña', { exact: true }).fill(password)
+    await this.page.getByRole('button', { name: 'Entrar en Finanzas', exact: true }).click()
   }
   async submitSignInCode(email: string) {
     await this.page.getByRole('button', { name: 'Código por correo', exact: true }).click()

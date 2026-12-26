@@ -186,9 +186,56 @@ test('passkey registration and login use a verified virtual authenticator', asyn
   await expect(page.getByRole('status')).toHaveText('No se ha usado ninguna passkey.')
   await expect(page.getByRole('alert')).toHaveCount(0)
   await cdp.send('WebAuthn.setUserVerified', { authenticatorId, isUserVerified: true })
+  await access.visitDemo()
   await page.getByRole('button', { name: 'Entrar con passkey' }).click()
-  await expect(page).toHaveURL(/\/$/)
-  await access.ready()
+  await access.expectOwnAccount()
+})
+
+test('creating an account after looking at the demo opens the account, not the demo', async ({
+  page,
+  context,
+}) => {
+  executeSql('UPDATE auth_policy SET public_registration = 1;')
+  const email = `from-demo-${crypto.randomUUID()}@example.test`
+  const access = new AuthenticationPage(page)
+  await access.visitDemo()
+  await access.signUp(email, 'first-password-for-e2e')
+  const mailTab = await context.newPage()
+  const opened = new AuthenticationPage(mailTab)
+  await opened.verifyByLink(email)
+  await opened.expectOwnAccount()
+  await new FinanceTrackerPage(mailTab).addAccount({ name: 'Mi primera cuenta' })
+  await expect
+    .poll(async () => (await mailTab.request.get('/api/bootstrap')).text())
+    .toContain('Mi primera cuenta')
+
+  // Signed in, the demo opened on purpose still shows the demo, also after a reload.
+  await mailTab.goto('/demo')
+  await opened.expectDemo()
+  await new FinanceTrackerPage(mailTab).reload()
+  await opened.expectDemo()
+})
+
+test('signing in by code or password after looking at the demo opens the account', async ({
+  page,
+}) => {
+  executeSql('UPDATE auth_policy SET public_registration = 1;')
+  const email = `back-from-demo-${crypto.randomUUID()}@example.test`
+  const password = 'first-password-for-e2e'
+  const access = new AuthenticationPage(page)
+  await access.signUp(email, password)
+  await access.verifyByCode(email)
+  await access.expectOwnAccount()
+
+  await new FinanceTrackerPage(page).logout()
+  await access.visitDemo()
+  await access.submitSignInCode(email)
+  await access.expectOwnAccount()
+
+  await new FinanceTrackerPage(page).logout()
+  await access.visitDemo()
+  await access.signInWithPassword(email, password)
+  await access.expectOwnAccount()
 })
 
 for (const kind of ['selected', 'others'] as const) {
@@ -233,10 +280,10 @@ test('recovery invalidates previous sessions and opens a new one', async ({
 })
 
 for (const provider of ['google', 'github']) {
-  test(`visible ${provider} linking navigates to the provider and returns to settings`, async ({
+  test(`visible ${provider} linking returns to settings, and signing in with it after the demo opens the account`, async ({
     page,
   }) => {
-    const { email } = await admittedAdministrator(page)
+    const { email, access } = await admittedAdministrator(page)
     const authorization =
       provider === 'google'
         ? 'https://accounts.google.com/o/oauth2/v2/auth**'
@@ -260,6 +307,15 @@ for (const provider of ['google', 'github']) {
         .filter({ hasText: new RegExp(provider, 'i') })
         .filter({ hasText: /Vinculado/ }),
     ).toBeVisible()
+
+    await new FinanceTrackerPage(page).logout()
+    await access.visitDemo()
+    await page
+      .getByRole('button', {
+        name: provider === 'google' ? 'Continuar con Google' : 'Continuar con GitHub',
+      })
+      .click()
+    await access.expectOwnAccount()
   })
 }
 

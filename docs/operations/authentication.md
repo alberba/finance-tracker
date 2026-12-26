@@ -45,6 +45,8 @@ recoge las decisiones de seguridad y los pasos del operador.
 - Recuperación usa un OTP `forget-password`, establece una contraseña y revoca
   sesiones antes de abrir la nueva. El código `sign-in` ordinario conserva las
   otras sesiones. Perder una passkey permite recuperar por correo verificado.
+- Entrar, por cualquier vía, sale de la demo: el plugin `leave-demo` borra la cookie
+  `finance-demo-mode`, única marca de la demo, al abrir una sesión. Renovarla no la toca.
 - Logout voluntario sincroniza primero. Si quedan comandos, la persona decide
   quedarse o descartarlos explícitamente. Primero se revoca la sesión remota,
   después se borra el almacenamiento. Expiración/revocación detiene la cola y

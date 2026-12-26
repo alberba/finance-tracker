@@ -146,6 +146,15 @@ it('renews an active session and expires an inactive one', async () => {
   const renewed = await api('/api/session', cookie)
   expect(renewed.status).toBe(200)
   expect(renewed.headers.getSetCookie().length).toBeGreaterThan(0)
-  vi.setSystemTime(new Date('2026-11-06T00:00:01Z'))
+  // Whoever opened the demo on purpose stays in it: only signing in leaves it.
+  expect(renewed.headers.getSetCookie().join()).not.toContain('finance-demo-mode')
+  vi.setSystemTime(new Date('2026-10-07T02:00:00Z'))
+  const methods = await auth.handler(
+    new Request('http://localhost:4321/api/auth/list-accounts', { headers: { cookie } }),
+  )
+  expect(methods.headers.getSetCookie()).toEqual([
+    expect.stringContaining('better-auth.session_token='),
+  ])
+  vi.setSystemTime(new Date('2026-11-06T02:00:01Z'))
   expect((await api('/api/session', cookie)).status).toBe(401)
 })
