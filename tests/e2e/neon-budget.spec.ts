@@ -157,6 +157,36 @@ test.describe('Presupuesto', () => {
     await expect(limit('diciembre')).toContainText('400')
   })
 
+  test('un importe no válido al revisar no cuenta como decidido y dice por qué', async ({
+    page,
+    tracker,
+  }) => {
+    await resetCategory(page, tracker, 'Regalo', { plan: 100 })
+    await seedHistory(page)
+    await tracker.openBudget()
+    await section(page)
+      .getByRole('button', { name: /Revisar febrero$/ })
+      .click()
+    const card = (category: string) =>
+      section(page)
+        .getByRole('listitem')
+        .filter({ has: page.getByRole('heading', { name: category, exact: true }) })
+    const summary = section(page).getByRole('complementary')
+    await card('Regalo').getByRole('button', { name: 'Subir' }).click()
+    const amount = card('Regalo').getByRole('textbox', { name: 'Nuevo presupuesto' })
+    await amount.fill('abc')
+    await expect(summary.getByText(/^0 de \d+ revisadas/)).toBeVisible()
+    await amount.blur()
+    await expect(amount).toHaveAccessibleDescription('Escribe un importe de 0 o más.')
+
+    // With another change to apply, it goes back to the field instead of leaving it out.
+    await card('Ocio').getByRole('button', { name: 'Subir' }).click()
+    await expect(summary.getByText(/^1 de \d+ revisadas/)).toBeVisible()
+    await section(page).getByRole('button', { name: 'Aplicar cambios' }).click()
+    await expect(amount).toBeFocused()
+    await expect(summary.getByRole('status')).toHaveCount(0)
+  })
+
   test('mirar «Este mes» a mitad de preparar no pierde lo escrito', async ({ page, tracker }) => {
     await resetCategory(page, tracker, 'Regalo', { plan: 100 })
     const prepare = section(page).getByRole('button', { name: /Preparar abril$/ })

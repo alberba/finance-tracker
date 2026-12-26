@@ -226,12 +226,22 @@ export function reviewCategories(
   })
 }
 
-/** The amount a decision settles on: the typed one when it is valid, else the default. */
+export const AMOUNT_ERROR = 'Escribe un importe de 0 o más.'
+
+/** Raising or lowering to something that is not an amount. */
+export function isInvalidAmount(decision: Decision | undefined): boolean {
+  return !!decision && decision.mode !== 'keep' && !(parseMoneyInput(decision.draft) >= 0)
+}
+
+/** Whether something was decided: an amount that is not one decides nothing. */
+export function isDecided(decision: Decision | undefined): decision is Decision {
+  return !!decision && !isInvalidAmount(decision)
+}
+
+/** The amount a decision settles on; the plan while nothing is decided. */
 export function decisionAmount(category: ReviewCategory, decision: Decision | undefined): number {
-  if (!decision || decision.mode === 'keep') return category.plan
-  const typed = parseMoneyInput(decision.draft)
-  if (Number.isFinite(typed) && typed >= 0) return round2(typed)
-  return decision.mode === 'up' ? category.defaultUp : category.defaultDown
+  if (!isDecided(decision) || decision.mode === 'keep') return category.plan
+  return round2(parseMoneyInput(decision.draft))
 }
 
 /** The text a new decision starts with in the amount field. */
@@ -281,7 +291,7 @@ export function reviewTotals(
   decisions: Record<string, Decision | undefined>,
 ): ReviewTotals {
   return {
-    reviewed: categories.filter((c) => decisions[c.categoryId]).length,
+    reviewed: categories.filter((c) => isDecided(decisions[c.categoryId])).length,
     total: categories.length,
     planBefore: round2(categories.reduce((sum, c) => sum + c.plan, 0)),
     planAfter: round2(
