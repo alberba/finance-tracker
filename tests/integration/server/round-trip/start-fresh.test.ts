@@ -72,7 +72,10 @@ describe('round trip: empezar de cero', () => {
   let downloads: Blob[]
   let reload: ReturnType<typeof vi.fn<() => void>>
   /** Answers one request instead of the server. */
-  let intercept: (path: string) => Response | Promise<Response | undefined> | undefined
+  let intercept: (
+    path: string,
+    init?: RequestInit,
+  ) => Response | Promise<Response | undefined> | undefined
 
   const accounts = (userId = trip.userId) =>
     runWithDb(currentDb, accountsRepository.listByUser(userId))
@@ -107,6 +110,23 @@ describe('round trip: empezar de cero', () => {
     return useDataStore().startFresh(revision!)
   }
 
+  /** `deleteAll` with its waits skipped. */
+  async function deleteAllWithoutWaiting(revision: number | null) {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      let outcome: string | undefined
+      const deleting = deleteAll(revision).then((value) => (outcome = value))
+      for (let second = 0; second < 120 && !outcome; second += 1) {
+        await vi.advanceTimersByTimeAsync(1_000)
+        await new Promise((resolve) => setImmediate(resolve))
+      }
+      expect(outcome).toBeDefined()
+      return await deleting
+    } finally {
+      vi.useRealTimers()
+    }
+  }
+
   const toast = () => document.getElementById('toast')!.textContent
 
   beforeEach(async () => {
@@ -119,7 +139,7 @@ describe('round trip: empezar de cero', () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async (input: string, init?: RequestInit) => {
-        const intercepted = await intercept(input)
+        const intercepted = await intercept(input, init)
         if (intercepted) return intercepted
         return /^\/api\/(data|state)\//.test(input)
           ? callServer(input, init)
@@ -269,20 +289,31 @@ describe('round trip: empezar de cero', () => {
   })
 
   describe('si se pierde la respuesta del borrado', () => {
-    const loseAnswer = async (revision: number | null) => {
+    /** With `cut`, the network does not come back to say what happened. */
+    const loseAnswer = async (revision: number | null, { cut }: { cut: boolean }) => {
+      let lost = false
       intercept = async (path) => {
+        if (lost && cut) throw new TypeError('Failed to fetch')
         if (path !== '/api/state/reset') return undefined
         await callServer(path, { method: 'POST', body: JSON.stringify({ revision }) })
+        lost = true
         throw new TypeError('Failed to fetch')
       }
-      expect(await deleteAll(revision)).toBe('failed')
+      const outcome = await deleteAllWithoutWaiting(revision)
       expect(await movements()).toEqual([])
       intercept = () => undefined
+      return outcome
     }
+
+    it('si el servidor dice después que se borró, lo da por hecho', async () => {
+      expect(await loseAnswer(await downloadBackup(), { cut: false })).toBe('deleted')
+
+      expect(reload).toHaveBeenCalledTimes(1)
+    })
 
     it('reintentar lo da por hecho, sin pedir otra copia', async () => {
       const revision = await downloadBackup()
-      await loseAnswer(revision)
+      expect(await loseAnswer(revision, { cut: true })).toBe('unknown')
 
       expect(await deleteAll(revision)).toBe('deleted')
 
@@ -292,7 +323,7 @@ describe('round trip: empezar de cero', () => {
 
     it('reintentar no borra lo que se haya apuntado después', async () => {
       const revision = await downloadBackup()
-      await loseAnswer(revision)
+      expect(await loseAnswer(revision, { cut: true })).toBe('unknown')
       await trip.asOtherDevice([
         {
           commandId: 'desde-el-movil',
@@ -306,6 +337,30 @@ describe('round trip: empezar de cero', () => {
 
       expect(await accounts()).toMatchObject([{ name: 'Móvil' }])
     })
+  })
+
+  it.each<[string, (signal?: AbortSignal | null) => Promise<Response>]>([
+    [
+      'el servidor se cuelga',
+      (signal) =>
+        new Promise((_resolve, reject) => {
+          signal?.addEventListener('abort', () => reject(new Error('aborted')))
+        }),
+    ],
+    ['contesta el proxy', async () => new Response('<h1>502</h1>', { status: 502 })],
+  ])('si %s al borrar, no dice que ha fallado ni lo repite', async (_, answer) => {
+    const revision = await downloadBackup()
+    let sent = 0
+    intercept = (path, init) => {
+      if (path !== '/api/state/reset') return undefined
+      sent += 1
+      return answer(init?.signal)
+    }
+
+    expect(await deleteAllWithoutWaiting(revision)).toBe('unknown')
+
+    expect(toast()).toBeFalsy()
+    expect(sent).toBe(1)
   })
 
   describe('si algo cambia entre la copia y el borrado, no borra nada', () => {

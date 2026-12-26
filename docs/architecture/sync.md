@@ -110,6 +110,8 @@ cola, y tras un vaciado descarta lo guardado antes de su `createdAt`. Una intenc
 se fechan por la intención, y la diferencia entre su reloj y `serverTime` cuenta a favor de conservar.
 Si el reloj se corrige entre apuntar un cambio y recibir el vaciado, esa diferencia ya no se ve y el
 cambio puede quedar en el lado equivocado.
+Si la respuesta del vaciado se pierde, el cliente no lo reenvía: busca ese `reset` después de la revisión de la copia
+descargada. Si no lo encuentra, dice que no lo sabe; repetirlo a mano es seguro, porque el servidor reconoce esa revisión.
 
 **Restaurar conserva el id de las filas que el usuario tiene en ese momento** (`restoreBackup`), para
 que la cola de otro dispositivo encuentre sus cuentas y movimientos. El resto recibe uno nuevo: una fila

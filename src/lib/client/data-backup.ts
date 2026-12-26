@@ -64,6 +64,12 @@ export function decodeBackup(content: ArrayBuffer): string | null {
   }
 }
 
+interface PublishedChange {
+  entityType: string
+  changeType: string
+  payload?: string | null
+}
+
 /** The server's changes after `since`; null when the app did not answer. */
 const readChanges = (since: number, headers: Record<string, string>) =>
   sendWithinSilence(`/api/changes?since=${since}`, { headers }).pipe(
@@ -73,7 +79,7 @@ const readChanges = (since: number, headers: Record<string, string>) =>
           status: response.status,
           body: body as {
             revision?: number
-            changes?: Array<{ entityType: string; payload?: string | null }>
+            changes?: PublishedChange[]
             error?: string
           } | null,
         })),
@@ -83,24 +89,41 @@ const readChanges = (since: number, headers: Record<string, string>) =>
   )
 
 /**
- * Whether the server published this restore after `since`. «No» proves nothing: the copy may still
- * be on its way. A lost network often takes the first questions too, so it asks three times.
+ * Whether the changes the server published after `since` have what a request without an answer
+ * asked for. «No» proves nothing: it may still be on its way. A lost network often takes the first
+ * questions too, so it asks three times.
  */
-const wasRestored = (restoreId: string, since: number, headers: Record<string, string>) =>
+const wasPublished = (
+  isPublished: (changes: PublishedChange[]) => boolean,
+  since: number,
+  headers: Record<string, string> = {},
+) =>
   Effect.gen(function* () {
     for (let attempt = 1; ; attempt += 1) {
       const changes = (yield* readChanges(since, headers))?.body?.changes
-      if (changes || attempt === 3) {
-        const published = JSON.stringify(restoreId)
-        return Boolean(
-          changes?.some(
-            ({ entityType, payload }) => entityType === 'reset' && payload === published,
-          ),
-        )
-      }
+      if (changes) return isPublished(changes)
+      if (attempt === 3) return false
       yield* Effect.sleep(3000)
     }
   })
+
+const wasRestored = (restoreId: string, since: number, headers: Record<string, string>) => {
+  const published = JSON.stringify(restoreId)
+  return wasPublished(
+    (changes) =>
+      changes.some(({ entityType, payload }) => entityType === 'reset' && payload === published),
+    since,
+    headers,
+  )
+}
+
+/** Whether everything was deleted after `since`, with no copy restored on top. */
+export const wasWiped = (since: number) =>
+  wasPublished(
+    (changes) =>
+      changes.findLast(({ entityType }) => entityType === 'reset')?.changeType === 'remove',
+    since,
+  )
 
 /**
  * Sends the copy once. The revision read before it is what tells later, if the answer is lost,

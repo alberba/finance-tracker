@@ -15,8 +15,14 @@ const working = ref(false)
 /** The revision of the downloaded copy: with it, the second step. */
 const backupRevision = ref<number | null>(null)
 const outdated = ref(false)
+const unanswered = ref(false)
 
 const step = computed(() => {
+  if (unanswered.value)
+    return {
+      title: 'Sin respuesta',
+      message: 'No sabemos si tus datos se borraron. Puedes repetirlo.',
+    }
   if (backupRevision.value !== null)
     return { title: 'Copia descargada', message: 'Compruébala antes de borrar.' }
   return {
@@ -30,6 +36,7 @@ const step = computed(() => {
 function open(): void {
   backupRevision.value = null
   outdated.value = false
+  unanswered.value = false
   confirming.value = true
 }
 
@@ -38,9 +45,14 @@ async function advance(): Promise<void> {
   const revision = backupRevision.value
   if (revision === null) {
     backupRevision.value = await dataStore.downloadFreshBackup()
-  } else if ((await dataStore.startFresh(revision)) === 'stale') {
-    backupRevision.value = null
-    outdated.value = true
+  } else {
+    const outcome = await dataStore.startFresh(revision)
+    if (outcome === 'unknown') unanswered.value = true
+    if (outcome === 'stale') {
+      backupRevision.value = null
+      outdated.value = true
+      unanswered.value = false
+    }
   }
   working.value = false
 }
