@@ -27,7 +27,7 @@ const triggerButton = useTemplateRef<HTMLButtonElement>('triggerButton')
   <button
     ref="triggerButton"
     type="button"
-    class="text-soft outline-accent relative grid size-12 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:transition-transform motion-safe:duration-160 motion-safe:ease-out motion-safe:active:scale-[0.97]"
+    class="text-soft outline-accent relative grid size-[48px] place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:transition-transform motion-safe:duration-160 motion-safe:ease-out motion-safe:active:scale-[0.97]"
     :aria-label="triggerLabel"
     aria-haspopup="dialog"
     :aria-expanded="listOpen"
@@ -35,7 +35,7 @@ const triggerButton = useTemplateRef<HTMLButtonElement>('triggerButton')
     @click="listOpen = true"
   >
     <svg
-      class="size-5.5"
+      class="size-[22px]"
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
@@ -50,7 +50,7 @@ const triggerButton = useTemplateRef<HTMLButtonElement>('triggerButton')
     </svg>
     <span
       v-if="pending.length"
-      class="bg-accent text-on-accent font-display inset-e-bond inset-bs-bond px-bond absolute grid h-4.5 min-w-4.5 place-items-center rounded-full text-xs leading-none font-bold"
+      class="bg-accent text-on-accent font-display inset-e-bond inset-bs-bond px-bond absolute grid h-[18px] min-w-[18px] place-items-center rounded-full text-[12px] leading-none font-bold"
       aria-hidden="true"
     >
       {{ pending.length }}

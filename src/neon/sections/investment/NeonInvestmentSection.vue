@@ -14,7 +14,7 @@ import {
   sameMoneyInIndex,
 } from '../../../domain/investment/benchmarks'
 import { twrSeries } from '../../../domain/investment/contributions'
-import { formatSignedMoney } from '../../../lib/format'
+import { formatAsOf, formatSignedMoney } from '../../../lib/format'
 import { recallCloses, rememberCloses } from '../../../lib/client/market-memory'
 import { runClientHttp } from '../../../lib/client/runtime'
 import { fetchBenchmarkCloses } from '../../../services/market-api'
@@ -26,6 +26,7 @@ import {
   buildInvestmentDashboardViewModel,
   type ReturnMode,
 } from '../../../domain/investment/view-model'
+import { todayISO } from '../../../scripts/utils'
 import { useFinancialStateStore } from '../../../stores/financial-state'
 import { useInvestmentStore } from '../../../stores/investment'
 import { useMarketStore } from '../../../stores/market'
@@ -133,10 +134,10 @@ const returns = computed(() => {
 
 const today = useToday()
 const periods = computed(() => periodOptions(state.value.year, today.value))
-const period = computed(() => periods.value.find((option) => option.value === month.value))
+const when = computed(() => formatAsOf(vm.value.asOf, todayISO(today.value)))
 const figures = computed(() => {
   const [result, value, invested] = periodFigures(vm.value, method.value, {
-    latest: period.value?.latest ?? false,
+    when: when.value,
     twr: twr.value.at(-1) ?? 0,
   })
   return { result, value, invested }
@@ -232,9 +233,9 @@ const score = computed(() => {
   }
 })
 const chart = computed(() =>
-  portfolioChart(vm.value, method.value, twr.value, drawdown.value, benchmark.value),
+  portfolioChart(vm.value, method.value, twr.value, drawdown.value, benchmark.value, when.value),
 )
-const compact = computed(() => compactChart(vm.value, method.value, twr.value))
+const compact = computed(() => compactChart(vm.value, method.value, twr.value, when.value))
 const leadAt = (index: number | null) =>
   leadFigure(vm.value, method.value, twr.value, state.value.year, index)
 const desktopFrame = useMediaQuery(FRAME_QUERY)
@@ -309,7 +310,7 @@ const asset = computed(() =>
   route.selected.value
     ? assetDetail(state.value, vm.value, route.selected.value, {
         evolution: evolution.value,
-        latest: period.value?.latest ?? false,
+        when: when.value,
       })
     : null,
 )

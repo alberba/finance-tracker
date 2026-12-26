@@ -53,6 +53,16 @@ test('reparte el ahorro entre los objetivos desde la hoja', async ({ page }) => 
   await share.fill('12.345,67')
   await expectWholeFigure(share)
 
+  const total = panel.getByRole('textbox', { name: 'Ahorras al mes' })
+  const saving = await total.inputValue()
+  await total.fill('abc')
+  await panel.getByRole('button', { name: 'Guardar reparto' }).click()
+  await expect(panel.getByRole('alert')).toHaveText('Escribe un importe de 0 o más.')
+  await expect(total).toBeFocused()
+  await expect(total).toHaveValue('abc')
+  await total.fill(saving)
+  await expect(panel.getByRole('alert')).toBeHidden()
+
   // What is no amount is refused where it was typed, and nothing is saved.
   await share.fill('1.2.3')
   await panel.getByRole('button', { name: 'Guardar reparto' }).click()

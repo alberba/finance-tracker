@@ -314,7 +314,7 @@ export function assetDetail(
   state: State,
   vm: InvestmentDashboardViewModel,
   positionId: string,
-  { evolution = [], latest = true }: { evolution?: PositionEvolution[]; latest?: boolean } = {},
+  { evolution = [], when = 'hoy' }: { evolution?: PositionEvolution[]; when?: string } = {},
 ): AssetDetail | null {
   const position = vm.accounts.find((candidate) => candidate.id === positionId)
   if (!position) return null
@@ -323,7 +323,7 @@ export function assetDetail(
   const average = single?.averagePrice ?? null
   const movements = assetMovements(state, position)
   const { currency } = vm
-  const worth = valueLabel(vm.asOf, latest)
+  const worth = valueLabel(when)
   const result = resultFigures(position, currency)
   const operationCount = movements.length
   const last = movements.find(isOperation) ?? movements[0]

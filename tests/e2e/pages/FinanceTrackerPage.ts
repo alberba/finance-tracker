@@ -8,7 +8,7 @@ const SECTION_CONFIG = {
   // («Te quedan en octubre»).
   dashboard: {
     buttonLabel: 'Dashboard',
-    headingText: /^(Dashboard|Te (quedan|quedaron) en \S+)$/,
+    headingText: /^(Dashboard|Te (quedan|quedaron) en \S+( \d{4})?)$/,
   },
   transactions: { buttonLabel: 'Movimientos', headingText: /^Movimientos$/ },
   budget: { buttonLabel: 'Presupuesto', headingText: 'Presupuesto' },

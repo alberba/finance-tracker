@@ -259,7 +259,7 @@ test('un saldo a medio escribir no conserva el símbolo de la moneda anterior', 
   await expect(balance).toHaveValue('1.250,00')
 })
 
-test('con un año de trabajo pasado, ninguna portada dice que sus cifras son de hoy', async ({
+test('con un año de trabajo pasado, ninguna portada dice que sus cifras son de hoy ni de este mes', async ({
   page,
   tracker,
 }) => {
@@ -270,6 +270,9 @@ test('con un año de trabajo pasado, ninguna portada dice que sus cifras son de 
 
   await tracker.openDashboard()
   await expect(
+    tracker.section('dashboard').getByRole('heading', { name: 'Te quedaron en diciembre 2024' }),
+  ).toBeVisible()
+  await expect(
     tracker.section('dashboard').getByRole('heading', { name: 'Patrimonio a 31 dic 2024' }),
   ).toBeAttached()
   await expect(
@@ -279,6 +282,35 @@ test('con un año de trabajo pasado, ninguna portada dice que sus cifras son de 
   await expect(tracker.section('wealth').getByText('A 31 dic 2024', { exact: true })).toBeVisible()
   await tracker.openInvestment()
   await expect(tracker.section('investment').getByText('Valor a 31 dic 2024')).toBeVisible()
+  await tracker.openBudget()
+  await expect(
+    tracker.section('budget').getByRole('region', { name: 'Lo que queda en diciembre 2024' }),
+  ).toContainText('Gastado en diciembre 2024')
+})
+
+test.describe('con un año de trabajo futuro', () => {
+  test.use({ fixedTime: '2026-03-20T12:00:00Z' })
+
+  test('las portadas dicen que sus saldos son los apuntados, sin ponerles día', async ({
+    page,
+    tracker,
+  }) => {
+    await openPart(page, 'Preferencias')
+    const year = section(page).getByLabel('Año de trabajo')
+    await year.fill('2027')
+    await year.press('Enter')
+
+    await tracker.openDashboard()
+    await expect(
+      tracker.section('dashboard').getByRole('heading', { name: 'Patrimonio según lo apuntado' }),
+    ).toBeAttached()
+    await tracker.openWealth()
+    await expect(
+      tracker.section('wealth').getByText('Según lo apuntado', { exact: true }),
+    ).toBeVisible()
+    await tracker.openInvestment()
+    await expect(tracker.section('investment').getByText('Valor según lo apuntado')).toBeVisible()
+  })
 })
 
 test('con la letra al doble, «Más secciones» se abre con un toque y no lo tapa «Apuntar»', async ({
@@ -287,4 +319,29 @@ test('con la letra al doble, «Más secciones» se abre con un toque y no lo tap
   await page.addStyleTag({ content: 'html { font-size: 200% !important }' })
   await page.getByRole('button', { name: 'Más secciones' }).click()
   await expect(page.getByRole('dialog', { name: 'Más secciones' })).toBeVisible()
+})
+
+test('a 320 px con la letra al doble, los botones de la barra superior caben sin pisar el título', async ({
+  page,
+  tracker,
+}) => {
+  await page.setViewportSize({ width: 320, height: 690 })
+  await page.addStyleTag({ content: 'html { font-size: 200% !important }' })
+  // The brand and two buttons, and the registry's title and three.
+  for (const open of [() => tracker.openDashboard(), () => tracker.openTransactions()]) {
+    await open()
+    await expect(page.locator('[data-search-trigger]')).toBeVisible()
+    await expect
+      .poll(() =>
+        page.locator('[data-mobile-app-bar]').evaluate((bar) => {
+          const [title, ...buttons] = [
+            [...bar.querySelectorAll('p')].find((text) => text.checkVisibility())!,
+            ...[...bar.querySelectorAll('button')].filter((button) => button.checkVisibility()),
+          ].map((element) => element.getBoundingClientRect())
+          const edges = [title, ...buttons, { left: innerWidth, right: innerWidth }]
+          return edges.slice(1).every((next, index) => edges[index].right <= next.left)
+        }),
+      )
+      .toBe(true)
+  }
 })

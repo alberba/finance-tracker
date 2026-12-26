@@ -208,6 +208,23 @@ describe('a goal out of reach', () => {
       late: true,
     })
   })
+
+  // 1.200 € with no deadline: at 10 € a month, ten years from now.
+  it.each([
+    [10, 'oct 2036', 'Llegas en oct 2036'],
+    [9, 'Más de 10 años', 'Llegas en más de 10 años'],
+  ])('without a deadline, past ten years gives no date: %i € a month', (monthly, arrival, line) => {
+    const plans = goalPlans(state([goal('Viaje', 1200, { monthlyAmount: monthly })], []))
+    expect(goalColumns(plans, NOW)[0]).toMatchObject({
+      arrival,
+      verdict: 'Sin fecha límite',
+      late: false,
+    })
+    expect(splitView(plans, { Viaje: monthly }, monthly, NOW, 'EUR').rows[0]).toMatchObject({
+      line,
+      late: false,
+    })
+  })
 })
 
 describe('split of the monthly saving', () => {

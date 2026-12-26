@@ -126,9 +126,9 @@ export function scoreCaption(gain: number, invested: number, currency: string): 
   return `${amount} de ${toneOf(gain) === 'loss' ? 'pérdida' : 'ganancia'}`
 }
 
-/** «Vale hoy», or «Valor a 31 dic 2024» when the figures are another year's. */
-export function valueLabel(asOf: string, latest: boolean): string {
-  return latest ? 'Vale hoy' : `Valor a ${formatShortDate(asOf)}`
+/** «Vale hoy», or «Valor a 31 dic 2024» when the figures are another year's (`when`, from `formatAsOf`). */
+export function valueLabel(when: string): string {
+  return when === 'hoy' ? 'Vale hoy' : `Valor ${when}`
 }
 
 export interface PeriodFigure {
@@ -143,13 +143,13 @@ export interface PeriodFigure {
 /**
  * The chart summary: the return of the period (simple, with the gain in
  * euros, or TWR), what the portfolio is worth and what went into it.
- * `latest` says the analysed month is the one in progress, so the value is today's;
+ * `when` says when the value is from (`formatAsOf`);
  * `twr` is the cumulative TWR at its close, from `twrSeries`.
  */
 export function periodFigures(
   vm: InvestmentDashboardViewModel,
   method: ReturnMode,
-  { latest, twr }: { latest: boolean; twr: number },
+  { when, twr }: { when: string; twr: number },
 ): PeriodFigure[] {
   const isSimple = method === 'simple'
   return [
@@ -162,7 +162,7 @@ export function periodFigures(
     },
     {
       key: 'value',
-      label: valueLabel(vm.asOf, latest),
+      label: valueLabel(when),
       value: formatMoney(vm.portfolioValue, vm.currency),
       sub: '',
       tone: 'neutral',
@@ -293,6 +293,7 @@ export function portfolioChart(
   twr: readonly number[],
   drawdown: Drawdown | null,
   benchmark: ChartBenchmark | null = null,
+  when = 'hoy',
 ): PortfolioChart {
   const isSimple = method === 'simple'
   const { value, invested } = chartSeries(vm, method, twr)
@@ -383,7 +384,7 @@ export function portfolioChart(
   // The fall is measured on the TWR index: on the line in euros, contributions
   // would hide it, so only the TWR view marks it.
   const trough = !isSimple && drawdown && drawdown.trough < count ? drawdown.trough : null
-  const label = chartLabel(vm, method, value)
+  const label = chartLabel(vm, method, value, when)
   const benchmarkEnd = ends.find((end) => end.tone === 'benchmark')
   return {
     viewBox: `0 0 ${CHART_WIDTH} ${CHART_HEIGHT}`,
@@ -423,11 +424,11 @@ function chartLabel(
   vm: InvestmentDashboardViewModel,
   method: ReturnMode,
   value: readonly number[],
+  when: string,
 ): string {
-  const date = formatShortDate(vm.asOf)
   return method === 'simple'
-    ? `Lo que vale tu cartera frente a lo que has puesto. A ${date} vale ${formatMoney(vm.portfolioValue, vm.currency)}.`
-    : `Rentabilidad TWR acumulada de tu cartera a ${date}: ${signedPct(value[value.length - 1])}.`
+    ? `Lo que vale tu cartera frente a lo que has puesto. ${when.charAt(0).toUpperCase()}${when.slice(1)} vale ${formatMoney(vm.portfolioValue, vm.currency)}.`
+    : `Rentabilidad TWR acumulada de tu cartera ${when}: ${signedPct(value[value.length - 1])}.`
 }
 
 /**
@@ -464,6 +465,7 @@ export function compactChart(
   vm: InvestmentDashboardViewModel,
   method: ReturnMode,
   twr: readonly number[],
+  when = 'hoy',
 ): CompactChart {
   const isSimple = method === 'simple'
   const { value, invested } = chartSeries(vm, method, twr)
@@ -505,7 +507,7 @@ export function compactChart(
       left: share(x(index), COMPACT_WIDTH),
       top: share(y(amount), COMPACT_HEIGHT),
     })),
-    label: chartLabel(vm, method, value),
+    label: chartLabel(vm, method, value, when),
   }
 }
 
@@ -880,18 +882,14 @@ export function quoteNotice(
 export interface PeriodOption {
   value: Month
   label: string
-  /** The month in progress: its value is today's. */
-  latest: boolean
 }
 
 /** The months the period can end at: up to today in the current year, all of a closed one. */
 export function periodOptions(year: number, now: Date): PeriodOption[] {
-  const current = year === now.getFullYear()
-  const last = current ? now.getMonth() + 1 : 12
+  const last = year === now.getFullYear() ? now.getMonth() + 1 : 12
   const months = ALL_MONTHS.filter((month) => month <= last)
   return months.map((month) => ({
     value: month,
     label: formatMonthName(month),
-    latest: current && month === last,
   }))
 }

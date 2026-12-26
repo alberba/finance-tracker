@@ -361,6 +361,11 @@ describe('los atajos cruzan el año', () => {
     expect(vm.wealth.steps.at(-1)?.month?.label).toBe('en diciembre')
   })
 
+  it('con un año futuro, las cifras no dicen ningún día: son lo apuntado', () => {
+    const wealthSnapshots = [close(2025, 12, { bank: 1000 })]
+    expect(build({ year: 2027, wealthSnapshots }).asOf).toBe('según lo apuntado')
+  })
+
   it('en diciembre las cifras del mes no cambian y «último año» suma el diciembre anterior', () => {
     const vm = build(
       { wealthSnapshots: twoYears({ year: 2026, month: 12 }) },

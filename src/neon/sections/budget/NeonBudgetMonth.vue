@@ -30,6 +30,7 @@ const {
   hero,
   chart,
   monthName,
+  inMonth,
   entries,
   copyLabel,
   copyPlan,
@@ -188,13 +189,13 @@ const sortedCategories = computed(() =>
       </div>
 
       <p v-if="unbudgeted.length" class="text-muted text-[14px]">
-        Sin presupuesto este mes: {{ unbudgeted.join(', ') }}.
+        Sin presupuesto {{ inMonth }}: {{ unbudgeted.join(', ') }}.
       </p>
     </section>
 
     <div class="gap-card grid min-w-0">
       <section
-        aria-label="Lo que queda este mes"
+        :aria-label="`Lo que queda ${inMonth}`"
         class="bg-panel border-line motion-safe:animate-rise gap-group p-card grid min-w-0 rounded-[22px] border motion-safe:[animation-delay:140ms]"
       >
         <div class="gap-bond grid min-w-0">

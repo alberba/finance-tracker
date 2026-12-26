@@ -25,6 +25,7 @@ const {
   hero,
   chart,
   monthName,
+  inMonth,
   entries,
   copyLabel,
   copyPlan,
@@ -176,7 +177,7 @@ function dash(fill: number): string {
     </button>
   </div>
 
-  <section aria-label="Lo que queda este mes" class="grid min-w-0 grid-cols-2">
+  <section :aria-label="`Lo que queda ${inMonth}`" class="grid min-w-0 grid-cols-2">
     <!-- An amount too long for its column is set smaller, not over the one beside it. -->
     <div class="gap-bond pe-sibling @container grid min-w-0">
       <span class="text-muted text-[14px]">Libre hasta el {{ position.days }}</span>
@@ -189,7 +190,7 @@ function dash(fill: number): string {
       </span>
     </div>
     <div class="border-line gap-item ps-group @container grid min-w-0 content-center border-s">
-      <span class="text-muted text-[14px]">Gastado este mes</span>
+      <span class="text-muted text-[14px]">Gastado {{ inMonth }}</span>
       <span
         class="font-display text-[length:min(22px,100cqi/var(--figure-ems))] font-semibold tracking-[-0.02em]"
         :style="{ '--figure-ems': figureEms(formatMoney(chart.total)) }"
@@ -273,7 +274,7 @@ function dash(fill: number): string {
     </ul>
 
     <p v-if="unbudgeted.length" class="text-muted text-[14px]">
-      Sin presupuesto este mes: {{ unbudgeted.join(', ') }}.
+      Sin presupuesto {{ inMonth }}: {{ unbudgeted.join(', ') }}.
     </p>
   </section>
 

@@ -104,7 +104,7 @@ const ys = (d: string) => [...d.matchAll(/ (-?[\d.]+)(?= L|$)/g)].map(([, y]) =>
 
 describe('periodFigures', () => {
   it('en simple da la rentabilidad con la ganancia, lo que vale y lo que has puesto', () => {
-    expect(periodFigures(simple(), 'simple', { latest: true, twr: 0 })).toEqual([
+    expect(periodFigures(simple(), 'simple', { when: 'hoy', twr: 0 })).toEqual([
       { key: 'return', label: 'Rentabilidad', value: '+17,5 %', sub: '+420,00 €', tone: 'gain' },
       { key: 'value', label: 'Vale hoy', value: '2.820,00 €', sub: '', tone: 'neutral' },
       { key: 'invested', label: 'Has puesto', value: '2.400,00 €', sub: '', tone: 'neutral' },
@@ -125,7 +125,7 @@ describe('portfolioChart', () => {
     ])
     expect(chart.months.map((month) => month.text)).toEqual(['ene', 'feb', 'mar'])
     expect(chart.label).toBe(
-      'Lo que vale tu cartera frente a lo que has puesto. A 31 mar 2026 vale 2.820,00\u00a0€.',
+      'Lo que vale tu cartera frente a lo que has puesto. Hoy vale 2.820,00\u00a0€.',
     )
     expect(chart.zero).toBeNull()
   })

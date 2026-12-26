@@ -29,9 +29,10 @@ const total = ref('')
 const shares = reactive<Record<string, number>>({})
 /** What is typed in a share while it is not a number yet. */
 const drafts = reactive<Record<string, string>>({})
+const NOT_AN_AMOUNT = 'Escribe un importe de 0 o más.'
 /** The goal whose typed share was refused on saving. */
 const refused = ref('')
-const fieldError = useFieldError({ share: () => drafts[refused.value] })
+const fieldError = useFieldError({ total, share: () => drafts[refused.value] })
 /** The shares on opening: what still matches them was not changed by the person. */
 let opened: Record<string, number> = {}
 
@@ -82,14 +83,17 @@ function type(id: string, text: string): void {
   shares[id] = amountOf(value)
 }
 
+/** Empty is zero; anything else has to be an amount. */
+function isWrong(text: string): boolean {
+  return Boolean(withoutCurrency(text)) && !(parseMoneyInput(text) >= 0)
+}
+
 function save(): void {
-  // An empty share is zero; anything else that is no amount is not saved.
-  const wrong = props.plans.find(
-    ({ id }) => withoutCurrency(drafts[id] ?? '') && !(parseMoneyInput(drafts[id]) >= 0),
-  )
+  if (isWrong(total.value)) return fieldError.refuse('total', NOT_AN_AMOUNT)
+  const wrong = props.plans.find(({ id }) => isWrong(drafts[id] ?? ''))
   if (wrong) {
     refused.value = wrong.id
-    return fieldError.refuse('share', 'Escribe un importe de 0 o más.')
+    return fieldError.refuse('share', NOT_AN_AMOUNT)
   }
   emit('save', keepUntouched({ ...shares }, opened, savedShares()))
 }
@@ -106,22 +110,28 @@ const iconButton =
       autocomplete="off"
       @submit.prevent="save"
     >
-      <label
-        class="text-muted gap-item grid min-w-0 grid-cols-[minmax(0,1fr)] text-[13px] font-bold"
-      >
-        Ahorras al mes
-        <span class="border-ctrl-line gap-item flex items-baseline border-b-2">
-          <input
-            v-model="total"
-            name="splitTotal"
-            inputmode="decimal"
-            class="font-display text-text py-bond min-w-0 flex-1 bg-transparent text-[32px] font-bold tracking-[-0.02em] outline-none"
-          />
-          <span class="font-display text-muted text-[20px] font-bold" aria-hidden="true">{{
-            currencySymbol
-          }}</span>
-        </span>
-      </label>
+      <div class="gap-item grid">
+        <label
+          class="text-muted gap-item grid min-w-0 grid-cols-[minmax(0,1fr)] text-[13px] font-bold"
+        >
+          Ahorras al mes
+          <span
+            class="border-ctrl-line gap-item has-aria-invalid:border-loss flex items-baseline border-b-2"
+          >
+            <input
+              v-model="total"
+              name="splitTotal"
+              inputmode="decimal"
+              v-bind="fieldError.attrs('total')"
+              class="font-display text-text py-bond min-w-0 flex-1 bg-transparent text-[32px] font-bold tracking-[-0.02em] outline-none"
+            />
+            <span class="font-display text-muted text-[20px] font-bold" aria-hidden="true">{{
+              currencySymbol
+            }}</span>
+          </span>
+        </label>
+        <NeonFieldError v-bind="fieldError.shown('total')" />
+      </div>
 
       <span
         class="gap-bond flex h-3.5 overflow-clip rounded-[7px] shadow-[inset_0_0_0_1px_var(--color-ctrl-line)]"
