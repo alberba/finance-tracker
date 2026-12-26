@@ -31,8 +31,9 @@ describe('reportApiRouteFailure', () => {
     const error = new DrizzleQueryError('select ?', ['token-de-sesion'], cause)
 
     reportApiRouteFailure(error, { route: '/', status: 500 })
+    reportApiRouteFailure(new Error('Sin sesión', { cause: error }), { route: '/', status: 500 })
 
-    expect(sentry.captureException).toHaveBeenCalledExactlyOnceWith(cause)
+    expect(sentry.captureException.mock.calls).toEqual([[cause], [cause]])
   })
 
   it('sin la petición, el evento no lleva la URL ni su token de invitación', () => {

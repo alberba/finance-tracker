@@ -12,9 +12,11 @@ import {
   assertNewFinancialEmail,
   authenticatedPrincipal,
   registrationInvitation,
+  RegistrationRefusal,
 } from '../../../db/repositories/authentication'
 import type { RuntimeEnv } from '../runtime-env'
 import { DEMO_MODE_COOKIE } from '../demo-access'
+import { withoutQueryParameters } from '../error-tracking'
 import { accountCreatorPlugin } from './account-creator'
 import { runWithDb } from '../../../db/database'
 
@@ -59,6 +61,20 @@ function ownRefusal(status: ConstructorParameters<typeof APIError>[0], message: 
   return new APIError(status, { message, own: true })
 }
 
+/** Records level, message and errors; any other detail Better Auth attaches is left out. */
+function logWithoutPersonalData(
+  level: 'debug' | 'info' | 'warn' | 'error',
+  message: unknown,
+  ...details: unknown[]
+): void {
+  const errors = details.filter((detail) => detail instanceof Error)
+  console[level](
+    `[auth] ${level.toUpperCase()}`,
+    withoutQueryParameters(message),
+    ...errors.map(withoutQueryParameters),
+  )
+}
+
 export function createAuthentication(
   db: Db,
   env: RuntimeEnv,
@@ -95,7 +111,9 @@ export function createAuthentication(
     baseURL: env.BETTER_AUTH_URL,
     secret: env.BETTER_AUTH_SECRET,
     trustedOrigins: [new URL(env.BETTER_AUTH_URL).origin],
-    onAPIError: { errorURL: new URL('/login', env.BETTER_AUTH_URL).href },
+    logger: { log: logWithoutPersonalData },
+    // Thrown to the route, which records it like any other failure of the app.
+    onAPIError: { errorURL: new URL('/login', env.BETTER_AUTH_URL).href, throw: true },
     advanced: {
       ipAddress: {
         ipAddressHeaders: localAuthenticationTest(env)
@@ -278,10 +296,8 @@ export function createAuthentication(
               const invitationId = await runWithDb(db, registrationInvitation(token))
               return { data: { ...user, email: user.email.trim().toLowerCase(), invitationId } }
             } catch (error) {
-              throw ownRefusal(
-                'FORBIDDEN',
-                error instanceof Error ? error.message : 'Registro no disponible.',
-              )
+              if (error instanceof RegistrationRefusal) throw ownRefusal('FORBIDDEN', error.message)
+              throw error
             }
           },
         },

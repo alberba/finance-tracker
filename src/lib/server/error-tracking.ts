@@ -12,11 +12,12 @@ export interface ApiRouteFailure {
   withoutRequest?: boolean
 }
 
-/** A failed query's message lists its parameters (session tokens, emails): its cause does not. */
+/** A failed query's message lists its parameters: its cause does not. */
 export function withoutQueryParameters(error: unknown): unknown {
-  return error instanceof DrizzleQueryError
-    ? (error.cause ?? new Error('Falló una consulta a la base de datos.'))
-    : error
+  for (let origin = error; origin instanceof Error; origin = origin.cause)
+    if (origin instanceof DrizzleQueryError)
+      return origin.cause ?? new Error('Falló una consulta a la base de datos.')
+  return error
 }
 
 function isolatePrivateReportEvent(scope: Sentry.Scope) {

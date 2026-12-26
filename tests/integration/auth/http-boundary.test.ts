@@ -1,3 +1,4 @@
+import { inspect } from 'node:util'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createTestDb, type TestDatabase } from '../server/setup'
 import type { Db } from '../../../src/db/client'
@@ -9,6 +10,8 @@ import {
 } from '../../../src/db/repositories/authentication'
 import { onRequest } from '../../../src/middleware'
 import { GET as sessionRoute } from '../../../src/pages/api/session'
+import { POST as accessRoute } from '../../../src/pages/api/auth/[...all]'
+import { POST as recoveryRoute } from '../../../src/pages/api/recover-access'
 import {
   GET as administrationRoute,
   POST as administrationAction,
@@ -170,6 +173,81 @@ it('does not let an expired or missing session in when nothing can be written', 
   // Better Auth cannot delete the expired row, so it answers a failure instead of «no session».
   vi.setSystemTime(new Date('2026-11-06T00:00:00Z'))
   expect((await api('/api/session', expired.cookie)).status).toBe(500)
+})
+it('records a failed session renewal without the data of the query', async () => {
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date('2026-10-06T00:00:00Z'))
+  const { cookie } = await login('renewal@example.com')
+  rejectSessionWrites()
+
+  vi.setSystemTime(new Date('2026-10-07T00:00:00Z'))
+  await api('/api/session', cookie)
+  const recorded = inspect(log.mock.calls, { depth: null })
+  expect(recorded).toContain('[auth] ERROR')
+  expect(recorded).toContain('SQLITE_CONSTRAINT_TRIGGER')
+  expect(recorded).not.toMatch(/Failed query|params:/)
+})
+it.each(['sign-in', 'sign-up'])(
+  'records a failed %s without the data of the query',
+  async (action) => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    database.sqlite.exec('ALTER TABLE auth_user RENAME TO broken')
+
+    const request = new Request(`http://localhost:4321/api/auth/${action}/email`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', origin: 'http://localhost:4321' },
+      body: JSON.stringify({
+        email: 'someone@example.com',
+        password: 'an-invented-password',
+        name: 'Someone',
+      }),
+    })
+    const response = await accessRoute({ request, locals: { runtimeEnv: env } } as never)
+    expect(response.status).toBe(503)
+    const recorded = inspect(log.mock.calls, { depth: null })
+    expect(recorded).toContain('SQLITE_ERROR')
+    expect(recorded).not.toMatch(/Failed query|params:/)
+  },
+)
+it('answers as a server failure a registration it cannot check', async () => {
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+  const email = 'someone@example.com'
+  const post = (path: string, body: unknown) =>
+    accessRoute({
+      request: new Request(`http://localhost:4321/api/auth${path}`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', origin: 'http://localhost:4321' },
+        body: JSON.stringify(body),
+      }),
+      locals: { runtimeEnv: env },
+    } as never)
+  await post('/email-otp/send-verification-otp', { email, type: 'sign-in' })
+  database.sqlite.exec('ALTER TABLE users RENAME TO broken')
+
+  const response = await post('/sign-in/email-otp', { email, otp: code })
+  expect(response.status).toBe(503)
+  expect((await response.json()).message).toBe('El acceso no está disponible. Inténtalo de nuevo.')
+  expect(inspect(log.mock.calls)).toContain('SQLITE_ERROR')
+})
+it('tells a wrong recovery code from a failure of the server', async () => {
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+  const recover = async () =>
+    recoveryRoute({
+      request: new Request('http://localhost:4321/api/recover-access', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', origin: 'http://localhost:4321' },
+        body: JSON.stringify({
+          email: 'someone@example.com',
+          otp: '000000',
+          password: 'an-invented-password',
+        }),
+      }),
+      locals: { runtimeEnv: env },
+    } as never)
+  expect((await recover()).status).toBe(400)
+  database.sqlite.exec('ALTER TABLE auth_verification RENAME TO broken')
+  expect((await recover()).status).toBe(503)
 })
 it('renews an active session and expires an inactive one', async () => {
   vi.useFakeTimers({ toFake: ['Date'] })

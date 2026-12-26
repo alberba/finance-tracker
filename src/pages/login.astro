@@ -6,7 +6,8 @@ import { getRuntimeEnv } from '../lib/server/runtime-env'
 import { publicOrigin } from '../lib/server/public-origin'
 import { getDb } from '../db/client'
 import { createAuthentication } from '../lib/server/auth/better-auth'
-import { registrationInvitation } from '../db/repositories/authentication'
+import { withoutQueryParameters } from '../lib/server/error-tracking'
+import { registrationInvitation, RegistrationRefusal } from '../db/repositories/authentication'
 const env = getRuntimeEnv(Astro.locals)
 const invitation = Astro.url.searchParams.get('invitation')
 let invitationError = ''
@@ -48,7 +49,11 @@ if (invitation) {
     })
     invitationAccepted = true
   } catch (error) {
-    invitationError = error instanceof Error ? error.message : 'Invitación no válida.'
+    if (error instanceof RegistrationRefusal) invitationError = error.message
+    else {
+      console.error('[auth] Request failed', withoutQueryParameters(error))
+      invitationError = 'No se pudo comprobar la invitación. Inténtalo de nuevo.'
+    }
     Astro.cookies.delete('finance-invitation', { path: '/' })
   }
 }
