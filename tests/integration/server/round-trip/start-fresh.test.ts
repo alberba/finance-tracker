@@ -70,6 +70,8 @@ async function seedMovements(db: TestDatabase['db'], userId: string): Promise<vo
 describe('round trip: empezar de cero', () => {
   let trip: RoundTrip
   let downloads: Blob[]
+  /** Whose session the browser has now: another tab may have changed it. */
+  let signedIn: string
   let reload: ReturnType<typeof vi.fn<() => void>>
   /** Answers one request instead of the server. */
   let intercept: (
@@ -84,10 +86,14 @@ describe('round trip: empezar de cero', () => {
 
   async function callServer(path: string, init?: RequestInit): Promise<Response> {
     const url = new URL(path, 'https://finance.test')
+    // What the middleware does with a request that names another account.
+    const named = new Headers(init?.headers).get('X-Finance-User-Id')
+    if (named && named !== signedIn)
+      return Response.json({ error: 'Otra cuenta.' }, { status: 401 })
     const context = {
       url,
       request: new Request(url, init),
-      locals: { principal: { userId: trip.userId, email: 'x@example.com' } },
+      locals: { principal: { userId: signedIn, email: 'x@example.com' } },
     } as never
     if (url.pathname === '/api/data/export')
       return (await import('../../../../src/pages/api/data/export')).GET(context)
@@ -134,6 +140,7 @@ describe('round trip: empezar de cero', () => {
       currentDb = db
       await seedMovements(db, userId)
     })
+    signedIn = trip.userId
     const harnessFetch = fetch
     intercept = () => undefined
     vi.stubGlobal(
@@ -337,6 +344,22 @@ describe('round trip: empezar de cero', () => {
 
       expect(await accounts()).toMatchObject([{ name: 'Móvil' }])
     })
+  })
+
+  it('si otra pestaña entra con otra cuenta, no exporta ni borra los datos de esa cuenta', async () => {
+    const revision = await downloadBackup()
+    const { id: userId } = await seedUser(currentDb)
+    await seedMovements(currentDb, userId)
+    for (let i = 0; i < revision!; i += 1)
+      await runWithDb(currentDb, syncRepository.bumpRevision(userId))
+    signedIn = userId
+
+    const { useDataStore } = await import('../../../../src/stores/data')
+    expect(await useDataStore().exportJson()).toBe(false)
+    expect(await deleteAll(revision)).toBe('failed')
+
+    expect(downloads).toHaveLength(1)
+    expect(await movements(userId)).toHaveLength(1)
   })
 
   it.each<[string, (signal?: AbortSignal | null) => Promise<Response>]>([

@@ -19,6 +19,10 @@ import { newId } from './ids'
 
 const NO_ANSWER = 'El servidor no responde.'
 
+/** With them the server refuses the request if another account signed in meanwhile. */
+export const identityHeaders = (userId: string | null): Record<string, string> =>
+  userId ? { 'X-Finance-User-Id': userId } : {}
+
 export type BackupResult<T> = { ok: true; value: T } | { ok: false; error: string }
 
 /**
@@ -27,18 +31,21 @@ export type BackupResult<T> = { ok: true; value: T } | { ok: false; error: strin
  */
 export type RestoreResult = BackupResult<{ skipped: number | null }> | { ok: false; unknown: true }
 
-export const fetchBackup = (): Effect.Effect<BackupResult<string>, never, ClientHttp> =>
+export const fetchBackup = (
+  userId: string | null = null,
+): Effect.Effect<BackupResult<string>, never, ClientHttp> =>
   Effect.gen(function* () {
-    const response = yield* sendWithinSilence('/api/data/export').pipe(
-      Effect.orElseSucceed(() => null),
-    )
+    const response = yield* sendWithinSilence('/api/data/export', {
+      headers: identityHeaders(userId),
+    }).pipe(Effect.orElseSucceed(() => null))
     if (!response) return { ok: false, error: NO_ANSWER }
-    if (!response.ok) {
-      return { ok: false, error: `El servidor respondió ${response.status}` }
-    }
     const body = (yield* readJson(response).pipe(Effect.orElseSucceed(() => null))) as {
       format?: unknown
+      error?: string
     } | null
+    if (!response.ok) {
+      return { ok: false, error: body?.error ?? `El servidor respondió ${response.status}` }
+    }
     if (body?.format !== DATA_EXPORT_FORMAT) {
       return { ok: false, error: 'La copia recibida no es válida.' }
     }
@@ -96,7 +103,7 @@ const readChanges = (since: number, headers: Record<string, string>) =>
 const wasPublished = (
   isPublished: (changes: PublishedChange[]) => boolean,
   since: number,
-  headers: Record<string, string> = {},
+  headers: Record<string, string>,
 ) =>
   Effect.gen(function* () {
     for (let attempt = 1; ; attempt += 1) {
@@ -118,17 +125,17 @@ const wasRestored = (restoreId: string, since: number, headers: Record<string, s
 }
 
 /** Whether everything was deleted after `since`, with no copy restored on top. */
-export const wasWiped = (since: number) =>
+export const wasWiped = (since: number, headers: Record<string, string>) =>
   wasPublished(
     (changes) =>
       changes.findLast(({ entityType }) => entityType === 'reset')?.changeType === 'remove',
     since,
+    headers,
   )
 
 /**
  * Sends the copy once. The revision read before it is what tells later, if the answer is lost,
  * whether it was restored; a server that does not even answer that is not sent the copy.
- * With `userId`, the server refuses it if another account signed in meanwhile.
  */
 export const restoreBackup = (
   content: string,
@@ -153,7 +160,7 @@ export const restoreBackup = (
       }
     }
 
-    const headers: Record<string, string> = userId ? { 'X-Finance-User-Id': userId } : {}
+    const headers = identityHeaders(userId)
     const restoreId = newId()
     // Past any revision: only the current one comes back, without the changes.
     const before = yield* readChanges(Number.MAX_SAFE_INTEGER, headers)

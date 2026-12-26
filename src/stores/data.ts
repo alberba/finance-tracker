@@ -6,7 +6,13 @@ import { ref } from 'vue'
 
 import { buildTransactionsCsv } from '../domain/data/view-model'
 import { useToast } from '../composables/useToast'
-import { decodeBackup, fetchBackup, restoreBackup, wasWiped } from '../lib/client/data-backup'
+import {
+  decodeBackup,
+  fetchBackup,
+  identityHeaders,
+  restoreBackup,
+  wasWiped,
+} from '../lib/client/data-backup'
 import { downloadBlob } from '../lib/client/download'
 import { readJson, sendWithinSilence, type ClientHttp } from '../lib/client/http'
 import { runClientHttp } from '../lib/client/runtime'
@@ -24,15 +30,17 @@ const STARTED_FRESH_KEY = 'finance-started-fresh'
  */
 const wipeServerData = (
   revision: number,
+  userId: string | null,
 ): Effect.Effect<
   { ok: true } | { ok: false; stale: boolean; error: string } | { ok: false; unknown: true },
   never,
   ClientHttp
 > =>
   Effect.gen(function* () {
+    const headers = identityHeaders(userId)
     const response = yield* sendWithinSilence('/api/state/reset', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { ...headers, 'Content-Type': 'application/json' },
       body: JSON.stringify({ revision }),
     }).pipe(Effect.orElseSucceed(() => null))
     if (response?.ok) return { ok: true }
@@ -42,7 +50,7 @@ const wipeServerData = (
     } | null
     // A proxy answers without an error of ours, and the app may still be deleting.
     if (!response || (response.status >= 500 && !body?.error)) {
-      return (yield* wasWiped(revision)) ? { ok: true } : { ok: false, unknown: true }
+      return (yield* wasWiped(revision, headers)) ? { ok: true } : { ok: false, unknown: true }
     }
     return {
       ok: false,
@@ -76,7 +84,7 @@ export const useDataStore = defineStore('data', () => {
   /** Resolves to whether the file was produced; the toast already says why not. */
   async function exportJson(): Promise<boolean> {
     if (backsUpServerData) {
-      const result = await runClientHttp(fetchBackup())
+      const result = await runClientHttp(fetchBackup(useSyncStore().userId))
       if (!result.ok) {
         showToast(`No se pudo exportar: ${result.error}`)
         return false
@@ -218,8 +226,8 @@ export const useDataStore = defineStore('data', () => {
    */
   async function downloadFreshBackup(): Promise<number | null> {
     if (!canStartFresh || !(await sendEverything())) return null
-    const { revision } = useSyncStore()
-    const backup = await runClientHttp(fetchBackup())
+    const { revision, userId } = useSyncStore()
+    const backup = await runClientHttp(fetchBackup(userId))
     if (!backup.ok) {
       showToast('No se pudo descargar la copia.')
       return null
@@ -236,7 +244,7 @@ export const useDataStore = defineStore('data', () => {
     backupRevision: number,
   ): Promise<'deleted' | 'stale' | 'failed' | 'unknown'> {
     if (!canStartFresh || !(await sendEverything())) return 'failed'
-    const result = await runClientHttp(wipeServerData(backupRevision))
+    const result = await runClientHttp(wipeServerData(backupRevision, useSyncStore().userId))
     if (!result.ok) {
       if ('unknown' in result) return 'unknown'
       if (result.stale) return 'stale'
