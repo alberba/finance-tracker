@@ -5,9 +5,7 @@ import { useFinanceReady } from '../../composables/useFinanceReady'
 import { SETUP_LAST_STEP, useSetup, useSetupAutoOpen } from '../../composables/useSetup'
 import { useFinancialStateStore } from '../../stores/financial-state'
 import { useUiStore } from '../../stores/ui'
-import { useDiscardGuard } from '../ui/discard-guard'
 import NeonButton from '../ui/NeonButton.vue'
-import NeonDiscardDialog from '../ui/NeonDiscardDialog.vue'
 import { SETUP_STEPS } from './setup-steps'
 import NeonScrollArea from '../ui/NeonScrollArea.vue'
 
@@ -23,8 +21,6 @@ const financial = useFinancialStateStore()
 const ready = useFinanceReady()
 
 const dialog = useTemplateRef<HTMLDialogElement>('dialog')
-const guard = useDiscardGuard(dialog, setup.dismiss)
-const { asking } = guard
 const area = useTemplateRef('area')
 const main = computed(() => area.value?.scroller)
 
@@ -74,7 +70,6 @@ watch(
     await nextTick()
     const element = dialog.value
     if (!element) return
-    guard.reset()
     if (open && !element.open) {
       element.showModal()
       focusTitle()
@@ -96,6 +91,11 @@ watch(
     focusTitle()
   },
 )
+
+function onCancel(event: Event): void {
+  event.preventDefault()
+  setup.dismiss()
+}
 
 /** For tests: whether the wizard has decided, and what (`off` in the demo or on a failed load). */
 const state = computed(() =>
@@ -132,6 +132,7 @@ const progress = (index: number) =>
       aria-labelledby="setup-title"
       data-setup
       :data-setup-step="setup.step.value"
+      @cancel="onCancel"
     >
       <div class="frame:grid-cols-[400px_minmax(0,1fr)] grid h-full grid-cols-1">
         <aside
@@ -282,7 +283,6 @@ const progress = (index: number) =>
           </footer>
         </div>
       </div>
-      <NeonDiscardDialog v-model:open="asking" @discard="setup.dismiss" />
     </dialog>
   </div>
 </template>

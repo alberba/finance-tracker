@@ -2,9 +2,10 @@ import { onMounted, ref, type Ref } from 'vue'
 
 /** Where something can be left half written. `data-keeps-typed`: closing the sheet loses nothing. */
 const FORM = 'form:not([role="search"], [data-keeps-typed]), [data-edits]'
+/** Which kind of thing the form is for (an expense, a sale…): changing it alone loses nothing. */
+const KIND = '[data-form-kind]'
 /** Buttons that change the form without an `input` event: choices, and whatever `data-edits` groups. */
-const CHOICE =
-  'form :is([aria-pressed], [role="radio"], [role="switch"]), [data-edits] button:not([aria-haspopup])'
+const CHOICE = 'form :is([aria-pressed], [role="radio"], [role="switch"]), [data-edits] button'
 const OPEN_MENU = '[aria-haspopup="menu"][aria-expanded="true"]'
 
 /**
@@ -12,10 +13,12 @@ const OPEN_MENU = '[aria-haspopup="menu"][aria-expanded="true"]'
  * was typed in it. Only the person's own input counts, never a value the app fills in. It
  * takes the `cancel` of the `<dialog>`; its owner calls `dismiss` for the scrim and the drag, and
  * shows `NeonDiscardDialog` with `asking`. Buttons that close the sheet call `close` themselves.
+ * `unseen` tells of what was typed without an event of its own, as with a keypad.
  */
 export function useDiscardGuard(
   dialog: Readonly<Ref<HTMLDialogElement | null>>,
   close: () => void,
+  unseen: () => boolean = () => false,
 ) {
   const asking = ref(false)
   let touched = new Set<Element>()
@@ -36,8 +39,9 @@ export function useDiscardGuard(
   }
 
   function onClick(event: Event): void {
-    const form = ownTarget(event)?.closest(CHOICE)?.closest(FORM)
-    if (form) touched.add(form)
+    const choice = ownTarget(event)?.closest(CHOICE)
+    const form = choice?.closest(FORM)
+    if (form && !choice?.closest(KIND)) touched.add(form)
   }
 
   function onFocusin(event: Event): void {
@@ -47,13 +51,16 @@ export function useDiscardGuard(
 
   /** A form that is gone, or a field left empty (as saving leaves it), has nothing to lose. */
   function hasTyped(): boolean {
-    return [...touched].some(
-      (element) =>
-        element.isConnected &&
-        !(
-          (element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement) &&
-          !element.value
-        ),
+    return (
+      unseen() ||
+      [...touched].some(
+        (element) =>
+          element.isConnected &&
+          !(
+            (element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement) &&
+            !element.value
+          ),
+      )
     )
   }
 
@@ -88,7 +95,10 @@ export function useDiscardGuard(
     element.addEventListener(
       'close',
       () => {
+        // It never left the screen: it must not slide in again.
+        element.style.animation = 'none'
         element.showModal()
+        element.addEventListener('close', () => (element.style.animation = ''), { once: true })
         lastFocused = focused
         next()
       },

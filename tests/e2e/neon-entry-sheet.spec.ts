@@ -125,6 +125,15 @@ test.describe('Mini modal de alta', () => {
     await page.keyboard.press('Escape')
     await question.getByRole('button', { name: 'Descartar' }).click()
     await expect(sheet(page)).toBeHidden()
+
+    // Another type, or an amount taken back, is nothing to lose.
+    await page.locator('[data-fab-apuntar]').click()
+    await sheet(page).getByRole('button', { name: 'Gasto', exact: true }).click()
+    await page.getByRole('menuitemradio', { name: 'Ingreso' }).click()
+    await typeOnKeypad(sheet(page), '1')
+    await sheet(page).getByRole('button', { name: 'Borrar', exact: true }).click()
+    await page.keyboard.press('Escape')
+    await expect(sheet(page)).toBeHidden()
   })
 
   test('una compra descuenta el efectivo en Stock Events sin haber abierto Configuración', async ({

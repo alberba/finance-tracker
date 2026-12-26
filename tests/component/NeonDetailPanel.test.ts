@@ -139,6 +139,35 @@ describe('NeonDetailPanel', () => {
     })
 
     it.each([
+      [
+        'tocar el velo',
+        async (dialog: HTMLDialogElement) => {
+          dialog.dispatchEvent(pointer('pointerdown', 500, 0))
+          dialog.dispatchEvent(pointer('click', 500, 100))
+          await nextTick()
+        },
+      ],
+      [
+        'arrastrar',
+        (dialog: HTMLDialogElement) =>
+          drag(dialog.querySelector('[data-sheet-handle]')!, [{ y: 200, at: 700 }]),
+      ],
+    ])('%s también pregunta, y la hoja vuelve a su sitio', async (_case, dismiss) => {
+      stubFrame(false)
+      const { wrapper, dialog } = mountPanel(true, FORM)
+      await nextTick()
+      stubHeight(dialog)
+      await wrapper.get('input').setValue('Viaje')
+
+      await dismiss(dialog)
+      await nextTick()
+
+      expect(wrapper.get<HTMLDialogElement>('[role="alertdialog"]').element.open).toBe(true)
+      expect(wrapper.emitted('update:open')).toBeUndefined()
+      expect(dialog.style.transform).not.toContain('200px')
+    })
+
+    it.each([
       ['no se ha tocado nada', FORM, false],
       ['lo cambiado se aplica al momento', '<input type="checkbox" />', true],
     ])('cierra sin preguntar si %s', async (_case, content, edit) => {

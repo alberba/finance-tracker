@@ -42,7 +42,12 @@ const { formatMoney } = useMoneyFormatter()
 const uiStore = useUiStore()
 
 const dialog = useTemplateRef<HTMLDialogElement>('dialog')
-const guard = useDiscardGuard(dialog, closeEntrySheet)
+const guard = useDiscardGuard(
+  dialog,
+  closeEntrySheet,
+  // The keypad and the physical keys write the amount without going through its field.
+  () => full.value && Boolean(form.amount || calcTerms.value.length),
+)
 const { asking } = guard
 const backdrop = createBackdropDismiss(() => dialog.value, guard.dismiss)
 const scrollBox = useTemplateRef('scrollBox')
@@ -697,11 +702,7 @@ const labelClass = ENTRY_LABEL_CLASS
           </button>
           <h2 id="neon-entry-title" class="sr-only">Nuevo movimiento</h2>
           <!-- The title is the type: «Gasto ▾» opens the four types. -->
-          <div
-            class="justify-self-center text-[16px] tracking-tight"
-            data-entry-type-menu
-            data-edits
-          >
+          <div class="justify-self-center text-[16px] tracking-tight" data-entry-type-menu>
             <NeonChoiceMenu
               look="link"
               placement="start"
@@ -912,6 +913,7 @@ const labelClass = ENTRY_LABEL_CLASS
           :style="editing ? undefined : { '--entry-type-index': typeIndex }"
           role="radiogroup"
           aria-label="Tipo de movimiento"
+          data-form-kind
         >
           <span
             v-if="!editing"
@@ -1218,12 +1220,7 @@ const labelClass = ENTRY_LABEL_CLASS
           v-else-if="full"
           class="bg-panel gap-bond px-sibling pbs-bond sticky inset-be-0 z-1 mx-[calc(var(--entry-gutter)*-1)] grid pbe-[max(var(--spacing-sibling),env(safe-area-inset-bottom,0px))]"
         >
-          <div
-            class="gap-item pbe-bond grid grid-cols-5"
-            role="group"
-            aria-label="Operaciones"
-            data-edits
-          >
+          <div class="gap-item pbe-bond grid grid-cols-5" role="group" aria-label="Operaciones">
             <button
               v-for="{ op, label } in CALC_OPS"
               :key="op"
@@ -1244,7 +1241,7 @@ const labelClass = ENTRY_LABEL_CLASS
               =
             </button>
           </div>
-          <div class="grid grid-cols-3" role="group" aria-label="Teclado del importe" data-edits>
+          <div class="grid grid-cols-3" role="group" aria-label="Teclado del importe">
             <button
               v-for="key in PAD_KEYS"
               :key="key"

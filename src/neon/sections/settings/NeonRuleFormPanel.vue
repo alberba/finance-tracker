@@ -144,6 +144,7 @@ const labelClass = 'text-muted grid min-w-0 gap-item text-[13px] font-bold'
         class="rounded-pill bg-panel2 gap-bond p-bond flex"
         role="group"
         aria-label="Tipo de regla"
+        data-form-kind
       >
         <button
           v-for="type in TYPES"
