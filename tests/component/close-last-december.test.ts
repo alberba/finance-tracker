@@ -4,6 +4,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 import NeonWealthMonths from '../../src/neon/sections/wealth/NeonWealthMonths.vue'
+import type { WealthSnapshot } from '../../src/scripts/types'
 import { fetchInstrumentCloses } from '../../src/services/market-api'
 import { useFinancialStateStore } from '../../src/stores/financial-state'
 import { useWealthStore } from '../../src/stores/wealth'
@@ -19,7 +20,7 @@ beforeEach(() => vi.useFakeTimers())
 afterEach(() => vi.useRealTimers())
 
 /** Enero de 2027 en pantalla, sin ningún cierre: 1.000 € y 10 títulos comprados en 2026. */
-async function openJanuary(now: string) {
+async function openJanuary(now: string, wealthSnapshots: WealthSnapshot[] = []) {
   vi.setSystemTime(new Date(now))
   vi.mocked(fetchInstrumentCloses).mockImplementation((_, year) =>
     Effect.succeed({
@@ -66,6 +67,7 @@ async function openJanuary(now: string) {
           instrumentId: 'aaa',
         },
       ],
+      wealthSnapshots,
     }),
   )
   useWealthStore().setMonth(1)
@@ -84,6 +86,29 @@ it('en enero, diciembre se propone con los saldos y los precios de fin de su añ
     wrapper.get<HTMLInputElement>(`input[aria-label="Saldo de ${name} en diciembre 2026"]`).element
   expect(field('Banco').placeholder).toBe('800,00')
   expect(field('Bróker').value).toBe('300,00')
+})
+
+it('cerrar diciembre en enero lo guarda en su año y no cierra enero', async () => {
+  const wrapper = await openJanuary('2027-01-02T10:00:00Z')
+
+  await wrapper.get('button[aria-label="Mes anterior"]').trigger('click')
+  await vi.advanceTimersByTimeAsync(0)
+  const close = wrapper.findAll('button').find((b) => b.text() === 'Cerrar diciembre 2026')
+  await close!.trigger('click')
+
+  expect(useFinancialStateStore().state.wealthSnapshots).toMatchObject([
+    { year: 2026, month: 12, balances: { bank: 800, broker: 300 } },
+  ])
+})
+
+it('en febrero, enero se sigue comparando con el diciembre cerrado', async () => {
+  const wrapper = await openJanuary('2027-02-10T10:00:00Z', [
+    { id: 'dic', year: 2026, month: 12, balances: { bank: 750, broker: 300 } },
+  ])
+
+  const cash = wrapper.get('[data-ledger-group="cash"]').text()
+  expect(wrapper.text()).toContain('Dic 2026')
+  expect(cash).toMatch(/Banco\s*750,00/)
 })
 
 it.each([
