@@ -131,6 +131,8 @@ export interface GoalForecast {
   met: boolean
   /** The month it arrives; null when it does not advance. */
   arrival: number | null
+  /** Months from now until it arrives; null when it does not advance. */
+  away: number | null
   /** Months after the deadline it arrives (negative: before); null without both. */
   late: number | null
   /** The monthly amount that arrives right on the deadline; null without one. */
@@ -146,6 +148,7 @@ export function forecast(plan: GoalPlan, monthly: number, now: number): GoalFore
   return {
     met,
     arrival,
+    away: arrival !== null ? arrival - now : null,
     late: arrival !== null && plan.due !== null ? arrival - plan.due : null,
     needed:
       plan.due !== null
@@ -162,16 +165,24 @@ export interface GoalReading {
   late: boolean
 }
 
-/** Past ten years late, the month it arrives says nothing: at that pace it does not make it. */
+/**
+ * Past ten years, the month it arrives says nothing: with a deadline, at that pace it does not
+ * make it; without one, it only says how far it is.
+ */
 const HOPELESS_MONTHS = 120
 const TOO_LATE = 'No llegas a tiempo'
+const TOO_FAR = 'Más de 10 años'
+
+function isTooFar(result: GoalForecast): boolean {
+  return result.late === null && result.away !== null && result.away > HOPELESS_MONTHS
+}
 
 export function goalReading(result: GoalForecast): GoalReading {
   if (result.met) return { arrival: 'Conseguido', verdict: 'Meta alcanzada', late: false }
   if (result.arrival === null) return { arrival: 'Sin fecha', verdict: 'No avanza', late: true }
   if (result.late !== null && result.late > HOPELESS_MONTHS)
     return { arrival: 'Sin fecha', verdict: TOO_LATE, late: true }
-  const arrival = monthLabel(result.arrival)
+  const arrival = isTooFar(result) ? TOO_FAR : monthLabel(result.arrival)
   if (result.late === null) return { arrival, verdict: 'Sin fecha límite', late: false }
   if (result.late > 0) return { arrival, verdict: `${months(result.late)} tarde`, late: true }
   return { arrival, verdict: result.late === 0 ? 'Justo a tiempo' : 'A tiempo', late: false }
@@ -288,6 +299,7 @@ function splitLine(result: GoalForecast): string {
   if (result.met) return 'Conseguido'
   if (result.arrival === null) return 'No avanza'
   if (result.late !== null && result.late > HOPELESS_MONTHS) return TOO_LATE
+  if (isTooFar(result)) return `Llegas en ${TOO_FAR.toLowerCase()}`
   const arrival = `Llegas en ${monthLabel(result.arrival)}`
   if (result.late === null) return arrival
   if (result.late > 0) return `${arrival} · ${months(result.late)} tarde`
