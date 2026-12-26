@@ -52,7 +52,7 @@ describe("POST /api/sync", () => {
     expect(response.status).toBe(401);
   });
 
-  it("un cliente que no conoce el año del saldo inicial no lo pierde ni lo cambia", async () => {
+  it("un cliente que no conoce el año del saldo inicial no lo cambia, y sus cuentas son de 2026", async () => {
     // Las 00:30 del 1 de enero en España, todavía 31 de diciembre en UTC.
     vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-31T23:30:00Z") });
     try {
@@ -83,7 +83,7 @@ describe("POST /api/sync", () => {
       expect(
         rows.map(({ id, openingYear, openingBalance }) => [id, openingYear, openingBalance]),
       ).toEqual([
-        ["sin-ano", 2027, 100],
+        ["sin-ano", 2026, 100],
         ["de-2025", 2025, 250],
       ]);
     } finally {

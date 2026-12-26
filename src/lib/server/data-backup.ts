@@ -17,7 +17,7 @@ import * as userSettingsRepository from '../../db/repositories/user-settings'
 import { RejectedRowError, runInTransaction, type Db } from '../../db/repositories/shared'
 import { userSettings } from '../../db/schema'
 import { DATA_EXPORT_FORMAT } from '../data-export-format'
-import { yearInSpain } from '../year-in-spain'
+import { UNDATED_OPENING_YEAR, yearInSpain } from '../year-in-spain'
 import { wipeUserData } from '../../db/repositories/wipe-user-data'
 import { marketKeyFor } from '../../domain/investment/symbol-matching'
 import { isTrade } from '../../domain/transactions/movement-types'
@@ -355,7 +355,7 @@ export async function restoreBackup(
     id: newId,
     optionalId: (entityType, oldId) =>
       oldId === undefined || oldId === null ? null : newId(entityType, oldId),
-    year: exportedAt ? yearInSpain(exportedAt) : 2026,
+    year: exportedAt ? yearInSpain(exportedAt) : UNDATED_OPENING_YEAR,
     instruments: new Map<string, string>(),
     imported: (key) => bump(imported, key),
     skipped: (key) => skip(key),

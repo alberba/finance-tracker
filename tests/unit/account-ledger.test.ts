@@ -208,7 +208,7 @@ describe('el saldo de una cuenta al cambiar de año', () => {
 
   it.each([
     ['0 suma los movimientos de todos los años', 0, 300, 250],
-    ['distinto de 0 es el del comienzo del año activo', 1000, 1000, 950],
+    ['distinto de 0 y guardado sin su año es de 2026', 1000, 1300, 1250],
   ])('sin cierres, un saldo inicial %s', (_, bank, december, january) => {
     const state = household(
       {

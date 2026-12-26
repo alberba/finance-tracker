@@ -1,6 +1,7 @@
 import type { MonthOrStart } from '../../lib/month'
 import { round2, round8 } from '../../lib/number'
 import type { CloseParts } from '../../lib/wealth-snapshots'
+import { UNDATED_OPENING_YEAR } from '../../lib/year-in-spain'
 import type { Account, AccountKind, State, Transaction } from '../../scripts/types'
 import { movementType } from '../transactions/movement-types'
 import { accountingYear } from '../transactions/registry'
@@ -143,18 +144,16 @@ function costedOpenings(
 
 /**
  * The year an account begins: the one its opening balance is from or, when it is earlier,
- * the first one with a close of the account. An account cached before that year was kept
- * reads its first close or, without closes, the working year.
+ * the first one with a close of the account. One cached or queued before that year was kept
+ * is from 2026, or from an earlier working year.
  */
 function firstYearOf(
   { openingYear }: Account,
   closes: readonly { year: number }[],
   workingYear: number,
 ): number {
-  const closed = closes[0]?.year
-  return openingYear === undefined
-    ? (closed ?? workingYear)
-    : Math.min(openingYear, closed ?? openingYear)
+  const opened = openingYear ?? Math.min(workingYear, UNDATED_OPENING_YEAR)
+  return Math.min(opened, closes[0]?.year ?? opened)
 }
 
 /**

@@ -289,7 +289,7 @@ const entityCreateFields = {
     kind: accountKind,
     currency: nonEmpty,
     openingBalance: finite,
-    // The server keeps the one it has, or takes the current year, when an older client omits it.
+    // An older client omits it: an edit keeps the one it has, and a new account takes 2026.
     openingYear: Schema.optional(calendarYear),
     isArchived: optionalBoolean,
     isManualClose: optionalBoolean,

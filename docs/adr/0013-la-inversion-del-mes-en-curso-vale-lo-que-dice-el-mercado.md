@@ -61,8 +61,8 @@ salen también el valor contable y el capital invertido de la inversión:
   de ese año. La cuenta empieza en el menor de ese año y el de su primer cierre. Los movimientos de años
   anteriores a su comienzo ya están dentro; los demás suman todos. Un saldo inicial de 0 no incluye nada:
   suman todos.
-- Una cuenta nueva toma el año en que se crea, y las que había al empezar a guardarlo, 2026. Cambiar el saldo
-  no cambia su año. Una copia anterior a guardarlo toma el año en que se hizo.
+- Una cuenta nueva toma el año en que se crea. Las que había al empezar a guardarlo, y las que llegan sin él de un
+  dispositivo con la versión anterior, son de 2026. Cambiar el saldo no cambia su año. Una copia anterior a guardarlo toma el año en que se hizo.
 - Con un saldo inicial de 0, lo que costó una apertura es dinero puesto y hace de saldo inicial: diez títulos
   a 100 € cuentan igual que con un saldo de 1.000 €, también sin precio y en la TWR. Si antes de su fecha se cerró
   un mes sin esos títulos, cuenta desde su mes, como una compra, y ese cierre no cambia. El cierre los tenía si
