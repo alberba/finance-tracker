@@ -12,9 +12,11 @@
 import type { APIRoute } from 'astro'
 import { getDb } from '../../../db/client'
 import { runInTransaction } from '../../../db/repositories/shared'
+import { hasRestore } from '../../../db/repositories/sync'
 import { DATA_EXPORT_FORMAT } from '../../../lib/data-export-format'
 import { jsonResponse, requirePrincipal, withApiErrorHandling } from '../../../lib/server/api-auth'
 import { InvalidBackupError, restoreBackup } from '../../../lib/server/data-backup'
+import { runServer } from '../../../lib/server/runtime'
 import type { BackupRow } from '../../../lib/server/sync/backup-row'
 
 export const POST: APIRoute = async ({ request, locals, url }) =>
@@ -43,10 +45,14 @@ export const POST: APIRoute = async ({ request, locals, url }) =>
     }
 
     const replace = url?.searchParams.get('mode') === 'replace'
+    const restoreId = request.headers.get('X-Restore-Id') ?? undefined
     try {
-      const summary = await runInTransaction(getDb(locals), (tx) =>
-        restoreBackup(tx, principal.userId, body, { replace }),
-      )
+      const summary = await runInTransaction(getDb(locals), async (tx) => {
+        // A browser sends a request again on its own when its connection is cut: restoring twice
+        // would delete what changed in between.
+        if (restoreId && (await runServer(tx, hasRestore(principal.userId, restoreId)))) return {}
+        return restoreBackup(tx, principal.userId, body, { replace, restoreId })
+      })
       return jsonResponse({ ok: true, ...summary }, 200)
     } catch (error) {
       if (!(error instanceof InvalidBackupError)) throw error

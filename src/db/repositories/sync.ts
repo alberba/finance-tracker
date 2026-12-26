@@ -164,6 +164,22 @@ async function listChangesSinceSql(
     .orderBy(syncChanges.revision)
 }
 
+/** Whether the restore a client sent with this id is already published. */
+async function hasRestoreSql(db: Db, userId: string, restoreId: string): Promise<boolean> {
+  const [row] = await db
+    .select({ id: syncChanges.id })
+    .from(syncChanges)
+    .where(
+      and(
+        eq(syncChanges.userId, userId),
+        eq(syncChanges.entityType, 'reset'),
+        eq(syncChanges.payload, JSON.stringify(restoreId)),
+      ),
+    )
+    .limit(1)
+  return row !== undefined
+}
+
 async function createChangeSql(
   db: Db,
   userId: string,
@@ -241,5 +257,6 @@ export const finalizeCommand = lift(finalizeCommandSql)
 export const claimStaleCommand = lift(claimStaleCommandSql)
 export const listChangesByUser = lift(listChangesByUserSql)
 export const listChangesSince = lift(listChangesSinceSql)
+export const hasRestore = lift(hasRestoreSql)
 export const createChange = lift(createChangeSql)
 export const bulkInsertChanges = lift(bulkInsertChangesSql)

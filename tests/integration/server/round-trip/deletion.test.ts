@@ -44,6 +44,31 @@ describe('round trip: borrar avisa en vez de fallar', () => {
     trip.cleanup()
   })
 
+  it('una compra recuperada vuelve a preguntar si es la importada: al borrarla pudo importarse', async () => {
+    const { useMovementsStore } = await import('../../../../src/stores/movements')
+    const { useFinancialStateStore } = await import('../../../../src/stores/financial-state')
+    const { useInvestmentStore } = await import('../../../../src/stores/investment')
+    await useInvestmentStore().addMovement({
+      date: '2026-09-12',
+      time: '10:30',
+      side: 'buy',
+      symbol: 'VWCE',
+      categoryId: accionesId,
+      unitPrice: '120.50',
+      units: '10',
+      fee: '1.20',
+      currency: 'EUR',
+      accountId,
+      destinationAccountId: investmentAccountId,
+      declared: false,
+    })
+    const [bought] = useFinancialStateStore().transactions
+    await useMovementsStore().deleteTransaction(bought.id)
+    await useMovementsStore().restoreTransaction({ ...bought, notImported: true })
+
+    expect((await trip.reload()).transactions).toMatchObject([{ units: 10, notImported: false }])
+  })
+
   it('deleting an investment movement deletes its operation with it, without error (§2.6)', async () => {
     const { useInvestmentStore } = await import('../../../../src/stores/investment')
     const { useMovementsStore } = await import('../../../../src/stores/movements')

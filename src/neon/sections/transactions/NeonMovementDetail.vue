@@ -25,6 +25,7 @@ import { decimalField, useOperationMoney } from '../../entry/use-operation-money
 import { categoryIcon } from '../../ui/category-icons'
 import NeonButton from '../../ui/NeonButton.vue'
 import NeonDetailPanel from '../../ui/NeonDetailPanel.vue'
+import NeonDisclosure from '../../ui/NeonDisclosure.vue'
 import NeonSwitch from '../../ui/NeonSwitch.vue'
 import NeonTonalRadios from '../../ui/NeonTonalRadios.vue'
 import NeonRuleHistoryPanel from '../settings/NeonRuleHistoryPanel.vue'
@@ -325,6 +326,7 @@ async function save(evenIfShort = false): Promise<void> {
 
 const fieldClass =
   'bg-panel border-ctrl-line text-text outline-accent rounded-field min-h-[46px] w-full min-w-0 border px-group font-bold focus-visible:outline-2 focus-visible:outline-offset-2'
+const fieldRow = 'border-line gap-sibling py-item flex justify-between border-t'
 const comparisonRow =
   'gap-item grid grid-cols-[minmax(64px,0.8fr)_minmax(0,1fr)_minmax(0,1fr)] items-baseline'
 const summaryClass =
@@ -589,15 +591,24 @@ const labelClass = 'text-muted grid min-w-0 gap-item text-[13px] font-bold'
           {{ detail.amount }}
         </p>
         <dl class="grid text-[14px]">
-          <div
-            v-for="field in detail.fields"
-            :key="field.label"
-            class="border-line gap-sibling py-item flex justify-between border-t"
-          >
+          <div v-for="field in detail.fields" :key="field.label" :class="fieldRow">
             <dt class="text-muted">{{ field.label }}</dt>
             <dd class="text-end font-bold">{{ field.value }}</dd>
           </div>
         </dl>
+        <NeonDisclosure
+          v-if="detail.more.length"
+          :key="movement.id"
+          label="Más datos"
+          class="border-line border-t"
+        >
+          <dl class="grid text-[14px]">
+            <div v-for="field in detail.more" :key="field.label" :class="fieldRow">
+              <dt class="text-muted">{{ field.label }}</dt>
+              <dd class="text-end font-bold">{{ field.value }}</dd>
+            </div>
+          </dl>
+        </NeonDisclosure>
         <div v-if="detail.budget" class="border-line gap-item pbs-item grid border-t">
           <div class="gap-sibling flex items-baseline justify-between text-[14px]">
             <span class="font-extrabold">{{ detail.budget.title }}</span>

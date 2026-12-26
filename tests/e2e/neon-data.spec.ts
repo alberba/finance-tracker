@@ -215,6 +215,106 @@ test.describe('Datos', () => {
     expect(transactions.map(({ description }) => description)).toContain(MOVEMENT)
   })
 
+  for (const { name, applied } of [
+    { name: 'si la copia se restauró pero se perdió la respuesta, enseña la copia', applied: true },
+    { name: 'si no se sabe si la copia se restauró, lo dice y no la repite', applied: false },
+  ]) {
+    test(name, async ({ page, tracker }) => {
+      await seedMovement(page)
+      const backup = await (await page.request.get('/api/data/export')).json()
+      backup.transactions = backup.transactions.filter(
+        (row: { description: string }) => row.description === MOVEMENT,
+      )
+      backup.transactions[0].description = 'e2e-restaurado'
+      await tracker.openData()
+      await section(page)
+        .getByRole('button', { name: /Importar/ })
+        .click()
+      await section(page)
+        .locator('#import-json')
+        .setInputFiles({
+          name: 'copia.json',
+          mimeType: 'application/json',
+          buffer: Buffer.from(JSON.stringify(backup)),
+        })
+
+      let sent = 0
+      let answer = () => {}
+      const held = new Promise<void>((resolve) => (answer = resolve))
+      await page.route('**/api/data/import?mode=replace', async (route) => {
+        sent += 1
+        if (applied) await route.fetch()
+        await held
+        await (applied
+          ? route.abort('connectionreset')
+          : route.fulfill({ status: 502, contentType: 'text/html', body: '<h1>502</h1>' }))
+      })
+      await section(page).getByRole('button', { name: 'Sustituir mis datos' }).press('Enter')
+      await expect(section(page).getByRole('button', { name: 'Restaurando…' })).toBeDisabled()
+
+      if (applied) {
+        const restored = page.waitForEvent('framenavigated', (frame) => frame === page.mainFrame())
+        answer()
+        await restored
+        await expect(page.locator('html[data-finance-ready="true"]')).toBeVisible()
+      } else {
+        answer()
+        await expect(tracker.toast).toHaveText(
+          'No sabemos si la copia se restauró. Mira tus datos antes de repetirlo.',
+        )
+        await expect(
+          section(page).getByRole('button', { name: 'Sustituir mis datos' }),
+        ).toBeFocused()
+        await tracker.openTransactions()
+        await tracker.openData()
+        await expect(section(page).locator('[data-restore-unknown]')).toBeVisible()
+      }
+      await tracker.openTransactions()
+      await expect(
+        tracker.transactionsSection.getByText(applied ? 'e2e-restaurado' : MOVEMENT).first(),
+      ).toBeVisible()
+      expect(sent).toBe(1)
+    })
+  }
+
+  test('con teclado, sincronizar y salir del flujo de importar no pierden el foco', async ({
+    page,
+    tracker,
+  }) => {
+    await tracker.goto()
+    await tracker.openData()
+    let answer = () => {}
+    const held = new Promise<void>((resolve) => (answer = resolve))
+    await page.route('**/api/changes?*', async (route) => {
+      await held
+      await route.continue()
+    })
+    const sync = section(page).locator('[data-data-sync]').getByRole('button')
+    await sync.press('Enter')
+    await expect(sync).toHaveAccessibleName('Sincronizando…')
+    await expect(sync).toBeFocused()
+    answer()
+    await expect(sync).toHaveAccessibleName('Sincronizar ahora')
+
+    const toggle = section(page).locator('[data-import-toggle]')
+    await toggle.press('Enter')
+    const chooser = page.waitForEvent('filechooser')
+    await section(page).locator('[data-origin="json"]').press('Enter')
+    await chooser
+    await expect(section(page).getByRole('heading', { name: 'Importar' })).toBeFocused()
+    await section(page)
+      .locator('#import-json')
+      .setInputFiles({
+        name: 'copia.json',
+        mimeType: 'application/json',
+        buffer: Buffer.from('{}'),
+      })
+    await section(page).getByRole('button', { name: 'Cambiar origen' }).press('Enter')
+    await expect(section(page).locator('[data-origin]').first()).toBeFocused()
+    await section(page).getByRole('button', { name: 'Cerrar' }).press('Enter')
+    await expect(toggle).toBeFocused()
+  })
+
   test('muestra lo que espera en la cola sin conexión y lo envía al sincronizar', async ({
     page,
     context,

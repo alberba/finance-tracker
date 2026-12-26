@@ -39,14 +39,15 @@ const queueOpen = ref(useMediaQuery(FRAME_QUERY).value)
         }}</span>
       </p>
       <NeonButton v-if="demo" data-demo-reset @click="resetDemo">Restablecer demo</NeonButton>
+      <!-- Not `disabled`: that would drop the focus. -->
       <button
         v-else
         type="button"
-        class="bg-panel2 border-ctrl-line text-text outline-accent grid size-11 shrink-0 place-items-center rounded-full border focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-50 motion-safe:transition-transform motion-safe:duration-160 motion-safe:ease-out motion-safe:enabled:active:scale-[0.97]"
+        class="bg-panel2 border-ctrl-line text-text outline-accent grid size-11 shrink-0 place-items-center rounded-full border focus-visible:outline-2 focus-visible:outline-offset-2 aria-disabled:cursor-not-allowed aria-disabled:opacity-50 motion-safe:transition-transform motion-safe:duration-160 motion-safe:ease-out motion-safe:not-aria-disabled:active:scale-[0.97]"
         :aria-label="view.button"
         :aria-busy="syncing"
-        :disabled="!view.canSync"
-        @click="syncNow"
+        :aria-disabled="!view.canSync"
+        @click="view.canSync && syncNow()"
       >
         <svg
           class="size-5"

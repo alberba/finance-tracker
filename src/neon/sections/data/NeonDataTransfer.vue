@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { storeToRefs } from 'pinia'
-import { computed, ref, useTemplateRef } from 'vue'
+import { computed, nextTick, ref, useTemplateRef } from 'vue'
 
+import { recoverFocus } from '../../../lib/client/focus'
 import { lastReportOutcome, observeReportOutcome } from '../../../lib/client/report-observations'
 import { useScreenDiagnostic } from '../../reports/use-report-diagnostic'
 import { canSyncNow } from '../../../lib/sync-status'
@@ -26,14 +27,15 @@ const dataStore = useDataStore()
 const syncStore = useSyncStore()
 // A plain value of the store, not a ref: `storeToRefs` would leave it out.
 const backsUpServerData = dataStore.backsUpServerData
+const { restoring: working, restoreUnknown } = storeToRefs(dataStore)
 const { pendingCount, syncStatus, connection } = storeToRefs(syncStore)
 
 const fileInput = useTemplateRef<HTMLInputElement>('fileInput')
+const rowList = useTemplateRef<HTMLElement>('rowList')
 
 const importOpen = ref(false)
 const origin = ref<ImportOrigin | null>(null)
 const file = ref<File | null>(null)
-const working = ref(false)
 const done = ref<ImportResult | null>(null)
 const lastImport = ref('')
 const lastExport = ref('')
@@ -51,13 +53,15 @@ useScreenDiagnostic('data', () => ({
 }))
 
 function toggleImport(): void {
-  if (importOpen.value) closeImport()
+  if (importOpen.value) void closeImport()
   else importOpen.value = true
 }
 
-function closeImport(): void {
+async function closeImport(): Promise<void> {
   importOpen.value = false
   reset()
+  await nextTick()
+  recoverFocus(rowList.value?.querySelector<HTMLElement>('[data-import-toggle]'))
 }
 
 function reset(): void {
@@ -86,7 +90,6 @@ function onFileChange(event: Event): void {
 async function confirmJson(): Promise<void> {
   const chosen = file.value
   if (!chosen || working.value) return
-  working.value = true
   observeReportOutcome('data', 'import-running')
   try {
     if (await dataStore.importJson(chosen)) {
@@ -98,8 +101,6 @@ async function confirmJson(): Promise<void> {
     }
   } catch {
     observeReportOutcome('data', 'import-failed')
-  } finally {
-    working.value = false
   }
 }
 
@@ -158,7 +159,7 @@ function syncNow(): void {
     title-id="data-transfer-title"
     class="motion-safe:animate-rise motion-safe:[animation-delay:70ms]"
   >
-    <ul class="flex list-none flex-col">
+    <ul ref="rowList" class="flex list-none flex-col">
       <li v-for="row in rows" :key="row.id" class="border-line border-t last:border-b">
         <button
           :id="row.id"
@@ -206,6 +207,9 @@ function syncNow(): void {
         </button>
       </li>
     </ul>
+    <p v-if="restoreUnknown" class="text-note font-bold" data-restore-unknown>
+      No sabemos si la copia se restauró. Mira tus datos antes de repetirlo.
+    </p>
     <p v-if="lastImport" class="text-muted text-meta" data-last-import>{{ lastImport }}</p>
     <p v-if="lastExport" class="text-muted text-meta" data-last-export>{{ lastExport }}</p>
 

@@ -776,6 +776,32 @@ describe('GET /api/data/export + POST /api/data/import', () => {
     },
   )
 
+  it('restores once when the browser sends the same request again', async () => {
+    const { POST } = await import('../../../../src/pages/api/data/import')
+    const url = new URL('https://example.test/api/data/import?mode=replace')
+    const send = async (restoreId: string) => {
+      const request = postJson(url.href, {})
+      request.headers.set('X-Restore-Id', restoreId)
+      return (await POST({ request, locals: { principal }, url } as never)).status
+    }
+    const accounts = () => runWithDb(testDb.db, accountsRepository.listByUser(principal.userId))
+
+    expect(await send('una')).toBe(200)
+    await runWithDb(
+      testDb.db,
+      accountsRepository.create(principal.userId, {
+        name: 'Creada después',
+        kind: 'cash',
+        currency: 'EUR',
+        openingBalance: 0,
+      }),
+    )
+    expect(await send('una')).toBe(200)
+    expect(await accounts()).toHaveLength(1)
+    expect(await send('otra')).toBe(200)
+    expect(await accounts()).toHaveLength(0)
+  })
+
   it.each(['append', 'replace'])(
     'preserves receiving user onboarding during %s import',
     async (mode) => {

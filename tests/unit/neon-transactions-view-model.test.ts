@@ -13,6 +13,8 @@ import {
   movementProvenanceView,
   narrowMonthGroups,
   NO_EXTRA_FILTERS,
+  reportExtraFilters,
+  reportPeriod,
 } from '../../src/neon/sections/transactions/registry-view-model'
 import {
   subscriptionRows,
@@ -84,6 +86,42 @@ describe('extra filters', () => {
         tx('d', '2026-10-01', 'expense', 1),
       ),
     ).toBe(false)
+  })
+
+  it('narrows the report by amount and by the movements asked for, and names both', () => {
+    const { matches, described } = reportExtraFilters(
+      { date: '', min: '20', max: '', only: { ids: ['a', 'b'], label: '2 compras sin títulos' } },
+      CATEGORIES,
+    )
+
+    expect(['a', 'b', 'c'].map((id) => matches(tx(id, '2026-10-01', 'expense', 30)))).toEqual([
+      true,
+      true,
+      false,
+    ])
+    expect(matches(tx('a', '2026-10-01', 'expense', 10))).toBe(false)
+    expect(described).toEqual([
+      expect.stringMatching(/^Importe: desde 20,00\s€$/),
+      '2 compras sin títulos',
+    ])
+  })
+
+  it('opens the report on the days of the movements asked for alone, or on the previous month', () => {
+    const rows = [
+      tx('b', '2026-02-20', 'investment', 100),
+      tx('a', '2026-01-20', 'investment', 100),
+      tx('c', '2025-12-01', 'expense', 10),
+    ]
+    const only = { ids: ['a', 'b'], label: '2 compras sin títulos' }
+
+    expect(reportPeriod({ ...NO_EXTRA_FILTERS, only }, rows, '2026-04-05')).toEqual({
+      from: '2026-01-20',
+      to: '2026-02-20',
+    })
+    expect(reportPeriod(NO_EXTRA_FILTERS, rows, '2026-04-05')).toEqual({
+      from: '2026-03-01',
+      to: '2026-03-31',
+    })
   })
 
   it('recounts the net of a month it narrows and drops the months left empty', () => {
@@ -289,10 +327,10 @@ describe('movement detail', () => {
       expect(detail.fields).toEqual(
         expect.arrayContaining([
           { label: 'Precio', value: '200,00 US$' },
-          { label: 'Cambio', value: '1 USD = 0,9368 EUR' },
           other,
         ]),
       )
+      expect(detail.more).toContainEqual({ label: 'Cambio', value: '1 USD = 0,9368 EUR' })
       const [month] = buildLedgerMonths([group(10, [purchase], -1873.6)], LEDGER)
       expect(month.net).toBe('−1.873,60 €')
       expect(month.days[0]).toMatchObject({
