@@ -22,6 +22,7 @@ const {
   totals,
   changes,
   valid,
+  snapshotYear,
   snapshotMonth,
   monthName,
   monthLower,
@@ -205,7 +206,12 @@ const SWATCH: Record<AccountKind, string> = {
         </div>
       </section>
 
-      <NeonWealthMonthTable :table="table" :month="snapshotMonth" @pick="pick" />
+      <NeonWealthMonthTable
+        :table="table"
+        :year="snapshotYear"
+        :month="snapshotMonth"
+        @pick="pick"
+      />
     </div>
   </div>
 </template>

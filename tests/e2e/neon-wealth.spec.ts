@@ -116,6 +116,40 @@ test.describe('Cerrar un mes anterior', () => {
   })
 })
 
+/** On 2 January, December of the year before is still open: its close is one step back. */
+test.describe('Cerrar diciembre en enero', () => {
+  test.use({ fixedTime: '2027-01-02T12:00:00Z' })
+
+  test('cierra diciembre de 2026 y vuelve a enero', async ({ page, tracker }) => {
+    await tracker.openWealth()
+    await section(page).getByRole('button', { name: 'Cerrar enero' }).click()
+    await section(page).getByRole('button', { name: 'Mes anterior' }).click()
+    await expect(status(page)).toHaveText('Diciembre 2026 sin cerrar')
+
+    await section(page)
+      .getByRole('textbox', { name: 'Saldo de Revolut en diciembre 2026' })
+      .fill('5000')
+    const saved = expectSyncCommand(
+      page,
+      (command) => 'entityType' in command && command.entityType === 'wealthSnapshot',
+    )
+    await section(page).getByRole('button', { name: 'Cerrar diciembre 2026' }).click()
+    await saved
+    await expect(status(page)).toHaveText('Diciembre 2026 cerrado')
+
+    const { accounts, wealthSnapshots } = await readScenarioState(page)
+    const revolut = accounts.find(({ name }) => name === 'Revolut')!.id
+    const december = wealthSnapshots.find(({ year, month }) => year === 2026 && month === 12)
+    expect(december?.balances[revolut]).toBe(5000)
+
+    await section(page).getByRole('button', { name: 'Mes siguiente' }).click()
+    await expect(section(page).getByRole('heading', { name: 'Cerrar enero' })).toBeVisible()
+    await expect(
+      section(page).locator('[data-ledger-group="cash"]').getByText('5.000,00 €', { exact: true }),
+    ).toBeVisible()
+  })
+})
+
 /** On 5 April, March is closed late: its prices are those of 31 March, not today's. */
 test.describe('Cerrar un mes con inversiones que cotizan', () => {
   test.use({ fixedTime: '2026-04-05T12:00:00Z' })

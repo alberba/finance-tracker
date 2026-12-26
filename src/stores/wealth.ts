@@ -1,6 +1,6 @@
 import type { Month } from '../lib/month'
 import { defineStore } from 'pinia'
-import { computed } from 'vue'
+import { computed, shallowRef } from 'vue'
 
 import { useToday } from '../composables/useToday'
 import type { SnapshotCommitEdit } from '../composables/useSnapshotEdit'
@@ -20,26 +20,36 @@ export const useWealthStore = defineStore('wealth', () => {
   const ui = uiStore.ui
   const today = useToday()
 
-  const snapshotMonth = computed(() => ui.snapshotMonth)
-  const viewModel = computed(() =>
-    buildWealthViewModel(
-      financialStateStore.state,
-      ui.snapshotMonth,
-      financialStateStore.year,
-      undefined,
-      today.value,
-    ),
+  /** The active year in which the December before it was opened: another year leaves it. */
+  const lastDecemberIn = shallowRef<number | null>(null)
+  const snapshotYear = computed(() => {
+    const { year } = financialStateStore
+    return lastDecemberIn.value === year ? year - 1 : year
+  })
+  const snapshotMonth = computed<Month>(() =>
+    snapshotYear.value === financialStateStore.year ? ui.snapshotMonth : 12,
   )
+  /** The month on screen, read with its own year as the active one. */
+  const viewModel = computed(() => {
+    const year = snapshotYear.value
+    const state = { ...financialStateStore.state, year }
+    return buildWealthViewModel(state, snapshotMonth.value, year, undefined, today.value)
+  })
 
   function setMonth(month: Month): void {
+    lastDecemberIn.value = null
     ui.snapshotMonth = month
+  }
+
+  /** Opens the December before the active year. */
+  function openLastDecember(): void {
+    lastDecemberIn.value = financialStateStore.year
   }
 
   /**
    * Stores the month's balances and syncs them. The snapshot is addressed by
-   * its own (year, month) — the active year and the month on screen by
-   * default, or an explicit other year, which saves without changing the
-   * active year (#610). A first save mints the snapshot's id in the store;
+   * its own (year, month) — the ones on screen by default, or an explicit
+   * other year, which saves without changing the active year (#610). A first save mints the snapshot's id in the store;
    * the intention then creates or updates that same row. `saved` is the notice
    * once queued (Patrimonio words it as closing the month). False when it was
    * not saved.
@@ -48,8 +58,8 @@ export const useWealthStore = defineStore('wealth', () => {
     written: SnapshotCommitEdit[],
     { saved, year, month }: { saved?: string; year?: number; month?: Month } = {},
   ): Promise<boolean> {
-    const targetMonth = month ?? ui.snapshotMonth
-    const targetYear = year ?? financialStateStore.state.year
+    const targetMonth = month ?? snapshotMonth.value
+    const targetYear = year ?? snapshotYear.value
 
     const known = wealthSnapshotOf(
       financialStateStore.state.wealthSnapshots,
@@ -95,9 +105,11 @@ export const useWealthStore = defineStore('wealth', () => {
   }
 
   return {
+    snapshotYear,
     snapshotMonth,
     viewModel,
     setMonth,
+    openLastDecember,
     saveSnapshot,
   }
 })
