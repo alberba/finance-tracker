@@ -32,6 +32,7 @@ import {
 import { READ_ONLY_ENTITY_REGISTRY, SYNC_ENTITY_REGISTRY } from './sync/entity-registry'
 import {
   asRows,
+  faultyField,
   hasUsableValues,
   instrumentTypeOf,
   isObject,
@@ -128,6 +129,14 @@ const COLLECTION_LABEL: Record<ReadModelEntityType, string> = {
   integrationConnection: 'integraciones',
   providerOperation: 'operaciones de una integración',
   movementLink: 'vínculos de una integración',
+}
+
+/** The fields of an account, the only row that refuses the backup when one is not valid. */
+const ACCOUNT_FIELD_LABEL: Readonly<Record<string, string>> = {
+  name: 'El nombre',
+  kind: 'El tipo de cuenta',
+  openingBalance: 'El saldo inicial',
+  openingYear: 'El año del saldo inicial',
 }
 
 /** What the summary's `skipped` counts, by its key, in the user's words. */
@@ -395,7 +404,14 @@ export async function restoreBackup(
       const input = hasUsableValues(row) ? await runServer(tx, backup.decode(row, refs)) : null
       if (!input || !isReadableRow(entityType, input)) {
         if (entityType === 'account') {
-          throw invalidRow(entityType, row, 'Le falta un dato o no es del tipo esperado.')
+          const field = ACCOUNT_FIELD_LABEL[faultyField(entityType, row, input) ?? '']
+          throw invalidRow(
+            entityType,
+            row,
+            field
+              ? `${field} falta o no es válido.`
+              : 'Le falta un dato o no es del tipo esperado.',
+          )
         }
         skip(collection, row)
       } else if (backup.restoreMany) {

@@ -1798,6 +1798,21 @@ describe('GET /api/data/export + POST /api/data/import', () => {
       {
         accounts: [{ id: 'a', name: 'Banco', currency: 'EUR', kind: 'cash', openingBalance: '40' }],
       },
+      'La copia tiene una fila no válida en cuentas (Banco): El saldo inicial falta o no es válido. No se ha importado nada.',
+    ],
+    [
+      'una cuenta de un tipo desconocido',
+      { accounts: [{ id: 'a', name: 'Banco', currency: 'EUR', kind: 'bank', openingBalance: 40 }] },
+      'La copia tiene una fila no válida en cuentas (Banco): El tipo de cuenta falta o no es válido. No se ha importado nada.',
+    ],
+    [
+      'una cuenta sin nombre',
+      { accounts: [{ id: 'a', currency: 'EUR', kind: 'cash', openingBalance: 40 }] },
+      'La copia tiene una fila no válida en cuentas: El nombre falta o no es válido. No se ha importado nada.',
+    ],
+    [
+      'una cuenta con un dato que no se sabe nombrar',
+      { accounts: [{ id: 'a', name: 'Banco', kind: 'cash', openingBalance: 40, month: 'x' }] },
       'La copia tiene una fila no válida en cuentas (Banco): Le falta un dato o no es del tipo esperado. No se ha importado nada.',
     ],
     [
