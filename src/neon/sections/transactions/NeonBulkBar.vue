@@ -100,7 +100,7 @@ async function apply(): Promise<void> {
 }
 
 const selectClass =
-  'bg-panel border-ctrl-line text-text outline-accent rounded-pill min-h-11 max-w-full min-w-0 @max-[16rem]:min-h-[44px] @max-[16rem]:flex-auto @max-[16rem]:px-[10px] border ps-group pe-region text-[14px] font-extrabold focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50'
+  'bg-panel border-ctrl-line text-text outline-accent rounded-pill min-h-11 max-w-full min-w-0 @max-[16rem]:min-h-[44px] @max-[16rem]:flex-auto @max-[16rem]:px-[8px] border ps-group pe-region text-[14px] font-extrabold focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50'
 </script>
 
 <template>
@@ -125,7 +125,7 @@ const selectClass =
       </p>
       <div class="gap-bond flex flex-wrap items-center">
         <NeonButton
-          class="@max-[16rem]:min-h-[44px] @max-[16rem]:px-[10px]"
+          class="@max-[16rem]:min-h-[44px] @max-[16rem]:px-[8px]"
           :disabled="props.allShownSelected"
           @click="emit('selectAll')"
         >
@@ -205,7 +205,7 @@ const selectClass =
       <div class="gap-bond ms-auto flex flex-wrap items-center justify-end">
         <NeonButton
           danger
-          class="@max-[16rem]:min-h-[44px] @max-[16rem]:px-[10px]"
+          class="@max-[16rem]:min-h-[44px] @max-[16rem]:px-[8px]"
           :disabled="!editable.length"
           data-bulk-delete
           @click="askDelete"
