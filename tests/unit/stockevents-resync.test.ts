@@ -123,6 +123,23 @@ describe('stockEvents syncMovement — skip warning', () => {
   })
 })
 
+it('en la demo no pregunta por la clave, no envía el movimiento ni avisa de un fallo', async () => {
+  vi.stubGlobal('__FINANCE_NAMESPACE__', 'demo')
+  try {
+    seedState([ethBuy])
+
+    const store = useStockEventsStore()
+
+    await store.initializeCredential()
+    expect(await store.syncMovement(ethBuy)).toBe('skipped')
+    expect(fetchStockEventsCredentialStatus).not.toHaveBeenCalled()
+    expect(createStockEventsTransaction).not.toHaveBeenCalled()
+    expect(toastText()).toBe('')
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
 it('comprueba el ticker cripto efectivo en Stock Events', async () => {
   seedState([ethBuy])
   const store = useStockEventsStore()

@@ -113,17 +113,29 @@ export class AuthenticationPage {
     return names.filter((name) => name.startsWith('finance-tracker-'))
   }
   async openSecurity() {
+    await this.openSettingsPart('Acceso y seguridad')
+  }
+  async openConnections() {
+    await this.openSettingsPart('Conexiones')
+  }
+  /** What opens a connection, from Conexiones. */
+  connection(name: string): Locator {
+    return this.page
+      .getByRole('list', { name: 'Servicios conectados' })
+      .getByRole('button', { name, exact: true })
+  }
+  private async openSettingsPart(name: string) {
     await new FinanceTrackerPage(this.page).open('settings')
     // Desktop opens it from the side index; the mobile frame opens it
     // on its own screen from the «Ajustes» list.
     const settings = this.page.locator('#settings')
     await settings
       .getByRole('navigation', { name: 'Índice de configuración' })
-      .getByRole('link', { name: 'Acceso y seguridad', exact: true })
+      .getByRole('link', { name: new RegExp(`^${name}`) })
       .or(
         settings
           .getByRole('navigation', { name: 'Ajustes' })
-          .getByRole('button', { name: /^Acceso y seguridad / }),
+          .getByRole('button', { name: new RegExp(`^${name}`) }),
       )
       .click()
   }
