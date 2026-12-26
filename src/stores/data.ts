@@ -81,8 +81,21 @@ export const useDataStore = defineStore('data', () => {
     downloadBlob(backup, 'application/json', `finance-tracker-${todayISO()}.json`)
   }
 
+  /** A copy being made: it outlives the screen that asked for it. */
+  const exporting = ref(false)
+
   /** Resolves to whether the file was produced; the toast already says why not. */
   async function exportJson(): Promise<boolean> {
+    if (exporting.value) return false
+    exporting.value = true
+    try {
+      return await produceJson()
+    } finally {
+      exporting.value = false
+    }
+  }
+
+  async function produceJson(): Promise<boolean> {
     if (backsUpServerData) {
       const result = await runClientHttp(fetchBackup(useSyncStore().userId))
       if (!result.ok) {
@@ -265,6 +278,7 @@ export const useDataStore = defineStore('data', () => {
 
   return {
     exportJson,
+    exporting,
     exportTransactionsCsv,
     importJson,
     restoring,
