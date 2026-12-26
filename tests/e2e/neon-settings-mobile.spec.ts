@@ -259,7 +259,7 @@ test('un saldo a medio escribir no conserva el símbolo de la moneda anterior', 
   await expect(balance).toHaveValue('1.250,00')
 })
 
-test('con un año de trabajo pasado, ninguna portada dice que sus cifras son de hoy', async ({
+test('con un año de trabajo pasado, ninguna portada dice que sus cifras son de hoy ni de este mes', async ({
   page,
   tracker,
 }) => {
@@ -279,6 +279,10 @@ test('con un año de trabajo pasado, ninguna portada dice que sus cifras son de 
   await expect(tracker.section('wealth').getByText('A 31 dic 2024', { exact: true })).toBeVisible()
   await tracker.openInvestment()
   await expect(tracker.section('investment').getByText('Valor a 31 dic 2024')).toBeVisible()
+  await tracker.openBudget()
+  await expect(
+    tracker.section('budget').getByRole('region', { name: 'Lo que queda en diciembre' }),
+  ).toContainText('Gastado en diciembre')
 })
 
 test.describe('con un año de trabajo futuro', () => {
