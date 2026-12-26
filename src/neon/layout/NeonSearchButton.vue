@@ -51,12 +51,12 @@ function search(): void {
   </button>
 
   <NeonDetailPanel v-model:open="open" title="Buscar movimientos" :return-focus="triggerButton">
-    <form role="search" class="gap-group grid" @submit.prevent="search">
+    <form role="search" class="gap-group grid grid-cols-[minmax(0,1fr)]" @submit.prevent="search">
       <label
-        class="border-ctrl-line text-muted rounded-pill focus-within:outline-accent gap-sibling px-group flex min-h-11.5 items-center border focus-within:outline-2 focus-within:outline-offset-2"
+        class="border-ctrl-line text-muted rounded-pill focus-within:outline-accent flex min-h-11.5 items-center gap-[12px] border px-[16px] focus-within:outline-2 focus-within:outline-offset-2"
       >
         <svg
-          class="size-4.5 shrink-0"
+          class="size-[18px] shrink-0"
           viewBox="0 0 24 24"
           fill="none"
           stroke="currentColor"
@@ -74,7 +74,7 @@ function search(): void {
           enterkeyhint="search"
           autofocus
           placeholder="Busca un movimiento…"
-          class="text-text placeholder:text-muted min-w-0 flex-1 self-stretch bg-transparent text-base font-bold outline-none"
+          class="text-text placeholder:text-muted min-w-0 flex-1 self-stretch bg-transparent text-[16px]/[24px] font-bold outline-none"
         />
       </label>
       <NeonButton variant="primary" type="submit">Buscar</NeonButton>

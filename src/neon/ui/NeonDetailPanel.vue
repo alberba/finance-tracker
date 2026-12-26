@@ -293,12 +293,12 @@ function onDragEnd(event: PointerEvent): void {
           </div>
           <button
             type="button"
-            class="border-ctrl-line text-soft outline-accent grid size-11 shrink-0 place-items-center rounded-full border focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:transition-transform motion-safe:duration-140 motion-safe:ease-out motion-safe:active:scale-[0.97]"
+            class="border-ctrl-line text-soft outline-accent grid size-[44px] shrink-0 place-items-center rounded-full border focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:transition-transform motion-safe:duration-140 motion-safe:ease-out motion-safe:active:scale-[0.97]"
             aria-label="Cerrar"
             @click="open = false"
           >
             <svg
-              class="size-5"
+              class="size-[20px]"
               viewBox="0 0 24 24"
               fill="none"
               stroke="currentColor"
@@ -316,7 +316,7 @@ function onDragEnd(event: PointerEvent): void {
         ref="scrollArea"
         axis="y"
         class="flex-1"
-        scroller-class="frame:px-card frame:gap-card gap-group px-group pbe-group frame:pbe-card grid content-start overscroll-contain"
+        scroller-class="frame:px-card frame:gap-card gap-group px-group pbe-group frame:pbe-card grid grid-cols-[minmax(0,1fr)] content-start overscroll-contain"
         data-detail-body
       >
         <slot />
