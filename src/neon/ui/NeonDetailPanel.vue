@@ -32,6 +32,8 @@ const props = defineProps<{
    * that is already gone.
    */
   returnFocus?: HTMLElement | null
+  /** It opens with something typed before, which closing would lose. */
+  typed?: boolean
 }>()
 
 const open = defineModel<boolean>('open', { required: true })
@@ -53,7 +55,11 @@ const EASE_DRAWER = 'cubic-bezier(0.32, 0.72, 0, 1)'
 
 const dialog = useTemplateRef<HTMLDialogElement>('dialog')
 const scrollArea = useTemplateRef('scrollArea')
-const guard = useDiscardGuard(dialog, () => (open.value = false))
+const guard = useDiscardGuard(
+  dialog,
+  () => (open.value = false),
+  () => props.typed,
+)
 const { asking } = guard
 const backdrop = createBackdropDismiss(() => dialog.value, guard.dismiss)
 /** For a sheet that stays open after saving: what was typed is no longer at stake. */
