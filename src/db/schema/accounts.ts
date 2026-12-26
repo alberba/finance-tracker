@@ -23,6 +23,8 @@ export const accounts = sqliteTable(
     kind: text("kind").notNull(),
     currency: currencyColumn(),
     openingBalanceMinor: moneyMinorColumn("opening_balance_minor"),
+    /** The year whose January 1st the opening balance is the value at (ADR 0013). */
+    openingYear: integer("opening_year").notNull().default(2026),
     isArchived: integer("is_archived").notNull().default(0),
     /** Its value is written by hand each month: the close does not say what it lacks (#703). */
     isManualClose: integer("is_manual_close").notNull().default(0),

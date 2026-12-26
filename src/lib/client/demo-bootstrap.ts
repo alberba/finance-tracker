@@ -22,6 +22,7 @@ export function demoBootstrapAt(template: DemoBootstrap, now: Date): DemoBootstr
 
   return {
     ...structuredClone(template),
+    accounts: template.accounts.map((row) => ({ ...row, openingYear: row.openingYear + years })),
     transactions: template.transactions
       .map((row) => ({ ...row, date: moved(row.date) }))
       .filter((row) => row.date <= today),

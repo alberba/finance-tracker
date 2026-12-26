@@ -288,6 +288,7 @@ async function seedFullDataset(db: TestDatabase['db'], userId: string): Promise<
       kind: 'cash',
       currency: 'EUR',
       openingBalance: 1000,
+      openingYear: 2024,
     }),
   )
   const destination = await runWithDb(
@@ -1705,6 +1706,37 @@ describe('GET /api/data/export + POST /api/data/import', () => {
       )
       expect(new Set(twins.map(({ id }) => id)).size).toBe(2)
     })
+  })
+  it.each([
+    [
+      'el suyo, si lo trae',
+      { openingYear: 2024 },
+      { exportedAt: '2026-03-01T10:00:00.000Z' },
+      2024,
+    ],
+    [
+      'el de la copia, en hora española, si es de antes de guardarlo',
+      {},
+      { exportedAt: '2024-12-31T23:30:00.000Z' },
+      2025,
+    ],
+    ['2026, si la copia tampoco dice cuándo se hizo', {}, {}, 2026],
+  ])('el año del saldo inicial importado es %s', async (_, year, backup, expected) => {
+    const { POST: importPOST } = await import('../../../../src/pages/api/data/import')
+    const response = await importPOST({
+      request: postJson('https://example.test/api/data/import', {
+        ...backup,
+        accounts: [
+          { id: 'old', name: 'Banco', kind: 'cash', currency: 'EUR', openingBalance: 100, ...year },
+        ],
+      }),
+      locals: { principal },
+      url: new URL('https://example.test/api/data/import'),
+    } as never)
+
+    expect(response.status).toBe(200)
+    const [account] = await runWithDb(testDb.db, accountsRepository.listByUser(principal.userId))
+    expect(account.openingYear).toBe(expected)
   })
   it('without ?mode=replace the import adds to the existing rows', async () => {
     await runWithDb(

@@ -72,6 +72,7 @@ function buildSeedExport(seed: State) {
     kind: account.kind,
     currency,
     openingBalance: account.openingBalance,
+    openingYear: account.openingYear,
     isArchived: false,
   }))
 

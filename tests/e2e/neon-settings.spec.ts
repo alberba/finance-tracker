@@ -129,7 +129,7 @@ test.describe('Configuración', () => {
     const total = section(page).locator('[data-settings-total="cuentas"]')
     const before = await total.innerText()
 
-    const balance = row.getByLabel(/^Saldo inicial de /)
+    const balance = row.getByLabel(/^Saldo de /)
     const renamed = expectSyncCommand(
       page,
       (command) =>
@@ -158,7 +158,7 @@ test.describe('Configuración', () => {
       section(page)
         .locator('[data-account-id]')
         .first()
-        .getByLabel(/^Saldo inicial de /),
+        .getByLabel(/^Saldo de /),
     ).toHaveValue(/^1\.234,50/)
   })
 
@@ -238,7 +238,7 @@ test.describe('Configuración', () => {
       .locator('[data-account-id]')
       .filter({ has: page.getByRole('button', { name: 'Eliminar Cuenta Vacaciones' }) })
     await expect(row).toHaveCount(1)
-    await expect(row.getByLabel(/^Saldo inicial de /)).toHaveValue(/^500,00/)
+    await expect(row.getByLabel(/^Saldo de /)).toHaveValue(/^500,00/)
 
     await row.getByRole('button', { name: 'Eliminar Cuenta Vacaciones' }).click()
     const confirm = page.getByRole('alertdialog', { name: '¿Eliminar Cuenta Vacaciones?' })
@@ -271,11 +271,11 @@ test.describe('Configuración', () => {
     await section(page).getByRole('button', { name: 'Añadir cuenta' }).click()
     const panel = page.getByRole('dialog', { name: 'Nueva cuenta' })
     await panel.getByLabel('Nombre').fill('Cuenta Vacaciones')
-    await panel.getByLabel('Saldo inicial').fill('500')
+    await panel.getByLabel(/^Saldo a 1 de enero de /).fill('500')
     await panel.getByRole('button', { name: 'Añadir' }).click()
     await expect(notice).toHaveText('No se pudo guardar. Inténtalo de nuevo.')
     await expect(panel.getByLabel('Nombre')).toHaveValue('Cuenta Vacaciones')
-    await expect(panel.getByLabel('Saldo inicial')).toHaveValue('500')
+    await expect(panel.getByLabel(/^Saldo a 1 de enero de /)).toHaveValue('500')
 
     await restore()
     await panel.getByRole('button', { name: 'Añadir' }).click()
@@ -285,7 +285,7 @@ test.describe('Configuración', () => {
     await expect(remove).toHaveCount(1)
 
     await breakLocalWrites(page)
-    const balance = section(page).getByLabel('Saldo inicial de Cuenta Vacaciones')
+    const balance = section(page).getByLabel(/^Saldo de Cuenta Vacaciones a 1 de enero de /)
     await balance.fill('750')
     await balance.press('Enter')
     await expect(balance).toHaveAccessibleDescription('No se ha guardado.')
@@ -399,7 +399,7 @@ test.describe('Configuración', () => {
     tracker,
   }) => {
     const heading = (name: string) => section(page).getByRole('heading', { name, level: 2 })
-    const field = section(page).getByLabel(/^Saldo inicial de /)
+    const field = section(page).getByLabel(/^Saldo de /)
     await tracker.openSettings()
     await expect(heading('Cuentas')).toBeVisible()
     await expect(heading('Categorías')).toBeHidden()

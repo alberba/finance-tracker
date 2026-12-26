@@ -500,7 +500,7 @@ export class FinanceTrackerPage {
     await settings.getByRole('button', { name: 'Añadir cuenta' }).click()
     const panel = this.page.getByRole('dialog', { name: 'Nueva cuenta' })
     await panel.getByLabel('Nombre').fill(params.name)
-    await panel.getByLabel('Saldo inicial').fill(String(params.openingBalance ?? 0))
+    await panel.getByLabel(/^Saldo a 1 de enero de /).fill(String(params.openingBalance ?? 0))
     await panel.getByRole('button', { name: 'Añadir' }).click()
     await expect(panel).toBeHidden()
     await expect(

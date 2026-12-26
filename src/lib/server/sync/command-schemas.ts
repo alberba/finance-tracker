@@ -55,6 +55,7 @@ const isoDate = Schema.String.check(Schema.isPattern(/^\d{4}-\d{2}-\d{2}$/))
 const int = Schema.Int
 const intInRange = (minimum: number, maximum: number) =>
   Schema.Int.check(Schema.isGreaterThanOrEqualTo(minimum), Schema.isLessThanOrEqualTo(maximum))
+const calendarYear = intInRange(1900, 9999)
 const nonNegativeInt = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))
 
 // Shared by the commands and the rows: a value the command let through and the row
@@ -288,6 +289,8 @@ const entityCreateFields = {
     kind: accountKind,
     currency: nonEmpty,
     openingBalance: finite,
+    // An older client omits it: an edit keeps the one it has, and a new account takes 2026.
+    openingYear: Schema.optional(calendarYear),
     isArchived: optionalBoolean,
     isManualClose: optionalBoolean,
   },
@@ -602,6 +605,7 @@ const accountRow = Schema.Struct({
   kind: accountKind,
   currency: Schema.optional(Schema.String),
   openingBalance: finite,
+  openingYear: Schema.optional(calendarYear),
   isArchived: optionalFlag,
   isManualClose: optionalFlag,
   version: optionalVersion,
@@ -611,6 +615,8 @@ const accountDecoded = Schema.Struct({
   kind: accountKind,
   name: Schema.String,
   openingBalance: finite,
+  /** The year whose January 1st the opening balance is from; missing in a copy cached before it was kept. */
+  openingYear: Schema.optional(calendarYear),
   archived: Schema.optional(Schema.Boolean),
   /** Kept by hand: the month close does not say what it lacks (#703). */
   manualClose: Schema.optional(Schema.Boolean),
@@ -621,6 +627,7 @@ const accountRowCodec = rowCodec(accountRow, accountDecoded, (row) => ({
   kind: row.kind,
   name: row.name,
   openingBalance: row.openingBalance,
+  ...(row.openingYear !== undefined ? { openingYear: row.openingYear } : {}),
   ...(flagToBool(row.isArchived) ? { archived: true as const } : {}),
   ...(flagToBool(row.isManualClose) ? { manualClose: true as const } : {}),
   ...(row.version !== undefined ? { version: row.version } : {}),

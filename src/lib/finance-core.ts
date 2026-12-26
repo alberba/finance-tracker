@@ -22,6 +22,8 @@ export interface Entity {
   id: string
   name: string
   openingBalance: number
+  /** The year whose January 1st the opening balance is from (ADR 0013). */
+  openingYear?: number
   /**
    * The account's own kind (#608): which totals its balance counts towards.
    * Absent in hand-built fixtures, where the function being called already
