@@ -49,7 +49,7 @@ const adding = ref(false)
       <div role="table" aria-label="Pasivos y deudas" class="grid min-w-[560px]">
         <div role="row" :class="[HEAD_ROW, COLUMNS]">
           <span role="columnheader">Pasivo</span>
-          <span role="columnheader" class="text-end">{{ balanceHead }}</span>
+          <span role="columnheader" class="text-end text-balance">{{ balanceHead }}</span>
           <span />
         </div>
         <div
