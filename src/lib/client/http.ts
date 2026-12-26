@@ -52,8 +52,9 @@ export const sendRequest = (
 const SILENCE_LIMIT_MS = 30_000
 
 /**
- * `sendRequest` for the sync, which holds a lock across tabs while it waits: a server that
- * accepts the request and never answers fails like a lost network. The answer comes read whole.
+ * `sendRequest` for what cannot wait forever: the sync, which holds a lock across tabs, and the
+ * session the app starts with. A server that accepts the request and never answers fails like a
+ * lost network. The answer comes read whole.
  */
 export const sendWithinSilence = (
   input: string,

@@ -84,6 +84,8 @@ export interface EditContext {
   /**
    * The app made this edit, not the person: a conflict drops it, and the app works it out again
    * from what the other device left. Its `seen` is the whole row, not only the edited fields.
+   * On an intent's command, whose conflicts its owner solves, it means that a refusal loses
+   * nothing the person wrote.
    */
   automatic?: true
   /**
@@ -749,12 +751,14 @@ export const amendPendingCreate = (
       // From here on it is an edit made by hand, which goes over what another device wrote.
       const command = { ...existing.command, data: mergedData }
       delete command.onlyIfMissing
+      const { automatic: _automatic, ...entry } = existing
+      void _automatic
       const entityCheck =
         entityCreatePayloadSchemas[existing.command.entityType].safeParse(mergedData)
       if (!entityCheck.success) {
         throw new InvalidCommandError(entityCheck.issues)
       }
-      store.put({ ...existing, command, enqueuedAt: new Date().toISOString() })
+      store.put({ ...entry, command, enqueuedAt: new Date().toISOString() })
       amended = true
     }
     await txDone(tx)

@@ -2,6 +2,7 @@ import { Effect } from 'effect'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { readJson, sendWithinSilence } from '../../src/lib/client/http'
 import { runClientHttp } from '../../src/lib/client/runtime'
+import { loadSession } from '../../src/lib/client/session'
 
 /** A server that sends one piece of the answer every `gap` ms, and hangs after `pieces.length`. */
 function slowServer(pieces: string[], gap: number, ends: boolean): typeof fetch {
@@ -23,7 +24,10 @@ function slowServer(pieces: string[], gap: number, ends: boolean): typeof fetch 
 
 describe('límite de silencio de la sincronización', () => {
   beforeEach(() => vi.useFakeTimers())
-  afterEach(() => vi.useRealTimers())
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+  })
 
   const ask = (server: typeof fetch) =>
     runClientHttp(sendWithinSilence('/api/bootstrap').pipe(Effect.flatMap(readJson)), server)
@@ -53,5 +57,17 @@ describe('límite de silencio de la sincronización', () => {
     await vi.advanceTimersByTimeAsync(50_000)
 
     expect(await failure).toMatchObject({ _tag: 'ClientNetworkError' })
+  })
+
+  it('una sesión que el servidor no contesta falla como sin red, y la siguiente pregunta de nuevo', async () => {
+    vi.stubGlobal('fetch', slowServer([], 0, false))
+    const failure = loadSession().catch((error: unknown) => error)
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(await Promise.race([failure, 'sigue esperando'])).toMatchObject({
+      _tag: 'SessionLookupError',
+    })
+
+    vi.stubGlobal('fetch', async () => new Response('{"user":{"id":"ana"}}'))
+    expect(await loadSession()).toEqual({ user: { id: 'ana' } })
   })
 })

@@ -118,7 +118,8 @@ versión posterior a todas las que tenía, así que un cambio o un borrado pendi
 encima (ADR 0003). Lo que no está en la copia ya no existe: un cambio pendiente sobre ello se rechaza y se avisa.
 Tampoco se queda en la cola lo que lleva intención (regla, confirmación, vínculo): si el servidor lo rechaza y, recién
 descargado su estado, no tiene aquello de lo que depende (`serverMayHaveEffect`), se cierra y se avisa una vez
-(`abandonIntentEffect`). Cualquier otro rechazo sigue esperando a que la persona reintente o descarte. Una confirmación
+(`abandonIntentEffect`). Cualquier otro rechazo sigue esperando a que la persona reintente o descarte. Un vencimiento que
+generó la app y nadie editó se cierra sin aviso (`OutboxEntry.automatic`, que se pierde al editarlo). Una confirmación
 cuyo movimiento sí llegó se cierra sin aviso: el movimiento se queda.
 Un pendiente que se quedó a medio confirmar se vuelve a enlazar una sola vez cuando reaparece; si el servidor
 ya no tiene su movimiento, queda otra vez por confirmar.
@@ -221,7 +222,8 @@ se incorpora cualquier cambio a la copia, porque deja de ser la que el servidor 
 Las peticiones de sincronización llevan un límite de 30 s sin recibir nada (`sendWithinSilence`), no de
 duración total: mientras una petición espera, retiene el candado entre pestañas. Cada KB que se envía suma
 1 s, porque mientras sube no llega nada. Al vencer cuenta como un corte de red: el envío sigue en la cola y
-se repite con el mismo `commandId`, por si el servidor lo aplicó.
+se repite con el mismo `commandId`, por si el servidor lo aplicó. `loadSession`, que pregunta quién es la persona
+cuando la página no lo trae, lleva el mismo límite y falla como sin red.
 
 Si el servidor responde 401, la sesión ha caducado (`sessionExpired`). Se puede seguir editando: los
 cambios entran en la cola de ese usuario (`isReady`), pero no sale ninguna petición de sincronización

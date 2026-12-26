@@ -152,6 +152,8 @@ export interface IntentCommandInput {
    * writing a duplicate.
    */
   occurrence?: { ruleId: string; dueDate: string }
+  /** See `EditContext.automatic`. */
+  automatic?: true
 }
 
 export interface PublishIntentCommandsResult {
@@ -727,6 +729,7 @@ async function writeIntentCommands(
       enqueuedAt: now,
       attempts: 0,
       intent: { intentId, step: input.step },
+      ...(input.automatic ? { automatic: true } : {}),
     }
     const seq = await requestToPromise(commandStore.add(entry) as IDBRequest<number>)
     progressStore.put({

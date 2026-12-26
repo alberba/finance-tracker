@@ -17,6 +17,7 @@ import {
   type ReconcileOptions,
   type ReconcileProviderOperationInput,
 } from '../../../src/lib/server/reconciliation/service'
+import { applySyncBatch } from '../../../src/lib/server/sync/apply-command'
 import { createTestDb, type TestDatabase } from './setup'
 import { seedAccount, seedCategory, seedUser } from './repositories/fixtures'
 
@@ -977,6 +978,83 @@ describe('reconciliation service (#662)', () => {
       const stored = await scenario.movements()
       expect(stored).toHaveLength(2)
       expect(stored.find(({ id }) => id === byHand.id)?.notImported).toBe(true)
+    })
+  })
+
+  describe('a record in review whose manual candidate the person deletes', () => {
+    async function inReview(overrides: Partial<ReconcileProviderOperationInput> = {}) {
+      const scenario = await setup()
+      const writeByHand = (id: string) =>
+        runWithDb(
+          testDb.db,
+          transactionsRepository.create(scenario.user.id, {
+            id,
+            accountId: scenario.investment.id,
+            destinationAccountId: scenario.investment.id,
+            type: 'investment',
+            date: '2026-03-12',
+            description: id,
+            amount: 101,
+            currency: 'EUR',
+            operation: {
+              instrumentId: scenario.instrument.id,
+              side: 'buy',
+              units: 2,
+              unitPrice: 50,
+              fee: 1,
+            },
+          }),
+        )
+      const remove = async (id: string) => {
+        const { results } = await runWithDb(
+          testDb.db,
+          applySyncBatch(scenario.user.id, [
+            {
+              commandId: `remove-${id}`,
+              action: 'remove',
+              entityType: 'transaction',
+              entityId: id,
+              baseVersion: 1,
+            },
+          ]),
+        )
+        expect(results).toMatchObject([{ status: 'applied' }])
+      }
+      await writeByHand('a-mano')
+      await writeByHand('otro-a-mano')
+      expect((await scenario.reconcile(overrides)).outcome).toBe('review')
+      return { ...scenario, remove }
+    }
+
+    it('is imported once nothing is left to compare it with', async () => {
+      const scenario = await inReview()
+
+      await scenario.remove('a-mano')
+      expect(await scenario.reviews()).toMatchObject([
+        { proposals: [{ transactionId: 'otro-a-mano' }] },
+      ])
+
+      await scenario.remove('otro-a-mano')
+      expect(await scenario.reviews()).toEqual([])
+      const [imported, ...rest] = await scenario.movements()
+      expect(rest).toEqual([])
+      expect(imported).toMatchObject({ amount: 101, date: '2026-03-12' })
+      expect(await scenario.links()).toMatchObject([
+        { transactionId: imported.id, reason: 'Importación' },
+      ])
+    })
+
+    it('stays in review when the provider had left it there', async () => {
+      const compatibilityReason = 'Comisión en otra moneda.'
+      const scenario = await inReview({ compatibility: 'pending_review', compatibilityReason })
+
+      await scenario.remove('a-mano')
+      await scenario.remove('otro-a-mano')
+
+      expect(await scenario.movements()).toEqual([])
+      expect(await scenario.reviews()).toMatchObject([
+        { reason: compatibilityReason, proposals: [] },
+      ])
     })
   })
 
