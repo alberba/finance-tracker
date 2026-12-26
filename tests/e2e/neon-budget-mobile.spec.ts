@@ -296,6 +296,28 @@ test('el año sin nada apuntado ofrece prepararlo en vez de una lista a cero', a
   await expect(hint).toHaveCount(0)
 })
 
+test('sin nada apuntado en el mes anterior no se ofrece revisarlo ni se compara con él', async ({
+  page,
+  tracker,
+}) => {
+  await tracker.goto()
+  await editScenarioState(page, (state) => {
+    state.transactions = state.transactions.filter(({ month }) => month === 3)
+  })
+  const chart = page
+    .locator('#dashboard')
+    .getByRole('slider', { name: /^Gasto acumulado de marzo/ })
+  await expect(chart).toBeVisible()
+  await expect(chart).not.toHaveAccessibleName(/febrero/)
+
+  await tracker.openBudget()
+  await expect(section(page).getByRole('button', { name: 'Preparar abril' })).toBeVisible()
+  await expect(section(page).getByRole('button', { name: /Revisar febrero$/ })).toHaveCount(0)
+  await expect(section(page).getByRole('region', { name: 'Gastado en marzo' })).not.toContainText(
+    /febrero/i,
+  )
+})
+
 test.describe('en diciembre', () => {
   test.use({ fixedTime: '2026-12-26T12:00:00Z' })
 

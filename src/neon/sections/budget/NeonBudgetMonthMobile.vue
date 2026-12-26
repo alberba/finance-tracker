@@ -26,6 +26,7 @@ const {
   chart,
   monthName,
   inMonth,
+  reviewable,
   entries,
   copyLabel,
   copyPlan,
@@ -45,7 +46,10 @@ const ICON_YEAR = 'M4 5h16v14H4zM4 10h16M4 14.5h16M9.3 5v14M14.6 5v14'
 // The close card offers the suggestions of the closed month still to accept. Without a plan in
 // some month of the new year, accepting them would also copy last year's: «Revisar» says so before.
 const closing = computed(() =>
-  review.position.value && !review.applied.value && review.acceptable.value.length
+  reviewable.value &&
+  review.position.value &&
+  !review.applied.value &&
+  review.acceptable.value.length
     ? {
         kicker: `${review.monthName.value} cerrado`,
         verdict: closeVerdict(review.categories.value, review.monthName.value, currency.value),

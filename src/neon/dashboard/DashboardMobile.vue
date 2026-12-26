@@ -93,31 +93,37 @@ const paceHot = shallowRef<number | null>(null)
 const pace = computed(() => {
   const chart = month.value.paceChart
   if (!chart) return null
+  const { current, previous } = chart
+  const slots = Math.max(chart.days, previous?.values.length ?? 0)
   const { lines } = sharedScale(
-    [{ values: chart.current.values }, { values: chart.previous.values }],
-    Math.max(chart.days, chart.previous.values.length),
+    [{ values: current.values }, ...(previous ? [{ values: previous.values }] : [])],
+    slots,
   )
   const short = month.value.name.slice(0, 3).toLowerCase()
-  const slots = Math.max(chart.days, chart.previous.values.length)
   const labels = Array.from({ length: slots }, (_, index) =>
     index === 0 ? `1 ${short}` : String(index + 1),
   )
-  const names = chart.current.values.map((_, index) => `${index + 1} ${short}`)
-  const day = (index: number | null) => (index ?? chart.current.values.length - 1) + 1
+  const names = current.values.map((_, index) => `${index + 1} ${short}`)
+  const day = (index: number | null) => (index ?? current.values.length - 1) + 1
   const at = (index: number | null) => ({
     when: index === null && props.viewModel.asOf === 'hoy' ? 'Hoy' : `A día ${day(index)}`,
-    current: chart.current.texts[day(index) - 1] ?? '',
-    previous: chart.previous.texts[Math.min(day(index), chart.previous.texts.length) - 1] ?? '',
+    current: current.texts[day(index) - 1] ?? '',
+    previous: previous && {
+      name: previous.name,
+      text: previous.texts[Math.min(day(index), previous.texts.length) - 1] ?? '',
+    },
   })
   return {
-    chart,
+    label: `Gasto acumulado de ${current.name}${previous ? ` frente a ${previous.name}` : ''}`,
+    ends: previous ? [null, previous.name] : [null],
     lines,
     labels,
     names,
     at,
-    valueTexts: chart.current.values.map((_, index) => {
+    valueTexts: current.values.map((_, index) => {
       const read = at(index)
-      return `${read.when}: ${chart.current.name} ${read.current}, ${chart.previous.name} ${read.previous}`
+      const against = read.previous ? `, ${read.previous.name} ${read.previous.text}` : ''
+      return `${read.when}: ${current.name} ${read.current}${against}`
     }),
   }
 })
@@ -347,8 +353,8 @@ const PRESS =
               :labels="pace.labels"
               :names="pace.names"
               :value-texts="pace.valueTexts"
-              :ends="[null, pace.chart.previous.name]"
-              :label="`Gasto acumulado de ${pace.chart.current.name} frente a ${pace.chart.previous.name}`"
+              :ends="pace.ends"
+              :label="pace.label"
             />
             <p
               v-if="paceHot !== null && paceNow"
@@ -357,8 +363,10 @@ const PRESS =
             >
               <b class="text-text font-extrabold">{{ paceNow.when }}</b>:
               <b class="font-display text-text font-semibold tabular-nums">{{ paceNow.current }}</b>
-              · en {{ pace.chart.previous.name }}
-              <span class="font-display tabular-nums">{{ paceNow.previous }}</span>
+              <template v-if="paceNow.previous">
+                · en {{ paceNow.previous.name }}
+                <span class="font-display tabular-nums">{{ paceNow.previous.text }}</span>
+              </template>
             </p>
           </template>
           <p

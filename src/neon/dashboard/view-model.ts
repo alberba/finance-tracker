@@ -84,12 +84,12 @@ export interface SpendingPace {
 
 export type DashboardChart = LabelledLineChart
 
-/** Expenses added up day by day: the month so far and the whole month before it. */
+/** Expenses added up day by day: the month so far and the whole month before it, if it has anything recorded. */
 export interface PaceChart {
   /** Days of the shown month: the x axis runs from day 1 to this one. */
   days: number
   current: { name: string; values: number[]; texts: string[] }
-  previous: { name: string; values: number[]; texts: string[] }
+  previous: { name: string; values: number[]; texts: string[] } | null
 }
 
 export interface NeonDashboardViewModel {
@@ -600,7 +600,12 @@ function paceChart(
     values,
     texts: values.map(money),
   })
-  return { days, current: series(period, current), previous: series(before, earlier) }
+  const recorded = transactions.some((tx) => inPeriod(tx, before))
+  return {
+    days,
+    current: series(period, current),
+    previous: recorded ? series(before, earlier) : null,
+  }
 }
 
 function chart(
