@@ -197,6 +197,56 @@ describe('Presupuesto con la app abierta al cambiar de mes', () => {
   })
 })
 
+describe('Revisar un mes a medias', () => {
+  const back = async () => {
+    wrapper.unmount()
+    await nextTick()
+    show()
+  }
+  const cells = (amount: number) =>
+    ALL_MONTHS.map((month) => ({ categoryId: 'cat-ocio', year: 2026, month, amount }))
+
+  it('lo decidido sobre un plan que cambió fuera no se conserva al volver', async () => {
+    mountSection('review')
+    await press('Subir')
+    await wrapper.get('input[inputmode="decimal"]').setValue('160')
+    await back()
+    expect(wrapper.get<HTMLInputElement>('input[inputmode="decimal"]').element.value).toBe('160')
+
+    useFinancialStateStore().commitState((draft) => (draft.budgetCells = cells(200)))
+    await back()
+
+    expect(wrapper.text()).toContain('0 de 1 revisadas')
+  })
+
+  it('lo ya aplicado no vuelve como pendiente al deshacerlo desde la portada', async () => {
+    mountSection('review')
+    await press('Subir')
+    await press('Aplicar cambios')
+    await press('Este mes')
+    await useNeonBudgetScreens().reviewed?.undo()
+    await flushPromises()
+
+    await pressEntry('Revisar febrero')
+
+    expect(wrapper.text()).toContain('0 de 1 revisadas')
+  })
+
+  it('en móvil, «Aceptar» en la portada aplica las sugerencias, no lo dejado a medias', async () => {
+    stubMobile()
+    mountSection('review')
+    await press('Dejar')
+    await wrapper.get('[aria-label="Volver a este mes"]').trigger('click')
+
+    await press('Aceptar')
+
+    expect(limits('cat-ocio')).toEqual([100, 100, ...Array(10).fill(0)])
+    await press('Deshacer')
+    await pressEntry('Revisar febrero')
+    expect(wrapper.text()).toContain('1 por revisar')
+  })
+})
+
 describe('Preparar un mes que cambia en otro dispositivo', () => {
   const ids = ['cat-ocio', 'cat-cenas']
   const cells = (amounts: number[]) =>

@@ -1,4 +1,4 @@
-import { computed, reactive, ref, shallowRef, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 
 import { previousPlan } from '../../../domain/budget/view-model'
 import { formatMonthName } from '../../../lib/format'
@@ -10,15 +10,16 @@ import {
   applyPlan,
   applyRange,
   defaultDraft,
+  isDecided,
   plansOf,
   reviewCategories,
   reviewChanges,
   reviewPosition,
   reviewSummary,
   reviewTotals,
-  type Decision,
   type DecisionMode,
   type ReviewCategory,
+  type ReviewChange,
 } from './review-view-model'
 
 /**
@@ -69,21 +70,28 @@ export function useReviewSession() {
   const monthLower = computed(() => monthName.value.toLowerCase())
   const from = computed(() => position.value?.applyFrom ?? null)
 
-  const decisions = reactive<Record<string, Decision | undefined>>({})
   // The mobile cover moves on to the next closed month: what was decided was for the other.
-  watch(
-    () => position.value?.closed,
-    () => {
-      for (const categoryId of Object.keys(decisions)) decisions[categoryId] = undefined
-    },
-    { flush: 'sync' },
-  )
+  watch(position, (current) => screens.setReviewPeriod(current), { immediate: true, flush: 'sync' })
+  const { decisions, plans: decidedOn } = screens.reviewDraft
+  // Left while saving, what was applied is still there.
+  if (applied.value) screens.clearReviewDraft()
+  // Coming back, a plan changed meanwhile («El año», another device) is newer than the decision,
+  // and an amount left half typed decided nothing.
+  for (const { categoryId, plan, adjustable } of categories.value) {
+    const decision = decisions[categoryId]
+    if (!decision) continue
+    const outdated = decidedOn[categoryId] !== plan || (decision.mode !== 'keep' && !adjustable)
+    if (outdated || !isDecided(decision)) decisions[categoryId] = undefined
+  }
+  // Applied, they are no longer pending; until leaving, the desktop screen shows them.
+  onBeforeUnmount(() => {
+    if (applied.value) screens.clearReviewDraft()
+  })
   const totals = computed(() => reviewTotals(categories.value, decisions))
   const changes = computed(() => reviewChanges(categories.value, decisions, view.value.currency))
   const summary = computed(() => reviewSummary(categories.value, view.value.currency))
-  const canApply = computed(
-    () => from.value !== null && changes.value.length > 0 && !applied.value && !saving.value,
-  )
+  const canSave = computed(() => from.value !== null && !applied.value && !saving.value)
+  const canApply = computed(() => canSave.value && changes.value.length > 0)
   /** Categories whose suggestion is a change. */
   const exceptions = computed(() =>
     categories.value.filter((category) => category.suggestion.mode !== 'keep'),
@@ -118,6 +126,7 @@ export function useReviewSession() {
 
   function pick(category: ReviewCategory, mode: DecisionMode): void {
     decisions[category.categoryId] = { mode, draft: defaultDraft(category, mode) }
+    decidedOn[category.categoryId] = category.plan
   }
 
   function draftOf(category: ReviewCategory): string {
@@ -143,12 +152,12 @@ export function useReviewSession() {
   }
 
   /** False when the changes were not saved. */
-  async function apply(): Promise<boolean> {
+  async function save(accepted: ReviewChange[]): Promise<boolean> {
     const start = from.value
     const current = position.value
-    if (!start || !current || !canApply.value) return false
+    if (!start || !current || !canSave.value || !accepted.length) return false
     const stored = plansOf(applyRows.value)
-    const changed = applyPlan(plans.value, changes.value, start).map((write) => ({
+    const changed = applyPlan(plans.value, accepted, start).map((write) => ({
       ...write,
       before: stored.get(write.categoryId) ?? write.before,
     }))
@@ -177,10 +186,20 @@ export function useReviewSession() {
     return true
   }
 
-  /** Takes every suggestion as it is, and applies the result. */
+  function apply(): Promise<boolean> {
+    return save(changes.value)
+  }
+
+  /** Applies every suggestion as it is, whatever was left half decided in «Revisar». */
   async function acceptAll(): Promise<void> {
-    for (const category of exceptions.value) pick(category, category.suggestion.mode)
-    await apply()
+    const suggested = Object.fromEntries(
+      exceptions.value.map((category) => {
+        const { mode } = category.suggestion
+        return [category.categoryId, { mode, draft: defaultDraft(category, mode) }]
+      }),
+    )
+    const accepted = reviewChanges(categories.value, suggested, view.value.currency)
+    if (await save(accepted)) screens.clearReviewDraft()
   }
 
   async function undo(): Promise<void> {

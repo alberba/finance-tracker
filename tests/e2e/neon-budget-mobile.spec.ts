@@ -110,6 +110,36 @@ test('revisa el mes categoría a categoría y aplica los cambios', async ({ page
   ).toBeVisible()
 })
 
+test('«Atrás» con la hoja de una categoría abierta conserva lo decidido', async ({
+  page,
+  tracker,
+}) => {
+  await tracker.goto()
+  await seedHistory(page)
+  await tracker.openBudget()
+  await closingCard(page).getByRole('button', { name: 'Revisar' }).click()
+  const rows = section(page).locator('[data-review-category]')
+  const head = (index: number) => rows.nth(index).getByRole('button').first()
+  await rows
+    .first()
+    .getByRole('button', { name: /^Dejar el presupuesto/ })
+    .click()
+  await rows
+    .nth(1)
+    .getByRole('button', { name: /^Otro importe/ })
+    .click()
+  const sheet = page.getByRole('dialog')
+  await sheet.getByRole('button', { name: 'Subir' }).click()
+  await sheet.getByLabel('Nuevo presupuesto').fill('987')
+
+  await page.goBack()
+  await expect(section(page)).toHaveCount(0)
+  await page.goForward()
+
+  await expect(head(0)).toContainText('Se queda en')
+  await expect(head(1)).toContainText('987,00')
+})
+
 test('prepara el mes, consulta suscripciones y vuelve al borrador para guardarlo', async ({
   page,
   tracker,
