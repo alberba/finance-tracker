@@ -18,6 +18,8 @@ import { readJson, sendWithinSilence, type ClientHttp } from './http'
 import { newId } from './ids'
 
 const NO_ANSWER = 'El servidor no responde.'
+export const DAMAGED_BACKUP =
+  'El archivo está dañado o guardado con otra codificación. Usa la copia original.'
 
 /** With them the server refuses the request if another account signed in meanwhile. */
 export const identityHeaders = (userId: string | null): Record<string, string> =>
@@ -69,6 +71,34 @@ export function decodeBackup(content: ArrayBuffer): string | null {
   } catch {
     return null
   }
+}
+
+const NOT_A_BACKUP =
+  'El archivo no es una copia de esta app; los extractos del banco no se pueden importar.'
+
+/** Why the text of a file is not a backup, or null. The demo's is its whole `State`, with no format. */
+export function backupProblem(content: string, demo = false): string | null {
+  let payload: unknown
+  try {
+    payload = JSON.parse(content)
+  } catch {
+    return NOT_A_BACKUP
+  }
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return NOT_A_BACKUP
+  if (demo) return 'transactions' in payload ? null : NOT_A_BACKUP
+  return (payload as { format?: unknown }).format === DATA_EXPORT_FORMAT
+    ? null
+    : 'El archivo no es una copia exportada desde esta versión. Exporta de nuevo desde Datos.'
+}
+
+/** The same for a file just chosen, before anything is sent. */
+export function backupFileProblem(content: ArrayBuffer, demo: boolean): string | null {
+  const text = decodeBackup(content)
+  if (text !== null) return backupProblem(text, demo)
+  // Bank statements often come in Latin-1 too: only what looks like JSON is a damaged copy.
+  return new TextDecoder('latin1').decode(content).trimStart().startsWith('{')
+    ? DAMAGED_BACKUP
+    : NOT_A_BACKUP
 }
 
 interface PublishedChange {
@@ -142,23 +172,8 @@ export const restoreBackup = (
   userId: string | null = null,
 ): Effect.Effect<RestoreResult, never, ClientHttp> =>
   Effect.gen(function* () {
-    let payload: unknown
-    try {
-      payload = JSON.parse(content)
-    } catch {
-      return { ok: false, error: 'El archivo no es un JSON válido.' }
-    }
-    if (
-      !payload ||
-      typeof payload !== 'object' ||
-      (payload as { format?: unknown }).format !== DATA_EXPORT_FORMAT
-    ) {
-      return {
-        ok: false,
-        error:
-          'El archivo no es una copia exportada desde esta versión. Exporta de nuevo desde Datos.',
-      }
-    }
+    const problem = backupProblem(content)
+    if (problem) return { ok: false, error: problem }
 
     const headers = identityHeaders(userId)
     const restoreId = newId()
