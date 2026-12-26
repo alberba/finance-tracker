@@ -161,6 +161,18 @@ const labelClass = 'text-muted grid min-w-0 gap-item text-[13px] font-bold'
               {{ formatMoney(report.summary.expense, report.currency) }}
             </dd>
           </div>
+          <div v-if="report.summary.investment" class="gap-bond grid">
+            <dt class="text-muted text-[13px] font-bold">Inversión</dt>
+            <dd class="font-display text-text text-[18px] font-semibold tabular-nums">
+              {{ formatMoney(report.summary.investment, report.currency) }}
+            </dd>
+          </div>
+          <div v-if="report.summary.saving" class="gap-bond grid">
+            <dt class="text-muted text-[13px] font-bold">Ahorro</dt>
+            <dd class="font-display text-text text-[18px] font-semibold tabular-nums">
+              {{ formatMoney(report.summary.saving, report.currency) }}
+            </dd>
+          </div>
         </dl>
       </div>
       <p
