@@ -121,6 +121,12 @@ test('con la letra ampliada, las pestañas, los totales del mes, los movimientos
     .evaluateAll((items) => items.map((item) => item.getBoundingClientRect().width))
   expect(widths).toHaveLength(4)
   expect(Math.min(...widths)).toBeGreaterThanOrEqual(44)
+  // Scrolled, the bar's figure stays clear of its buttons.
+  await page.evaluate(() => window.scrollTo(0, 400))
+  await expect(page.locator('[data-bar-figure="shown"]')).toBeVisible()
+  const pending = await page.locator('[data-pending-trigger]').boundingBox()
+  const figure = await page.locator('[data-bar-left]').boundingBox()
+  expect(figure!.x + figure!.width).toBeLessThanOrEqual(pending!.x)
   await useLargeText(page, 130, 390)
   await expectItemsFit(lists, 3)
 })

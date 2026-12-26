@@ -539,14 +539,15 @@ const PRESS =
 
     <Teleport v-if="barSlot" :to="barSlot">
       <p
-        class="gap-item flex items-baseline whitespace-nowrap data-[bar-figure=hidden]:translate-y-1.5 data-[bar-figure=hidden]:opacity-0 motion-safe:transition-[opacity,translate] motion-safe:duration-200 motion-safe:ease-out"
+        class="gap-x-item flex items-baseline whitespace-nowrap data-[bar-figure=hidden]:translate-y-1.5 data-[bar-figure=hidden]:opacity-0 motion-safe:transition-[opacity,translate] motion-safe:duration-200 motion-safe:ease-out @max-[8rem]:flex-wrap"
         :data-bar-figure="scrolled ? 'shown' : 'hidden'"
         aria-hidden="true"
       >
-        <span class="text-soft text-sm font-bold">{{ month.leftLabel }}</span>
+        <span class="text-soft text-[14px]/[20px] font-bold">{{ month.leftLabel }}</span>
         <span
-          class="font-display text-lg font-semibold tracking-[-0.02em] tabular-nums"
+          class="font-display text-[18px]/[28px] font-semibold tracking-[-0.02em] tabular-nums"
           :class="TONE_TEXT[month.left.tone]"
+          data-bar-left
         >
           {{ month.left.text }}
         </span>
