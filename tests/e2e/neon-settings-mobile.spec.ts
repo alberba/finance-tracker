@@ -281,6 +281,31 @@ test('con un año de trabajo pasado, ninguna portada dice que sus cifras son de 
   await expect(tracker.section('investment').getByText('Valor a 31 dic 2024')).toBeVisible()
 })
 
+test.describe('con un año de trabajo futuro', () => {
+  test.use({ fixedTime: '2026-03-20T12:00:00Z' })
+
+  test('las portadas dicen que sus saldos son del día en que se miran', async ({
+    page,
+    tracker,
+  }) => {
+    await openPart(page, 'Preferencias')
+    const year = section(page).getByLabel('Año de trabajo')
+    await year.fill('2027')
+    await year.press('Enter')
+
+    await tracker.openDashboard()
+    await expect(
+      tracker.section('dashboard').getByRole('heading', { name: 'Patrimonio a 20 mar 2026' }),
+    ).toBeAttached()
+    await tracker.openWealth()
+    await expect(
+      tracker.section('wealth').getByText('A 20 mar 2026', { exact: true }),
+    ).toBeVisible()
+    await tracker.openInvestment()
+    await expect(tracker.section('investment').getByText('Valor a 20 mar 2026')).toBeVisible()
+  })
+})
+
 test('con la letra al doble, «Más secciones» se abre con un toque y no lo tapa «Apuntar»', async ({
   page,
 }) => {

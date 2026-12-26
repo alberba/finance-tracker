@@ -1,5 +1,7 @@
-import type { MonthOrStart } from '../../lib/month'
+import { monthFromISO } from '../../scripts/utils'
+import type { Month, MonthOrStart } from '../../lib/month'
 import { round2, round8 } from '../../lib/number'
+import { toSnapshotDate } from '../../scripts/contribution-workflow'
 import type { CloseParts } from '../../lib/wealth-snapshots'
 import type { Account, AccountKind, State, Transaction } from '../../scripts/types'
 import { movementType } from '../transactions/movement-types'
@@ -262,6 +264,26 @@ export function accountLedgers(state: LedgerState): AccountLedgers {
   return new Map(
     [...accounts].map(([id, { account, entries }]) => [id, accountLedger(state, account, entries)]),
   )
+}
+
+/**
+ * The day the balances of a month end really are from: that month end or, for one still to come,
+ * the last recorded after `today`'s month, and `today` when nothing is.
+ */
+export function balancesDate(
+  ledgers: AccountLedgers,
+  year: number,
+  month: Month,
+  today: string,
+): string {
+  const at = monthEnd(year, month)
+  const now = monthEnd(Number(today.slice(0, 4)), monthFromISO(today) ?? 1)
+  if (at <= now) return toSnapshotDate(year, month)
+  const last = [...ledgers.values()]
+    .flatMap(({ closes, moves }) => [...closes, ...moves])
+    .reduce((latest, entry) => (entry.at <= at ? Math.max(latest, entry.at) : latest), now)
+  if (last === now) return today
+  return toSnapshotDate(Math.floor((last - 1) / 12), (((last - 1) % 12) + 1) as Month)
 }
 
 /** The ones of the investment accounts, in the accounts' order. */

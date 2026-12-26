@@ -286,9 +286,9 @@ export function formatDayMonth(isoDate: string): string {
   return date ? dayMonth.format(date) : MISSING
 }
 
-/** When a year's figures are from: "hoy" in the current one, "a 31 dic 2024" in any other. */
-export function formatAsOf(asOf: string, today: string): string {
-  return asOf.slice(0, 4) === today.slice(0, 4) ? 'hoy' : `a ${formatShortDate(asOf)}`
+/** When the figures of `year` are from: "hoy" in the current one, "a 31 dic 2024" in any other. */
+export function formatAsOf(year: number, asOf: string, today: string): string {
+  return year === Number(today.slice(0, 4)) ? 'hoy' : `a ${formatShortDate(asOf)}`
 }
 
 /** "31 de julio de 2026" from an ISO date. */

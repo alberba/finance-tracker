@@ -2,9 +2,9 @@ import { storeToRefs } from 'pinia'
 import { computed, ref } from 'vue'
 
 import { useToday } from '../../../composables/useToday'
+import { accountLedgers, balancesDate } from '../../../domain/investment/account-ledger'
 import { buildWealthViewModel } from '../../../domain/wealth/view-model'
 import { formatAsOf, formatMonthName } from '../../../lib/format'
-import { toSnapshotDate } from '../../../scripts/contribution-workflow'
 import type { AccountKind } from '../../../scripts/types'
 import { todayISO } from '../../../scripts/utils'
 import { useFinancialStateStore } from '../../../stores/financial-state'
@@ -49,9 +49,11 @@ export function useWealthCover() {
     ),
   )
 
-  const asOf = computed(() =>
-    formatAsOf(toSnapshotDate(financialStateStore.year, month.value), todayISO(today.value)),
-  )
+  const asOf = computed(() => {
+    const { state, year } = financialStateStore
+    const now = todayISO(today.value)
+    return formatAsOf(year, balancesDate(accountLedgers(state), year, month.value, now), now)
+  })
   const monthLower = computed(() => formatMonthName(month.value).toLowerCase())
   const needsAccount = computed(() => view.value.groups.every((group) => group.rows.length === 0))
   const totals = computed<MonthTotals>(() => monthTotals(view.value, month.value))
