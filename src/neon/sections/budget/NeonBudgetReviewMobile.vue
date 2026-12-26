@@ -3,7 +3,6 @@ import { computed, nextTick, ref, useId, watch } from 'vue'
 
 import { useMoneyFormatter } from '../../../composables/useMoneyFormatter'
 import { monthIndex } from '../../../lib/month'
-import { parseMoneyInput } from '../../../lib/number'
 import { useFieldError } from '../../ui/field-error'
 import NeonButton from '../../ui/NeonButton.vue'
 import NeonDetailPanel from '../../ui/NeonDetailPanel.vue'
@@ -13,11 +12,14 @@ import { useNeonBudgetScreens } from './budget-screens'
 import { MONTH_INITIALS } from './month-view-model'
 import { useReviewSession } from './review-session'
 import {
+  AMOUNT_ERROR,
   applyRangeProse,
   barsLabel,
   decisionOptions,
   SKIPS_MONTHS_NOTE,
   decisionAmount,
+  isDecided,
+  isInvalidAmount,
   type DecisionMode,
   suggestionChange,
   type ReviewCategory,
@@ -73,7 +75,7 @@ const panelId = useId()
 const suggestions = ref<HTMLElement | null>(null)
 const openId = ref<string | null>(null)
 
-const isPending = (category: ReviewCategory) => !decisions[category.categoryId]
+const isPending = (category: ReviewCategory) => !isDecided(decisions[category.categoryId])
 /** The rows that ask for a look and have no decision: «Aplicar» leaves them as they are. */
 const pendingCount = computed(
   () => [...exceptions.value, ...overspent.value].filter(isPending).length,
@@ -122,12 +124,12 @@ const amountText = computed(() => (shown.value ? review.draftOf(shown.value) : '
 const amountError = useFieldError({ amount: amountText })
 
 function invalidAmount(category: ReviewCategory): boolean {
-  return review.showAmount(category) && !(parseMoneyInput(review.draftOf(category)) >= 0)
+  return isInvalidAmount(decisions[category.categoryId])
 }
 
 function closeSheet(): void {
   if (shown.value && invalidAmount(shown.value)) {
-    amountError.refuse('amount', 'Escribe un importe de 0 o más.')
+    amountError.refuse('amount', AMOUNT_ERROR)
     return
   }
   sheetOpen.value = false
@@ -162,7 +164,7 @@ const verdict = computed(() => {
 
 function decided(category: ReviewCategory): string | null {
   const decision = decisions[category.categoryId]
-  if (!decision) return null
+  if (!isDecided(decision)) return null
   if (decision.mode === 'keep') return `Se queda en ${formatMoney(category.plan)}`
   return `${formatMoney(category.plan)} → ${formatMoney(decisionAmount(category, decision))}`
 }
