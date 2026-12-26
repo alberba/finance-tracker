@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { onBeforeUnmount } from 'vue'
+import { onBeforeUnmount, ref } from 'vue'
 
 import { changedFields, keepUntouched } from '../../../lib/changed-fields'
 
@@ -16,6 +16,8 @@ const useFormDrafts = defineStore('neon-settings-drafts', () => ({
  */
 export function useFormDraft<Form extends object>(read: () => Form | null) {
   const { drafts } = useFormDrafts()
+  /** Whether the open form came back with something typed. */
+  const recovered = ref(false)
   let current: { key: string; opened: Form } | null = null
 
   /** What the form opens with: `saved`, under what had been left typed. */
@@ -23,6 +25,7 @@ export function useFormDraft<Form extends object>(read: () => Form | null) {
     current = { key, opened: saved }
     const left = drafts.get(key) as { opened: Form; typed: Form } | undefined
     drafts.delete(key)
+    recovered.value = left !== undefined
     return left ? keepUntouched(left.typed, left.opened, saved) : saved
   }
 
@@ -34,5 +37,5 @@ export function useFormDraft<Form extends object>(read: () => Form | null) {
     if (Object.keys(patch).length) drafts.set(key, { opened, typed: { ...typed } })
   })
 
-  return { open, has: (key: string) => drafts.has(key) }
+  return { open, recovered, has: (key: string) => drafts.has(key) }
 }

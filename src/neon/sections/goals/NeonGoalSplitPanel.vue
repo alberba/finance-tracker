@@ -167,7 +167,7 @@ const iconButton =
               </span>
             </span>
           </span>
-          <span class="gap-item ms-auto flex shrink-0 items-center">
+          <span class="gap-item ms-auto flex shrink-0 items-center" data-edits>
             <button
               type="button"
               :class="iconButton"
