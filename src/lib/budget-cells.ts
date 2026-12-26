@@ -21,10 +21,10 @@ export function plannedAmount(
   year: number,
   month: Month,
 ): number {
-  const key = budgetCellKey(categoryId, year, month)
   return (
-    (cells ?? []).find((cell) => budgetCellKey(cell.categoryId, cell.year, cell.month) === key)
-      ?.amount ?? 0
+    (cells ?? []).find(
+      (cell) => cell.month === month && cell.year === year && cell.categoryId === categoryId,
+    )?.amount ?? 0
   )
 }
 
