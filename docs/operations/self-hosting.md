@@ -115,8 +115,7 @@ expone la app a Internet.
   corre. El contenedor de prueba de un despliegue no llama a ningún proveedor: arranca sin red.
 - **Copias**: un timer de systemd (`finance-backup.timer`) ejecuta cada día
   `sqlite3 .backup` sobre el volumen, comprueba la integridad y guarda 14 copias comprimidas en
-  `/var/backups/finance`. Para restaurar: parar la app, descomprimir sobre
-  `finance.sqlite` del volumen (propietario UID 1000), borrar `-wal` y `-shm` y arrancar.
+  `/var/backups/finance`. Para volver a una: [Restaurar una copia](#restaurar-una-copia).
   Cada dispositivo adopta los datos restaurados al sincronizar y envía lo que tuviera pendiente;
   si una página abierta sigue mostrando datos viejos, recárgala.
   Están en el mismo servidor: añade una copia externa si los datos importan.
@@ -156,14 +155,48 @@ rechaza la base, ninguna de las dos arranca o la app ya estaba parada. Hay dos s
 - **Desplegar un arreglo** que conserve la migración. No se pierde nada; el despliegue funciona con la
   app parada.
 - **Volver a la copia previa** y a la imagen anterior, que ya tiene la etiqueta `selfhost`. Se pierde lo
-  que la versión nueva llegara a escribir, así que lo decides tú; el despliegue nunca lo hace:
+  que la versión nueva llegara a escribir, así que lo decides tú; el despliegue nunca lo hace. Sigue
+  [Restaurar una copia](#restaurar-una-copia) con la que indica el mensaje.
+
+### Restaurar una copia
+
+Pon en `copia` la ruta de la elegida (las diarias están en `/var/backups/finance`) y ejecuta el bloque entero:
 
 ```sh
-cd ~/finance-prod && docker compose stop
-gunzip -c ~/finance-backups/<copia>.sqlite.gz | docker run --rm -i -v finance-data:/data alpine sh -c \
-  'rm -f /data/finance.sqlite-wal /data/finance.sqlite-shm && cat > /data/finance.sqlite && chown 1000:1000 /data/finance.sqlite'
-docker compose up -d
+(
+  copia=~/finance-backups/<copia>.sqlite.gz
+  set -e
+  gzip -t "$copia"
+  cd ~/finance-prod
+  docker compose stop
+  docker run --rm -i -v finance-data:/data alpine sh -c '
+    set -e
+    cd /data
+    gunzip > restaurada.sqlite
+    chown 1000:1000 restaurada.sqlite
+    anterior=anterior-$(date -u +%Y%m%dT%H%M%SZ)
+    mkdir "$anterior"
+    for fichero in finance.sqlite-wal finance.sqlite-shm finance.sqlite; do
+      if [ -e "$fichero" ]; then mv "$fichero" "$anterior/"; fi
+    done
+    mv restaurada.sqlite finance.sqlite
+    echo "Base anterior apartada en $anterior"
+  ' <"$copia"
+  docker compose up -d
+)
 ```
+
+Si la copia está dañada, `gzip -t` falla antes de parar la app. Cualquier otro fallo corta el bloque con un
+código distinto de 0 y puede dejar la app parada. Si aún no había salido «Base anterior apartada», mira el
+volumen antes de arrancar: sin `finance.sqlite`, la app crearía una base vacía.
+
+```sh
+docker run --rm -v finance-data:/data alpine ls -l /data
+```
+
+La base anterior sigue en el volumen, en `anterior-<fecha>`, con sus `-wal` y `-shm`, y ocupa lo mismo que
+antes. Cuando compruebes que lo restaurado está bien, bórrala:
+`docker run --rm -v finance-data:/data alpine rm -r /data/anterior-<fecha>`.
 
 ### Un 502 en el dominio
 
