@@ -87,4 +87,15 @@ describe('initServerErrorTracking', () => {
 
     expect(sentry.init).not.toHaveBeenCalled()
   })
+
+  it('con un BETTER_AUTH_URL mal escrito se inicializa, sin tumbar la petición', async () => {
+    const { initServerErrorTracking } = await loadTracking()
+
+    initServerErrorTracking({
+      SENTRY_DSN: 'https://clave@sentry.example/1',
+      BETTER_AUTH_URL: 'app.example.test:443',
+    })
+
+    expect(sentry.init).toHaveBeenCalledTimes(1)
+  })
 })

@@ -3,7 +3,6 @@
 import * as Sentry from '@sentry/node'
 import { DrizzleQueryError } from 'drizzle-orm/errors'
 import { isLoopbackHost } from '../loopback-host'
-import { publicOrigin } from './public-origin'
 import type { RuntimeEnv } from './runtime-env'
 import { sentryServerOptions } from './sentry-options'
 
@@ -97,8 +96,8 @@ let initialized = false
 export function initServerErrorTracking(env: RuntimeEnv | undefined): void {
   const dsn = env?.SENTRY_DSN
   if (initialized || !dsn || import.meta.env.DEV) return
-  const origin = publicOrigin(env)
-  if (origin && isLoopbackHost(new URL(origin).hostname)) return
+  // Not `publicOrigin`: `example.com:443` has the origin `null`, which is not a URL. Unparsable is not local.
+  if (isLoopbackHost(URL.parse(env.BETTER_AUTH_URL ?? '')?.hostname)) return
   initialized = true
   try {
     Sentry.init(sentryServerOptions(dsn))
