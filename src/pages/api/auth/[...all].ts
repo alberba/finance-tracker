@@ -2,7 +2,7 @@ import type { APIRoute } from 'astro'
 import { getDb } from '../../../db/client'
 import { createAuthentication } from '../../../lib/server/auth/better-auth'
 import { getRuntimeEnv } from '../../../lib/server/runtime-env'
-import { reportAccessFailure } from '../../../lib/server/error-tracking'
+import { reportAccessFailure, withoutQueryParameters } from '../../../lib/server/error-tracking'
 import { jsonResponse } from '../../../lib/server/api-auth'
 
 function unavailableResponse(): Response {
@@ -39,7 +39,7 @@ const handle: APIRoute = async ({ request, locals }) => {
     response.headers.set('Cache-Control', 'no-store')
     return response
   } catch (error) {
-    console.warn('[auth] Request failed', error instanceof Error ? error.name : 'UnknownError')
+    console.error('[auth] Request failed', withoutQueryParameters(error))
     return unavailableResponse()
   }
 }

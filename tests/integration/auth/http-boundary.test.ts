@@ -1,3 +1,4 @@
+import { inspect } from 'node:util'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createTestDb, type TestDatabase } from '../server/setup'
 import type { Db } from '../../../src/db/client'
@@ -9,6 +10,7 @@ import {
 } from '../../../src/db/repositories/authentication'
 import { onRequest } from '../../../src/middleware'
 import { GET as sessionRoute } from '../../../src/pages/api/session'
+import { POST as accessRoute } from '../../../src/pages/api/auth/[...all]'
 import {
   GET as administrationRoute,
   POST as administrationAction,
@@ -170,6 +172,37 @@ it('does not let an expired or missing session in when nothing can be written', 
   // Better Auth cannot delete the expired row, so it answers a failure instead of «no session».
   vi.setSystemTime(new Date('2026-11-06T00:00:00Z'))
   expect((await api('/api/session', expired.cookie)).status).toBe(500)
+})
+it('records a failed session renewal without the data of the query', async () => {
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date('2026-10-06T00:00:00Z'))
+  const { cookie } = await login('renewal@example.com')
+  const token = database.sqlite.prepare('SELECT token FROM auth_session').pluck().get()
+  rejectSessionWrites()
+
+  vi.setSystemTime(new Date('2026-10-07T00:00:00Z'))
+  await api('/api/session', cookie)
+  const recorded = inspect(log.mock.calls, { depth: null })
+  expect(recorded).toContain('[auth] ERROR')
+  expect(recorded).toContain('SQLITE_CONSTRAINT_TRIGGER')
+  expect(recorded).not.toContain(token)
+})
+it.each(['sign-in', 'sign-up'])('records a failed %s without the data of the query', async (action) => {
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+  const email = 'someone@example.com'
+  database.sqlite.exec('ALTER TABLE auth_user RENAME TO broken')
+
+  const request = new Request(`http://localhost:4321/api/auth/${action}/email`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', origin: 'http://localhost:4321' },
+    body: JSON.stringify({ email, password: 'an-invented-password', name: 'Someone' }),
+  })
+  const response = await accessRoute({ request, locals: { runtimeEnv: env } } as never)
+  expect(response.status).toBe(503)
+  const recorded = inspect(log.mock.calls, { depth: null })
+  expect(recorded).toContain('SQLITE_ERROR')
+  expect(recorded).not.toContain(email)
 })
 it('renews an active session and expires an inactive one', async () => {
   vi.useFakeTimers({ toFake: ['Date'] })

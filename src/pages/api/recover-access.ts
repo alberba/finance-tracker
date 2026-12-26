@@ -2,6 +2,7 @@ import type { APIRoute } from 'astro'
 import { z } from 'zod'
 import { getDb } from '../../db/client'
 import { createAuthentication } from '../../lib/server/auth/better-auth'
+import { withoutQueryParameters } from '../../lib/server/error-tracking'
 import { getRuntimeEnv } from '../../lib/server/runtime-env'
 import { jsonResponse } from '../../lib/server/api-auth'
 
@@ -35,10 +36,8 @@ export const POST: APIRoute = async ({ request, locals }) => {
         body: JSON.stringify({ email: parsed.data.email, password: parsed.data.password }),
       }),
     )
-  } catch {
-    return jsonResponse(
-      { error: 'No se pudo recuperar el acceso. Comprueba el código o solicita otro.' },
-      400,
-    )
+  } catch (error) {
+    console.error('[auth] Request failed', withoutQueryParameters(error))
+    return jsonResponse({ error: 'El acceso no está disponible. Inténtalo de nuevo.' }, 503)
   }
 }
