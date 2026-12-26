@@ -24,10 +24,24 @@ const { needsApp = false } = Astro.props
     const [navigation] = performance.getEntriesByType('navigation')
     const canReload = Boolean(navigation) && navigation.type !== 'reload'
 
-    // Without network it would leave for the browser's error page.
-    function reload() {
-      if (navigator.onLine) location.reload()
-      else addEventListener('online', reload, { once: true })
+    // Only once the server answers: without it, the page would leave for the browser's error page.
+    let retry
+    async function reload() {
+      clearTimeout(retry)
+      try {
+        const answer = await fetch('/favicon.svg', {
+          method: 'HEAD',
+          cache: 'no-store',
+          // An access proxy that asks to sign in again has answered.
+          redirect: 'manual',
+        })
+        if (answer.status < 500) return location.reload()
+      } catch {
+        /* no connection */
+      }
+      showError()
+      clearTimeout(retry)
+      retry = setTimeout(reload, 3000)
     }
 
     function showError() {
@@ -36,12 +50,13 @@ const { needsApp = false } = Astro.props
       content.replaceWith(document.getElementById('startup-error').content)
       document.querySelector('[data-load-error] button').addEventListener('click', reload)
       document.getElementById('save-status')?.replaceChildren()
+      addEventListener('online', reload, { once: true })
     }
 
     // Every module has run or failed by now. A secondary one that failed does not matter.
     addEventListener('DOMContentLoaded', () => {
       if (!needsApp || document.documentElement.dataset.appRunning) return
-      if (canReload) setTimeout(reload, 1000)
+      if (canReload) retry = setTimeout(reload, 1000)
       if (!canReload || !navigator.onLine) showError()
     })
 

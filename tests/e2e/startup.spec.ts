@@ -154,6 +154,28 @@ test.describe('en la primera visita, cuando no se descarga el código de la app'
     await expect(tracker.dashboardSection).toBeVisible()
     expect(loads).toBe(4)
   })
+
+  test('si el servidor deja de responder, lo dice y se abre sola cuando vuelve', async ({
+    page,
+    tracker,
+  }) => {
+    // The page itself, and what the app asks to know whether the server is back.
+    const server = /\/(?:favicon\.svg)?$/
+    await page.route(
+      APP_SCRIPT,
+      async (route) => {
+        await page.route(server, (request) => request.abort('connectionrefused'))
+        await route.abort('connectionreset')
+      },
+      { times: 1 },
+    )
+
+    await page.goto('/')
+    await expect(tracker.loadError(APP_NOT_OPENED)).toBeVisible()
+
+    await page.unroute(server)
+    await expect(tracker.dashboardSection).toBeVisible()
+  })
 })
 
 // `base`: here the form fails to hydrate on purpose.
