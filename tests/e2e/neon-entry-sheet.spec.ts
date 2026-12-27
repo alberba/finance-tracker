@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 import { test, expect } from './fixtures'
 import { connectStockEvents, editScenarioState, readScenarioState } from './seed-sync'
 import { breakLocalWrites, expectSyncCommand } from './pages/sync'
@@ -249,6 +249,32 @@ test.describe('Mini modal de alta', () => {
         .toBeGreaterThanOrEqual(0)
       await expectNotCut(field.locator('[id$="-value"]'))
     }
+  })
+
+  test('en una ventana baja, el campo con el foco no queda bajo el teclado ni bajo «Guardar»', async ({
+    page,
+    tracker,
+  }) => {
+    await tracker.goto()
+    await page.setViewportSize({ width: 390, height: 560 })
+    await page.locator('[data-fab-apuntar]').click()
+
+    const note = sheet(page).getByLabel('Nota')
+    const roomUnder = async (fixed: Locator) => {
+      const { y, height } = (await note.boundingBox())!
+      return (await fixed.boundingBox())!.y - (y + height)
+    }
+    await note.focus()
+    await expect
+      .poll(() => roomUnder(sheet(page).getByRole('group', { name: 'Operaciones' })))
+      .toBeGreaterThanOrEqual(0)
+
+    // The system keyboard opens: there is no room for both, and only the save buttons stay.
+    await page.setViewportSize({ width: 390, height: 420 })
+    await expect
+      .poll(() => roomUnder(sheet(page).getByRole('button', { name: 'Guardar gasto' })))
+      .toBeGreaterThanOrEqual(0)
+    await expect(note).toBeInViewport({ ratio: 1 })
   })
 })
 
