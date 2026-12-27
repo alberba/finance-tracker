@@ -413,7 +413,7 @@ Línea `stroke-width: 2; stroke-linecap: round; stroke-linejoin: round` con `vec
 
 ### Error de carga
 
-Ocupa el sitio de la sección cuando sus datos o su código no llegan: tarjeta `--color-panel` con triángulo de aviso, una frase («No se han podido cargar tus datos. No se ha borrado nada.») y «Reintentar» como botón primario (`NeonLoadError.vue`). Se va solo al volver la conexión.
+Ocupa el sitio de la sección cuando sus datos o su código no llegan: tarjeta `--color-panel` con triángulo de aviso, una frase («No se han podido cargar tus datos. No se ha borrado nada.») y «Reintentar» como botón primario (`NeonLoadError.vue`). Se va solo al volver la conexión. Si lo que no llega es el código de la app o del acceso, `NeonStartupGuard.astro` pone la misma tarjeta («No se ha podido abrir la aplicación.») después de recargar la app una vez.
 
 ## Do's and Don'ts
 

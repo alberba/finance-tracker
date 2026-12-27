@@ -1,0 +1,71 @@
+---
+import NeonLoadError from './NeonLoadError.vue'
+
+/**
+ * Wraps what the page opens, for when its code does not download: the browser never asks again for
+ * a module that failed. The app reloads once by itself; if that is not enough, the load error takes
+ * the place of the content. Inline, because it cannot depend on another download.
+ */
+export interface Props {
+  /** The content also needs `src/scripts/app.ts`, which says when it runs. */
+  needsApp?: boolean
+}
+
+const { needsApp = false } = Astro.props
+---
+
+<template id="startup-error">
+  <NeonLoadError message="No se ha podido abrir la aplicación." />
+</template>
+<script is:inline define:vars={{ needsApp }}>
+  ;(function () {
+    // A page that is already a reload never reloads by itself: no loop, and nothing to store.
+    // A browser that does not say how it got here counts as one.
+    const [navigation] = performance.getEntriesByType('navigation')
+    const canReload = Boolean(navigation) && navigation.type !== 'reload'
+
+    // Only once the server answers: without it, the page would leave for the browser's error page.
+    let retry
+    async function reload() {
+      clearTimeout(retry)
+      try {
+        const answer = await fetch('/favicon.svg', {
+          method: 'HEAD',
+          cache: 'no-store',
+          // An access proxy that asks to sign in again has answered.
+          redirect: 'manual',
+        })
+        if (answer.status < 500) return location.reload()
+      } catch {
+        /* no connection */
+      }
+      showError()
+      clearTimeout(retry)
+      retry = setTimeout(reload, 3000)
+    }
+
+    function showError() {
+      const content = document.querySelector('[data-startup-content]')
+      if (!content) return
+      content.replaceWith(document.getElementById('startup-error').content)
+      document.querySelector('[data-load-error] button').addEventListener('click', reload)
+      document.getElementById('save-status')?.replaceChildren()
+      addEventListener('online', reload, { once: true })
+    }
+
+    // Every module has run or failed by now. A secondary one that failed does not matter.
+    addEventListener('DOMContentLoaded', () => {
+      if (!needsApp || document.documentElement.dataset.appRunning) return
+      if (canReload) retry = setTimeout(reload, 1000)
+      if (!canReload || !navigator.onLine) showError()
+    })
+
+    // Astro has already asked twice for the island. It does not reload: something may be half-written.
+    addEventListener('astro:hydration-error', (event) => {
+      if (event.target.closest('[data-startup-content]')) showError()
+    })
+  })()
+</script>
+<div class="contents" data-startup-content>
+  <slot />
+</div>

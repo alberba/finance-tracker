@@ -3,6 +3,9 @@ import { FinanceTrackerPage } from './pages/FinanceTrackerPage'
 
 const DATA_NOT_LOADED = 'No se han podido cargar tus datos. No se ha borrado nada.'
 
+const APP_NOT_OPENED = 'No se ha podido abrir la aplicación.'
+const APP_SCRIPT = /\/_astro\/AppShell\.astro_astro_type_script_index_1_/
+
 const test = base.extend({
   page: async ({ page }, use) => {
     const errors: string[] = []
@@ -100,5 +103,91 @@ test.describe('sin service worker ni secciones precargadas', () => {
     await context.setOffline(false)
     await failure.getByRole('button', { name: 'Reintentar' }).click()
     await expect(tracker.budgetSection).toBeVisible()
+  })
+})
+
+test.describe('en la primera visita, cuando no se descarga el código de la app', () => {
+  test.use({ serviceWorkers: 'block' })
+
+  test('un corte del script principal se recupera solo', async ({ page, tracker }) => {
+    let cut = 0
+    await page.route(
+      APP_SCRIPT,
+      (route) => {
+        cut += 1
+        return route.abort('connectionreset')
+      },
+      { times: 1 },
+    )
+
+    await tracker.goto()
+    await expect(tracker.dashboardSection).toBeVisible()
+    expect(cut).toBe(1)
+  })
+
+  test('si sigue sin llegar, recarga una sola vez y «Reintentar» la abre', async ({
+    page,
+    tracker,
+  }) => {
+    let loads = 0
+    page.on('request', (request) => {
+      if (request.isNavigationRequest()) loads += 1
+    })
+    await page.route(APP_SCRIPT, (route) => route.abort('connectionreset'))
+
+    await page.goto('/')
+    const failure = tracker.loadError(APP_NOT_OPENED)
+    await expect(failure).toBeVisible()
+    expect(loads).toBe(2)
+
+    // Still down: it says so at once and leaves the next try to the person.
+    const failedAgain = page.waitForEvent('requestfailed', (request) =>
+      APP_SCRIPT.test(request.url()),
+    )
+    await failure.getByRole('button', { name: 'Reintentar' }).click()
+    await failedAgain
+    await expect(failure).toBeVisible()
+    expect(loads).toBe(3)
+
+    await page.unroute(APP_SCRIPT)
+    await failure.getByRole('button', { name: 'Reintentar' }).click()
+    await expect(tracker.dashboardSection).toBeVisible()
+    expect(loads).toBe(4)
+  })
+
+  test('si el servidor deja de responder, lo dice y se abre sola cuando vuelve', async ({
+    page,
+    tracker,
+  }) => {
+    // The page itself, and what the app asks to know whether the server is back.
+    const server = /\/(?:favicon\.svg)?$/
+    await page.route(
+      APP_SCRIPT,
+      async (route) => {
+        await page.route(server, (request) => request.abort('connectionrefused'))
+        await route.abort('connectionreset')
+      },
+      { times: 1 },
+    )
+
+    await page.goto('/')
+    await expect(tracker.loadError(APP_NOT_OPENED)).toBeVisible()
+
+    await page.unroute(server)
+    await expect(tracker.dashboardSection).toBeVisible()
+  })
+})
+
+// `base`: here the form fails to hydrate on purpose.
+base.describe('en el acceso', () => {
+  base.use({ serviceWorkers: 'block' })
+
+  base('un formulario que no se descarga lo dice en su lugar', async ({ page, tracker }) => {
+    await page.route(/\/_astro\/NeonAccessForm\./, (route) => route.abort('connectionreset'))
+
+    await page.goto('/login')
+    await expect(tracker.loadError(APP_NOT_OPENED)).toBeVisible()
+    // Without its code, sending the form would put the password in the address.
+    await expect(page.getByLabel('Contraseña', { exact: true })).toHaveCount(0)
   })
 })
