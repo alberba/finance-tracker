@@ -115,11 +115,14 @@ function savedFlows(
     })
 }
 
-/** How much the portfolio grew, 1 being nothing, from each point it has a value to the next. */
+/**
+ * How much the portfolio grew, 1 being nothing, from each point it has a value to the next, and
+ * the day it had money in from: none while it has nothing.
+ */
 function growthByPoint(
   state: State,
   today: InvestmentToday | undefined,
-): Array<{ at: number; growth: number }> {
+): Array<{ at: number; growth: number; since: string | undefined }> {
   const ledgers = accountLedgers(state)
   const accounts = [
     ...investmentLedgers(ledgers),
@@ -187,15 +190,19 @@ function growthByPoint(
   )
   let start = { at: ACCOUNT_START, date: `${Math.ceil(firstAt / 12) - 2}-12-31` }
   return points.map((point) => {
+    const opening = { date: start.date, amount: valueAt(start.at) }
+    const flows = flowsOf(start.at, point)
     const growth =
-      1 +
-      stretchReturn(
-        { date: start.date, amount: valueAt(start.at) },
-        { date: point.date, amount: valueAt(point.at) },
-        flowsOf(start.at, point),
-      )
+      1 + stretchReturn(opening, { date: point.date, amount: valueAt(point.at) }, flows)
+    const since =
+      opening.amount > 0
+        ? opening.date
+        : flows
+            .filter(({ amount }) => amount > 0)
+            .map(({ date }) => date.slice(0, 10))
+            .toSorted()[0]
     start = point
-    return { at: point.at, growth }
+    return { at: point.at, growth, since }
   })
 }
 
@@ -216,4 +223,22 @@ export function twrSeries(state: State, month: Month, today?: InvestmentToday): 
       (m) => (indexAt(monthEnd(state.year, m)) - 1) * 100,
     ),
   ]
+}
+
+/**
+ * Where in `twrSeries` the portfolio first had money in: 0 at the opening of the year, 8.5 halfway
+ * through September. Selling everything later does not move it.
+ */
+export function twrStart(state: State, today?: InvestmentToday): number {
+  const { year } = state
+  const since = growthByPoint(state, today).find(
+    (point) => point.at > monthEnd(year, 0) && point.at <= monthEnd(year, 12) && point.since,
+  )?.since
+  if (!since || Number(since.slice(0, 4)) < year) return 0
+  const month = Number(since.slice(5, 7))
+  // The month in course ends today: that is the day of its last point.
+  const days = today?.date.startsWith(since.slice(0, 7))
+    ? Number(today.date.slice(8, 10))
+    : new Date(Date.UTC(year, month, 0)).getUTCDate()
+  return month - 1 + Math.min(1, Number(since.slice(8, 10)) / days)
 }

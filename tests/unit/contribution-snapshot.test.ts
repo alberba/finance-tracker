@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
-import { twrSeries } from '../../src/domain/investment/contributions'
+import { cumulativeReturn } from '../../src/domain/investment/benchmarks'
+import { twrSeries, twrStart } from '../../src/domain/investment/contributions'
 import type { Month } from '../../src/lib/month'
 import { dropRows, maxDrawdown } from '../../src/neon/sections/investment/view-model'
 import type { Contribution, State, Transaction } from '../../src/scripts/types'
@@ -81,6 +82,48 @@ describe('TWR sin aportaciones guardadas: el flujo sale de los movimientos', () 
     expected.forEach((pct, index) => expect(series[index]).toBeCloseTo(pct, 6))
     return series
   }
+
+  describe('frente al índice, con una cuenta que solo tiene ese índice', () => {
+    const closes = [80, 84, 88, 90, 92, 91, 94, 96, 95, 97, 98, 99, 100]
+    const months = closes.map((_, month) => month).slice(1) as Month[]
+    /** Every month closed at the index's price, with the units held after each of these trades. */
+    const holding = (trades: Array<{ date: string; units: number; price: number }>) =>
+      stateOf({
+        transactions: trades.map(({ date, units, price }) => trade(date, units * price)),
+        wealthSnapshots: months.map((month) => {
+          const at = `2026-${String(month).padStart(2, '0')}`
+          const units = trades
+            .filter(({ date }) => date.slice(0, 7) <= at)
+            .reduce((sum, held) => sum + held.units, 0)
+          return close(at, { fund: units * closes[month] })
+        }),
+      })
+    const gapAtYearEnd = (state: State) =>
+      twrSeries(state, 12).at(-1)! - cumulativeReturn(closes, twrStart(state)).at(-1)!
+
+    it.each([
+      ['ya la tenía en diciembre', '2025-12-31', 80],
+      ['compra el 30 de septiembre', '2026-09-30', 97],
+      ['compra a mitad de septiembre', '2026-09-15', 96],
+    ])('la diferencia es 0 si %s', (_, date, price) => {
+      expect(gapAtYearEnd(holding([{ date, units: 10, price }]))).toBeCloseTo(0, 6)
+    })
+
+    it('la primera compra del mes en curso cuenta desde su día hasta hoy', () => {
+      const state = stateOf({ transactions: [trade('2026-09-05', 1000)] })
+      const today = { date: '2026-09-10', year: 2026, month: 9 as Month, accounts: new Map() }
+      expect(twrStart(state, today)).toBeCloseTo(8.5)
+    })
+
+    it('vender todo y volver a comprar no vuelve a empezar el índice', () => {
+      const state = holding([
+        { date: '2026-02-28', units: 10, price: 88 },
+        { date: '2026-04-30', units: -10, price: 92 },
+        { date: '2026-09-30', units: 10, price: 97 },
+      ])
+      expect(twrStart(state)).toBe(2)
+    })
+  })
 
   it('tres compras de 1.000 € a precio plano dan 0 %', () => {
     const state = stateOf({
