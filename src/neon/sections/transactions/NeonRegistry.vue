@@ -323,6 +323,7 @@ const detail = computed(() =>
         categories: financialStateStore.state.categories,
         accountName,
         plannedFor,
+        today: day.value,
       })
     : null,
 )

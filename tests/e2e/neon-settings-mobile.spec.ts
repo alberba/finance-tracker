@@ -296,6 +296,9 @@ test('con un año de trabajo pasado, ninguna portada dice que sus cifras son de 
   ).toBeAttached()
   await tracker.openWealth()
   await expect(tracker.section('wealth').getByText('A 31 dic 2024', { exact: true })).toBeVisible()
+  await expect(
+    tracker.section('wealth').getByRole('button', { name: 'Cerrar diciembre 2024', exact: true }),
+  ).toBeVisible()
   await tracker.openInvestment()
   await expect(tracker.section('investment').getByText('Valor a 31 dic 2024')).toBeVisible()
   await tracker.openBudget()
@@ -308,6 +311,14 @@ test('con un año de trabajo pasado, ninguna portada dice que sus cifras son de 
   await expect(tracker.section('budget')).toContainText(
     'Aún no hay presupuesto de gastos para diciembre 2024.',
   )
+  await tracker
+    .section('budget')
+    .getByRole('group', { name: 'Para hacer en diciembre 2024' })
+    .getByRole('button', { name: 'Ver el año' })
+    .click()
+  await expect(
+    tracker.section('budget').getByRole('button', { name: 'Diciembre 2024', exact: true }),
+  ).toBeVisible()
 })
 
 test.describe('con un año de trabajo futuro', () => {

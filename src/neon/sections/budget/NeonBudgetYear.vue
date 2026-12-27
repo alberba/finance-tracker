@@ -3,6 +3,7 @@ import { storeToRefs } from 'pinia'
 import { computed, ref } from 'vue'
 
 import { useSetupNavigation } from '../../../composables/useSetupNavigation'
+import { useToday } from '../../../composables/useToday'
 import { BUDGET_TYPES } from '../../../domain/budget/view-model'
 import { atMonth, type Month } from '../../../lib/month'
 import type { BudgetType } from '../../../scripts/types'
@@ -14,6 +15,7 @@ import NeonButton from '../../ui/NeonButton.vue'
 import NeonEmptyState from '../../ui/NeonEmptyState.vue'
 import NeonPopover from '../../ui/NeonPopover.vue'
 import { useNeonBudgetScreens } from './budget-screens'
+import { coverName, monthPosition } from './month-view-model'
 import NeonBudgetPlanPanel from './NeonBudgetPlanPanel.vue'
 import NeonBudgetYearGrid from './NeonBudgetYearGrid.vue'
 import NeonBudgetYearMonth from './NeonBudgetYearMonth.vue'
@@ -43,6 +45,10 @@ const budgetStore = useBudgetStore()
 const { viewModel } = storeToRefs(budgetStore)
 const screens = useNeonBudgetScreens()
 const { editCategories } = useSetupNavigation()
+const today = useToday()
+const backLabel = computed(() =>
+  coverName(monthPosition(viewModel.value, today.value), today.value),
+)
 
 const type = ref<BudgetType>('expense')
 const view = ref<YearView>('year')
@@ -164,7 +170,7 @@ async function savePlan(plan: number[]): Promise<boolean> {
       >
         <path d="M19 12H5M11 6l-6 6 6 6" />
       </svg>
-      Este mes
+      {{ backLabel }}
     </NeonButton>
 
     <header class="gap-item grid min-w-0">

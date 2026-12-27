@@ -4,6 +4,7 @@ import { computed, nextTick, ref } from 'vue'
 
 import { useMoneyFormatter } from '../../../composables/useMoneyFormatter'
 import { useSetupNavigation } from '../../../composables/useSetupNavigation'
+import { useToday } from '../../../composables/useToday'
 import { BUDGET_TYPES } from '../../../domain/budget/view-model'
 import { recoverFocus } from '../../../lib/client/focus'
 import type { BudgetType } from '../../../scripts/types'
@@ -14,6 +15,7 @@ import { useBudgetStore } from '../../../stores/budget'
 import NeonButton from '../../ui/NeonButton.vue'
 import NeonEmptyState from '../../ui/NeonEmptyState.vue'
 import { useNeonBudgetScreens } from './budget-screens'
+import { coverName, monthPosition } from './month-view-model'
 import NeonBudgetPlanPanel from './NeonBudgetPlanPanel.vue'
 import { useMonthCover } from './month-session'
 import NeonBudgetYearBar from './NeonBudgetYearBar.vue'
@@ -42,6 +44,10 @@ const { currencySymbol } = useMoneyFormatter()
 const { viewModel } = storeToRefs(budgetStore)
 const screens = useNeonBudgetScreens()
 const { editCategories } = useSetupNavigation()
+const today = useToday()
+const backLabel = computed(() =>
+  coverName(monthPosition(viewModel.value, today.value), today.value),
+)
 
 const type = ref<BudgetType>('expense')
 const cursor = ref(defaultCursor(viewModel.value.currentMonth))
@@ -134,7 +140,7 @@ const circle =
       >
         <path d="M19 12H5M11 6l-6 6 6 6" />
       </svg>
-      Este mes
+      {{ backLabel }}
     </NeonButton>
 
     <h1

@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue'
 
 import type { WealthViewModel } from '../../../domain/wealth/view-model'
+import { useToday } from '../../../composables/useToday'
 import type { Month } from '../../../lib/month'
 import type { AccountKind } from '../../../scripts/types'
 import NeonDetailPanel from '../../ui/NeonDetailPanel.vue'
@@ -26,8 +27,11 @@ watch(
   () => (picked.value = props.month),
 )
 
+const today = useToday()
 const detail = computed(() =>
-  props.target ? accountDetail(props.view, props.target.kind, props.target.id, picked.value) : null,
+  props.target
+    ? accountDetail(props.view, props.target.kind, props.target.id, picked.value, today.value)
+    : null,
 )
 </script>
 

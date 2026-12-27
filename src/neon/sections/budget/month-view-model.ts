@@ -1,5 +1,11 @@
 import type { BudgetRow, BudgetViewModel } from '../../../domain/budget/view-model'
-import { formatDayMonth, formatMoney, formatMonthName } from '../../../lib/format'
+import {
+  formatDayMonth,
+  formatMoney,
+  formatMonthName,
+  formatMonthOfYear,
+  formatMonthYear,
+} from '../../../lib/format'
 import { ALL_MONTHS, asMonth, atMonth, type Month } from '../../../lib/month'
 import { round2 } from '../../../lib/number'
 import { dailyCumulative, recordedBy } from '../../../domain/transactions/registry'
@@ -48,8 +54,12 @@ export function paceMarkLabel({ year, month, day }: MonthPosition, now: Date): s
 
 /** «octubre», or «diciembre 2024» when the cover is on another year's. */
 export function monthNameOf({ year, month }: MonthPosition, now: Date): string {
-  const name = formatMonthName(month).toLowerCase()
-  return year === now.getFullYear() ? name : `${name} ${year}`
+  return formatMonthOfYear(month, year, now).toLowerCase()
+}
+
+/** The way back to the cover: «Este mes», or «Diciembre 2024» when it is on another year's. */
+export function coverName({ year, month }: MonthPosition, now: Date): string {
+  return year === now.getFullYear() ? 'Este mes' : formatMonthYear(month, year)
 }
 
 /** «este mes», or «en diciembre 2024» when the cover is on another year's. */

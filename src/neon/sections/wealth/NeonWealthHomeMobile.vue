@@ -19,6 +19,7 @@ import { useNeonWealthScreens } from './wealth-screens'
 const {
   month,
   asOf,
+  monthName,
   monthLower,
   view,
   needsAccount,
@@ -44,7 +45,9 @@ const net = computed(() => {
     ? { whole: text, rest: '' }
     : { whole: text.slice(0, comma), rest: text.slice(comma) }
 })
-const groups = computed(() => mobileAccountGroups(view.value, month.value, filter.value))
+const groups = computed(() =>
+  mobileAccountGroups(view.value, month.value, filter.value, monthName.value),
+)
 
 const PRESS =
   'outline-accent focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:transition-transform motion-safe:duration-160 motion-safe:ease-out motion-safe:active:scale-[0.97]'
