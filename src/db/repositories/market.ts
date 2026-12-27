@@ -280,6 +280,11 @@ async function resolveCatalogForCreateSql(
   throw new RejectedCommandError('Falta el símbolo del instrumento.')
 }
 
+/** The later of two days: a review made without connection does not undo another device's later one. */
+function lastReviewed(saved: string | null, day: string | null | undefined): string | null {
+  return day && (!saved || day > saved) ? day : saved
+}
+
 async function createUserInstrumentSql(
   db: Db,
   userId: string,
@@ -287,7 +292,12 @@ async function createUserInstrumentSql(
 ): Promise<UserInstrumentRow> {
   const catalog = await resolveCatalogForCreateSql(db, input)
   const existing = await getUserInstrumentByInstrumentSql(db, userId, catalog.id)
-  if (existing) return existing
+  if (existing) {
+    // Already tracked: a review made before knowing it is not lost.
+    const reviewedSplit = lastReviewed(existing.reviewedSplit, input.reviewedSplit)
+    if (reviewedSplit === existing.reviewedSplit) return existing
+    return (await updateUserInstrumentSql(db, userId, existing.id, { reviewedSplit })) ?? existing
+  }
   const now = nowIso()
   const [row] = await db
     .insert(userInstruments)
@@ -334,7 +344,7 @@ async function updateUserInstrumentSql(
   const [row] = await db
     .update(userInstruments)
     .set({
-      ...(reviewedSplit === undefined ? {} : { reviewedSplit }),
+      reviewedSplit: lastReviewed(existing.reviewedSplit, reviewedSplit),
       updatedAt: nowIso(),
       version: existing.version + 1,
     })

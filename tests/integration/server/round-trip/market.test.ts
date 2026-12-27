@@ -88,6 +88,48 @@ describe('configuración de cotizaciones persistente', () => {
   })
 })
 
+describe('un split revisado sin conexión', () => {
+  const FUND = { type: 'etf', symbol: 'VWCE', market: '', currency: 'EUR' } as const
+  let trip: RoundTrip
+  beforeEach(async () => {
+    trip = await startRoundTrip()
+    trip.setOffline(true)
+    await useMarketStore().addInstrument(FUND)
+  })
+  afterEach(() => trip.cleanup())
+
+  const review = (day: string) =>
+    useMarketStore().reviewSplit(useMarketStore().instruments[0].id, day)
+  const otherDevice = (command: object) =>
+    trip.asOtherDevice([{ commandId: 'otro', entityType: 'userInstrument', ...command }])
+  const reviewedOnline = async () => {
+    trip.setOffline(false)
+    return (await trip.reload()).instruments.map(({ reviewedSplit }) => reviewedSplit)
+  }
+
+  it('no deshace la revisión posterior de otro dispositivo', async () => {
+    trip.setOffline(false)
+    const { trackingId, version } = (await trip.reload()).instruments[0]
+    trip.setOffline(true)
+    await review('2025-06-10')
+    await otherDevice({
+      action: 'update',
+      entityId: trackingId,
+      baseVersion: version,
+      patch: { reviewedSplit: '2026-11-16' },
+    })
+
+    expect(await reviewedOnline()).toEqual(['2026-11-16'])
+  })
+
+  it('se guarda aunque otro dispositivo diera antes de alta el mismo símbolo', async () => {
+    await review('2025-06-10')
+    await otherDevice({ action: 'create', data: { id: 'la-del-otro', ...FUND } })
+
+    expect(await reviewedOnline()).toEqual(['2025-06-10'])
+  })
+})
+
 describe('un símbolo nuevo apuntado desde «Nueva operación»', () => {
   let trip: RoundTrip
   beforeEach(async () => {
