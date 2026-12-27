@@ -61,9 +61,6 @@ export async function openStorage(userId: string): Promise<TestStorage> {
 export const getRevision = (storage: ClientStorageHandles) =>
   runWithStorage(storage, cache.getRevision())
 
-export const setRevision = (storage: ClientStorageHandles, revision: number) =>
-  runWithStorage(storage, cache.setRevision(revision))
-
 export const getCachedSettings = <T = unknown>(storage: ClientStorageHandles) =>
   runWithStorage(storage, cache.getCachedSettings<T>())
 

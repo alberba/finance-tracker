@@ -92,16 +92,6 @@ export const getRevision = (): Effect.Effect<number, ClientStorageError, ClientS
     return row?.value ?? 0
   })
 
-/** Persists the sync revision cursor. */
-export const setRevision = (
-  revision: number,
-): Effect.Effect<void, ClientStorageError, ClientStorage> =>
-  withCache('No se pudo guardar la revisión de la caché.', async (db) => {
-    const tx = db.transaction(META_STORE, 'readwrite')
-    tx.objectStore(META_STORE).put({ key: REVISION_KEY, value: revision })
-    await txDone(tx)
-  })
-
 /** Reads the cached `user_settings` singleton, or `null` if never bootstrapped. */
 export const getCachedSettings = <T = unknown>(): Effect.Effect<
   T | null,
