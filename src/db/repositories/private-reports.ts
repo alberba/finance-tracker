@@ -142,11 +142,16 @@ const PRIVATE_COMMENT_BASE = 100_000_000_000_000
 export const isPrivateCommentId = (id: number) => id >= PRIVATE_COMMENT_BASE
 
 /**
- * 48 random bits behind a leading hex `2`: 0x2000000000000 to 0x2ffffffffffff, always above the
- * base and below MAX_SAFE_INTEGER. Built as text so no arithmetic touches the random bytes.
+ * 48 bits behind a leading hex `2`: 0x2000000000000 to 0x2ffffffffffff, always above the
+ * base and below MAX_SAFE_INTEGER. Built as text so no arithmetic touches the bytes. They come
+ * from the send the browser identified, so repeating it gives the same comment; random without one.
  */
-function privateCommentId(): number {
-  const bytes = crypto.getRandomValues(new Uint8Array(6))
+async function privateCommentId(reportId: string, requestId?: string): Promise<number> {
+  const bytes = requestId
+    ? new Uint8Array(
+        await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${reportId}:${requestId}`)),
+      ).subarray(0, 6)
+    : crypto.getRandomValues(new Uint8Array(6))
   const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')
   return Number.parseInt(`2${hex}`, 16)
 }
@@ -157,11 +162,20 @@ async function addCommentSql(
   text: string,
   attachments: ResolvedAttachment[],
   now: string,
+  requestId?: string,
 ) {
-  const id = privateCommentId()
+  const id = await privateCommentId(reportId, requestId)
   const row = { id, reportId, text, createdAt: now, editedAt: null }
   const files = addFiles(db, reportId, id, attachments)
-  await db.batch([db.insert(reportPrivateComments).values(row), ...files.statements])
+  try {
+    await db.batch([db.insert(reportPrivateComments).values(row), ...files.statements])
+  } catch (error) {
+    // The same send again: its answer was lost, and the comment is already saved.
+    const { comments } = await readContentSql(db, reportId, true)
+    const saved = comments.find((comment) => comment.id === id)
+    if (!saved) throw error
+    return saved
+  }
   return toComment(row, files.links, true)
 }
 

@@ -61,7 +61,7 @@ export async function mockReportsApi(
   options: {
     list?: () => ReportEntryShape[]
     loadMore?: () => ReportEntryShape[]
-    detail?: () => Record<string, unknown>
+    detail?: (issueNumber: number) => Record<string, unknown>
     commentStatus?: number
   } = {},
 ) {
@@ -95,7 +95,8 @@ export async function mockReportsApi(
       })
     }
 
-    if (url.pathname.endsWith('/seen')) return route.fulfill({ status: 204, body: '' })
+    if (url.pathname.endsWith('/seen') || url.pathname.endsWith('/diagnostic'))
+      return route.fulfill({ status: 204, body: '' })
 
     if (url.pathname.endsWith('/comments')) {
       if (options.commentStatus && options.commentStatus >= 400) {
@@ -143,7 +144,12 @@ export async function mockReportsApi(
 
     return route.fulfill({
       status: 200,
-      json: { ok: true, detail: options.detail ? options.detail() : reportDetail() },
+      json: {
+        ok: true,
+        detail: options.detail
+          ? options.detail(Number(url.pathname.split('/').pop()))
+          : reportDetail(),
+      },
     })
   })
 }

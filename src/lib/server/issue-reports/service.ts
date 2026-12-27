@@ -217,10 +217,12 @@ function unavailableEntry(row: {
   issueNumber: number
   submittedAt: string
   lastSeenAt: string
+  privateTitle: string | null
 }): ReportEntry {
   return {
     number: row.issueNumber,
     unavailable: true,
+    title: row.privateTitle,
     submittedAt: row.submittedAt,
     lastSeenAt: row.lastSeenAt,
     hasUpdates: false,
@@ -513,7 +515,7 @@ export const getReportDetail = (
 export const addComment = (
   userId: string,
   issueNumber: number,
-  input: { text: string; attachments: ResolvedAttachment[] },
+  input: { text: string; attachments: ResolvedAttachment[]; requestId?: string },
   env: RuntimeEnv,
 ): Effect.Effect<ThreadItem, ReportsError | DatabaseError, Database | Http> =>
   Effect.gen(function* () {
@@ -525,7 +527,13 @@ export const addComment = (
       return yield* new ReportClosedError({ message: 'El reporte está cerrado.' })
     }
 
-    return yield* privateReports.addComment(context.row.id, input.text, input.attachments, nowIso())
+    return yield* privateReports.addComment(
+      context.row.id,
+      input.text,
+      input.attachments,
+      nowIso(),
+      input.requestId,
+    )
   })
 
 export const editComment = (

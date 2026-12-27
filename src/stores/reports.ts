@@ -1,12 +1,32 @@
 /** Store de «Mis reportes» (#340): lista paginada, novedades y marca local de lectura. */
 
 import { defineStore } from 'pinia'
-import { ref, shallowRef } from 'vue'
+import { reactive, ref, shallowRef } from 'vue'
 
 import type { ReportEntry } from '../domain/reports/report-entry'
+import { newId } from '../lib/client/ids'
 import { ApiClientError } from '../lib/client/api-error'
 import { runClientHttp } from '../lib/client/runtime'
 import { fetchReports } from '../services/reports-api'
+
+/** Aclaración sin enviar. */
+export interface ReportDraft {
+  text: string
+  files: { id: number; file: File }[]
+  /** Cambia con el contenido: reintentar lo mismo no lo guarda dos veces. */
+  requestId: string
+}
+
+/** Aclaración ya enviada que se está editando. */
+export interface ReportEdit {
+  commentId: number
+  text: string
+  /** URL de los adjuntos que conserva. */
+  kept: string[]
+  files: { id: number; file: File }[]
+}
+
+const emptyDraft = (): ReportDraft => ({ text: '', files: [], requestId: newId() })
 
 export type ReportsStatus = 'idle' | 'loading' | 'ready' | 'error'
 
@@ -21,6 +41,10 @@ export const useReportsStore = defineStore('reports', () => {
   const unseenCount = ref(0)
   const loadingMore = ref(false)
   const loadMoreError = shallowRef('')
+
+  /** Por número de reporte: siguen al abrir otro reporte o cambiar de sección. */
+  const drafts = reactive(new Map<number, ReportDraft>())
+  const edits = reactive(new Map<number, ReportEdit>())
 
   let pending: Promise<void> | null = null
   let pendingMore: Promise<void> | null = null
@@ -113,6 +137,23 @@ export const useReportsStore = defineStore('reports', () => {
     )
   }
 
+  function draftFor(issueNumber: number): ReportDraft {
+    if (!drafts.has(issueNumber)) drafts.set(issueNumber, emptyDraft())
+    return drafts.get(issueNumber)!
+  }
+
+  /** Tras enviarla; si se siguió escribiendo mientras tanto, lo nuevo se queda. */
+  function clearDraft(issueNumber: number, requestId: string): void {
+    const draft = draftFor(issueNumber)
+    if (draft.requestId === requestId) Object.assign(draft, emptyDraft())
+  }
+
+  /** Tras guardarla; si se siguió escribiendo mientras tanto, lo nuevo se queda. */
+  function clearEdit(issueNumber: number, commentId: number, text: string): void {
+    const edit = edits.get(issueNumber)
+    if (edit?.commentId === commentId && edit.text.trim() === text) edits.delete(issueNumber)
+  }
+
   return {
     reports,
     status,
@@ -125,5 +166,9 @@ export const useReportsStore = defineStore('reports', () => {
     refresh,
     loadMore,
     markSeenLocally,
+    draftFor,
+    clearDraft,
+    edits,
+    clearEdit,
   }
 })

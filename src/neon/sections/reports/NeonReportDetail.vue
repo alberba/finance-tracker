@@ -2,12 +2,12 @@
 import { computed, ref, nextTick, useTemplateRef, watch } from 'vue'
 
 import type { ReportDetail } from '../../../domain/reports/report-entry'
-import type { ReportThreadStatus } from '../../../composables/useReportThread'
+import type { ReportThreadStatus, ThreadFailure } from '../../../composables/useReportThread'
 import { runClientHttp } from '../../../lib/client/runtime'
 import { formatLongDate } from '../../../lib/format'
 import { withdrawReportDiagnostic } from '../../../services/reports-api'
 import { isDemoMode } from '../../../scripts/demo-mode'
-import type { ReportCommentInput, ReportCommentUpdateInput } from '../../../services/reports-api'
+import type { NewReportCommentInput, ReportCommentUpdateInput } from '../../../services/reports-api'
 import NeonButton from '../../ui/NeonButton.vue'
 import NeonReportCard from './NeonReportCard.vue'
 import NeonReportComposer from './NeonReportComposer.vue'
@@ -25,18 +25,18 @@ const props = defineProps<{
   detail: ReportDetail | null
   status: ReportThreadStatus
   error: string
+  failure: ThreadFailure | null
   pending: boolean
-  editingCommentId: number | null
-  composerResetSignal: number
+  composerSavedSignal: number
 }>()
 
-const emit = defineEmits<{
+defineEmits<{
   back: []
   retry: []
-  addComment: [input: ReportCommentInput]
+  addComment: [input: NewReportCommentInput]
   updateComment: [commentId: number, input: ReportCommentUpdateInput]
   removeComment: [commentId: number]
-  'update:editingCommentId': [commentId: number | null]
+  editChange: []
 }>()
 
 const withdrawn = ref<number | null>(null)
@@ -50,7 +50,8 @@ async function withdrawDiagnostic(): Promise<void> {
   try {
     await runClientHttp(withdrawReportDiagnostic(number))
     withdrawn.value = number
-    emit('retry')
+    await nextTick()
+    heading.value?.focus()
   } catch {
     withdrawError.value = 'No se pudo retirar el diagnóstico. Inténtalo de nuevo.'
   } finally {
@@ -69,10 +70,7 @@ const shown = computed(() =>
 const view = computed(() =>
   shown.value ? detailStatus(shown.value.report, shown.value.threadIssue) : null,
 )
-const title = computed(() => {
-  const report = shown.value?.report
-  return report && !report.unavailable ? report.title : `Reporte #${props.issueNumber}`
-})
+const title = computed(() => shown.value?.report.title ?? `Reporte #${props.issueNumber}`)
 const available = computed(() => shown.value !== null && !shown.value.report.unavailable)
 const diagnosticExpiresAt = computed(() =>
   withdrawn.value === props.issueNumber ? null : (shown.value?.diagnosticExpiresAt ?? null),
@@ -87,7 +85,7 @@ const hasSubmission = computed(() => {
   )
 })
 /** A closed thread takes no replies; the demo shows the form, disabled. */
-const readOnly = computed(() => shown.value !== null && !shown.value.canComment && !demo)
+const readOnly = computed(() => available.value && !shown.value?.canComment && !demo)
 
 watch(
   () => props.status,
@@ -227,23 +225,25 @@ watch(
       </header>
 
       <NeonReportThread
-        v-if="available"
+        v-if="available || shown.thread.length > 0"
+        :issue-number="issueNumber"
         :items="shown.thread"
         :can-comment="shown.canComment"
         :read-only="readOnly"
         :pending="pending"
-        :error="error"
-        :editing-id="editingCommentId"
-        @update:editing-id="$emit('update:editingCommentId', $event)"
+        :failure="failure"
+        @edit-change="$emit('editChange')"
         @update="(commentId, input) => $emit('updateComment', commentId, input)"
         @delete="(commentId) => $emit('removeComment', commentId)"
       />
 
       <NeonReportComposer
         v-if="shown.canComment || demo"
+        :key="issueNumber"
+        :issue-number="issueNumber"
         :pending="pending"
-        :error="error"
-        :reset-signal="composerResetSignal"
+        :error="failure?.action === 'add' ? failure.message : ''"
+        :saved-signal="composerSavedSignal"
         @submit="$emit('addComment', $event)"
       />
 

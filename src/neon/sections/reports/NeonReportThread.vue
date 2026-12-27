@@ -1,14 +1,16 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, ref, shallowRef, useTemplateRef, watch } from 'vue'
+import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
 
 import { getAttachmentError } from '../../../domain/reports/issue-attachments'
+import type { ThreadFailure } from '../../../composables/useReportThread'
 import type { ThreadItem } from '../../../domain/reports/report-entry'
 import { REPORTER_COMMENT_MAX_LENGTH } from '../../../domain/reports/reporter-comment'
 import type { ReportAttachment } from '../../../services/issue-report-api'
 import type { ReportCommentUpdateInput } from '../../../services/reports-api'
+import { useReportsStore } from '../../../stores/reports'
 import NeonButton from '../../ui/NeonButton.vue'
 import NeonPopover from '../../ui/NeonPopover.vue'
-import { encodeAttachmentFile, TEXTAREA_CLASS } from './attachment-files'
+import { encodeAttachmentFile, readImageType, TEXTAREA_CLASS } from './attachment-files'
 import NeonAttachmentChip from './NeonAttachmentChip.vue'
 import NeonAttachmentPicker from './NeonAttachmentPicker.vue'
 import NeonReportCard from './NeonReportCard.vue'
@@ -20,113 +22,112 @@ import { threadPerson } from './view-model'
 // replies can be edited (in place) or deleted (after an inline confirmation),
 // from the «⋯» menu; its card rises over the next one while the menu is open.
 const props = defineProps<{
+  issueNumber: number
   items: readonly ThreadItem[]
   canComment: boolean
   /** The thread is closed to new replies (and the demo, which shows a disabled form instead). */
   readOnly: boolean
   pending: boolean
-  error: string
-  editingId: number | null
+  failure: ThreadFailure | null
 }>()
 
 const emit = defineEmits<{
-  'update:editingId': [commentId: number | null]
+  /** The editor opened or closed. */
+  editChange: []
   update: [commentId: number, input: ReportCommentUpdateInput]
   delete: [commentId: number]
 }>()
 
-interface DraftFile {
-  id: number
-  file: File
-}
-
-const editText = ref('')
-/** URLs of the attachments the edited reply keeps. */
-const kept = ref<string[]>([])
-const newFiles = shallowRef<DraftFile[]>([])
+const { edits } = useReportsStore()
+/** It lives in the store: it is still open after visiting another report or section. */
+const edit = computed(() => (props.canComment ? edits.get(props.issueNumber) : undefined))
+const editingId = computed(() => edit.value?.commentId ?? null)
 const localError = ref('')
+const editError = computed(
+  () => localError.value || (props.failure?.action === 'update' ? props.failure.message : ''),
+)
 const attachmentNotice = ref('')
 const confirmingId = ref<number | null>(null)
 const cancelDeleteButton = useTemplateRef<InstanceType<typeof NeonButton>[]>('cancelDelete')
-let nextFileId = 0
+let nextFileId = Math.max(-1, ...(edit.value?.files ?? []).map((item) => item.id)) + 1
 
 const people = computed(() => new Map(props.items.map((item) => [item.id, threadPerson(item)])))
-const editingItem = computed(() => props.items.find((item) => item.id === props.editingId) ?? null)
+const editingItem = computed(() => props.items.find((item) => item.id === editingId.value) ?? null)
 /** A kept attachment shows the name GitHub gave it. */
 const keptRows = computed(
   () =>
     editingItem.value?.attachments
-      .filter((attachment) => kept.value.includes(attachment.url))
+      .filter((attachment) => edit.value?.kept.includes(attachment.url))
       .map((attachment) => ({ key: attachment.url, name: attachment.name })) ?? [],
 )
 
-function resetEditor(): void {
-  editText.value = ''
-  kept.value = []
-  newFiles.value = []
+function resetNotices(): void {
   localError.value = ''
   attachmentNotice.value = ''
 }
 
 async function startEdit(item: ThreadItem): Promise<void> {
   confirmingId.value = null
-  resetEditor()
-  editText.value = item.text
-  kept.value = item.attachments.map((attachment) => attachment.url)
-  emit('update:editingId', item.id)
+  resetNotices()
+  edits.set(props.issueNumber, {
+    commentId: item.id,
+    text: item.text,
+    kept: item.attachments.map((attachment) => attachment.url),
+    files: [],
+  })
+  emit('editChange')
   await nextTick()
   document.querySelector<HTMLElement>(`[data-thread-item="${item.id}"] textarea`)?.focus()
 }
 
 function cancelEdit(): void {
-  emit('update:editingId', null)
-  resetEditor()
+  edits.delete(props.issueNumber)
+  emit('editChange')
 }
 
-// The parent closes the editor once the edit was saved.
-watch(
-  () => props.editingId,
-  async (value, edited) => {
-    if (value !== null) return
-    resetEditor()
-    await nextTick()
-    if (confirmingId.value === null && edited !== null) focusMenu(edited)
-  },
-)
-
-onBeforeUnmount(resetEditor)
+// Cancelled, or saved: the store then drops the edit.
+watch(editingId, async (value, edited) => {
+  if (value !== null) return
+  resetNotices()
+  await nextTick()
+  if (confirmingId.value === null && edited !== null) focusMenu(edited)
+})
 
 function removeKept(url: string): void {
-  kept.value = kept.value.filter((current) => current !== url)
+  if (!edit.value) return
+  edit.value.kept = edit.value.kept.filter((current) => current !== url)
   attachmentNotice.value = 'El adjunto se eliminará al guardar los cambios.'
 }
 
-function onFilesPicked(event: Event): void {
+async function onFilesPicked(event: Event): Promise<void> {
+  const current = edit.value
+  if (!current) return
   const input = event.target as HTMLInputElement
   const picked = Array.from(input.files ?? [])
   input.value = ''
   for (const file of picked) {
     const error = getAttachmentError(
-      { name: file.name, size: file.size, type: file.type },
-      kept.value.length + newFiles.value.length,
+      { name: file.name, size: file.size, type: await readImageType(file) },
+      current.kept.length + current.files.length,
     )
     if (error) {
       localError.value = error
       return
     }
-    newFiles.value = [...newFiles.value, { id: nextFileId++, file }]
+    current.files.push({ id: nextFileId++, file })
   }
   localError.value = ''
 }
 
 function removeNewFile(id: number): void {
-  newFiles.value = newFiles.value.filter((file) => file.id !== id)
+  if (!edit.value) return
+  edit.value.files = edit.value.files.filter((file) => file.id !== id)
 }
 
 async function save(): Promise<void> {
-  const id = props.editingId
-  if (id === null) return
-  const value = editText.value.trim()
+  if (!edit.value) return
+  const { commentId, kept, files } = edit.value
+  const value = edit.value.text.trim()
   if (!value) {
     localError.value = 'Escribe una aclaración.'
     return
@@ -135,18 +136,19 @@ async function save(): Promise<void> {
     localError.value = `La aclaración supera el límite de ${REPORTER_COMMENT_MAX_LENGTH} caracteres.`
     return
   }
+  localError.value = ''
   let attachments: ReportAttachment[]
   try {
-    attachments = await Promise.all(newFiles.value.map(({ file }) => encodeAttachmentFile(file)))
+    attachments = await Promise.all(files.map(({ file }) => encodeAttachmentFile(file)))
   } catch {
     localError.value = 'No se pudieron leer los adjuntos. Inténtalo de nuevo.'
     return
   }
-  emit('update', id, { text: value, keepAttachments: kept.value, attachments })
+  emit('update', commentId, { text: value, keepAttachments: kept, attachments })
 }
 
 async function askDelete(item: ThreadItem): Promise<void> {
-  if (props.editingId !== null) cancelEdit()
+  if (editingId.value !== null) cancelEdit()
   confirmingId.value = item.id
   await nextTick()
   // The confirmation takes the focus, on the safe answer.
@@ -178,11 +180,11 @@ function confirmDelete(item: ThreadItem): void {
     <h3 id="reports-thread-title" class="text-block-title font-extrabold">Hilo</h3>
 
     <p
-      v-if="error && editingId === null"
+      v-if="failure?.action === 'remove'"
       class="bg-panel2 text-loss text-note px-group py-sibling rounded-[14px] font-bold"
       role="alert"
     >
-      {{ error }}
+      {{ failure.message }}
     </p>
 
     <p v-if="items.length === 0" class="border-line text-muted text-note py-sibling border-t">
@@ -307,7 +309,7 @@ function confirmDelete(item: ThreadItem): void {
         </div>
 
         <form
-          v-if="editingId === item.id"
+          v-if="edit?.commentId === item.id"
           class="gap-sibling flex min-w-0 flex-col ps-13 @max-lg:ps-0"
           novalidate
           @submit.prevent="save"
@@ -315,7 +317,7 @@ function confirmDelete(item: ThreadItem): void {
           <label class="gap-item flex flex-col">
             <span class="text-muted text-meta font-bold">Editar aclaración</span>
             <textarea
-              v-model="editText"
+              v-model="edit.text"
               :class="TEXTAREA_CLASS"
               class="min-h-24"
               :maxlength="REPORTER_COMMENT_MAX_LENGTH"
@@ -323,7 +325,7 @@ function confirmDelete(item: ThreadItem): void {
             ></textarea>
           </label>
           <ul
-            v-if="keptRows.length > 0 || newFiles.length > 0"
+            v-if="keptRows.length > 0 || edit.files.length > 0"
             class="gap-item flex flex-wrap"
             aria-label="Capturas de la aclaración"
           >
@@ -334,7 +336,7 @@ function confirmDelete(item: ThreadItem): void {
               @remove="removeKept(row.key)"
             />
             <NeonAttachmentChip
-              v-for="file in newFiles"
+              v-for="file in edit.files"
               :key="file.id"
               :name="file.file.name"
               @remove="removeNewFile(file.id)"
@@ -360,8 +362,8 @@ function confirmDelete(item: ThreadItem): void {
             {{ attachmentNotice }}
           </p>
           <NeonAttachmentPicker :disabled="pending" @pick="onFilesPicked" />
-          <p v-if="localError" class="text-loss text-note font-bold" role="alert">
-            {{ localError }}
+          <p v-if="editError" class="text-loss text-note font-bold" role="alert">
+            {{ editError }}
           </p>
           <div class="gap-item flex flex-wrap justify-end">
             <NeonButton :disabled="pending" @click="cancelEdit">Cancelar</NeonButton>

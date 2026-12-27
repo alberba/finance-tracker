@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { parseIssueReportPayload } from '../../src/lib/server/issue-report-schema'
+import { encodeAttachmentFile } from '../../src/neon/sections/reports/attachment-files'
 
 const HEADERS: Record<string, number[]> = {
   'image/png': [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a],
@@ -45,5 +46,15 @@ describe('issue attachments: schema', () => {
     expect(() =>
       parseIssueReportPayload(reportWith([attachment('image/png', { contentType: 'image/jpeg' })])),
     ).toThrow()
+  })
+
+  it.each([
+    ['con la extensión cambiada', 'captura.png', 'captura.png'],
+    ['con un nombre larguísimo', `${'a'.repeat(125)}.jpg`, `${'a'.repeat(116)}.jpg`],
+  ])('acepta una imagen %s', async (_case, chosen, sent) => {
+    const jpeg = new Uint8Array(imageBytes('image/jpeg'))
+    const file = new File([jpeg], chosen, { type: 'image/png' })
+    const { attachments } = parseIssueReportPayload(reportWith([await encodeAttachmentFile(file)]))
+    expect(attachments).toEqual([{ name: sent, contentType: 'image/jpeg', bytes: jpeg }])
   })
 })

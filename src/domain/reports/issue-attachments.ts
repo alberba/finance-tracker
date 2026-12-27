@@ -4,6 +4,7 @@
 
 export const ISSUE_ATTACHMENT_MAX_COUNT = 3
 export const ISSUE_ATTACHMENT_MAX_BYTES = 2 * 1024 * 1024
+export const ISSUE_ATTACHMENT_NAME_MAX_LENGTH = 120
 
 export const ISSUE_ATTACHMENT_TYPES = [
   'image/png',
@@ -66,7 +67,7 @@ export function getAttachmentError(
     return `Solo puedes adjuntar hasta ${ISSUE_ATTACHMENT_MAX_COUNT} imágenes.`
   }
   if (!isIssueAttachmentType(file.type)) {
-    return `«${file.name}» no es un formato admitido. Usa PNG, JPEG, WebP o GIF.`
+    return `«${file.name}» no es una imagen PNG, JPEG, WebP o GIF.`
   }
   if (file.size > ISSUE_ATTACHMENT_MAX_BYTES) {
     return `«${file.name}» supera el límite de ${formatAttachmentSize(ISSUE_ATTACHMENT_MAX_BYTES)}.`

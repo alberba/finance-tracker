@@ -20,7 +20,11 @@ import {
   type ReportPayload,
   type ReportType,
 } from '../../services/issue-report-api'
-import { encodeAttachmentFile, TEXTAREA_CLASS } from '../sections/reports/attachment-files'
+import {
+  encodeAttachmentFile,
+  readImageType,
+  TEXTAREA_CLASS,
+} from '../sections/reports/attachment-files'
 import NeonAttachmentChip from '../sections/reports/NeonAttachmentChip.vue'
 import NeonAttachmentPicker from '../sections/reports/NeonAttachmentPicker.vue'
 import NeonButton from '../ui/NeonButton.vue'
@@ -114,14 +118,14 @@ function onClosed(): void {
   navigateToReports(issueNumber)
 }
 
-function onFilesPicked(event: Event): void {
+async function onFilesPicked(event: Event): Promise<void> {
   const input = event.target as HTMLInputElement
   const picked = Array.from(input.files ?? [])
   // Emptying the input lets the same file be picked again after removing it.
   input.value = ''
   for (const file of picked) {
     const error = getAttachmentError(
-      { name: file.name, size: file.size, type: file.type },
+      { name: file.name, size: file.size, type: await readImageType(file) },
       files.value.length,
     )
     if (error) {

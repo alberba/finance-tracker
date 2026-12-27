@@ -31,7 +31,7 @@ function headlineOf(entry: ReportEntry): { headline: string; dot: DotTone | null
 
 export interface ReportRow {
   number: number
-  /** Null when the issue is gone from GitHub: the row says «Reporte no disponible». */
+  /** Null when it was not saved and the issue is gone: the row says «Reporte no disponible». */
   title: string | null
   status: string
   /** Null draws a ring instead: there is no status to show. */
@@ -46,7 +46,7 @@ export function reportRow(entry: ReportEntry): ReportRow {
     const { warning } = describeReportStatus(entry)
     return {
       number: entry.number,
-      title: null,
+      title: entry.title,
       status: warning ?? '',
       dot: null,
       date,

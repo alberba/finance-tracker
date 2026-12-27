@@ -7,7 +7,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useReportsRoute } from '../../../composables/useReportsRoute'
 import { useReportThread } from '../../../composables/useReportThread'
 import { requestReportDialogOpen } from '../../../scripts/report-dialog'
-import type { ReportCommentInput, ReportCommentUpdateInput } from '../../../services/reports-api'
+import type { NewReportCommentInput } from '../../../services/reports-api'
 import { useReportsStore } from '../../../stores/reports'
 import NeonButton from '../../ui/NeonButton.vue'
 import NeonReportCard from './NeonReportCard.vue'
@@ -22,7 +22,7 @@ withDefaults(defineProps<{ isActive?: boolean }>(), { isActive: true })
 
 const reportsStore = useReportsStore()
 const { selectedNumber, select, backToList, focusEntry } = useReportsRoute()
-const { detail, status, error, pending, load, addComment, updateComment, removeComment } =
+const { detail, status, error, failure, pending, load, addComment, updateComment, removeComment } =
   useReportThread(selectedNumber)
 useScreenDiagnostic('reports', () => {
   const checks: DiagnosticCode[] = []
@@ -34,7 +34,7 @@ useScreenDiagnostic('reports', () => {
     (report && !report.unavailable && report.duplicateLinkUnavailable)
   )
     checks.push('reports-follow-failed')
-  if (error.value || status.value === 'error' || status.value === 'unavailable') {
+  if (failure.value || status.value === 'error' || status.value === 'unavailable') {
     checks.push('reports-thread-failed')
   }
   return {
@@ -49,11 +49,9 @@ const detailOpen = computed(
     reportsStore.status === 'ready' &&
     reportsStore.reports.length > 0,
 )
-const editingCommentId = ref<number | null>(null)
-const composerResetSignal = ref(0)
+const composerSavedSignal = ref(0)
 
 watch(selectedNumber, (number) => {
-  editingCommentId.value = null
   // A report created from the panel while this page is open is not in the list
   // yet: opening it (the «Ver en Mis reportes» link) reads the list again.
   if (number !== null && !reportsStore.reports.some((report) => report.number === number)) {
@@ -61,12 +59,13 @@ watch(selectedNumber, (number) => {
   }
 })
 
-async function onAddComment(input: ReportCommentInput): Promise<void> {
-  if (await addComment(input)) composerResetSignal.value += 1
+async function onAddComment(input: NewReportCommentInput): Promise<void> {
+  if (await addComment(input)) composerSavedSignal.value += 1
 }
 
-async function onUpdateComment(commentId: number, input: ReportCommentUpdateInput): Promise<void> {
-  if (await updateComment(commentId, input)) editingCommentId.value = null
+/** El error de una edición es de ese editor: no pasa al siguiente. */
+function onEditChange(): void {
+  if (failure.value?.action === 'update') failure.value = null
 }
 
 onMounted(() => void reportsStore.refresh({ force: true }))
@@ -203,14 +202,14 @@ async function back(): Promise<void> {
           :detail="detail"
           :status="status"
           :error="error"
+          :failure="failure"
           :pending="pending"
-          :editing-comment-id="editingCommentId"
-          :composer-reset-signal="composerResetSignal"
+          :composer-saved-signal="composerSavedSignal"
           @retry="load"
           @add-comment="onAddComment"
-          @update-comment="onUpdateComment"
+          @update-comment="updateComment"
           @remove-comment="removeComment"
-          @update:editing-comment-id="editingCommentId = $event"
+          @edit-change="onEditChange"
           @back="back"
         />
       </div>

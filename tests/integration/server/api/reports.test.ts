@@ -648,6 +648,63 @@ describe('/api/reports', () => {
     )
   })
 
+  it('no guarda dos veces una aclaración reenviada con el mismo identificador', async () => {
+    await record(userA.id, 10)
+    state.issues.set(10, { number: 10, title: 'Abierta', state: 'OPEN', stateReason: null })
+    const { POST } = await import('../../../../src/pages/api/reports/[number]/comments/index')
+    const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).toString('base64')
+    const send = async (requestId: string) => {
+      const response = await POST(
+        context(
+          userA.id,
+          { number: '10' },
+          {
+            text: 'Ocurre en móvil',
+            attachments: [{ name: 'captura.png', contentType: 'image/png', data: png }],
+            requestId,
+          },
+        ),
+      )
+      expect(response.status).toBe(201)
+      return ((await response.json()) as { comment: unknown }).comment
+    }
+    const first = await send('6f1c2d0e-6a55-4c0b-9a53-0d7b1c1f0a01')
+    expect(await send('6f1c2d0e-6a55-4c0b-9a53-0d7b1c1f0a01')).toEqual(first)
+    const second = await send('6f1c2d0e-6a55-4c0b-9a53-0d7b1c1f0a02')
+    const { GET } = await import('../../../../src/pages/api/reports/[number]/index')
+    const { detail } = await (await GET(context(userA.id, { number: '10' }))).json()
+    expect(detail.thread).toHaveLength(2)
+    expect(detail.thread).toEqual(expect.arrayContaining([first, second]))
+  })
+
+  it('conserva el título y las aclaraciones de una issue borrada en GitHub', async () => {
+    const { saveSubmission } = await import('../../../../src/db/repositories/private-reports')
+    const { runWithDb } = await import('../../../../src/db/database')
+    await runWithDb(
+      currentDb,
+      saveSubmission(userA.id, {
+        caseReference: '6f1c2d0e-6a55-4c0b-9a53-0d7b1c1f0a01',
+        issueNumber: 10,
+        submittedAt: '2026-10-01T00:00:00.000Z',
+        title: 'El gráfico no respeta el filtro',
+        body: '',
+        attachments: [],
+      }),
+    )
+    state.issues.set(10, { number: 10, title: 'Pública', state: 'OPEN', stateReason: null })
+    const { POST } = await import('../../../../src/pages/api/reports/[number]/comments/index')
+    await POST(context(userA.id, { number: '10' }, { text: 'Ocurre en móvil' }))
+    state.issues.delete(10)
+
+    const report = { unavailable: true, title: 'El gráfico no respeta el filtro' }
+    const { GET: list } = await import('../../../../src/pages/api/reports/index')
+    expect(await (await list(context(userA.id))).json()).toMatchObject({ reports: [report] })
+    const { GET } = await import('../../../../src/pages/api/reports/[number]/index')
+    expect(await (await GET(context(userA.id, { number: '10' }))).json()).toMatchObject({
+      detail: { report, thread: [{ text: 'Ocurre en móvil', editable: false }] },
+    })
+  })
+
   it('prohíbe editar un comentario sin el marcador propio', async () => {
     await record(userA.id, 10)
     state.issues.set(10, { number: 10, title: 'Abierta', state: 'OPEN', stateReason: null })

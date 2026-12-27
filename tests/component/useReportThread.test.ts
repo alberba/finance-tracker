@@ -91,7 +91,10 @@ describe('useReportThread', () => {
     await flushPromises()
     expect(thread.detail.value?.report.number).toBe(901)
 
-    const pending = thread.addComment({ text: 'Aclaración del reporte 901' })
+    const pending = thread.addComment({
+      text: 'Aclaración del reporte 901',
+      requestId: 'envio-1',
+    })
     issueNumber.value = 902
     await flushPromises()
     expect(thread.detail.value?.report.number).toBe(902)

@@ -50,6 +50,8 @@ export interface AvailableReportEntry extends ReportEntryBase, ReportIssueRef {
 
 export interface UnavailableReportEntry extends ReportEntryBase {
   unavailable: true
+  /** El que escribió la persona; `null` en altas anteriores a guardarlo. */
+  title: string | null
 }
 
 export type ReportEntry = AvailableReportEntry | UnavailableReportEntry
