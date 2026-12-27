@@ -90,6 +90,7 @@ describe('con el mercado cerrado', () => {
     ['no se sabe si el mercado está cerrado', { marketClosed: undefined }],
     ['se consultó hace rato y puede haber abierto', { fetchedAt: '2026-12-27T11:00:00Z' }],
     ['la fuente ha fallado', { isFallback: true }],
+    ['el precio es más viejo que cualquier puente', { timestamp: '2026-12-01T16:35:00Z' }],
   ] as const)('va retrasado si %s', (_, change) => {
     expect(statusOf({ ...closed, ...change })).toBe('stale')
   })

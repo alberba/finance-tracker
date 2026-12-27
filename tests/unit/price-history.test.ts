@@ -49,7 +49,10 @@ describe('histórico de la cotización de un símbolo', () => {
 
     expect(history).toMatchObject({ intraday: true, previousClose: 10.8, currency: 'EUR' })
     expect(history.points.map((point) => point.close)).toEqual([10.85, 10.86, 10.9])
-    expect(chartMock).toHaveBeenCalledWith('SAN.MC', expect.objectContaining({ interval: '5m' }))
+    expect(chartMock).toHaveBeenCalledWith(
+      'SAN.MC',
+      expect.objectContaining({ interval: '5m', includePrePost: false }),
+    )
   })
 
   it('un fondo sin histórico en Yahoo dibuja sus valores liquidativos de Morningstar', async () => {

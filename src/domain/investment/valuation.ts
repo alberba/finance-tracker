@@ -202,9 +202,13 @@ function buildInstrumentValuation(
   }
 }
 
+/** Easter and Christmas close a market for up to five days; an older price is a halted or dropped symbol's. */
+const LONGEST_CLOSURE_MINUTES = 5 * 24 * 60
+
 /** The source said its market was closed, and not so long ago that it may have opened since. */
 function isLastPossiblePrice(quote: Quote, now: Date, maxAgeMinutes: number): boolean {
   if (!quote.marketClosed || quote.isFallback) return false
+  if (isQuoteStale(quote, now, LONGEST_CLOSURE_MINUTES)) return false
   return now.getTime() - Date.parse(quote.fetchedAt) <= maxAgeMinutes * 60_000
 }
 

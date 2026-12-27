@@ -94,6 +94,8 @@ function loadYahooHistory(
       yahooFinance.chart(ticker, {
         period1: new Date(now.getTime() - spec.days * DAY_MS),
         interval: spec.interval,
+        // The SDK asks for them by default: New York's last one is already tomorrow in Madrid.
+        includePrePost: false,
       }),
     catch: () => new MarketQuoteError({ message: `No se pudo consultar ${ticker} en Yahoo.` }),
   }).pipe(
