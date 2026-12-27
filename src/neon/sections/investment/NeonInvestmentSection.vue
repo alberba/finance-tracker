@@ -209,7 +209,7 @@ const benchmarkSeries = computed(() => {
     return sameMoneyInIndex(vm.value.valueSeries[0].values, flows.value, benchmarkCloses.value)
   }
   const start = twrStart(state.value, marketStore.investmentToday)
-  return cumulativeReturn(benchmarkCloses.value.closes, start).slice(0, twr.value.length)
+  return cumulativeReturn(benchmarkCloses.value, start).slice(0, twr.value.length)
 })
 const benchmark = computed(() => {
   const found = loadedBenchmark.value && findBenchmark(loadedBenchmark.value.id)

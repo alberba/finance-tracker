@@ -22,6 +22,8 @@ const UNSETTLED_TTL_MS = 10 * 60 * 1000
 /** Splits of years ago do not change, and the year's own come with its prices. */
 const SPLITS_TTL_MS = 24 * 60 * 60 * 1000
 const DAY_MS = 24 * 60 * 60 * 1000
+/** The longest an exchange stays closed. */
+const MAX_CLOSED_MS = 10 * DAY_MS
 const benchmarkCache = new Map<string, { at: number; series: BenchmarkSeries }>()
 const instrumentCache = new Map<string, { at: number; series: CloseSeries }>()
 const splitsCache = new Map<string, { at: number; days: string[] }>()
@@ -110,7 +112,7 @@ export function loadBenchmarkCloses(
 
 /**
  * Every day from the previous 31 December to `today`, with the last close up to it. A month
- * without any price ends the list.
+ * without any price ends the list, unless it has just begun and no market has opened in it yet.
  */
 function benchmarkDays(sessions: readonly Session[], year: number, today: string): Session[] {
   const closes = new Map<string, number>()
@@ -118,6 +120,13 @@ function benchmarkDays(sessions: readonly Session[], year: number, today: string
     if (close !== null && Number.isFinite(close)) closes.set(day, close)
   }
   const months = new Set([...closes.keys()].map((day) => monthIndex(day, year)))
+  const newest = [...closes.keys()]
+    .filter((day) => day <= today)
+    .toSorted()
+    .at(-1)
+  if (newest && Date.parse(today) - Date.parse(newest) <= MAX_CLOSED_MS) {
+    months.add(monthIndex(today, year))
+  }
   let count = 0
   while (count <= 12 && months.has(count)) count++
   if (!count) return []

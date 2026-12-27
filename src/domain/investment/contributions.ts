@@ -6,6 +6,7 @@ import {
   ACCOUNT_START,
   accountLedgers,
   bookValue,
+  dayOfYear,
   investmentLedgers,
   monthEnd,
   type AccountLedger,
@@ -227,18 +228,21 @@ export function twrSeries(state: State, month: Month, today?: InvestmentToday): 
 
 /**
  * Where in `twrSeries` the portfolio first had money in: 0 at the opening of the year, 8.5 halfway
- * through September. Selling everything later does not move it.
+ * through September, and the day of the year that is. Selling everything later does not move it.
  */
-export function twrStart(state: State, today?: InvestmentToday): number {
+export function twrStart(state: State, today?: InvestmentToday): { at: number; day: number } {
   const { year } = state
   const since = growthByPoint(state, today).find(
     (point) => point.at > monthEnd(year, 0) && point.at <= monthEnd(year, 12) && point.since,
   )?.since
-  if (!since || Number(since.slice(0, 4)) < year) return 0
+  if (!since || Number(since.slice(0, 4)) < year) return { at: 0, day: 0 }
   const month = Number(since.slice(5, 7))
   // The month in course ends today: that is the day of its last point.
   const days = today?.date.startsWith(since.slice(0, 7))
     ? Number(today.date.slice(8, 10))
     : new Date(Date.UTC(year, month, 0)).getUTCDate()
-  return month - 1 + Math.min(1, Number(since.slice(8, 10)) / days)
+  return {
+    at: month - 1 + Math.min(1, Number(since.slice(8, 10)) / days),
+    day: dayOfYear(since, year),
+  }
 }

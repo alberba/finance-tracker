@@ -13,25 +13,31 @@ describe('sameMoneyInIndex', () => {
   const closes = monthEnds.map((day) => daily[day])
   const dayOf = (date: string) => (Date.parse(date) - Date.parse('2025-12-31')) / 86_400_000
 
+  type Trade = [date: string, units: number, month?: Month]
+  const monthOf = ([date, , month]: Trade) => month ?? (Number(date.slice(5, 7)) as Month)
+
   /** The value of a fund that is the index itself, and what the same money makes in the index. */
-  function compare(trades: Array<[date: string, units: number]>, prices: Array<number | null>) {
+  function compare(trades: Trade[], prices: Array<number | null>) {
     const state = makeState({
       year: 2026,
       accounts: [{ kind: 'investment', id: 'fund', name: 'Fondo', openingBalance: 0 }],
-      transactions: trades.map(([date, units]) => ({
-        id: date,
-        date,
-        month: Number(date.slice(5, 7)) as Month,
-        type: 'investment',
-        accountId: 'bank',
-        destinationAccountId: 'fund',
-        categoryId: null,
-        description: '',
-        amount: units * daily[dayOf(date)],
-        side: units < 0 ? 'sell' : 'buy',
-      })),
+      transactions: trades.map((trade) => {
+        const [date, units] = trade
+        return {
+          id: date,
+          date,
+          month: monthOf(trade),
+          type: 'investment',
+          accountId: 'bank',
+          destinationAccountId: 'fund',
+          categoryId: null,
+          description: '',
+          amount: units * daily[dayOf(date)],
+          side: units < 0 ? 'sell' : 'buy',
+        }
+      }),
       wealthSnapshots: ([1, 2, 3] as const).map((month) => {
-        const held = trades.filter(([date]) => dayOf(date) <= monthEnds[month])
+        const held = trades.filter((trade) => monthOf(trade) <= month)
         const units = held.reduce((sum, [, traded]) => sum + traded, 0)
         return { id: `${month}`, year: 2026, month, balances: { fund: units * closes[month] } }
       }),
@@ -41,7 +47,7 @@ describe('sameMoneyInIndex', () => {
     return { mine, index: sameMoneyInIndex(mine, flows, { closes, daily: prices }) }
   }
 
-  it.each<[string, Array<[string, number]>]>([
+  it.each<[string, Trade[]]>([
     [
       'compras a mitad de mes',
       [
@@ -56,6 +62,7 @@ describe('sameMoneyInIndex', () => {
         ['2026-03-10', -4],
       ],
     ],
+    ['una compra de enero contada en febrero', [['2026-01-30', 10, 2]]],
   ])('una cartera igual al índice empata con él: %s', (_, trades) => {
     const { mine, index } = compare(trades, daily)
     expect(index).toHaveLength(4)
@@ -69,7 +76,7 @@ describe('sameMoneyInIndex', () => {
 
 describe('cumulativeReturn', () => {
   it('expresa la rentabilidad acumulada desde el primer cierre en porcentaje', () => {
-    const result = cumulativeReturn([200, 220, 180])
+    const result = cumulativeReturn({ closes: [200, 220, 180], daily: [200] }, { at: 0, day: 0 })
     expect(result[0]).toBe(0)
     expect(result[1]).toBeCloseTo(10)
     expect(result[2]).toBeCloseTo(-10)

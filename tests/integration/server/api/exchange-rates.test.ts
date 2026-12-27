@@ -372,6 +372,16 @@ describe('GET /api/market/benchmark', () => {
     expect(daily).toHaveLength(32)
   })
 
+  it('un mes recién empezado y aún sin sesión vale el último cierre', async () => {
+    at('2026-02-01T10:00:00Z')
+    serve({ '2025-12-31': 100, '2026-01-30': 110 })
+
+    const { closes, daily } = await benchmark('')
+
+    expect(closes).toEqual([100, 110, 110])
+    expect(daily).toHaveLength(33)
+  })
+
   it('con otra moneda base, cada día va a su cambio', async () => {
     at('2026-02-03T20:00:00Z')
     yahoo.quote.mockResolvedValue(yahooQuote(0.5, '2026-02-03T19:59:00Z'))
