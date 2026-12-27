@@ -34,6 +34,10 @@ aplicado. Cambiar o eliminar la fila recién creada viaja detrás como comando p
 la entrada dentro de la transacción que la reclama. Esa transacción devuelve las entradas tal como
 quedaron, y eso es lo que se envía. La marca no se retira si el envío falla, aunque no llegara a la red.
 
+Qué hacer con cada respuesta del servidor (retirar el comando, repetirlo sobre otra versión, dejarlo en la
+cola o avisar de que se pierde) lo decide `decideSyncResult` (`src/lib/client/sync-decision.ts`), sin
+efectos; `sendBatch`, en el store, los aplica.
+
 **La Operación va aplanada en el cliente.** En el `State`, un movimiento de inversión lleva
 `side`, `units`, `unitPrice`, `fee` e `instrumentId` como campos propios (el `symbol` es una
 lectura derivada del instrumento para mostrarlo, nunca un dato guardado). Solo

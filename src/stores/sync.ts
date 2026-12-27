@@ -41,8 +41,6 @@ import {
   adoptIntentResolution as adoptIntentResolutionPrimitive,
   cancelIntentStep as cancelIntentStepPrimitive,
   claimIntentCommands,
-  commandOccurrenceId,
-  commandTransactionId,
   commitIntentCommands,
   completeIntentStep as completeIntentStepPrimitive,
   countDurableWork,
@@ -61,7 +59,6 @@ import {
   releaseIntentClaims,
   reopenIntentStep as reopenIntentStepPrimitive,
   retryDurableIntent,
-  SETTINGS_ROW,
   type AcceptDurableIntentInput,
   type DurableIntentView,
   type IntentCommandInput,
@@ -112,8 +109,6 @@ import {
   heldSettings,
   holdsSameRows,
   parseSyncBootstrap,
-  settingsStillHold,
-  stillHolds,
   SYNC_COLLECTIONS,
   type RemoteChange,
 } from '../lib/client/sync-read-model'
@@ -123,6 +118,11 @@ import {
   watchSyncConnection,
   withSyncLock,
 } from '../lib/client/sync-connection'
+import {
+  decideSyncResult,
+  type SyncCommandResult,
+  type VersionRefusal,
+} from '../lib/client/sync-decision'
 import type { State, Transaction } from '../scripts/types'
 import { todayISO } from '../scripts/utils'
 import { projectSyncState, type SyncBootstrap } from '../lib/client/state-projection'
@@ -138,8 +138,6 @@ import { oldestFirst } from '../domain/transactions/order'
 import { useFinancialStateStore } from './financial-state'
 import {
   NATURAL_KEYS,
-  type CommandResolution,
-  type CommandStatus,
   type DecodedPendingMovement,
   type DecodedTransaction,
   type SyncEntityType,
@@ -148,61 +146,8 @@ import {
 export type ConnectionState = 'online' | 'offline'
 export type SyncStatus = 'idle' | 'syncing' | 'error'
 
-/**
- * Shape of one entry in `POST /api/sync`'s `results` array
- * (`CommandOutcome` in `src/lib/server/sync/apply-command.ts`).
- *
- * Fix: `status` previously used a client-invented vocabulary
- * (`'ok' | 'error' | 'skipped'`) that the server never actually sends —
- * `apply-command.ts`'s real `CommandStatus` is `'applied' | 'not_found' |
- * 'noop'` (plus the shared `'conflict'`, which is why conflicts alone
- * worked). Every successful command therefore fell through to the `else`
- * branch below and was recorded as a failure forever: it never got
- * acknowledged out of the outbox, and (worse) its result was never cached, so no entity this device didn't itself just create ever gained a
- * server id/version in `cacheDb` — silently breaking every downstream
- * per-entity cache lookup for anything but same-command-cycle
- * self-reference. (Since #624 those lookups are gone altogether: intentions
- * carry the id and the version the `State` carries.)
- * `currentVersion`/`message` (present on `conflict`/`not_found`) are also
- * added here to match the real payload.
- */
-interface SyncCommandResult {
-  commandId: string
-  status: CommandStatus
-  entityType?: string
-  entityId?: string
-  entity?: unknown
-  revision?: number
-  currentVersion?: number
-  message?: string
-  /** Canonical occurrence/Movement ids when the server resolved one (#657/#658). */
-  occurrenceId?: string
-  transactionId?: string
-  resolution?: CommandResolution
-  /** The server had already applied it: `entity` is the row as it was then. */
-  replayed?: boolean
-}
-
 /** A decoded Movement row plus whether its provider owns its financial fields. */
 export type ServerTransactionRow = DecodedTransaction & { providerGoverned: boolean }
-
-/**
- * The resolution a command outcome can adopt: only explicit canonical fields
- * of a pending occurrence command, and never a derived id. A fulfilled
- * occurrence outcome is a handled success even when the HTTP status is a
- * version conflict with both canonical ids present.
- */
-function adoptableResolution(
-  command: OutboxEntry['command'],
-  result: SyncCommandResult,
-): CommandResolution | undefined {
-  if (!('entityType' in command) || command.entityType !== 'pendingMovement') return undefined
-  const resolution = result.resolution
-  if (!resolution) return undefined
-  if (result.status === 'applied' || result.status === 'noop') return resolution
-  if (result.status === 'conflict' && resolution.transactionId) return resolution
-  return undefined
-}
 
 /** A sync step that could not name a storage or transport error of its own. */
 export class SyncError extends Data.TaggedError('SyncError')<{ readonly message: string }> {}
@@ -219,8 +164,6 @@ export const SESSION_EXPIRED_MESSAGE =
 
 const RETRY_BASE_DELAY_MS = 1000
 const RETRY_MAX_DELAY_MS = 30_000
-/** Refusals over one version after which an intent step stops being sent on its own. */
-const MAX_REFUSALS_PER_VERSION = 5
 
 type ShownCollection =
   | 'accounts'
@@ -246,16 +189,6 @@ function shownRowId(row: State[ShownCollection][number]): string {
   return 'categoryId' in row && 'year' in row
     ? budgetCellKey(row.categoryId, row.year, row.month)
     : row.id
-}
-
-/** Whether the row a `create` was applied to kept a balance another device had put there. */
-function keepsOthersBalances(created: Record<string, unknown>, row: unknown): boolean {
-  type Balances = { balances?: Array<{ accountId: string; balance: number }> }
-  const mine = (created as Balances).balances ?? []
-  return ((row as Balances).balances ?? []).some(
-    ({ accountId, balance }) =>
-      !mine.some((item) => item.accountId === accountId && item.balance === balance),
-  )
 }
 
 /**
@@ -336,7 +269,7 @@ export const useSyncStore = defineStore('sync', () => {
     postedAtDownload = postedBatches
   }
   /** Intent steps the server refused for their version, and how many times over the same one. */
-  const refusedVersions = new Map<string, { baseVersion: number; times: number }>()
+  const refusedVersions = new Map<string, VersionRefusal>()
   /** What to say of the changes that met another device's: that one was replaced, or combined. */
   let versionNotice: OutboxEntry['reapplied'] | null = null
   function noteVersion(outcome: NonNullable<OutboxEntry['reapplied']>): void {
@@ -1720,49 +1653,6 @@ export const useSyncStore = defineStore('sync', () => {
     }, delay)
   }
 
-  /** Applies one command's returned entity back into the local cache. */
-  function confirmedChange(command: OutboxEntry['command'], entity: unknown): RemoteChange | null {
-    if (command.action === 'settingsUpdate') {
-      return entity && typeof entity === 'object'
-        ? {
-            entityType: 'userSettings',
-            entityId: '',
-            changeType: 'update',
-            payload: JSON.stringify(entity),
-          }
-        : null
-    }
-    if (command.action === 'remove') {
-      return {
-        entityType: command.entityType,
-        entityId: command.entityId,
-        changeType: 'remove',
-        payload: null,
-      }
-    }
-    if (
-      (command.action === 'create' || command.action === 'update') &&
-      entity &&
-      typeof entity === 'object'
-    ) {
-      const id = (entity as { id?: unknown }).id
-      if (typeof id !== 'string') return null
-      return {
-        entityType: command.entityType,
-        entityId: id,
-        changeType: 'update',
-        // A tracking link's row says which instrument, not what it is: until the catalog
-        // comes, it keeps what the command said, so the instrument is never nameless.
-        payload: JSON.stringify(
-          command.entityType === 'userInstrument'
-            ? { ...(command.action === 'create' ? command.data : command.patch), ...entity }
-            : entity,
-        ),
-      }
-    }
-    return null
-  }
-
   /**
    * Writes the server's confirmed rows into the cache. Returns `false` when
    * the cache could not take them: an intent's command then stays queued
@@ -2015,7 +1905,7 @@ export const useSyncStore = defineStore('sync', () => {
       // halted the batch there, so the entry stays queued and is resent
       // after a backoff instead of immediately.
       let resendAfterBackoff = false
-      const confirmed: Array<RemoteChange | null> = []
+      const confirmed: RemoteChange[] = []
       let processed = 0
       for (const [index, result] of body.results.entries()) {
         const entry = batch[index]
@@ -2023,249 +1913,104 @@ export const useSyncStore = defineStore('sync', () => {
           continue
         }
         processed = index + 1
-        if (result.status === 'in_progress') {
-          if (entry.intent) {
-            intentOutcomes.push({
-              entry,
-              status: 'uncertain',
-              message: result.message,
-            })
+        const { command, intent } = entry
+        const step = intent && `${intent.intentId}:${intent.step}`
+        const decision = decideSyncResult(entry, result, {
+          readModel,
+          lastRefusal: step ? refusedVersions.get(step) : undefined,
+          pendingClosed:
+            result.status === 'not_found' &&
+            !intent &&
+            'entityType' in command &&
+            command.entityType === 'pendingMovement' &&
+            (yield* closesPending(entry)),
+        })
+        if (decision.kind === 'resendLater') {
+          if (intent) {
+            intentOutcomes.push({ entry, status: 'uncertain', message: result.message })
           }
           resendAfterBackoff = true
           break
         }
-        const resolution = adoptableResolution(entry.command, result)
-        const resolvedConflict =
-          result.status === 'conflict' && resolution !== undefined && resolution.transactionId
-        if (result.status === 'applied' || result.status === 'noop' || resolvedConflict) {
-          const command = entry.command
-          // Applied before a restore: the row just downloaded, or its absence, is what counts.
-          const outdated = entry.beforeRestore && result.replayed
-          if (entry.reapplied) noteVersion(entry.reapplied)
-          if (result.status === 'applied') {
-            const tracksInstrument =
-              'entityType' in command && command.entityType === 'userInstrument'
-            // The link to an instrument waits for its row, even if the restore took it away.
-            if (!outdated || tracksInstrument)
-              confirmed.push(confirmedChange(command, result.entity))
-            if (tracksInstrument) configurationConfirmed = true
-            if (command.action === 'update' && result.entity) {
-              appliedEdits.push({
-                entityType: command.entityType,
-                entityId: command.entityId,
-                baseVersion: command.baseVersion,
-                version: (result.entity as { version: number }).version,
+        switch (decision.kind) {
+          case 'confirmed': {
+            const { appliedEdit, settings, replaced, resolution, retire } = decision
+            decision.notices.forEach(noteVersion)
+            confirmed.push(...decision.changes)
+            if (decision.configuration) configurationConfirmed = true
+            if (decision.needsBootstrap) readModelStale = true
+            if (appliedEdit) appliedEdits.push(appliedEdit)
+            if (settings !== undefined) {
+              // Keeps this device's `user_settings.version` current, so the next
+              // settings command sends the right `baseVersion` (audit §6.4).
+              // `pullChanges` deliberately skips `userSettings` (it has no
+              // object store), so nothing else refreshes it.
+              yield* setCachedSettings(settings)
+            }
+            if (replaced) {
+              adoptedIds.set(replaced.createdId, replaced.row.entityId)
+              replacedRows.set(replaced.createdId, replaced.row)
+            }
+            if (retire) retireTransactions.push(retire)
+            if (intent) {
+              intentOutcomes.push({
+                entry,
+                status: 'confirmed',
+                ...(resolution ? { resolution } : {}),
               })
+            } else {
+              plainAcked.push(entry.seq)
+              if (resolution) plainResolutions.push({ entry, resolution })
             }
-            if (
-              command.action === 'settingsUpdate' &&
-              command.baseVersion !== undefined &&
-              result.entity
-            ) {
-              appliedEdits.push({
-                ...SETTINGS_ROW,
-                baseVersion: command.baseVersion,
-                version: (result.entity as { version: number }).version,
-              })
+            break
+          }
+          case 'rebuildStep':
+            if (decision.stalled) {
+              refusedVersions.delete(step!)
+              lastDropMessage = result.message ?? 'No se pudo aplicar un cambio.'
+            } else {
+              refusedVersions.set(step!, decision.refusal)
             }
-          } else if (result.entity !== undefined) {
-            // A noop with an explicit canonical entity (duplicate occurrence,
-            // already fulfilled externally) still converges the read model and
-            // cache to that row (#658).
-            confirmed.push(confirmedChange(command, result.entity))
-          }
-          if (!outdated && result.entity !== undefined && command.action === 'settingsUpdate') {
-            // Keeps this device's `user_settings.version` current, so the next
-            // settings command sends the right `baseVersion` (audit §6.4).
-            // `pullChanges` deliberately skips `userSettings` (it has no
-            // object store), so nothing else refreshes it.
-            yield* setCachedSettings(result.entity)
-          }
-          if (
-            result.status === 'noop' &&
-            'entityType' in command &&
-            command.entityType === 'userInstrument'
-          ) {
-            // The configuration already existed server-side; the local read
-            // model may never have seen it. Force a fresh bootstrap so the
-            // dependent link resolves its catalog reference (#491).
-            readModelStale = true
-          }
-          if (
-            command.action === 'create' &&
-            (command.entityType === 'transaction' || NATURAL_KEYS[command.entityType]) &&
-            result.entityId &&
-            result.entityId !== command.data.id
-          ) {
-            // Another device had put its own there first: ours replaced it, and it is said.
-            if (result.status === 'applied') {
-              noteVersion(
-                keepsOthersBalances(command.data, result.entity) ? 'combined' : 'replaced',
-              )
-            }
-            adoptedIds.set(String(command.data.id), result.entityId)
-            replacedRows.set(String(command.data.id), {
-              entityType: command.entityType,
-              entityId: result.entityId,
-              ...(result.status === 'applied'
-                ? { version: (result.entity as { version: number }).version }
-                : {}),
-            })
-          }
-          if (resolution) {
-            // A canonical occurrence/Movement replaces the optimistic ids:
-            // hide any landed ghost Movement locally and queue its removal
-            // (durable-intents does the atomic remap of the queue).
-            const oldOccurrence = commandOccurrenceId(command)
-            if (
-              oldOccurrence &&
-              oldOccurrence !== resolution.occurrenceId &&
-              readModel?.pendingMovements.some((row) => row.id === oldOccurrence)
-            ) {
-              confirmed.push({
-                entityType: 'pendingMovement',
-                entityId: oldOccurrence,
-                changeType: 'remove',
-                payload: null,
-              })
-            }
-            const oldTransaction = commandTransactionId(command)
-            if (
-              oldTransaction &&
-              resolution.transactionId &&
-              oldTransaction !== resolution.transactionId
-            ) {
-              const ghost = readModel?.transactions.find((row) => row.id === oldTransaction)
-              if (ghost) {
-                retireTransactions.push({
-                  id: oldTransaction,
-                  baseVersion: ghost.version ?? 1,
-                })
-                confirmed.push({
-                  entityType: 'transaction',
-                  entityId: oldTransaction,
-                  changeType: 'remove',
-                  payload: null,
-                })
-              }
-            }
-          }
-          if (entry.intent) {
             intentOutcomes.push({
               entry,
-              status: 'confirmed',
-              ...(resolution ? { resolution } : {}),
-            })
-          } else {
-            plainAcked.push(entry.seq)
-            if (resolution) plainResolutions.push({ entry, resolution })
-          }
-        } else if (result.status === 'conflict') {
-          const command = entry.command
-          if (entry.intent) {
-            // The owning module rebuilds this step from the movement's current
-            // state after this cycle pulled the server's rows. Never rebase
-            // the stored patch (#489/#487).
-            const step = `${entry.intent.intentId}:${entry.intent.step}`
-            const baseVersion = 'baseVersion' in command ? (command.baseVersion ?? 0) : 0
-            const last = refusedVersions.get(step)
-            const times = last?.baseVersion === baseVersion ? last.times + 1 : 1
-            refusedVersions.set(step, { baseVersion, times })
-            // A step rebuilt before the download that brings the new version is refused again, but
-            // one that never moves on would be sent forever: it fails, and the user can retry it.
-            const stalled = times >= MAX_REFUSALS_PER_VERSION
-            if (stalled) refusedVersions.delete(step)
-            intentOutcomes.push({
-              entry,
-              status: stalled ? 'failed' : 'pending',
+              status: decision.stalled ? 'failed' : 'pending',
               message: result.message,
             })
-            if (stalled) lastDropMessage = result.message ?? 'No se pudo aplicar un cambio.'
-          } else if (
-            entry.publication?.origin === 'instrumentLink' &&
-            command.action === 'update'
-          ) {
+            break
+          case 'recoverLink':
             plainAcked.push(entry.seq)
             linkConflicts.push({
-              movementId: entry.publication.movementId,
-              instrumentId: entry.publication.instrumentId,
+              movementId: decision.movementId,
+              instrumentId: decision.instrumentId,
             })
-          } else if (entry.automatic) {
+            break
+          case 'dropAdvance':
             plainAcked.push(entry.seq)
             dropAdvance(entry, result.currentVersion)
-          } else if (command.action === 'update' || command.action === 'remove') {
-            const combined =
-              entry.reapplied !== 'replaced' &&
-              entry.seen !== undefined &&
-              stillHolds(command.entityType, result.entity, entry.seen)
-            retries.push({
-              seq: entry.seq,
-              baseVersion: result.currentVersion ?? command.baseVersion,
-              reapplied: combined ? 'combined' : 'replaced',
-            })
-          } else if (command.action === 'settingsUpdate') {
-            // ADR 0003 for the settings singleton: rebase over the server's
-            // version instead of leaving the entry queued, where a stale
-            // `baseVersion` would conflict forever.
-            // This device's own earlier change is no conflict (`appliedEdits`). The answer does
-            // not bring the settings: they are the read model's, pulled before sending.
-            const combined =
-              entry.reapplied !== 'replaced' &&
-              entry.seen !== undefined &&
-              readModel !== null &&
-              readModel.settings?.version === result.currentVersion &&
-              settingsStillHold(readModel, entry.seen)
-            retries.push({
-              seq: entry.seq,
-              baseVersion: result.currentVersion ?? command.baseVersion,
-              reapplied: combined ? 'combined' : 'replaced',
-            })
-          }
-        } else {
-          // `not_found` (entity removed elsewhere) and `rejected` (invalid
-          // payload, dangling reference, entity in use) can never succeed on
-          // retry, so acknowledge them out of the outbox — surfaced via
-          // `lastError` (and, for an intent, as a persisted failure) rather
-          // than silently dropped.
-          //
-          // A pending movement's rule can be removed elsewhere (another tab or
-          // device): the server deletes its open unfulfilled occurrences (#656),
-          // so the queued update has nothing left to address. An intent records
-          // its own failure (#493); an edit is lost, and it is said, unless the
-          // pending was closed by it or by something done here afterwards.
-          const removedDependency =
-            result.status === 'not_found' &&
-            'entityType' in entry.command &&
-            entry.command.entityType === 'pendingMovement' &&
-            (entry.intent !== undefined || (yield* closesPending(entry)))
-          // Removing what another device already removed loses nothing either.
-          const alreadyRemoved = result.status === 'not_found' && entry.command.action === 'remove'
-          // Nor does an occurrence the app generated and nobody edited, or one skipped before it was sent.
-          const nothingWritten =
-            entry.automatic ||
-            (entry.command.action === 'create' &&
-              entry.command.entityType === 'pendingMovement' &&
-              entry.command.data.status === 'skipped')
-          if (entry.intent) {
-            intentOutcomes.push({
-              entry,
-              status: 'failed',
-              message: result.message,
-            })
-          } else {
-            plainAcked.push(entry.seq)
-          }
-          if (!removedDependency && !alreadyRemoved && !nothingWritten) {
-            lastDropMessage = result.message ?? `No se pudo aplicar un cambio (${result.status}).`
-            refused.push(
-              unsavedChange(
-                entry.command,
-                useFinancialStateStore(ownPinia).state,
-                removedNames,
-                result.message,
-              ),
-            )
-          }
+            break
+          case 'rebase':
+            retries.push(decision.target)
+            break
+          case 'keep':
+            break
+          case 'refused':
+            if (intent) {
+              intentOutcomes.push({ entry, status: 'failed', message: result.message })
+            } else {
+              plainAcked.push(entry.seq)
+            }
+            if (decision.lost) {
+              lastDropMessage = result.message ?? `No se pudo aplicar un cambio (${result.status}).`
+              refused.push(
+                unsavedChange(
+                  command,
+                  useFinancialStateStore(ownPinia).state,
+                  removedNames,
+                  result.message,
+                ),
+              )
+            }
+            break
         }
       }
 
@@ -2282,7 +2027,7 @@ export const useSyncStore = defineStore('sync', () => {
 
       // The read model takes the confirmed results before the outbox lets
       // them go, so no reload (even offline) can see neither of the two.
-      const absorbed = yield* absorbConfirmed(confirmed.filter((change) => change !== null))
+      const absorbed = yield* absorbConfirmed(confirmed)
       if (!absorbed) {
         // Keep the intent's command: the replay is idempotent and the next
         // attempt can absorb the same confirmation.
