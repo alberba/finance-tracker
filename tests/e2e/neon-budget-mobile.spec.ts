@@ -366,7 +366,7 @@ test('a 320 px con la letra al doble, los tipos y las flechas de «El año» que
   await expectNotCut(plan)
 })
 
-test('a 320 px, las cifras de siete dígitos de «Revisar» se leen enteras', async ({
+test('a 320 px, las cifras de siete dígitos se leen enteras en la categoría, en su plan y en «Revisar»', async ({
   page,
   tracker,
 }) => {
@@ -387,6 +387,22 @@ test('a 320 px, las cifras de siete dígitos de «Revisar» se leen enteras', as
   })
   await tracker.openBudget()
   await page.setViewportSize({ width: 320, height: 690 })
+  const sheet = page.getByRole('dialog')
+  await section(page).locator('[data-budget-category="Comida"]').click()
+  const totals = sheet.getByRole('definition')
+  await expect(totals.last()).toContainText('2.34')
+  await expectNotCut(totals.or(totals.locator('xpath=..')))
+  await page.keyboard.press('Escape')
+
+  await section(page).getByRole('button', { name: 'Ver el año' }).click()
+  await section(page).getByRole('button', { name: 'Plan de Comida para el año' }).click()
+  const planned = sheet.locator('[data-budget-plan-figures]')
+  await expect(planned).toContainText('1.23')
+  await expectNotCut(planned.or(planned.getByRole('definition')))
+  await expectNotCut(sheet.getByRole('textbox', { name: 'Presupuesto de Comida en febrero' }))
+  await page.keyboard.press('Escape')
+
+  await section(page).getByRole('button', { name: 'Este mes', exact: true }).click()
   await closingCard(page).getByRole('button', { name: 'Revisar' }).click()
   const figure = section(page).locator('[data-review-figure]')
   await expect(figure).toContainText('1.111.')

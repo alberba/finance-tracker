@@ -53,6 +53,8 @@ const backdrop = createBackdropDismiss(() => dialog.value, guard.dismiss)
 const scrollBox = useTemplateRef('scrollBox')
 const scrollArea = computed(() => scrollBox.value?.scroller)
 const grip = useTemplateRef<HTMLElement>('grip')
+const dock = useTemplateRef<HTMLElement>('dock')
+const dockSave = useTemplateRef<HTMLElement>('dockSave')
 const amountInput = useTemplateRef<HTMLInputElement>('amountInput')
 const datePicker = useTemplateRef<InstanceType<typeof NeonEntryDatePicker>>('datePicker')
 
@@ -430,7 +432,11 @@ function placeDialog(): void {
     // The keyboard takes room from the visual viewport: the screen follows it so
     // the save buttons stay above the keyboard.
     element.style.setProperty('--entry-full-top', `${viewportTop / zoom}px`)
-    element.style.setProperty('--entry-full-height', `${viewportHeight / zoom}px`)
+    const height = `${viewportHeight / zoom}px`
+    const resized = element.style.getPropertyValue('--entry-full-height') !== height
+    element.style.setProperty('--entry-full-height', height)
+    // Only then: a pan of the viewport must not undo the user's own scroll.
+    if (resized) showFocused()
     return
   }
   const gutter = 12
@@ -458,6 +464,31 @@ function placeDialog(): void {
     '--entry-from-height',
     anchored ? String(trigger.height / height) : '0.97',
   )
+}
+
+function showFocused(): void {
+  const focused = document.activeElement
+  if (!focused || !scrollArea.value?.contains(focused)) return
+  // The keypad moves with the scroll, and an open picker is a layer of its own.
+  if (dock.value?.contains(focused) || focused.closest('[popover]')) return
+  showField(focused)
+}
+
+/** The keypad writes in the amount: while it stays fixed, the amount is in view. */
+function showAmount(): void {
+  if (amountInput.value && dock.value?.getClientRects().length) showField(amountInput.value)
+}
+
+/** Scrolls a field of the full screen out from under what stays fixed at the bottom. */
+function showField(element: Element): void {
+  const scroller = scrollArea.value
+  if (!full.value || !scroller || !dock.value || !dockSave.value) return
+  const field = (element.closest('label') ?? element).getBoundingClientRect()
+  // In a very short window the dock has no box: only its save buttons stay fixed.
+  const bottom = (dock.value.getClientRects()[0] ?? dockSave.value.getBoundingClientRect()).top
+  const { top } = scroller.getBoundingClientRect()
+  if (field.top < top) scroller.scrollTop -= top - field.top
+  else if (field.bottom > bottom) scroller.scrollTop += field.bottom - bottom
 }
 
 function reducedMotion(): boolean {
@@ -781,6 +812,7 @@ const labelClass = ENTRY_LABEL_CLASS
                   ? '[--entry-gutter:var(--spacing-group)]'
                   : '[--entry-gutter:var(--spacing-card)]',
                 !sheet && 'pbs-group',
+                full && '[container-type:size]',
                 sheet &&
                   investmentSetup &&
                   'pbe-[calc(var(--spacing-group)+env(safe-area-inset-bottom,0px))]',
@@ -788,6 +820,7 @@ const labelClass = ENTRY_LABEL_CLASS
         ]"
         autocomplete="off"
         novalidate
+        @focusin="showFocused"
         @submit.prevent="save()"
       >
         <template v-if="full">
@@ -1218,9 +1251,15 @@ const labelClass = ENTRY_LABEL_CLASS
         </div>
         <div
           v-else-if="full"
-          class="bg-panel gap-bond px-sibling pbs-bond sticky inset-be-0 z-1 mx-[calc(var(--entry-gutter)*-1)] grid pbe-[max(var(--spacing-sibling),env(safe-area-inset-bottom,0px))]"
+          ref="dock"
+          class="bg-panel gap-bond px-sibling pbs-bond sticky inset-be-0 z-1 mx-[calc(var(--entry-gutter)*-1)] grid pbe-[max(var(--spacing-sibling),env(safe-area-inset-bottom,0px))] [@container(height<400px)]:contents"
         >
-          <div class="gap-item pbe-bond grid grid-cols-5" role="group" aria-label="Operaciones">
+          <div
+            class="gap-item pbe-bond grid grid-cols-5"
+            role="group"
+            aria-label="Operaciones"
+            @click="showAmount"
+          >
             <button
               v-for="{ op, label } in CALC_OPS"
               :key="op"
@@ -1241,7 +1280,12 @@ const labelClass = ENTRY_LABEL_CLASS
               =
             </button>
           </div>
-          <div class="grid grid-cols-3" role="group" aria-label="Teclado del importe">
+          <div
+            class="grid grid-cols-3"
+            role="group"
+            aria-label="Teclado del importe"
+            @click="showAmount"
+          >
             <button
               v-for="key in PAD_KEYS"
               :key="key"
@@ -1266,19 +1310,24 @@ const labelClass = ENTRY_LABEL_CLASS
               <template v-else>{{ key }}</template>
             </button>
           </div>
-          <button
-            type="submit"
-            class="bg-accent text-on-accent font-display outline-text rounded-pill mbs-item px-card min-h-13.5 w-full text-[15px] font-bold tracking-tight focus-visible:outline-2 focus-visible:outline-offset-2 active:brightness-90 motion-safe:transition-transform motion-safe:duration-160 motion-safe:ease-out motion-safe:active:scale-[0.98]"
+          <div
+            ref="dockSave"
+            class="gap-bond pbs-item bg-panel z-1 grid [@container(height<400px)]:sticky [@container(height<400px)]:inset-be-0 [@container(height<400px)]:pbe-[max(var(--spacing-sibling),env(safe-area-inset-bottom,0px))]"
           >
-            {{ SAVE_LABEL[form.type] }}
-          </button>
-          <button
-            type="button"
-            class="text-soft decoration-soft/45 outline-accent rounded-pill min-h-11 text-[14px] font-bold underline underline-offset-[5px] focus-visible:outline-2 focus-visible:outline-offset-2"
-            @click="save(true)"
-          >
-            Guardar y añadir otro
-          </button>
+            <button
+              type="submit"
+              class="bg-accent text-on-accent font-display outline-text rounded-pill px-card min-h-13.5 w-full text-[15px] font-bold tracking-tight focus-visible:outline-2 focus-visible:outline-offset-2 active:brightness-90 motion-safe:transition-transform motion-safe:duration-160 motion-safe:ease-out motion-safe:active:scale-[0.98]"
+            >
+              {{ SAVE_LABEL[form.type] }}
+            </button>
+            <button
+              type="button"
+              class="text-soft decoration-soft/45 outline-accent rounded-pill min-h-11 text-[14px] font-bold underline underline-offset-[5px] focus-visible:outline-2 focus-visible:outline-offset-2"
+              @click="save(true)"
+            >
+              Guardar y añadir otro
+            </button>
+          </div>
         </div>
         <div
           v-else-if="!investmentSetup"
