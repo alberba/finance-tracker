@@ -16,7 +16,7 @@ const PRINCIPAL = {
   subject: 'sub-1',
 }
 
-function call(query: string, locals: object = { principal: PRINCIPAL }) {
+function call(query: string, locals: object = { principal: PRINCIPAL, runtimeEnv: { db: {} } }) {
   return GET({
     url: new URL(`https://app.example.com/api/market/benchmark${query}`),
     locals,
