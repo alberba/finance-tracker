@@ -7,6 +7,7 @@ import { accountLedgers, bookValue, monthEnd } from '../investment/account-ledge
 import { buildRecordedValues } from '../investment/positions'
 import { accountValuesAt } from '../investment/calculations'
 import { baseCurrencyOf } from '../investment/exchange-rates'
+import { recordedBy } from '../transactions/registry'
 import { todayAccountsAt, type InvestmentToday } from '../investment/investment-today'
 import { hasSnapshotBalances, snapshotsByMonth, wealthSnapshotOf } from '../../lib/wealth-snapshots'
 import type { AccountKind, State } from '../../scripts/types'
@@ -101,6 +102,31 @@ export function formatSnapshotInput(value: number | null): string {
 /** The last month of a year reached so far. */
 export function visibleMonthLimit(year: number, now: Date): Month {
   return year === now.getFullYear() ? monthFromDate(now) : 12
+}
+
+/**
+ * The month whose close comes first: the one before `now`'s while it is open and
+ * something had been recorded by then, else the last one reached. An opening is what
+ * there already was, so it does not count as recorded.
+ */
+export function monthToClose(state: State, now: Date): { year: number; month: Month } {
+  const { year } = state
+  const month = visibleMonthLimit(year, now)
+  if (year !== now.getFullYear()) return { year, month }
+
+  const before =
+    month === 1 ? { year: year - 1, month: 12 as Month } : { year, month: (month - 1) as Month }
+  const closed = state.wealthSnapshots.filter(hasSnapshotBalances)
+  if (wealthSnapshotOf(closed, before.year, before.month)) return { year, month }
+
+  const until = monthEnd(before.year, before.month)
+  const recorded =
+    closed.some((snapshot) => monthEnd(snapshot.year, snapshot.month) < until) ||
+    recordedBy(
+      state.transactions.filter((tx) => tx.side !== 'opening'),
+      before,
+    )
+  return recorded ? before : { year, month }
 }
 
 /**

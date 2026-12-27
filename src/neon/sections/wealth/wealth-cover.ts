@@ -2,7 +2,11 @@ import { storeToRefs } from 'pinia'
 import { computed, ref } from 'vue'
 
 import { useToday } from '../../../composables/useToday'
-import { buildWealthViewModel, visibleMonthLimit } from '../../../domain/wealth/view-model'
+import {
+  buildWealthViewModel,
+  monthToClose,
+  visibleMonthLimit,
+} from '../../../domain/wealth/view-model'
 import { formatAsOf, formatMonthName } from '../../../lib/format'
 import { toSnapshotDate } from '../../../scripts/contribution-workflow'
 import type { AccountKind } from '../../../scripts/types'
@@ -54,8 +58,16 @@ export function useWealthCover() {
   const monthLower = computed(() => formatMonthName(month.value).toLowerCase())
   const needsAccount = computed(() => view.value.groups.every((group) => group.rows.length === 0))
   const totals = computed<MonthTotals>(() => monthTotals(view.value, month.value))
-  const status = computed(() => closeStatus(view.value, month.value))
-  const card = computed(() => closeCard(view.value, month.value))
+  // A month left open is closed before the one in progress.
+  const closing = computed(() => monthToClose(financialStateStore.state, today.value))
+  const closingView = computed(() => {
+    const { year } = closing.value
+    if (year === financialStateStore.year) return view.value
+    const before = { ...financialStateStore.state, year }
+    return buildWealthViewModel(before, closing.value.month, year, undefined, today.value)
+  })
+  const status = computed(() => closeStatus(closingView.value, closing.value.month))
+  const card = computed(() => closeCard(closingView.value, closing.value.month))
   // The net worth month by month, earlier years included, for the chart's ranges.
   const chart = computed(() =>
     wealthTimeline(financialStateStore.state, evolution(view.value), financialStateStore.year),
@@ -64,7 +76,10 @@ export function useWealthCover() {
   const groups = computed(() => holdings(view.value, month.value, quotes.value?.short))
 
   function openMonths(monthsView: MonthsView = 'close'): void {
-    wealthStore.setMonth(month.value)
+    if (monthsView === 'history') wealthStore.setMonth(month.value)
+    else if (closing.value.year === financialStateStore.year)
+      wealthStore.setMonth(closing.value.month)
+    else wealthStore.openLastDecember()
     screens.go('months', monthsView)
   }
 
