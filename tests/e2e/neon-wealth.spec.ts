@@ -119,21 +119,20 @@ test.describe('El 2 de enero de 2027, sin ningún cierre', () => {
   })
 })
 
-/**
- * December makes the gap visible: the cover talks about the month in progress,
- * so «Cerrar diciembre» opens the form on December. The arrows of the close
- * card are the way back to a previous month without hunting for the table
- * header.
- */
+/** November is still open in December: the cover offers it first, and the arrows reach the rest. */
 test.describe('Cerrar un mes anterior', () => {
   test.use({ fixedTime: '2026-12-05T12:00:00Z' })
 
-  test('las flechas del cierre vuelven a noviembre y lo cierran', async ({ page, tracker }) => {
+  test('la portada ofrece noviembre y las flechas llevan a diciembre', async ({
+    page,
+    tracker,
+  }) => {
     await tracker.openWealth()
-    await expect(status(page)).toHaveText('Diciembre sin cerrar')
+    await expect(status(page)).toHaveText('Noviembre sin cerrar')
 
-    await section(page).getByRole('button', { name: 'Cerrar diciembre' }).click()
-    await expect(section(page).getByRole('heading', { name: 'Cerrar diciembre' })).toBeVisible()
+    await section(page).getByRole('button', { name: 'Cerrar noviembre' }).click()
+    await expect(section(page).getByRole('heading', { name: 'Cerrar noviembre' })).toBeVisible()
+    await section(page).getByRole('button', { name: 'Mes siguiente' }).click()
     await expect(
       section(page).getByRole('button', { name: 'Cerrar diciembre' }),
     ).toHaveAccessibleDescription(
@@ -162,14 +161,17 @@ test.describe('Cerrar un mes anterior', () => {
   })
 })
 
-/** On 2 January, December of the year before is still open: its close is one step back. */
+/** On 1 January, December of the year before is still open: the cover offers it first. */
 test.describe('Cerrar diciembre en enero', () => {
-  test.use({ fixedTime: '2027-01-02T12:00:00Z' })
+  test.use({ fixedTime: '2027-01-01T12:00:00Z' })
 
-  test('cierra diciembre de 2026 y vuelve a enero', async ({ page, tracker }) => {
+  test('la portada ofrece cerrar diciembre de 2026 y, ya cerrado, enero', async ({
+    page,
+    tracker,
+  }) => {
     await tracker.openWealth()
-    await section(page).getByRole('button', { name: 'Cerrar enero' }).click()
-    await section(page).getByRole('button', { name: 'Mes anterior' }).click()
+    await expect(status(page)).toHaveText('Diciembre sin cerrar')
+    await section(page).getByRole('button', { name: 'Cerrar diciembre' }).click()
     await expect(status(page)).toHaveText('Diciembre 2026 sin cerrar')
 
     await section(page)
@@ -193,6 +195,10 @@ test.describe('Cerrar diciembre en enero', () => {
     await expect(
       section(page).locator('[data-ledger-group="cash"]').getByText('5.000,00 €', { exact: true }),
     ).toBeVisible()
+
+    await tracker.reload()
+    await tracker.openWealth()
+    await expect(section(page).getByRole('button', { name: 'Cerrar enero' })).toBeVisible()
   })
 })
 
@@ -204,8 +210,7 @@ test.describe('Cerrar un mes con inversiones que cotizan', () => {
     const asked = await serveMarchCloses(page)
     await holdQuotedAndUnquoted(page)
     await tracker.openWealth()
-    await section(page).getByRole('button', { name: 'Cerrar abril' }).click()
-    await section(page).getByRole('button', { name: 'Mes anterior' }).click()
+    await section(page).getByRole('button', { name: 'Cerrar marzo' }).click()
 
     const field = (name: string) =>
       section(page).getByRole('textbox', { name: `Saldo de ${name} en marzo` })
@@ -289,7 +294,8 @@ test.describe('Cerrar un mes con inversiones que cotizan', () => {
       )!.destinationAccountId = idOf('Bróker')
     })
     await tracker.openWealth()
-    await section(page).getByRole('button', { name: 'Cerrar abril' }).click()
+    await section(page).getByRole('button', { name: 'Cerrar marzo' }).click()
+    await section(page).getByRole('button', { name: 'Mes siguiente' }).click()
     await expect(
       section(page).getByRole('textbox', { name: 'Saldo de Bróker en abril' }),
     ).toHaveValue('3.000,00')
@@ -316,8 +322,7 @@ test.describe('Cerrar un mes con inversiones que cotizan', () => {
     await holdQuotedAndUnquoted(page)
     await leaveTitlesOut(page)
     await tracker.openWealth()
-    await section(page).getByRole('button', { name: 'Cerrar abril' }).click()
-    await section(page).getByRole('button', { name: 'Mes anterior' }).click()
+    await section(page).getByRole('button', { name: 'Cerrar marzo' }).click()
     const field = (name: string) =>
       section(page).getByRole('textbox', { name: `Saldo de ${name} en marzo` })
     await expect(field('Bróker')).toHaveAccessibleDescription(

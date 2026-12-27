@@ -49,8 +49,16 @@ export function sameMoneyInIndex(
   return series
 }
 
-/** The index's cumulative return from the first close, in percent (17.5 for +17.5 %). */
-export function cumulativeReturn(closes: readonly number[]): number[] {
-  const base = closes[0]
-  return base > 0 ? closes.map((close) => (close / base - 1) * 100) : []
+/**
+ * The index's cumulative return in percent (17.5 for +17.5 %), counted from `start`:
+ * a position in `closes`, 0 until then. Between two closes the index is taken to move
+ * evenly, as only its month ends are known.
+ */
+export function cumulativeReturn(closes: readonly number[], start = 0): number[] {
+  const before = closes[Math.floor(start)]
+  const after = closes[Math.ceil(start)]
+  const base = before + (after - before) * (start % 1)
+  return base > 0
+    ? closes.map((close, index) => (index <= start ? 0 : (close / base - 1) * 100))
+    : []
 }

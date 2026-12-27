@@ -13,7 +13,7 @@ import {
   findBenchmark,
   sameMoneyInIndex,
 } from '../../../domain/investment/benchmarks'
-import { twrSeries } from '../../../domain/investment/contributions'
+import { twrSeries, twrStart } from '../../../domain/investment/contributions'
 import { formatAsOf, formatSignedMoney } from '../../../lib/format'
 import { recallCloses, rememberCloses } from '../../../lib/client/market-memory'
 import { runClientHttp } from '../../../lib/client/runtime'
@@ -191,14 +191,15 @@ const waited = ref(false)
 const waitTimer = setTimeout(() => (waited.value = true), BENCHMARK_WAIT_MS)
 const chartReady = computed(() => waited.value || loadedBenchmark.value !== null)
 // In euros, what the same money would be worth in the index; in TWR, the
-// index's own cumulative return. Both on the chart's points.
+// index's own cumulative return since the portfolio had money in. Both on the chart's points.
 const benchmarkSeries = computed(() => {
   const closes = benchmarkCloses.value
   if (method.value === 'simple') {
     const [value, invested] = vm.value.valueSeries
     return sameMoneyInIndex(value.values, invested.values, closes)
   }
-  return cumulativeReturn(closes).slice(0, twr.value.length)
+  const start = twrStart(state.value, marketStore.investmentToday)
+  return cumulativeReturn(closes, start).slice(0, twr.value.length)
 })
 const benchmark = computed(() => {
   const found = loadedBenchmark.value && findBenchmark(loadedBenchmark.value.id)
@@ -216,7 +217,8 @@ const difference = computed(() => {
       method.value === 'simple'
         ? formatSignedMoney(gap, vm.value.currency)
         : signedPct(gap).replace(/\s%$/, '\u00a0pt'),
-    tone: toneOf(gap),
+    // As it reads: «0,0 pt» neither wins nor loses.
+    tone: toneOf(method.value === 'simple' ? gap : Math.round(gap * 10) / 10),
   }
 })
 // Over the chart: the return, with what it is on (simple) or what the
