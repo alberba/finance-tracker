@@ -3,6 +3,7 @@ import { diagnosticSchema, reportTopicSchema } from './report-diagnostic-schema'
 import {
   ISSUE_ATTACHMENT_MAX_BYTES,
   ISSUE_ATTACHMENT_MAX_COUNT,
+  ISSUE_ATTACHMENT_NAME_MAX_LENGTH,
   ISSUE_ATTACHMENT_TYPES,
   decodeBase64,
   isIssueAttachmentType,
@@ -22,7 +23,7 @@ const MAX_ATTACHMENT_BASE64_LENGTH = Math.ceil(ISSUE_ATTACHMENT_MAX_BYTES / 3) *
 const BASE64_PATTERN = /^[A-Za-z0-9+/]*={0,2}$/
 
 export const attachmentInputSchema = z.object({
-  name: z.string().trim().min(1).max(120),
+  name: z.string().trim().min(1).max(ISSUE_ATTACHMENT_NAME_MAX_LENGTH),
   contentType: z.string().trim().max(64),
   data: z.string().max(MAX_ATTACHMENT_BASE64_LENGTH),
 })

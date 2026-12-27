@@ -9,7 +9,7 @@ import type { ReportAttachment } from '../../../services/issue-report-api'
 import type { ReportCommentUpdateInput } from '../../../services/reports-api'
 import NeonButton from '../../ui/NeonButton.vue'
 import NeonPopover from '../../ui/NeonPopover.vue'
-import { encodeAttachmentFile, TEXTAREA_CLASS } from './attachment-files'
+import { encodeAttachmentFile, readImageType, TEXTAREA_CLASS } from './attachment-files'
 import NeonAttachmentChip from './NeonAttachmentChip.vue'
 import NeonAttachmentPicker from './NeonAttachmentPicker.vue'
 import NeonReportCard from './NeonReportCard.vue'
@@ -105,13 +105,13 @@ function removeKept(url: string): void {
   attachmentNotice.value = 'El adjunto se eliminará al guardar los cambios.'
 }
 
-function onFilesPicked(event: Event): void {
+async function onFilesPicked(event: Event): Promise<void> {
   const input = event.target as HTMLInputElement
   const picked = Array.from(input.files ?? [])
   input.value = ''
   for (const file of picked) {
     const error = getAttachmentError(
-      { name: file.name, size: file.size, type: file.type },
+      { name: file.name, size: file.size, type: await readImageType(file) },
       kept.value.length + newFiles.value.length,
     )
     if (error) {

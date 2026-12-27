@@ -62,3 +62,18 @@ it('enseña cada error una sola vez y en el formulario que falló', async () => 
   expect(alerts()).toHaveLength(1)
   expect(item().get('[role="alert"]').text()).toBe('No se pudo consultar GitHub.')
 })
+
+it('avisa al elegir un fichero que no es una imagen, aunque su extensión lo diga', async () => {
+  const wrapper = mount(NeonReportsSection, { attachTo: document.body })
+  await flushPromises()
+  const composer = wrapper.get('[aria-labelledby="reports-composer-title"]')
+  const input = composer.get<HTMLInputElement>('input[type="file"]')
+  const files = [new File(['no soy una imagen'], 'captura.png', { type: 'image/png' })]
+  Object.defineProperty(input.element, 'files', { value: files })
+  await input.trigger('change')
+  await vi.waitFor(() =>
+    expect(composer.get('[role="alert"]').text()).toBe(
+      '«captura.png» no es una imagen PNG, JPEG, WebP o GIF.',
+    ),
+  )
+})

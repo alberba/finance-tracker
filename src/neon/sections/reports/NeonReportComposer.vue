@@ -7,7 +7,12 @@ import { isDemoMode } from '../../../scripts/demo-mode'
 import type { ReportAttachment } from '../../../services/issue-report-api'
 import { useReportsStore } from '../../../stores/reports'
 import NeonButton from '../../ui/NeonButton.vue'
-import { ATTACHMENT_LIMITS, encodeAttachmentFile, TEXTAREA_CLASS } from './attachment-files'
+import {
+  ATTACHMENT_LIMITS,
+  encodeAttachmentFile,
+  readImageType,
+  TEXTAREA_CLASS,
+} from './attachment-files'
 import NeonAttachmentChip from './NeonAttachmentChip.vue'
 import NeonAttachmentPicker from './NeonAttachmentPicker.vue'
 import NeonReportCard from './NeonReportCard.vue'
@@ -34,13 +39,13 @@ const submitting = ref(false)
 const busy = computed(() => demo || props.pending || submitting.value)
 let nextId = Math.max(-1, ...draft.files.map((item) => item.id)) + 1
 
-function onFilesPicked(event: Event): void {
+async function onFilesPicked(event: Event): Promise<void> {
   const input = event.target as HTMLInputElement
   const picked = Array.from(input.files ?? [])
   input.value = ''
   for (const file of picked) {
     const error = getAttachmentError(
-      { name: file.name, size: file.size, type: file.type },
+      { name: file.name, size: file.size, type: await readImageType(file) },
       draft.files.length,
     )
     if (error) {
