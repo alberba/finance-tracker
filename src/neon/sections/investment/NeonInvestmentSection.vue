@@ -217,7 +217,8 @@ const difference = computed(() => {
       method.value === 'simple'
         ? formatSignedMoney(gap, vm.value.currency)
         : signedPct(gap).replace(/\s%$/, '\u00a0pt'),
-    tone: toneOf(gap),
+    // As it reads: «0,0 pt» neither wins nor loses.
+    tone: toneOf(method.value === 'simple' ? gap : Math.round(gap * 10) / 10),
   }
 })
 // Over the chart: the return, with what it is on (simple) or what the
