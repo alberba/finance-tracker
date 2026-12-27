@@ -85,7 +85,7 @@ Todo texto de la tabla alcanza 4.5:1 (AA) sobre el lienzo, la barra lateral, el 
 
 - **Substitute:** Lexend
 - **Weights:** 600, 700, 800
-- **Sizes:** 14px, 15px, 16px, 17px, 18px, 20px, 22px, 24px, 30px, 32px, 38px, 40px, 44px, 56px
+- **Sizes:** 13px (solo en los meses de «El año»), 14px, 15px, 16px, 17px, 18px, 20px, 22px, 24px, 30px, 32px, 38px, 40px, 44px, 56px
 - **Line height:** 1.00, 1.05, 1.10, 1.15, 1.20
 - **Letter spacing:** -0.04em a 34–44px, -0.035em en la cifra protagonista, -0.03em en títulos y marca, -0.02em en cifras de bloque, normal en cifras de fila y botones
 - **OpenType features:** `"tnum"` (`font-variant-numeric: tabular-nums`)

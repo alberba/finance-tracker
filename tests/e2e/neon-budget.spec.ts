@@ -302,7 +302,8 @@ test.describe('Presupuesto', () => {
     page,
     tracker,
   }) => {
-    await page.setViewportSize({ width: 1512, height: 945 })
+    // Narrow enough to need both: smaller figures and a grid that scrolls.
+    await page.setViewportSize({ width: 1180, height: 945 })
     await tracker.goto()
     await editScenarioState(page, (state) => {
       const { id: categoryId } = state.categories.find(({ name }) => name === 'Comida')!

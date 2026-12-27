@@ -296,9 +296,10 @@ test('con un año de trabajo pasado, ninguna portada dice que sus cifras son de 
   ).toBeAttached()
   await tracker.openWealth()
   await expect(tracker.section('wealth').getByText('A 31 dic 2024', { exact: true })).toBeVisible()
+  // The date beside it says the year: the button only names it, and keeps the figure's line.
   await expect(
     tracker.section('wealth').getByRole('button', { name: 'Cerrar diciembre 2024', exact: true }),
-  ).toBeVisible()
+  ).toHaveText('Cerrar diciembre')
   await tracker.openInvestment()
   await expect(tracker.section('investment').getByText('Valor a 31 dic 2024')).toBeVisible()
   await tracker.openBudget()
