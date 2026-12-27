@@ -186,7 +186,7 @@ function buildInstrumentValuation(
   const status =
     !quote || quote.status === 'unavailable'
       ? 'unavailable'
-      : staleByAge || quote.isStale
+      : (staleByAge || quote.isStale) && !isLastPossiblePrice(quote, now, maxAgeMinutes)
         ? 'stale'
         : 'fresh'
 
@@ -200,6 +200,12 @@ function buildInstrumentValuation(
     isStale: status !== 'fresh',
     status,
   }
+}
+
+/** The source said its market was closed, and not so long ago that it may have opened since. */
+function isLastPossiblePrice(quote: Quote, now: Date, maxAgeMinutes: number): boolean {
+  if (!quote.marketClosed || quote.isFallback) return false
+  return now.getTime() - Date.parse(quote.fetchedAt) <= maxAgeMinutes * 60_000
 }
 
 export function isQuoteStale(quote: Quote, now = new Date(), maxAgeMinutes = 15): boolean {

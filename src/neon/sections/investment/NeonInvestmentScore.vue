@@ -38,7 +38,10 @@ const groups = computed<ChoiceGroup<string>[]>(() => [
   {
     key: 'index',
     value: props.selected,
-    options: props.options.map(({ id, name }) => ({ value: id, label: name })),
+    options: props.options.map(({ id, name, withoutDividends }) => ({
+      value: id,
+      label: withoutDividends ? `${name}, sin dividendos` : name,
+    })),
   },
 ])
 

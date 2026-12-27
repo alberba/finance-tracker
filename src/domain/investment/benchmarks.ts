@@ -9,12 +9,14 @@ export interface Benchmark {
   name: string
   /** Yahoo Finance symbol whose monthly closes stand for the index. */
   symbol: string
+  /** Its closes leave the dividends out, so it is easier to beat. */
+  withoutDividends?: true
 }
 
 export const BENCHMARKS: readonly Benchmark[] = [
   { id: 'msci-world', name: 'MSCI World', symbol: 'EUNL.DE' },
   { id: 'sp-500', name: 'S&P 500', symbol: 'SXR8.DE' },
-  { id: 'ibex-35', name: 'IBEX 35', symbol: '^IBEX' },
+  { id: 'ibex-35', name: 'IBEX 35', symbol: '^IBEX', withoutDividends: true },
   { id: 'nasdaq-100', name: 'Nasdaq 100', symbol: 'SXRV.DE' },
   { id: 'stoxx-600', name: 'Stoxx 600', symbol: 'EXSA.DE' },
 ]
