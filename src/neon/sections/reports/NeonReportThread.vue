@@ -2,6 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, ref, shallowRef, useTemplateRef, watch } from 'vue'
 
 import { getAttachmentError } from '../../../domain/reports/issue-attachments'
+import type { ThreadFailure } from '../../../composables/useReportThread'
 import type { ThreadItem } from '../../../domain/reports/report-entry'
 import { REPORTER_COMMENT_MAX_LENGTH } from '../../../domain/reports/reporter-comment'
 import type { ReportAttachment } from '../../../services/issue-report-api'
@@ -25,7 +26,7 @@ const props = defineProps<{
   /** The thread is closed to new replies (and the demo, which shows a disabled form instead). */
   readOnly: boolean
   pending: boolean
-  error: string
+  failure: ThreadFailure | null
   editingId: number | null
 }>()
 
@@ -45,6 +46,9 @@ const editText = ref('')
 const kept = ref<string[]>([])
 const newFiles = shallowRef<DraftFile[]>([])
 const localError = ref('')
+const editError = computed(
+  () => localError.value || (props.failure?.action === 'update' ? props.failure.message : ''),
+)
 const attachmentNotice = ref('')
 const confirmingId = ref<number | null>(null)
 const cancelDeleteButton = useTemplateRef<InstanceType<typeof NeonButton>[]>('cancelDelete')
@@ -135,6 +139,7 @@ async function save(): Promise<void> {
     localError.value = `La aclaración supera el límite de ${REPORTER_COMMENT_MAX_LENGTH} caracteres.`
     return
   }
+  localError.value = ''
   let attachments: ReportAttachment[]
   try {
     attachments = await Promise.all(newFiles.value.map(({ file }) => encodeAttachmentFile(file)))
@@ -178,11 +183,11 @@ function confirmDelete(item: ThreadItem): void {
     <h3 id="reports-thread-title" class="text-block-title font-extrabold">Hilo</h3>
 
     <p
-      v-if="error && editingId === null"
+      v-if="failure?.action === 'remove'"
       class="bg-panel2 text-loss text-note px-group py-sibling rounded-[14px] font-bold"
       role="alert"
     >
-      {{ error }}
+      {{ failure.message }}
     </p>
 
     <p v-if="items.length === 0" class="border-line text-muted text-note py-sibling border-t">
@@ -360,8 +365,8 @@ function confirmDelete(item: ThreadItem): void {
             {{ attachmentNotice }}
           </p>
           <NeonAttachmentPicker :disabled="pending" @pick="onFilesPicked" />
-          <p v-if="localError" class="text-loss text-note font-bold" role="alert">
-            {{ localError }}
+          <p v-if="editError" class="text-loss text-note font-bold" role="alert">
+            {{ editError }}
           </p>
           <div class="gap-item flex flex-wrap justify-end">
             <NeonButton :disabled="pending" @click="cancelEdit">Cancelar</NeonButton>

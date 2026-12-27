@@ -2,7 +2,7 @@
 import { computed, ref, nextTick, useTemplateRef, watch } from 'vue'
 
 import type { ReportDetail } from '../../../domain/reports/report-entry'
-import type { ReportThreadStatus } from '../../../composables/useReportThread'
+import type { ReportThreadStatus, ThreadFailure } from '../../../composables/useReportThread'
 import { runClientHttp } from '../../../lib/client/runtime'
 import { formatLongDate } from '../../../lib/format'
 import { withdrawReportDiagnostic } from '../../../services/reports-api'
@@ -25,6 +25,7 @@ const props = defineProps<{
   detail: ReportDetail | null
   status: ReportThreadStatus
   error: string
+  failure: ThreadFailure | null
   pending: boolean
   editingCommentId: number | null
   composerSavedSignal: number
@@ -233,7 +234,7 @@ watch(
         :can-comment="shown.canComment"
         :read-only="readOnly"
         :pending="pending"
-        :error="error"
+        :failure="failure"
         :editing-id="editingCommentId"
         @update:editing-id="$emit('update:editingCommentId', $event)"
         @update="(commentId, input) => $emit('updateComment', commentId, input)"
@@ -245,7 +246,7 @@ watch(
         :key="issueNumber"
         :issue-number="issueNumber"
         :pending="pending"
-        :error="error"
+        :error="failure?.action === 'add' ? failure.message : ''"
         :saved-signal="composerSavedSignal"
         @submit="$emit('addComment', $event)"
       />

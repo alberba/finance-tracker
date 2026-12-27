@@ -22,6 +22,12 @@ import { useReportsStore } from '../stores/reports'
 
 export type ReportThreadStatus = 'idle' | 'loading' | 'ready' | 'error' | 'notFound' | 'unavailable'
 
+/** Qué acción del hilo falló: cada una muestra su error en su sitio. */
+export interface ThreadFailure {
+  action: 'add' | 'update' | 'remove'
+  message: string
+}
+
 const GENERIC_ERROR = 'Algo ha fallado. Inténtalo de nuevo.'
 
 function messageOf(cause: unknown): string {
@@ -32,7 +38,9 @@ export function useReportThread(issueNumber: Ref<number | null>) {
   const reportsStore = useReportsStore()
   const detail = shallowRef<ReportDetail | null>(null)
   const status = ref<ReportThreadStatus>('idle')
+  /** Error de la carga del reporte. */
   const error = shallowRef('')
+  const failure = shallowRef<ThreadFailure | null>(null)
   /** Mutaciones en vuelo por número de reporte: el compositor de B no se bloquea por A. */
   const pendingIssues = shallowRef<ReadonlySet<number>>(new Set())
   const pending = computed(
@@ -51,6 +59,7 @@ export function useReportThread(issueNumber: Ref<number | null>) {
     detail.value = null
     status.value = 'idle'
     error.value = ''
+    failure.value = null
   }
 
   async function load(): Promise<void> {
@@ -62,6 +71,7 @@ export function useReportThread(issueNumber: Ref<number | null>) {
     const token = ++requestToken
     status.value = 'loading'
     error.value = ''
+    failure.value = null
     try {
       const response = await runClientHttp(fetchReportDetail(number))
       if (token !== requestToken) return
@@ -109,13 +119,17 @@ export function useReportThread(issueNumber: Ref<number | null>) {
    * Ejecuta una mutación del hilo indicado. Si la persona cambia de reporte
    * antes de que responda, el resultado (y el error) no contaminan el hilo B.
    */
-  async function mutate<T>(number: number, call: () => Promise<T>): Promise<T | null> {
+  async function mutate<T>(
+    number: number,
+    action: ThreadFailure['action'],
+    call: () => Promise<T>,
+  ): Promise<T | null> {
     setPending(number, true)
-    if (issueNumber.value === number) error.value = ''
+    if (issueNumber.value === number) failure.value = null
     try {
       return await call()
     } catch (cause) {
-      if (issueNumber.value === number) error.value = messageOf(cause)
+      if (issueNumber.value === number) failure.value = { action, message: messageOf(cause) }
       return null
     } finally {
       setPending(number, false)
@@ -129,21 +143,24 @@ export function useReportThread(issueNumber: Ref<number | null>) {
    * hilo visible.
    */
   async function commit<T extends { ok: true }>(
+    action: ThreadFailure['action'],
     call: (number: number) => Promise<T | { ok: false; error: string }>,
   ): Promise<{ number: number; result: T } | null> {
     const number = issueNumber.value
     if (number === null) return null
-    const result = await mutate(number, () => call(number))
+    const result = await mutate(number, action, () => call(number))
     if (!result) return null
     if (!result.ok) {
-      if (issueNumber.value === number) error.value = result.error
+      if (issueNumber.value === number) failure.value = { action, message: result.error }
       return null
     }
     return { number, result }
   }
 
   async function addComment(input: ReportCommentInput): Promise<boolean> {
-    const committed = await commit((number) => runClientHttp(postReportComment(number, input)))
+    const committed = await commit('add', (number) =>
+      runClientHttp(postReportComment(number, input)),
+    )
     if (!committed) return false
     const { number, result } = committed
     reportsStore.clearDraft(number)
@@ -158,7 +175,7 @@ export function useReportThread(issueNumber: Ref<number | null>) {
     commentId: number,
     input: ReportCommentUpdateInput,
   ): Promise<boolean> {
-    const committed = await commit((number) =>
+    const committed = await commit('update', (number) =>
       runClientHttp(patchReportComment(number, commentId, input)),
     )
     if (!committed) return false
@@ -169,7 +186,7 @@ export function useReportThread(issueNumber: Ref<number | null>) {
   }
 
   async function removeComment(commentId: number): Promise<boolean> {
-    const committed = await commit((number) =>
+    const committed = await commit('remove', (number) =>
       runClientHttp(deleteReportComment(number, commentId)),
     )
     if (!committed) return false
@@ -188,6 +205,7 @@ export function useReportThread(issueNumber: Ref<number | null>) {
     detail,
     status,
     error,
+    failure,
     pending,
     load,
     addComment,

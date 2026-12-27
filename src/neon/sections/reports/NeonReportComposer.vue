@@ -151,7 +151,7 @@ watch(
       </div>
 
       <p
-        v-if="error || localError"
+        v-if="localError || error"
         class="bg-panel2 text-loss gap-sibling px-group py-sibling flex items-start rounded-[18px] text-[15px] font-bold"
         role="alert"
       >
@@ -167,7 +167,7 @@ watch(
         >
           <path d="M12 3l9.5 17h-19zM12 10v4M12 17h.01" />
         </svg>
-        {{ error || localError }}
+        {{ localError || error }}
       </p>
 
       <p class="sr-only" role="status">{{ busy && !demo ? 'Enviando…' : announcement }}</p>

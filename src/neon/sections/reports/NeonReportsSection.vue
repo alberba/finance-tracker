@@ -22,7 +22,7 @@ withDefaults(defineProps<{ isActive?: boolean }>(), { isActive: true })
 
 const reportsStore = useReportsStore()
 const { selectedNumber, select, backToList, focusEntry } = useReportsRoute()
-const { detail, status, error, pending, load, addComment, updateComment, removeComment } =
+const { detail, status, error, failure, pending, load, addComment, updateComment, removeComment } =
   useReportThread(selectedNumber)
 useScreenDiagnostic('reports', () => {
   const checks: DiagnosticCode[] = []
@@ -34,7 +34,7 @@ useScreenDiagnostic('reports', () => {
     (report && !report.unavailable && report.duplicateLinkUnavailable)
   )
     checks.push('reports-follow-failed')
-  if (error.value || status.value === 'error' || status.value === 'unavailable') {
+  if (failure.value || status.value === 'error' || status.value === 'unavailable') {
     checks.push('reports-thread-failed')
   }
   return {
@@ -63,6 +63,12 @@ watch(selectedNumber, (number) => {
 
 async function onAddComment(input: ReportCommentInput): Promise<void> {
   if (await addComment(input)) composerSavedSignal.value += 1
+}
+
+/** El error de una edición es de ese editor: no pasa al siguiente. */
+function setEditing(commentId: number | null): void {
+  editingCommentId.value = commentId
+  if (failure.value?.action === 'update') failure.value = null
 }
 
 async function onUpdateComment(commentId: number, input: ReportCommentUpdateInput): Promise<void> {
@@ -203,6 +209,7 @@ async function back(): Promise<void> {
           :detail="detail"
           :status="status"
           :error="error"
+          :failure="failure"
           :pending="pending"
           :editing-comment-id="editingCommentId"
           :composer-saved-signal="composerSavedSignal"
@@ -210,7 +217,7 @@ async function back(): Promise<void> {
           @add-comment="onAddComment"
           @update-comment="onUpdateComment"
           @remove-comment="removeComment"
-          @update:editing-comment-id="editingCommentId = $event"
+          @update:editing-comment-id="setEditing"
           @back="back"
         />
       </div>
