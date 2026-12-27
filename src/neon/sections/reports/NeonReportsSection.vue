@@ -50,7 +50,7 @@ const detailOpen = computed(
     reportsStore.reports.length > 0,
 )
 const editingCommentId = ref<number | null>(null)
-const composerResetSignal = ref(0)
+const composerSavedSignal = ref(0)
 
 watch(selectedNumber, (number) => {
   editingCommentId.value = null
@@ -62,7 +62,7 @@ watch(selectedNumber, (number) => {
 })
 
 async function onAddComment(input: ReportCommentInput): Promise<void> {
-  if (await addComment(input)) composerResetSignal.value += 1
+  if (await addComment(input)) composerSavedSignal.value += 1
 }
 
 async function onUpdateComment(commentId: number, input: ReportCommentUpdateInput): Promise<void> {
@@ -205,7 +205,7 @@ async function back(): Promise<void> {
           :error="error"
           :pending="pending"
           :editing-comment-id="editingCommentId"
-          :composer-reset-signal="composerResetSignal"
+          :composer-saved-signal="composerSavedSignal"
           @retry="load"
           @add-comment="onAddComment"
           @update-comment="onUpdateComment"

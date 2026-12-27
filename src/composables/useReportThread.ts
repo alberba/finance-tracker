@@ -146,8 +146,9 @@ export function useReportThread(issueNumber: Ref<number | null>) {
     const committed = await commit((number) => runClientHttp(postReportComment(number, input)))
     if (!committed) return false
     const { number, result } = committed
+    reportsStore.clearDraft(number)
     // Si la persona ya abrió otro reporte, la aclaración se publicó en A pero no
-    // se aplica a la vista actual: el padre no debe reiniciar el borrador de B.
+    // se aplica a la vista actual.
     if (issueNumber.value !== number || !detail.value) return false
     detail.value = { ...detail.value, thread: [...detail.value.thread, result.comment] }
     return true

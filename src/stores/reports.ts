@@ -1,12 +1,20 @@
 /** Store de «Mis reportes» (#340): lista paginada, novedades y marca local de lectura. */
 
 import { defineStore } from 'pinia'
-import { ref, shallowRef } from 'vue'
+import { reactive, ref, shallowRef } from 'vue'
 
 import type { ReportEntry } from '../domain/reports/report-entry'
 import { ApiClientError } from '../lib/client/api-error'
 import { runClientHttp } from '../lib/client/runtime'
 import { fetchReports } from '../services/reports-api'
+
+/** Aclaración sin enviar. */
+export interface ReportDraft {
+  text: string
+  files: { id: number; file: File }[]
+}
+
+const emptyDraft = (): ReportDraft => ({ text: '', files: [] })
 
 export type ReportsStatus = 'idle' | 'loading' | 'ready' | 'error'
 
@@ -21,6 +29,9 @@ export const useReportsStore = defineStore('reports', () => {
   const unseenCount = ref(0)
   const loadingMore = ref(false)
   const loadMoreError = shallowRef('')
+
+  /** Por número de reporte: siguen al abrir otro reporte o cambiar de sección. */
+  const drafts = reactive(new Map<number, ReportDraft>())
 
   let pending: Promise<void> | null = null
   let pendingMore: Promise<void> | null = null
@@ -113,6 +124,15 @@ export const useReportsStore = defineStore('reports', () => {
     )
   }
 
+  function draftFor(issueNumber: number): ReportDraft {
+    if (!drafts.has(issueNumber)) drafts.set(issueNumber, emptyDraft())
+    return drafts.get(issueNumber)!
+  }
+
+  function clearDraft(issueNumber: number): void {
+    Object.assign(draftFor(issueNumber), emptyDraft())
+  }
+
   return {
     reports,
     status,
@@ -125,5 +145,7 @@ export const useReportsStore = defineStore('reports', () => {
     refresh,
     loadMore,
     markSeenLocally,
+    draftFor,
+    clearDraft,
   }
 })

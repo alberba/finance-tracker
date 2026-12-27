@@ -69,4 +69,38 @@ test.describe('Mis reportes', () => {
       await expect(section(page).getByRole('heading', { name: reportEntry().title })).toBeVisible()
     },
   )
+
+  test('conserva la aclaración a medias al cambiar de reporte y de sección y al retirar el diagnóstico', async ({
+    page,
+    tracker,
+  }) => {
+    const other = reportEntry({ number: 902, title: 'La hoja «Más» tapa el botón' })
+    await mockReportsApi(page, {
+      list: () => [reportEntry(), other],
+      detail: (number) =>
+        reportDetail({
+          report: number === 902 ? other : reportEntry(),
+          diagnosticExpiresAt: '2026-11-17T08:32:00.000Z',
+        }),
+    })
+    await tracker.openReports(901)
+    const detail = section(page).locator('[data-report-detail]')
+    const draft = detail.getByRole('textbox', { name: 'Nueva aclaración' })
+    await draft.fill('Ocurre al filtrar por')
+
+    await section(page).locator('[data-report-entry="902"]').click()
+    await expect(detail.getByRole('heading', { name: other.title })).toBeVisible()
+    await expect(draft).toHaveValue('')
+    await section(page).locator('[data-report-entry="901"]').click()
+    await expect(draft).toHaveValue('Ocurre al filtrar por')
+
+    await tracker.openBudget()
+    await page.goBack()
+    await expect(draft).toHaveValue('Ocurre al filtrar por')
+
+    await detail.getByText('Lo que enviaste').click()
+    await detail.getByRole('button', { name: 'Retirar diagnóstico' }).click()
+    await expect(detail.getByText('Diagnóstico disponible')).toBeHidden()
+    await expect(draft).toHaveValue('Ocurre al filtrar por')
+  })
 })

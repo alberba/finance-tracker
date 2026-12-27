@@ -27,10 +27,10 @@ const props = defineProps<{
   error: string
   pending: boolean
   editingCommentId: number | null
-  composerResetSignal: number
+  composerSavedSignal: number
 }>()
 
-const emit = defineEmits<{
+defineEmits<{
   back: []
   retry: []
   addComment: [input: ReportCommentInput]
@@ -50,7 +50,8 @@ async function withdrawDiagnostic(): Promise<void> {
   try {
     await runClientHttp(withdrawReportDiagnostic(number))
     withdrawn.value = number
-    emit('retry')
+    await nextTick()
+    heading.value?.focus()
   } catch {
     withdrawError.value = 'No se pudo retirar el diagnóstico. Inténtalo de nuevo.'
   } finally {
@@ -241,9 +242,11 @@ watch(
 
       <NeonReportComposer
         v-if="shown.canComment || demo"
+        :key="issueNumber"
+        :issue-number="issueNumber"
         :pending="pending"
         :error="error"
-        :reset-signal="composerResetSignal"
+        :saved-signal="composerSavedSignal"
         @submit="$emit('addComment', $event)"
       />
 
