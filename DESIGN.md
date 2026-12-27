@@ -520,6 +520,7 @@ Escritorio (desde 981px, `--breakpoint-frame`): fila con la barra lateral fija d
 - Porcentaje: `+18,4 %`, siempre con signo y un decimal.
 - En cifras grandes los céntimos bajan a 0.42em en `--color-muted` (0.4em en la cifra protagonista del móvil, que lleva tracking -0.045em).
 - Columnas de importes alineadas a la derecha con `tabular-nums`.
+- Un importe nunca se corta ni pisa a otro: cuando varios no caben en la misma línea, se apilan.
 - Fecha en formularios: `DD/MM/AAAA` (`06/10/2026`).
 
 ## Agent Prompt Guide

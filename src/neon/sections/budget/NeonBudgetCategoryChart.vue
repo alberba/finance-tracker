@@ -43,6 +43,13 @@ watch(
 const row = computed(() => props.detail.rows.find((item) => item.month === selected.value))
 const rowIsOver = computed(() => Boolean(row.value?.over || row.value?.dev.endsWith('por encima')))
 
+const averageText = computed(() =>
+  props.detail.average === null ? '—' : formatMoney(props.detail.average),
+)
+const yearText = computed(() => formatMoney(props.detail.yearToDate))
+/** From six digits on, the two totals do not fit side by side on a phone: they stack. */
+const longTotals = computed(() => Math.max(averageText.value.length, yearText.value.length) > 11)
+
 function choose(month: Month): void {
   if (months.value.includes(month)) selected.value = month
 }
@@ -170,22 +177,25 @@ function onKey(event: KeyboardEvent): void {
       </div>
     </div>
 
-    <dl class="border-line pt-sibling m-0 grid grid-cols-2 border-t">
+    <dl
+      class="border-line pt-sibling m-0 grid border-t"
+      :class="longTotals ? 'gap-sibling' : 'grid-cols-2'"
+    >
       <div class="gap-bond grid min-w-0">
         <dt class="text-muted text-[13px]">Media al mes</dt>
         <dd
-          class="font-display m-0 truncate text-[16px] font-semibold"
+          class="font-display m-0 text-[16px] font-semibold whitespace-nowrap"
           :class="
             detail.average !== null && detail.average > detail.plan + 0.005 ? 'text-loss' : ''
           "
         >
-          {{ detail.average === null ? '—' : formatMoney(detail.average) }}
+          {{ averageText }}
         </dd>
       </div>
-      <div class="border-line gap-bond ps-group grid min-w-0 border-s">
+      <div class="border-line gap-bond grid min-w-0" :class="!longTotals && 'ps-group border-s'">
         <dt class="text-muted text-[13px]">En {{ year }}</dt>
-        <dd class="font-display m-0 truncate text-[16px] font-semibold">
-          {{ formatMoney(detail.yearToDate) }}
+        <dd class="font-display m-0 text-[16px] font-semibold whitespace-nowrap">
+          {{ yearText }}
         </dd>
       </div>
     </dl>

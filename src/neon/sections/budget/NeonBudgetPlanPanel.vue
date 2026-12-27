@@ -65,6 +65,18 @@ const figures = computed(() =>
     : null,
 )
 
+// Figures too long to sit side by side stack, as with enlarged text: beside each other, three of
+// up to 33 characters fit a 390px phone, and three of up to 27, a 320px one.
+const figuresLayout = computed(() => {
+  if (!figures.value) return ''
+  const { planned, actual, deviation } = figures.value
+  const length = planned.length + actual.length + deviation.length
+  if (length > 33) return 'gap-y-item *:px-0'
+  return length > 27
+    ? 'grid-cols-[repeat(3,auto)] divide-x @max-[22rem]:gap-y-item @max-[22rem]:grid-cols-1 @max-[22rem]:divide-x-0 @max-[22rem]:*:px-0'
+    : 'grid-cols-[repeat(3,auto)] divide-x @max-[16rem]:gap-y-item @max-[16rem]:grid-cols-1 @max-[16rem]:divide-x-0 @max-[16rem]:*:px-0'
+})
+
 const TONE_TEXT = { gain: 'text-gain', loss: 'text-loss' } as const
 
 // The month in progress is the one to set first, and it may be far down the twelve.
@@ -94,14 +106,15 @@ async function submit(): Promise<void> {
   >
     <template v-if="row && figures">
       <dl
-        class="border-line divide-line py-sibling @max-[16rem]:gap-y-item grid grid-cols-[repeat(3,auto)] divide-x border-y @max-[16rem]:grid-cols-1 @max-[16rem]:divide-x-0 @max-[16rem]:*:px-0"
+        class="border-line divide-line py-sibling grid border-y"
+        :class="figuresLayout"
         aria-label="Cifras del plan"
         data-budget-plan-figures
       >
         <div class="gap-bond pe-item grid min-w-0">
           <dt class="text-muted text-meta">Presupuestado</dt>
           <dd
-            class="font-display truncate text-[16px] font-semibold tracking-[-0.04em] tabular-nums"
+            class="font-display text-[16px] font-semibold tracking-[-0.04em] whitespace-nowrap tabular-nums"
           >
             {{ figures.planned }}
           </dd>
@@ -109,7 +122,7 @@ async function submit(): Promise<void> {
         <div class="gap-bond px-item grid min-w-0">
           <dt class="text-muted text-meta">{{ actualLabel(year, currentMonth) }}</dt>
           <dd
-            class="font-display truncate text-[16px] font-semibold tracking-[-0.04em] tabular-nums"
+            class="font-display text-[16px] font-semibold tracking-[-0.04em] whitespace-nowrap tabular-nums"
           >
             {{ figures.actual }}
           </dd>
@@ -117,7 +130,7 @@ async function submit(): Promise<void> {
         <div class="gap-bond ps-item grid min-w-0">
           <dt class="text-muted text-meta">{{ figures.deviationLabel }}</dt>
           <dd
-            class="font-display truncate text-[16px] font-semibold tracking-[-0.04em] tabular-nums"
+            class="font-display text-[16px] font-semibold tracking-[-0.04em] whitespace-nowrap tabular-nums"
             :class="figures.tone ? TONE_TEXT[figures.tone] : 'text-text'"
           >
             {{ figures.deviation }}
@@ -131,7 +144,7 @@ async function submit(): Promise<void> {
             v-for="month in ALL_MONTHS"
             :key="month"
             ref="months"
-            class="border-line gap-sibling grid min-h-[58px] grid-cols-[minmax(0,1fr)_132px] items-center border-t"
+            class="border-line gap-sibling grid min-h-[58px] grid-cols-[minmax(0,1fr)_168px] items-center border-t"
           >
             <span class="grid min-w-0">
               <span class="text-[16px] font-bold" aria-hidden="true">{{

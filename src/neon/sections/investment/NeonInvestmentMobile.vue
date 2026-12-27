@@ -208,6 +208,14 @@ function openCard(id: string): void {
   openCardId.value = shownCardId.value = id
 }
 
+/**
+ * Its gain and return do not fit beside its weight on a narrow phone: the row stacks, as with
+ * enlarged text. The return's column is never narrower than 8 characters.
+ */
+function longRow(row: { holdings?: string | null; gain: string; ret: string }): boolean {
+  return (row.holdings?.length ?? 0) + row.gain.length + Math.max(row.ret.length, 8) > 26
+}
+
 // The page's own side padding: the chart and the sheet go over it, edge to edge.
 const BLEED = '-mx-gutter'
 </script>
@@ -396,14 +404,24 @@ const BLEED = '-mx-gutter'
           >
             <button
               type="button"
-              class="outline-accent gap-x-item gap-y-bond py-item grid min-h-16 w-full grid-cols-[minmax(0,1fr)_auto_3.6rem] items-baseline text-start focus-visible:outline-2 focus-visible:-outline-offset-2 motion-safe:transition-transform motion-safe:duration-160 motion-safe:ease-out motion-safe:active:scale-[0.99] @max-[16rem]:grid-cols-[minmax(0,1fr)_auto]"
+              class="outline-accent gap-x-item gap-y-bond py-item grid min-h-16 w-full grid-cols-[minmax(0,1fr)_auto_minmax(3.6rem,auto)] items-baseline text-start focus-visible:outline-2 focus-visible:-outline-offset-2 motion-safe:transition-transform motion-safe:duration-160 motion-safe:ease-out motion-safe:active:scale-[0.99]"
+              :class="
+                longRow(item.row)
+                  ? '@max-[22rem]:grid-cols-[minmax(0,1fr)_auto]'
+                  : '@max-[16rem]:grid-cols-[minmax(0,1fr)_auto]'
+              "
               :aria-label="item.row.openLabel"
               :data-investment-account="list.grouping === 'account' ? item.row.id : undefined"
               :data-investment-instrument="list.grouping === 'account' ? undefined : item.row.id"
               @click="emit('open', item.row.id)"
             >
               <span
-                class="text-row min-w-0 truncate font-bold @max-[16rem]:-order-1 @max-[16rem]:col-span-full @max-[16rem]:wrap-anywhere @max-[16rem]:whitespace-normal"
+                class="text-row min-w-0 truncate font-bold"
+                :class="
+                  longRow(item.row)
+                    ? '@max-[22rem]:-order-1 @max-[22rem]:col-span-full @max-[22rem]:wrap-anywhere @max-[22rem]:whitespace-normal'
+                    : '@max-[16rem]:-order-1 @max-[16rem]:col-span-full @max-[16rem]:wrap-anywhere @max-[16rem]:whitespace-normal'
+                "
                 data-position-name
               >
                 {{ item.row.name }}
@@ -417,7 +435,12 @@ const BLEED = '-mx-gutter'
                 {{ item.row.value }}
               </span>
               <span
-                class="text-meta gap-item flex min-w-0 items-center @max-[16rem]:-order-1 @max-[16rem]:col-span-full"
+                class="text-meta gap-item flex min-w-0 items-center"
+                :class="
+                  longRow(item.row)
+                    ? '@max-[22rem]:-order-1 @max-[22rem]:col-span-full'
+                    : '@max-[16rem]:-order-1 @max-[16rem]:col-span-full'
+                "
                 data-position-weight
               >
                 <span v-if="item.row.holdings" class="text-muted font-bold">
@@ -433,6 +456,7 @@ const BLEED = '-mx-gutter'
               </span>
               <span
                 class="text-meta text-end font-extrabold whitespace-nowrap tabular-nums"
+                data-position-gain
                 :class="TONE_TEXT[item.row.tone]"
               >
                 {{ item.row.gain }}

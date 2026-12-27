@@ -131,3 +131,18 @@ test('con la letra ampliada, el nombre de cada posición se lee entero y su peso
     expect(Math.round(lines)).toBe(1)
   }
 })
+
+test('a 320 px, una ganancia de siete dígitos no pisa el peso de su posición', async ({
+  page,
+  tracker,
+}) => {
+  await editScenarioState(page, (state) => {
+    const invested = state.accounts.filter(({ kind }) => kind === 'investment')
+    for (const { balances } of state.wealthSnapshots)
+      for (const { id } of invested) if (balances[id]) balances[id] += 1234567.89
+  })
+  await page.setViewportSize({ width: 320, height: 690 })
+  const rows = tracker.investmentAccounts.locator('[data-investment-account]')
+  await expect(rows.first()).toContainText('+1.23')
+  await expectNotCut(rows.locator('[data-position-weight]'))
+})
