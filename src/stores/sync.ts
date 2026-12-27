@@ -41,7 +41,8 @@ import {
   adoptIntentResolution as adoptIntentResolutionPrimitive,
   cancelIntentStep as cancelIntentStepPrimitive,
   claimIntentCommands,
-  commandTransactionId as commandOldTransactionId,
+  commandOccurrenceId,
+  commandTransactionId,
   commitIntentCommands,
   completeIntentStep as completeIntentStepPrimitive,
   countDurableWork,
@@ -201,16 +202,6 @@ function adoptableResolution(
   if (result.status === 'applied' || result.status === 'noop') return resolution
   if (result.status === 'conflict' && resolution.transactionId) return resolution
   return undefined
-}
-
-function commandOldOccurrenceId(command: OutboxEntry['command']): string | null {
-  if (!('entityType' in command) || command.entityType !== 'pendingMovement') return null
-  if (command.action === 'create') {
-    const id = (command.data as { id?: unknown }).id
-    return typeof id === 'string' && id ? id : null
-  }
-  if (command.action === 'update' || command.action === 'remove') return command.entityId || null
-  return null
 }
 
 /** A sync step that could not name a storage or transport error of its own. */
@@ -2125,7 +2116,7 @@ export const useSyncStore = defineStore('sync', () => {
             // A canonical occurrence/Movement replaces the optimistic ids:
             // hide any landed ghost Movement locally and queue its removal
             // (durable-intents does the atomic remap of the queue).
-            const oldOccurrence = commandOldOccurrenceId(command)
+            const oldOccurrence = commandOccurrenceId(command)
             if (
               oldOccurrence &&
               oldOccurrence !== resolution.occurrenceId &&
@@ -2138,7 +2129,7 @@ export const useSyncStore = defineStore('sync', () => {
                 payload: null,
               })
             }
-            const oldTransaction = commandOldTransactionId(command)
+            const oldTransaction = commandTransactionId(command)
             if (
               oldTransaction &&
               resolution.transactionId &&
