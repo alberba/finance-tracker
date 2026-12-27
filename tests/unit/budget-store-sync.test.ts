@@ -5,11 +5,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('../../src/scripts/demo-mode', () => ({ isDemoMode: vi.fn(() => false) }))
 
-
 import {
   listAll,
   openStorage,
-  putEntity,
   wipeIdbCache,
   wipeOutbox,
   type OutboxEntry,
@@ -59,20 +57,6 @@ describe('budget store — sync wiring keeps identity out of the update patch (i
     await syncStore.init(USER_ID)
     syncStore.connection = 'offline'
     activeStore = syncStore
-
-    // The category has already synced under its own id (#607): the cell
-    // carries that id directly instead of resolving it by name.
-    const cacheDb = await openStorage(USER_ID)
-    try {
-      await putEntity(cacheDb, 'category', {
-        id: 'server-cat-1',
-        name: 'Ocio',
-        kind: 'expense',
-        version: 0,
-      })
-    } finally {
-      cacheDb.close()
-    }
 
     useFinancialStateStore().commitState((draft) => {
       draft.categories = [{ id: 'server-cat-1', kind: 'expense', name: 'Ocio', sortOrder: 0 }]
@@ -158,18 +142,6 @@ describe('budget store — sync wiring keeps identity out of the update patch (i
     syncStore.connection = 'offline'
     activeStore = syncStore
 
-    const cacheDb = await openStorage(USER_ID)
-    try {
-      await putEntity(cacheDb, 'category', {
-        id: 'server-cat-2',
-        name: 'Ocio',
-        kind: 'expense',
-        version: 0,
-      })
-    } finally {
-      cacheDb.close()
-    }
-
     const financialState = useFinancialStateStore()
     financialState.commitState((draft) => {
       draft.categories = [{ id: 'server-cat-2', kind: 'expense', name: 'Ocio', sortOrder: 0 }]
@@ -209,6 +181,4 @@ describe('budget store — sync wiring keeps identity out of the update patch (i
       outboxDb.close()
     }
   })
-
-
 })

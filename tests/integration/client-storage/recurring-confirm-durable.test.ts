@@ -11,7 +11,6 @@ import {
   listAll,
   listDurableIntents,
   openStorage,
-  putEntity,
   readMovementPublications,
   wipeIdbCache,
   wipeOutbox,
@@ -72,31 +71,6 @@ function setupState(pendingMovements: PendingMovement[]) {
     }),
   )
   return { financialStore, recurringStore: useRecurringStore() }
-}
-
-// The State and the cache agree on the server's own ids (#613): no
-// correlation stands between a local reference and its row.
-async function seedServerRefs(): Promise<void> {
-  const cacheDb = await openStorage(USER_ID)
-  await putEntity(cacheDb, 'account', { id: 'srv-account', version: 0 })
-  await putEntity(cacheDb, 'category', {
-    id: 'srv-cat-vivienda',
-    kind: 'expense',
-    name: 'Vivienda',
-    version: 0,
-  })
-  await putEntity(cacheDb, 'category', {
-    id: 'srv-cat-ocio',
-    kind: 'expense',
-    name: 'Ocio',
-    version: 0,
-  })
-  await putEntity(cacheDb, 'recurringRule', { id: 'srv-rule', version: 0 })
-  await putEntity(cacheDb, 'pendingMovement', {
-    id: 'srv-pending',
-    version: 1,
-  })
-  cacheDb.close()
 }
 
 async function startSync(): Promise<ReturnType<typeof useSyncStore>> {
@@ -169,7 +143,6 @@ describe('confirmPending — aceptación durable y recuperable (#492)', () => {
   it('no comunica como guardada una confirmación cuya aceptación local falla', async () => {
     setupState([expensePending()])
     await startSync()
-    await seedServerRefs()
 
     // The reservation is written before the optimistic confirmation: if that
     // write fails, nothing is projected and the pending stays open.
@@ -193,7 +166,6 @@ describe('confirmPending — aceptación durable y recuperable (#492)', () => {
   it('persiste la reserva, la edición resuelta y un único movimiento con su generación, y construye el pendiente tras el acuse', async () => {
     const { financialStore, recurringStore } = setupState([expensePending()])
     await startSync()
-    await seedServerRefs()
 
     const outcome = await recurringStore.confirmPending('srv-pending', {
       date: '2024-02-03',
@@ -284,9 +256,6 @@ describe('confirmPending — aceptación durable y recuperable (#492)', () => {
         plainSeqs: [],
         outcomes: [{ entry: entries[0], status: 'confirmed' }],
       })
-      // The real sync store absorbs the confirmed row into the cache before
-      // retiring the command; the pending reference resolves from there.
-      await putEntity(queueDb, 'transaction', { id: outcome.transactionId, version: 1 })
     } finally {
       queueDb.close()
     }
@@ -331,7 +300,6 @@ describe('confirmPending — aceptación durable y recuperable (#492)', () => {
   it('olvida una confirmación ya conciliada para no crecer sin límite', async () => {
     setupState([expensePending()])
     await startSync()
-    await seedServerRefs()
 
     const outcome = await useRecurringStore().confirmPending('srv-pending', { amount: 925 })
     expect(outcome.accepted).toBe(true)
@@ -351,7 +319,6 @@ describe('confirmPending — aceptación durable y recuperable (#492)', () => {
         plainSeqs: [],
         outcomes: [{ entry: movementEntry, status: 'confirmed' }],
       })
-      await putEntity(acknowledgement, 'transaction', { id: outcome.transactionId, version: 1 })
     } finally {
       acknowledgement.close()
     }
@@ -392,7 +359,6 @@ describe('confirmPending — aceptación durable y recuperable (#492)', () => {
     await wipeOutbox(otherUser)
     setupState([expensePending()])
     const syncStore = await startSync()
-    await seedServerRefs()
 
     const outcome = await useRecurringStore().confirmPending('srv-pending', { amount: 910 })
     expect(outcome.accepted).toBe(true)

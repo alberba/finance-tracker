@@ -2,13 +2,14 @@ import 'fake-indexeddb/auto'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { recallCloses, rememberCloses } from '../../src/lib/client/market-memory'
+import { emptyReadModel } from '../../src/lib/client/sync-read-model'
 import { memoryStorage } from '../helpers/memory-storage'
 import {
   count,
   enqueue,
-  getAllEntities,
+  loadCachedReadModel,
   openStorage,
-  putEntity,
+  saveReadModel,
   wipeAllClientData,
 } from '../helpers/client-storage'
 
@@ -36,7 +37,7 @@ describe('wipeAllClientData', () => {
 
   it('deletes the cache, outbox and key databases together', async () => {
     const cacheDb = await openStorage(USER_ID)
-    await putEntity(cacheDb, 'account', { id: 'acc-1' })
+    await saveReadModel(cacheDb, emptyReadModel())
     cacheDb.close()
 
     const outboxDb = await openStorage(USER_ID)
@@ -48,7 +49,7 @@ describe('wipeAllClientData', () => {
     await wipeAllClientData(USER_ID)
 
     const reopenedCache = await openStorage(USER_ID)
-    expect(await getAllEntities(reopenedCache, 'account')).toEqual([])
+    expect(await loadCachedReadModel(reopenedCache)).toBeNull()
     reopenedCache.close()
 
     const reopenedOutbox = await openStorage(USER_ID)

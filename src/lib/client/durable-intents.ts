@@ -962,7 +962,8 @@ function commandOccurrenceId(command: OutboxCommand): string | null {
   return null
 }
 
-function commandTransactionId(command: OutboxCommand): string | null {
+/** The Movement a command creates, changes or links; null when it names none. */
+export function commandTransactionId(command: OutboxCommand): string | null {
   if (!('entityType' in command)) return null
   if (command.entityType === 'transaction') {
     if (command.action === 'create') {
@@ -1196,6 +1197,72 @@ async function settleIntentSteps(tx: IDBTransaction, intentId: string, now: stri
 }
 
 /**
+ * Marks as deleted the publications of the Movements that were replaced, and rewrites the
+ * pending-confirmation intents with the canonical ids. Returns the intents it wrote.
+ */
+async function rewriteResolvedIntents(
+  tx: IDBTransaction,
+  intents: readonly DurableIntentRecord[],
+  aliases: ResolutionAliases,
+  completions: ReadonlyMap<string, CommandResolution>,
+  now: string,
+): Promise<Set<string>> {
+  const intentsStore = tx.objectStore(INTENTS_STORE)
+  const progressStore = tx.objectStore(INTENT_PROGRESS_STORE)
+  const publications = tx.objectStore(MOVEMENT_PUBLICATIONS_STORE)
+  for (const oldTransactionId of aliases.transactions.keys()) {
+    const record = (await requestToPromise(
+      publications.get(oldTransactionId) as IDBRequest<MovementPublicationRecord | undefined>,
+    )) as MovementPublicationRecord | undefined
+    if (record && record.status !== 'deleted') {
+      publications.put({
+        ...record,
+        status: 'deleted',
+        instrumentId: null,
+        unlinked: record.instrumentId !== null || record.unlinked,
+        fingerprint: '',
+        updatedAt: now,
+      } satisfies MovementPublicationRecord)
+    }
+  }
+  const affected = new Set<string>()
+  for (const intent of intents) {
+    if (intent.kind !== 'pendingConfirmation') continue
+    const mapped = remapPendingPayload(intent.payload, aliases)
+    let payload = mapped.payload
+    let changed = mapped.changed
+    const targetIds = intent.targetIds.map((id) => aliases.occurrences.get(id) ?? id)
+    if (targetIds.some((id, index) => id !== intent.targetIds[index])) changed = true
+    const completion = completions.get(intent.id)
+    if (completion) {
+      if (payload.pendingId !== completion.occurrenceId) {
+        payload = { ...payload, pendingId: completion.occurrenceId }
+        changed = true
+      }
+      if (completion.transactionId && payload.transactionId !== completion.transactionId) {
+        if (payload.edited === true && payload.adoptedEditApplied !== true) {
+          payload = { ...payload, adoptedEditPending: true }
+        }
+        payload = { ...payload, transactionId: completion.transactionId, adopted: true }
+        changed = true
+      }
+    }
+    if (completion) {
+      await settleIntentSteps(tx, intent.id, now)
+      const steps = await readIntentSteps(progressStore, intent.id)
+      intentsStore.put(
+        refreshed({ ...intent, payload, targetIds, failure: null, waitingFor: null }, steps),
+      )
+      affected.add(intent.id)
+    } else if (changed) {
+      intentsStore.put({ ...intent, payload, targetIds })
+      affected.add(intent.id)
+    }
+  }
+  return affected
+}
+
+/**
  * Applies canonical resolutions to the queue and durable intents (#658):
  * obsolete references are remapped or dropped atomically, matching
  * pending-confirmation intents adopt the canonical occurrence and Movement,
@@ -1208,7 +1275,6 @@ async function applyResolutionBatch(
 ): Promise<Set<string>> {
   const intentsStore = tx.objectStore(INTENTS_STORE)
   const progressStore = tx.objectStore(INTENT_PROGRESS_STORE)
-  const publications = tx.objectStore(MOVEMENT_PUBLICATIONS_STORE)
   const now = new Date().toISOString()
   const aliases: ResolutionAliases = { occurrences: new Map(), transactions: new Map() }
   for (const record of records) {
@@ -1269,55 +1335,7 @@ async function applyResolutionBatch(
     new Set(completions.keys()),
     now,
   )
-  for (const oldTransactionId of aliases.transactions.keys()) {
-    const record = (await requestToPromise(
-      publications.get(oldTransactionId) as IDBRequest<MovementPublicationRecord | undefined>,
-    )) as MovementPublicationRecord | undefined
-    if (record && record.status !== 'deleted') {
-      publications.put({
-        ...record,
-        status: 'deleted',
-        instrumentId: null,
-        unlinked: record.instrumentId !== null || record.unlinked,
-        fingerprint: '',
-        updatedAt: now,
-      } satisfies MovementPublicationRecord)
-    }
-  }
-  const affected = new Set<string>()
-  for (const intent of intents) {
-    if (intent.kind !== 'pendingConfirmation') continue
-    const mapped = remapPendingPayload(intent.payload, aliases)
-    let payload = mapped.payload
-    let changed = mapped.changed
-    const targetIds = intent.targetIds.map((id) => aliases.occurrences.get(id) ?? id)
-    if (targetIds.some((id, index) => id !== intent.targetIds[index])) changed = true
-    const completion = completions.get(intent.id)
-    if (completion) {
-      if (payload.pendingId !== completion.occurrenceId) {
-        payload = { ...payload, pendingId: completion.occurrenceId }
-        changed = true
-      }
-      if (completion.transactionId && payload.transactionId !== completion.transactionId) {
-        if (payload.edited === true && payload.adoptedEditApplied !== true) {
-          payload = { ...payload, adoptedEditPending: true }
-        }
-        payload = { ...payload, transactionId: completion.transactionId, adopted: true }
-        changed = true
-      }
-    }
-    if (completion) {
-      await settleIntentSteps(tx, intent.id, now)
-      const steps = await readIntentSteps(progressStore, intent.id)
-      intentsStore.put(
-        refreshed({ ...intent, payload, targetIds, failure: null, waitingFor: null }, steps),
-      )
-      affected.add(intent.id)
-    } else if (changed) {
-      intentsStore.put({ ...intent, payload, targetIds })
-      affected.add(intent.id)
-    }
-  }
+  const affected = await rewriteResolvedIntents(tx, intents, aliases, completions, now)
   for (const settledId of settledIntents) {
     const intent = (await requestToPromise(
       intentsStore.get(settledId) as IDBRequest<DurableIntentRecord | undefined>,
@@ -1337,7 +1355,6 @@ async function writeAdoption(
   const intentsStore = tx.objectStore(INTENTS_STORE)
   const progressStore = tx.objectStore(INTENT_PROGRESS_STORE)
   const commandStore = tx.objectStore(COMMANDS_STORE)
-  const publications = tx.objectStore(MOVEMENT_PUBLICATIONS_STORE)
   const now = new Date().toISOString()
   const existingIntent = (await requestToPromise(
     intentsStore.get(input.intentId) as IDBRequest<DurableIntentRecord | undefined>,
@@ -1414,52 +1431,7 @@ async function writeAdoption(
     new Set(completions.keys()),
     now,
   )
-  for (const oldTransactionId of aliases.transactions.keys()) {
-    const record = (await requestToPromise(
-      publications.get(oldTransactionId) as IDBRequest<MovementPublicationRecord | undefined>,
-    )) as MovementPublicationRecord | undefined
-    if (record && record.status !== 'deleted') {
-      publications.put({
-        ...record,
-        status: 'deleted',
-        instrumentId: null,
-        unlinked: record.instrumentId !== null || record.unlinked,
-        fingerprint: '',
-        updatedAt: now,
-      } satisfies MovementPublicationRecord)
-    }
-  }
-  for (const candidate of intents) {
-    if (candidate.kind !== 'pendingConfirmation') continue
-    const mapped = remapPendingPayload(candidate.payload, aliases)
-    let payload = mapped.payload
-    let changed = mapped.changed
-    const targetIds = candidate.targetIds.map((id) => aliases.occurrences.get(id) ?? id)
-    if (targetIds.some((id, index) => id !== candidate.targetIds[index])) changed = true
-    const completion = completions.get(candidate.id)
-    if (completion) {
-      if (payload.pendingId !== completion.occurrenceId) {
-        payload = { ...payload, pendingId: completion.occurrenceId }
-        changed = true
-      }
-      if (completion.transactionId && payload.transactionId !== completion.transactionId) {
-        if (payload.edited === true && payload.adoptedEditApplied !== true) {
-          payload = { ...payload, adoptedEditPending: true }
-        }
-        payload = { ...payload, transactionId: completion.transactionId, adopted: true }
-        changed = true
-      }
-    }
-    if (completion) {
-      await settleIntentSteps(tx, candidate.id, now)
-      const steps = await readIntentSteps(progressStore, candidate.id)
-      intentsStore.put(
-        refreshed({ ...candidate, payload, targetIds, failure: null, waitingFor: null }, steps),
-      )
-    } else if (changed) {
-      intentsStore.put({ ...candidate, payload, targetIds })
-    }
-  }
+  await rewriteResolvedIntents(tx, intents, aliases, completions, now)
   for (const settledId of settledIntents) {
     if (completions.has(settledId)) continue
     const intent = (await requestToPromise(

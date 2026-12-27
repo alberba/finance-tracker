@@ -119,14 +119,6 @@ export function analyzeTransaction(input: Transaction) {
   return { candidates, zeroFee: fee.isZero() }
 }
 
-export function requireContract(transaction: Transaction) {
-  const analysis = analyzeTransaction(transaction)
-  if (analysis.candidates.length !== 1) {
-    throw new ContractError('Contrato ambiguo o incompatible: requiere contraste con Bitvavo')
-  }
-  return analysis.candidates[0]
-}
-
 export function sanitizeTransaction(input: Transaction, priceKind: PriceKind, index: number) {
   const transaction = transactionSchema.parse(input)
   if (

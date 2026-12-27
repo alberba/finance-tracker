@@ -41,6 +41,7 @@ import {
   adoptIntentResolution as adoptIntentResolutionPrimitive,
   cancelIntentStep as cancelIntentStepPrimitive,
   claimIntentCommands,
+  commandTransactionId as commandOldTransactionId,
   commitIntentCommands,
   completeIntentStep as completeIntentStepPrimitive,
   countDurableWork,
@@ -209,29 +210,6 @@ function commandOldOccurrenceId(command: OutboxEntry['command']): string | null 
     return typeof id === 'string' && id ? id : null
   }
   if (command.action === 'update' || command.action === 'remove') return command.entityId || null
-  return null
-}
-
-function commandOldTransactionId(command: OutboxEntry['command']): string | null {
-  if (!('entityType' in command)) return null
-  if (command.entityType === 'transaction') {
-    if (command.action === 'create') {
-      const id = (command.data as { id?: unknown }).id
-      return typeof id === 'string' && id ? id : null
-    }
-    if (command.action === 'update' || command.action === 'remove') return command.entityId || null
-    return null
-  }
-  if (command.entityType === 'pendingMovement') {
-    if (command.action === 'create') {
-      const id = (command.data as { transactionId?: unknown }).transactionId
-      return typeof id === 'string' && id ? id : null
-    }
-    if (command.action === 'update') {
-      const id = (command.patch as { transactionId?: unknown }).transactionId
-      return typeof id === 'string' && id ? id : null
-    }
-  }
   return null
 }
 

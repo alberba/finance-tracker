@@ -9,7 +9,6 @@ import {
   listAll,
   listDurableIntents,
   openStorage,
-  putEntity,
   wipeIdbCache,
   wipeOutbox,
   type OutboxEntry,
@@ -62,21 +61,6 @@ async function startSync(): Promise<ReturnType<typeof useSyncStore>> {
   syncStore.connection = 'offline'
   activeStore = syncStore
   return syncStore
-}
-
-/** Seeds only the references needed to build a recurring rule's commands. */
-async function seedRefs(options: { account?: boolean } = {}): Promise<void> {
-  const cacheDb = await openStorage(USER_ID)
-  if (options.account !== false) {
-    await putEntity(cacheDb, 'account', { id: 'srv-account', version: 0 })
-  }
-  await putEntity(cacheDb, 'category', {
-    id: 'srv-cat-vivienda',
-    kind: 'expense',
-    name: 'Vivienda',
-    version: 0,
-  })
-  cacheDb.close()
 }
 
 async function readCommands(): Promise<OutboxEntry[]> {
@@ -190,13 +174,11 @@ describe('regla recurrente — fases durables y reanudación (#493)', () => {
   it('acepta la regla y la publica en la aceptación; la reanudación publica ocurrencia y calendario', async () => {
     setupState()
     await startSync()
-    await seedRefs({ account: false })
 
     const recurring = useRecurringStore()
     expect(await recurring.addRule(ruleInput())).toBe(true)
     // Accepted and published (#624): the account reference travels by its
-    // id, so no cache row has to appear first — the cache deliberately has
-    // no account seeded here. The rule step is durable in the acceptance
+    // id, so no cache row has to appear first. The rule step is durable in the acceptance
     // transaction and the publisher goes on to the occurrence and calendar.
     const accepted = await readIntents()
     expect(accepted).toHaveLength(1)
@@ -231,7 +213,6 @@ describe('regla recurrente — fases durables y reanudación (#493)', () => {
   it('la categoría nueva de una regla solo existe si se ha encolado, y va por delante de ella', async () => {
     setupState()
     await startSync()
-    await seedRefs()
     const recurring = useRecurringStore()
     const input = ruleInput({ categoryId: null, newCategoryName: 'Viaje' })
     const created = () =>
@@ -257,7 +238,6 @@ describe('regla recurrente — fases durables y reanudación (#493)', () => {
     clock.__FINANCE_TODAY__ = '2026-04-15'
     setupState()
     await startSync()
-    await seedRefs()
 
     const restore = failQueueTransactionNumber(2, isPublicationTransaction)
     let accepted: boolean
@@ -296,7 +276,6 @@ describe('regla recurrente — fases durables y reanudación (#493)', () => {
   it('retoma antes del calendario y no lo avanza hasta que los pendientes son durables', async () => {
     setupState()
     await startSync()
-    await seedRefs()
 
     // The acceptance and the single occurrence are the first two
     // transactions; the calendar publication is the third and is interrupted.
@@ -333,7 +312,6 @@ describe('regla recurrente — fases durables y reanudación (#493)', () => {
   it('un cambio descartado a medias no bloquea las ocurrencias siguientes de su regla', async () => {
     setupState()
     const syncStore = await startSync()
-    await seedRefs()
     const recurring = useRecurringStore()
     expect(await recurring.addRule(ruleInput())).toBe(true)
     const [created] = await readIntents()
@@ -351,7 +329,6 @@ describe('regla recurrente — fases durables y reanudación (#493)', () => {
   it('un cambio ya confirmado deja de guardarse en el dispositivo', async () => {
     setupState()
     const syncStore = await startSync()
-    await seedRefs()
     expect(await useRecurringStore().addRule(ruleInput())).toBe(true)
     const [created] = await readIntents()
     for (const { step } of created.steps) {

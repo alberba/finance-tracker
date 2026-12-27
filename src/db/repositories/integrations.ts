@@ -807,18 +807,6 @@ async function listMovementLinksByUserSql(db: Db, userId: string): Promise<Movem
   return db.select().from(movementLinks).where(eq(movementLinks.userId, userId))
 }
 
-async function getMovementLinkSql(
-  db: Db,
-  userId: string,
-  id: string,
-): Promise<MovementLinkRow | undefined> {
-  const [row] = await db
-    .select()
-    .from(movementLinks)
-    .where(and(eq(movementLinks.id, id), eq(movementLinks.userId, userId)))
-  return row
-}
-
 async function getMovementLinkByTransactionIdSql(
   db: Db,
   userId: string,
@@ -945,7 +933,6 @@ export const createProviderOperation = lift(createProviderOperationSql)
 export const updateProviderOperation = lift(updateProviderOperationSql)
 export const removeProviderOperation = lift(removeProviderOperationSql)
 export const listMovementLinksByUser = lift(listMovementLinksByUserSql)
-export const getMovementLink = lift(getMovementLinkSql)
 export const getMovementLinkByTransactionId = lift(getMovementLinkByTransactionIdSql)
 export const getMovementLinkByProviderOperationId = lift(getMovementLinkByProviderOperationIdSql)
 export const createMovementLink = lift(createMovementLinkSql)

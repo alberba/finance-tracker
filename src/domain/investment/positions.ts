@@ -1,6 +1,4 @@
-import { accountsOfKind } from '../../lib/accounts'
 import { round2, round8 } from '../../lib/number'
-import { movementBelongsToInvestmentAsset, type Entity } from '../../lib/finance-core'
 import { asMonth, type Month, type MonthOrStart } from '../../lib/month'
 import type { CloseParts } from '../../lib/wealth-snapshots'
 import type { Instrument, InstrumentType, State, Transaction } from '../../scripts/types'
@@ -118,17 +116,6 @@ interface Holding extends HeldCost {
   accountId: string
   instrument: Instrument
   invested: number
-}
-
-/**
- * The investment account a movement belongs to: its own destination account
- * (#622, ADR 0012) — mandatory on every operation. The rule lives in
- * `movementBelongsToInvestmentAsset`, shared with the account's value.
- */
-export function accountOfMovement(state: State, tx: Transaction): string | null {
-  const assets = accountsOfKind(state.accounts, 'investment') as Entity[]
-  const account = assets.find((asset) => movementBelongsToInvestmentAsset(tx, asset))
-  return account?.id ?? null
 }
 
 /**

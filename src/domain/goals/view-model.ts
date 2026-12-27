@@ -96,10 +96,6 @@ const SLOTS: Record<GoalKey, GoalSlot> = {
 
 const ORDER = Object.keys(SLOTS) as GoalKey[]
 
-export function goalGroup(key: GoalKey): GoalGroup {
-  return SLOTS[key].group
-}
-
 function buildCurrentMap(
   state: State,
   month: Month,
