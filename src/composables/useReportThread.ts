@@ -182,6 +182,7 @@ export function useReportThread(issueNumber: Ref<number | null>) {
     )
     if (!committed) return false
     const { number, result } = committed
+    reportsStore.clearEdit(number, commentId, input.text)
     if (issueNumber.value !== number) return false
     replaceItem(result.comment)
     return true

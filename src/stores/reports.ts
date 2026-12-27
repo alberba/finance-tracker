@@ -17,6 +17,15 @@ export interface ReportDraft {
   requestId: string
 }
 
+/** Aclaración ya enviada que se está editando. */
+export interface ReportEdit {
+  commentId: number
+  text: string
+  /** URL de los adjuntos que conserva. */
+  kept: string[]
+  files: { id: number; file: File }[]
+}
+
 const emptyDraft = (): ReportDraft => ({ text: '', files: [], requestId: newId() })
 
 export type ReportsStatus = 'idle' | 'loading' | 'ready' | 'error'
@@ -35,6 +44,7 @@ export const useReportsStore = defineStore('reports', () => {
 
   /** Por número de reporte: siguen al abrir otro reporte o cambiar de sección. */
   const drafts = reactive(new Map<number, ReportDraft>())
+  const edits = reactive(new Map<number, ReportEdit>())
 
   let pending: Promise<void> | null = null
   let pendingMore: Promise<void> | null = null
@@ -138,6 +148,12 @@ export const useReportsStore = defineStore('reports', () => {
     if (draft.requestId === requestId) Object.assign(draft, emptyDraft())
   }
 
+  /** Tras guardarla; si se siguió escribiendo mientras tanto, lo nuevo se queda. */
+  function clearEdit(issueNumber: number, commentId: number, text: string): void {
+    const edit = edits.get(issueNumber)
+    if (edit?.commentId === commentId && edit.text.trim() === text) edits.delete(issueNumber)
+  }
+
   return {
     reports,
     status,
@@ -152,5 +168,7 @@ export const useReportsStore = defineStore('reports', () => {
     markSeenLocally,
     draftFor,
     clearDraft,
+    edits,
+    clearEdit,
   }
 })

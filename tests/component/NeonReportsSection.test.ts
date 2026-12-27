@@ -65,6 +65,23 @@ it('enseña cada error una sola vez y en el formulario que falló', async () => 
   expect(item().get('[role="alert"]').text()).toBe('No se pudo consultar GitHub.')
 })
 
+it('conserva la edición a medias al salir de «Mis reportes» y volver', async () => {
+  const first = mount(NeonReportsSection, { attachTo: document.body })
+  await flushPromises()
+  await first.get('[data-thread-menu]').trigger('click')
+  await first
+    .findAll('button')
+    .find((button) => button.text() === 'Editar')!
+    .trigger('click')
+  await first.get('[data-thread-item="555"] textarea').setValue('Texto a medio corregir')
+  first.unmount()
+
+  const again = mount(NeonReportsSection, { attachTo: document.body })
+  await flushPromises()
+  const editor = again.get<HTMLTextAreaElement>('[data-thread-item="555"] textarea')
+  expect(editor.element.value).toBe('Texto a medio corregir')
+})
+
 it('reintentar la misma aclaración repite su identificador; cambiarla lo renueva', async () => {
   const wrapper = mount(NeonReportsSection, { attachTo: document.body })
   await flushPromises()

@@ -60,6 +60,8 @@ async function onFilesPicked(event: Event): Promise<void> {
 }
 
 function removeFile(id: number): void {
+  // While it is being sent, the draft must stay the one that is cleared when it arrives.
+  if (busy.value) return
   draft.files = draft.files.filter((item) => item.id !== id)
 }
 

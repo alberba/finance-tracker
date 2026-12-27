@@ -27,7 +27,6 @@ const props = defineProps<{
   error: string
   failure: ThreadFailure | null
   pending: boolean
-  editingCommentId: number | null
   composerSavedSignal: number
 }>()
 
@@ -37,7 +36,7 @@ defineEmits<{
   addComment: [input: NewReportCommentInput]
   updateComment: [commentId: number, input: ReportCommentUpdateInput]
   removeComment: [commentId: number]
-  'update:editingCommentId': [commentId: number | null]
+  editChange: []
 }>()
 
 const withdrawn = ref<number | null>(null)
@@ -227,13 +226,13 @@ watch(
 
       <NeonReportThread
         v-if="available || shown.thread.length > 0"
+        :issue-number="issueNumber"
         :items="shown.thread"
         :can-comment="shown.canComment"
         :read-only="readOnly"
         :pending="pending"
         :failure="failure"
-        :editing-id="editingCommentId"
-        @update:editing-id="$emit('update:editingCommentId', $event)"
+        @edit-change="$emit('editChange')"
         @update="(commentId, input) => $emit('updateComment', commentId, input)"
         @delete="(commentId) => $emit('removeComment', commentId)"
       />
