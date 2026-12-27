@@ -84,4 +84,37 @@ describe('decideSyncResult', () => {
       },
     })
   })
+
+  it('un paso rechazado cinco veces sobre la misma versión falla en vez de reenviarse sin fin', () => {
+    const step = queued(edit('pendingMovement'), {
+      intent: { intentId: 'intent-1', step: 'movement' },
+    } as Partial<OutboxEntry>)
+    const refusedOver = (baseVersion: number) =>
+      decideSyncResult(step, answer({ status: 'conflict' }), {
+        ...CONTEXT,
+        lastRefusal: { baseVersion, times: 4 },
+      })
+
+    expect(refusedOver(3)).toMatchObject({ kind: 'rebuildStep', stalled: true })
+    expect(refusedOver(2)).toMatchObject({
+      kind: 'rebuildStep',
+      stalled: false,
+      refusal: { baseVersion: 3, times: 1 },
+    })
+  })
+
+  it('el vínculo que dejó en la cola una versión antigua se recupera, no se repite', () => {
+    const link = queued(edit('transaction'), {
+      publication: {
+        origin: 'instrumentLink',
+        movementId: 'movement-1',
+        instrumentId: 'instrument-1',
+        generation: 1,
+      },
+    })
+
+    expect(
+      decideSyncResult(link, answer({ status: 'conflict', currentVersion: 9 }), CONTEXT),
+    ).toEqual({ kind: 'recoverLink', movementId: 'movement-1', instrumentId: 'instrument-1' })
+  })
 })

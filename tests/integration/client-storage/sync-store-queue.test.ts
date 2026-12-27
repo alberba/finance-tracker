@@ -118,8 +118,8 @@ describe('useSyncStore — queue never stays poisoned (audit §2)', () => {
     await store.init(userId)
 
     await store.enqueueCommand({ action: 'noop' })
-    await vi.waitFor(async () => expect(await queued()).toHaveLength(0))
-    expect(store.lastError).toContain('La cuenta indicada no existe')
+    await vi.waitFor(() => expect(store.lastError).toContain('La cuenta indicada no existe'))
+    expect(await queued()).toHaveLength(0)
   })
 
   it('keeps the head entry through repeated server failures so a Worker outage never loses an edit', async () => {
@@ -160,9 +160,9 @@ describe('useSyncStore — queue never stays poisoned (audit §2)', () => {
 
     await store.enqueueCommand({ action: 'noop', commandId: 'racing' })
     await vi.waitFor(() => expect(calls).toBe(1))
-    await vi.waitFor(async () => expect((await queued())[0]).toMatchObject({ attempts: 0 }))
+    await vi.waitFor(() => expect(store.syncStatus).toBe('idle'))
+    expect((await queued())[0]).toMatchObject({ attempts: 0 })
     expect(store.lastError).toBeNull()
-    expect(store.syncStatus).toBe('idle')
 
     await vi.runOnlyPendingTimersAsync()
     await vi.waitFor(async () => expect(await queued()).toHaveLength(0))
