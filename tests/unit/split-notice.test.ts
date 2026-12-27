@@ -76,8 +76,9 @@ describe('aviso de split en el detalle', () => {
     expect(noticeOf(NOVEMBER, held)).toBeNull()
   })
 
-  it('en dos cuentas avisa por la que ya lo tenía', () => {
+  it('la cuenta que lo compró después calla, aunque otra ya lo tuviera', () => {
     const transactions = [trade('2026-12-01', 'buy', 'nueva'), trade('2026-09-10')]
+    expect(noticeOf(NOVEMBER, { transactions, accounts: ['nueva'] })).toBeNull()
     expect(noticeOf(NOVEMBER, { transactions, accounts: ['nueva', 'broker'] })).toMatchObject({
       instrumentId: 'aapl',
       day: '2026-11-16',
