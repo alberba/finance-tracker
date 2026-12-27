@@ -1,5 +1,6 @@
 import { Effect } from 'effect'
 
+import type { BenchmarkCloses } from '../domain/investment/benchmarks'
 import type { ExchangeRate, ExchangeRates } from '../domain/investment/exchange-rates'
 import type { InstrumentCloses } from '../domain/investment/month-end-prices'
 import type { PriceHistory, PriceRange } from '../domain/investment/price-history'
@@ -100,17 +101,18 @@ function instrumentParams(
   return params
 }
 
-/** An index's previous December close and then each month close of `year`. */
+/** An index's prices of `year` in `base`; none in demo mode. */
 export const fetchBenchmarkCloses = (
   id: string,
   year: number,
-): Effect.Effect<number[], ApiClientError, ClientHttp> => {
-  if (isDemoMode()) return Effect.succeed([])
+  base: string,
+): Effect.Effect<BenchmarkCloses, ApiClientError, ClientHttp> => {
+  if (isDemoMode()) return Effect.succeed({ closes: [], daily: [] })
 
-  const params = new URLSearchParams({ id, year: String(year) })
-  return requestApiJson<{ closes?: number[] }>(`/api/market/benchmark?${params.toString()}`, {
+  const params = new URLSearchParams({ id, year: String(year), base })
+  return requestApiJson<Partial<BenchmarkCloses>>(`/api/market/benchmark?${params.toString()}`, {
     fallbackMessage: 'No se pudo cargar el índice',
-  }).pipe(Effect.map((body) => body.closes || []))
+  }).pipe(Effect.map(({ closes = [], daily = [] }) => ({ closes, daily })))
 }
 
 /**

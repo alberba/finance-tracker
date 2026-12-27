@@ -28,7 +28,10 @@ describe('fetchBenchmarkCloses', () => {
     demo.isDemoMode.mockReturnValue(true)
     const request = vi.fn<typeof fetch>()
 
-    await expect(run(fetchBenchmarkCloses('sp-500', 2026), request)).resolves.toEqual([])
+    await expect(run(fetchBenchmarkCloses('sp-500', 2026, 'EUR'), request)).resolves.toEqual({
+      closes: [],
+      daily: [],
+    })
     expect(request).not.toHaveBeenCalled()
   })
 })

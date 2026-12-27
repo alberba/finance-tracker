@@ -1,4 +1,4 @@
-import type { MonthOrStart } from '../../lib/month'
+import type { Month, MonthOrStart } from '../../lib/month'
 import { round2, round8 } from '../../lib/number'
 import type { CloseParts } from '../../lib/wealth-snapshots'
 import { UNDATED_OPENING_YEAR } from '../../lib/year-in-spain'
@@ -287,5 +287,27 @@ export function investmentLedgers(ledgers: AccountLedgers): Array<[string, Accou
 export function totalInvestedCapital(ledgers: AccountLedgers, at: number): number {
   return round2(
     investmentLedgers(ledgers).reduce((sum, [, ledger]) => sum + investedCapital(ledger, at), 0),
+  )
+}
+
+/** Money put into the investment accounts (positive) or taken out on a day. */
+export interface InvestedFlow {
+  month: Month
+  /** Day of the year, 1 being 1 January; within `month`. */
+  day: number
+  amount: number
+}
+
+/** What moved the invested capital (`totalInvestedCapital`) in each month of `year`, by its day. */
+export function investedFlows(ledgers: AccountLedgers, year: number): InvestedFlow[] {
+  const dayOfYear = (month: MonthOrStart, day: number) =>
+    (Date.UTC(year, month - 1, day) - Date.UTC(year, 0, 0)) / 86_400_000
+  return investmentLedgers(ledgers).flatMap(([, { moves }]) =>
+    moves.flatMap(({ tx, at, amount }) => {
+      const month = at - monthEnd(year, 0)
+      if (!amount || month < 1 || month > 12) return []
+      const day = dayOfYear(month as Month, Number(tx.date.slice(8, 10)))
+      return [{ month: month as Month, day, amount }]
+    }),
   )
 }

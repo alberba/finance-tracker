@@ -78,6 +78,37 @@ test.describe('Inversión', () => {
     },
   )
 
+  test('una cartera igual al índice, comprada a mitad de mes, no le gana ni pierde', async ({
+    page,
+    tracker,
+  }) => {
+    await serveLateQuotes(page)
+    // The index at 100 until 11 March, 130 since: what the fund cost and what it is worth.
+    await page.route('**/api/market/benchmark?**', (route) =>
+      route.fulfill({
+        json: {
+          closes: [100, 100, 100, 130],
+          daily: Array.from({ length: 80 }, (_, day) => (day <= 70 ? 100 : 130)),
+        },
+      }),
+    )
+    await tracker.goto()
+    await holdVwceInFondos(page)
+    await editScenarioState(page, (state) => {
+      for (const account of state.accounts)
+        if (account.kind === 'investment') account.openingBalance = 0
+      state.wealthSnapshots = []
+      const bought = state.transactions.find((tx) => tx.description === 'Compra 10 VWCE')!
+      state.transactions = [{ ...bought, date: '2026-03-10', month: 3 }]
+    })
+    await tracker.openInvestment()
+
+    await expect(figure(tracker, 'return')).toContainText('+300,00')
+    await expect(tracker.investmentSection.locator('[data-investment-benchmark]')).toContainText(
+      /MSCI World\s*0,00\s€/,
+    )
+  })
+
   test('apunta una nueva operación sin elegir tipo: es una inversión', async ({
     page,
     tracker,

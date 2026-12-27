@@ -1,13 +1,14 @@
+import type { InvestedFlow } from './account-ledger'
+
 // The market indices the portfolio is compared with on the Inversión cover.
 // Each one is read through a euro-listed accumulating ETF that tracks it, so
-// its monthly closes already carry the dividends and the currency the
-// portfolio is measured in. The IBEX 35 has no such ETF and is read as the
+// its closes already carry the dividends. The IBEX 35 has no such ETF and is read as the
 // price index.
 
 export interface Benchmark {
   id: string
   name: string
-  /** Yahoo Finance symbol whose monthly closes stand for the index. */
+  /** Yahoo Finance symbol whose closes stand for the index. */
   symbol: string
 }
 
@@ -24,27 +25,41 @@ export const DEFAULT_BENCHMARK = BENCHMARKS[0].id
 export const findBenchmark = (id: string): Benchmark | undefined =>
   BENCHMARKS.find((benchmark) => benchmark.id === id)
 
+/** An index's prices over a year, all in the same currency. */
+export interface BenchmarkCloses {
+  /** The previous December's close first, then each month's; the current month's is the latest price. */
+  closes: number[]
+  /**
+   * By day of the year, 0 being the previous 31 December: the last close up to that day, so a
+   * day without a session has the one before it. Null where it is not known.
+   */
+  daily: Array<number | null>
+}
+
 /**
- * What the money that went into the portfolio would be worth in the index,
- * put in on the same months. `value` and `invested` are the portfolio's series
- * (the year's opening point, then each month close); `closes` are the index's
- * closes on the same points. The index starts at the portfolio's opening value
- * and each month grows by the index's own change and takes that month's
- * contributions (or gives back its withdrawals) at the close. Points the index
- * has no close for are left out, so the result can be shorter than `value`.
+ * What the money that went into the portfolio would be worth in the index, put in (or taken out)
+ * on the same days. `value` is the portfolio's series: the year's opening point, then each month
+ * close. The index starts at the portfolio's opening value. The result stops, shorter than
+ * `value`, at the first month whose close, or the price on a day money moved, is not known.
  */
 export function sameMoneyInIndex(
   value: readonly number[],
-  invested: readonly number[],
-  closes: readonly number[],
+  flows: readonly InvestedFlow[],
+  { closes, daily }: BenchmarkCloses,
 ): number[] {
-  const count = Math.min(value.length, invested.length, closes.length)
+  const count = Math.min(value.length, closes.length)
   if (!count) return []
   const series = [value[0]]
-  for (let index = 1; index < count; index++) {
-    const growth = closes[index - 1] > 0 ? closes[index] / closes[index - 1] : 1
-    const flow = invested[index] - invested[index - 1]
-    series.push(series[index - 1] * growth + flow)
+  for (let month = 1; month < count; month++) {
+    const growth = closes[month - 1] > 0 ? closes[month] / closes[month - 1] : 1
+    let worth = series[month - 1] * growth
+    for (const flow of flows.filter((each) => each.month === month)) {
+      // Past the last price known there is nothing to grow yet.
+      const price = daily[Math.min(flow.day, daily.length - 1)]
+      if (!price) return series
+      worth += (flow.amount * closes[month]) / price
+    }
+    series.push(worth)
   }
   return series
 }

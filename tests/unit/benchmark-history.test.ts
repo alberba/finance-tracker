@@ -7,78 +7,13 @@ vi.mock('../../src/lib/server/yahoo-finance', async (importOriginal) => ({
   yahooFinance: { chart: chartMock },
 }))
 
-import type { Benchmark } from '../../src/domain/investment/benchmarks'
-import {
-  clearClosesCache,
-  loadBenchmarkCloses,
-  loadInstrumentCloses,
-  monthlyCloses,
-} from '../../src/lib/server/benchmark-history'
+import { clearClosesCache, loadInstrumentCloses } from '../../src/lib/server/benchmark-history'
 import { Http } from '../../src/lib/server/http'
 
 const bar = (iso: string, close: number | null, adjclose?: number | null) => ({
   date: new Date(iso),
   close,
   ...(adjclose === undefined ? {} : { adjclose }),
-})
-
-describe('monthlyCloses', () => {
-  it('ordena un cierre por mes empezando por diciembre del año anterior', () => {
-    const closes = monthlyCloses(
-      [
-        bar('2025-12-01T00:00:00Z', 100),
-        bar('2026-01-01T00:00:00Z', 101),
-        bar('2026-02-01T00:00:00Z', 102),
-      ],
-      2026,
-    )
-    expect(closes).toEqual([100, 101, 102])
-  })
-
-  it('un mes sin cierre corta la serie', () => {
-    const closes = monthlyCloses(
-      [
-        bar('2025-12-01T00:00:00Z', 100),
-        bar('2026-01-01T00:00:00Z', 101),
-        bar('2026-03-01T00:00:00Z', 103),
-      ],
-      2026,
-    )
-    expect(closes).toEqual([100, 101])
-  })
-})
-
-describe('loadBenchmarkCloses', () => {
-  const benchmark: Benchmark = { id: 'test', name: 'Índice de prueba', symbol: 'TEST.DE' }
-  let counter = 0
-  // La caché es de módulo: un año distinto por test evita acoplarlos.
-  const nextYear = () => 2000 + ++counter
-
-  beforeEach(() => {
-    chartMock.mockReset()
-    vi.useFakeTimers()
-    vi.setSystemTime(new Date('2026-06-01T12:00:00Z'))
-  })
-
-  afterEach(() => {
-    vi.useRealTimers()
-  })
-
-  it('consulta Yahoo con el rango del año y devuelve los cierres mensuales', async () => {
-    const year = nextYear()
-    chartMock.mockResolvedValue({
-      quotes: [bar(`${year - 1}-12-01T00:00:00Z`, 10), bar(`${year}-01-01T00:00:00Z`, 11)],
-    })
-
-    const closes = await Effect.runPromise(loadBenchmarkCloses(benchmark, year))
-
-    expect(closes).toEqual([10, 11])
-    expect(chartMock).toHaveBeenCalledWith('TEST.DE', {
-      period1: `${year - 1}-12-01`,
-      period2: `${year + 1}-01-01`,
-      interval: '1mo',
-    })
-  })
 })
 
 describe('loadInstrumentCloses', () => {

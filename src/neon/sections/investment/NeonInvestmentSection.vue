@@ -6,16 +6,19 @@ import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue
 
 import { useEntrySheet } from '../../../composables/useEntrySheet'
 import { useStoredChoice } from '../../../composables/useStoredChoice'
+import { accountLedgers, investedFlows } from '../../../domain/investment/account-ledger'
 import {
   BENCHMARKS,
   cumulativeReturn,
   DEFAULT_BENCHMARK,
   findBenchmark,
   sameMoneyInIndex,
+  type BenchmarkCloses,
 } from '../../../domain/investment/benchmarks'
 import { twrSeries, twrStart } from '../../../domain/investment/contributions'
+import { baseCurrencyOf } from '../../../domain/investment/exchange-rates'
 import { formatAsOf, formatSignedMoney } from '../../../lib/format'
-import { recallCloses, rememberCloses } from '../../../lib/client/market-memory'
+import { recallBenchmark, rememberBenchmark } from '../../../lib/client/market-memory'
 import { runClientHttp } from '../../../lib/client/runtime'
 import { fetchBenchmarkCloses } from '../../../services/market-api'
 import { useLiveQuotes } from '../../../composables/useLiveQuotes'
@@ -143,46 +146,54 @@ const figures = computed(() => {
   return { result, value, invested }
 })
 // The index the chart compares the portfolio with, remembered on this device,
-// and its month closes for the year (empty if it fails: the chart then shows
-// the portfolio alone). The closes this device last saw draw at once and the
-// provider's replace them if they changed. While another index loads for the
-// first time, the chart keeps the one it has, so it changes once instead of
-// losing a line and gaining it back.
+// and its closes for the year in the base currency (empty if it fails: the
+// chart then shows the portfolio alone). The closes this device last saw draw
+// at once and the provider's replace them if they changed. While another index
+// loads for the first time, the chart keeps the one it has, so it changes once
+// instead of losing a line and gaining it back.
 const benchmarkId = useStoredChoice(
   'neon-investment-benchmark',
   BENCHMARKS.map((benchmark) => benchmark.id),
   DEFAULT_BENCHMARK,
 )
-const sameCloses = (left: number[], right: number[]) =>
-  left.length === right.length && left.every((close, index) => close === right[index])
-const loadedBenchmark = shallowRef<{ id: string; year: number; closes: number[] } | null>(null)
+const NO_CLOSES: BenchmarkCloses = { closes: [], daily: [] }
+const baseCurrency = computed(() => baseCurrencyOf(state.value))
+const loadedBenchmark = shallowRef<{
+  id: string
+  year: number
+  base: string
+  prices: BenchmarkCloses
+} | null>(null)
 watch(
-  [benchmarkId, () => state.value.year],
-  async ([id, year]) => {
+  [benchmarkId, () => state.value.year, baseCurrency],
+  async ([id, year, base]) => {
     const { userId } = syncStore
     const key = `${id}:${year}`
-    const remembered = recallCloses(userId, key)
-    if (remembered) loadedBenchmark.value = { id, year, closes: remembered }
-    let closes = remembered ?? []
+    const remembered = recallBenchmark(userId, key, base)
+    if (remembered) loadedBenchmark.value = { id, year, base, prices: remembered }
+    let prices = remembered ?? NO_CLOSES
     try {
-      closes = await runClientHttp(fetchBenchmarkCloses(id, year))
-      rememberCloses(userId, key, closes)
+      prices = await runClientHttp(fetchBenchmarkCloses(id, year, base))
+      rememberBenchmark(userId, key, base, prices)
     } catch {
       // No fresh index: the remembered one stays or, without it, the portfolio on its own.
     }
-    if (id !== benchmarkId.value || year !== state.value.year) return
-    if (remembered && sameCloses(remembered, closes)) return
-    loadedBenchmark.value = { id, year, closes }
+    if (id !== benchmarkId.value || year !== state.value.year || base !== baseCurrency.value) return
+    if (remembered && JSON.stringify(remembered) === JSON.stringify(prices)) return
+    loadedBenchmark.value = { id, year, base, prices }
   },
   { immediate: true },
 )
+const benchmarkCurrent = computed(
+  () =>
+    loadedBenchmark.value?.year === state.value.year &&
+    loadedBenchmark.value.base === baseCurrency.value,
+)
 const benchmarkCloses = computed(() =>
-  loadedBenchmark.value?.year === state.value.year ? loadedBenchmark.value.closes : [],
+  loadedBenchmark.value && benchmarkCurrent.value ? loadedBenchmark.value.prices : NO_CLOSES,
 )
 const benchmarkLoading = computed(
-  () =>
-    loadedBenchmark.value?.id !== benchmarkId.value ||
-    loadedBenchmark.value?.year !== state.value.year,
+  () => loadedBenchmark.value?.id !== benchmarkId.value || !benchmarkCurrent.value,
 )
 // The chart waits a moment for its index before drawing, so the line doesn't
 // draw itself on one scale and jump to another when the index lands.
@@ -190,16 +201,15 @@ const BENCHMARK_WAIT_MS = 400
 const waited = ref(false)
 const waitTimer = setTimeout(() => (waited.value = true), BENCHMARK_WAIT_MS)
 const chartReady = computed(() => waited.value || loadedBenchmark.value !== null)
-// In euros, what the same money would be worth in the index; in TWR, the
+// In money, what the same amounts would be worth in the index; in TWR, the
 // index's own cumulative return since the portfolio had money in. Both on the chart's points.
+const flows = computed(() => investedFlows(accountLedgers(state.value), state.value.year))
 const benchmarkSeries = computed(() => {
-  const closes = benchmarkCloses.value
   if (method.value === 'simple') {
-    const [value, invested] = vm.value.valueSeries
-    return sameMoneyInIndex(value.values, invested.values, closes)
+    return sameMoneyInIndex(vm.value.valueSeries[0].values, flows.value, benchmarkCloses.value)
   }
   const start = twrStart(state.value, marketStore.investmentToday)
-  return cumulativeReturn(closes, start).slice(0, twr.value.length)
+  return cumulativeReturn(benchmarkCloses.value.closes, start).slice(0, twr.value.length)
 })
 const benchmark = computed(() => {
   const found = loadedBenchmark.value && findBenchmark(loadedBenchmark.value.id)

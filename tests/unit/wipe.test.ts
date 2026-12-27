@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { recallCloses, rememberCloses } from '../../src/lib/client/market-memory'
+import { recallBenchmark, rememberBenchmark } from '../../src/lib/client/market-memory'
 import { emptyReadModel } from '../../src/lib/client/sync-read-model'
 import { memoryStorage } from '../helpers/memory-storage'
 import {
@@ -92,14 +92,15 @@ describe('wipeAllClientData', () => {
 
   it('forgets the prices of the user who leaves and only theirs, also one that arrives late', async () => {
     const userId = 'user-with-prices'
-    rememberCloses(userId, 'VWCE:2026', [100, 110])
-    rememberCloses('someone-else', 'VWCE:2026', [100, 110])
+    const index = { closes: [100, 110], daily: [100, 101] }
+    rememberBenchmark(userId, 'msci-world:2026', 'EUR', index)
+    rememberBenchmark('someone-else', 'msci-world:2026', 'EUR', index)
 
     await wipeAllClientData(userId)
-    expect(recallCloses(userId, 'VWCE:2026')).toBeNull()
+    expect(recallBenchmark(userId, 'msci-world:2026', 'EUR')).toBeNull()
 
-    rememberCloses(userId, 'VWCE:2026', [100, 110])
-    expect(recallCloses(userId, 'VWCE:2026')).toBeNull()
-    expect(recallCloses('someone-else', 'VWCE:2026')).toEqual([100, 110])
+    rememberBenchmark(userId, 'msci-world:2026', 'EUR', index)
+    expect(recallBenchmark(userId, 'msci-world:2026', 'EUR')).toBeNull()
+    expect(recallBenchmark('someone-else', 'msci-world:2026', 'EUR')).toEqual(index)
   })
 })
