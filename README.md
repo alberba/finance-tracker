@@ -117,6 +117,12 @@ Los errores llegan a Sentry por dos caminos independientes:
   no controlados con `api.route` y `http.response.status_code`. La integración
   `@sentry/astro` de `astro.config.ts` queda con `server: false`.
 
+En local no se envía nada: ni desde el servidor de desarrollo, ni desde una compilación
+abierta en `localhost` o `127.0.0.1` (E2E, `bun run local:up:prod`), ni desde un servidor
+cuyo `BETTER_AUTH_URL` sea una de esas direcciones. Cualquier otra dirección cuenta como
+producción, también la IP de Tailscale: una compilación local abierta desde otro
+dispositivo por la IP del equipo sí envía los errores del navegador.
+
 Contrato de privacidad: con `dataCollection.userInfo` desactivado y sin cuerpos
 HTTP en ninguno de los dos SDK —y con la integración `Console` fuera del SDK
 del servidor, así sus eventos tampoco llevan los argumentos de `console.*`—,

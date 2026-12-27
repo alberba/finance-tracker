@@ -8,6 +8,8 @@
 // iniciar el SDK. La traza de carga de página no se pierde: el SDK la abre
 // desde el origen de tiempos de la navegación y lee las métricas web de los
 // observadores con `buffered`.
+//
+// En local (`loadSentry` da `undefined`) no se carga ni se envía nada.
 import { whenShown } from './src/lib/client/page-shown'
 import { loadSentry } from './src/lib/client/sentry-loader'
 
@@ -22,7 +24,7 @@ function start() {
   void loadSentry().then((Sentry) => {
     window.removeEventListener('error', remember)
     window.removeEventListener('unhandledrejection', remember)
-    for (const error of early.splice(0)) Sentry.captureException(error)
+    for (const error of early.splice(0)) Sentry?.captureException(error)
   })
 }
 
