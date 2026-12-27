@@ -30,6 +30,7 @@ import { safeParse } from '../schema'
 import { applyBalanceChanges, type BalanceChange } from '../wealth-snapshots'
 import {
   ClientStorage,
+  deleteStorageDatabase,
   requestToPromise,
   storageError,
   txDone,
@@ -773,15 +774,7 @@ export const discard = (seq: number): Effect.Effect<boolean, ClientStorageError,
 
 /** Deletes the entire per-user outbox database (logout). */
 export const wipeOutbox = (userId: string): Effect.Effect<void, ClientStorageError> =>
-  Effect.tryPromise({
-    try: () =>
-      new Promise((resolve, reject) => {
-        const request = indexedDB.deleteDatabase(dbNameFor(userId))
-        request.onsuccess = () => resolve(undefined)
-        request.onerror = () =>
-          reject(request.error ?? new Error('No se pudo borrar el outbox IndexedDB.'))
-        request.onblocked = () =>
-          reject(new Error('Otra pestaña mantiene abierto el outbox IndexedDB.'))
-      }),
-    catch: (cause) => storageError(cause, 'No se pudo borrar el outbox IndexedDB.'),
+  deleteStorageDatabase(dbNameFor(userId), {
+    failed: 'No se pudo borrar el outbox IndexedDB.',
+    blocked: 'Otra pestaña mantiene abierto el outbox IndexedDB.',
   })

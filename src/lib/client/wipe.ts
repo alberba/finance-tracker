@@ -11,13 +11,12 @@
 
 import { Effect } from 'effect'
 
-import { wipeEncryptionKey } from './crypto'
 import { wipeIdbCache } from './idb-cache'
 import { noteBootstrapEtag } from './early-bootstrap'
 import { forgetMarket } from './market-memory'
 import { wipeOutbox } from './outbox'
 import { markSignedOut } from './signed-out'
-import type { ClientStorageError } from './storage'
+import { deleteStorageDatabase, type ClientStorageError } from './storage'
 
 /** Deletes what `localStorage` remembers of a user who signs out, and lets nothing more in. */
 export function closeLocalNotes(userId: string): void {
@@ -25,6 +24,16 @@ export function closeLocalNotes(userId: string): void {
   forgetMarket(userId)
   noteBootstrapEtag(userId, null)
 }
+
+/**
+ * Deletes the per-user key database that older builds could create on a device.
+ * Nothing writes it any more; logout still deletes it wherever it exists.
+ */
+export const wipeEncryptionKey = (userId: string): Effect.Effect<void, ClientStorageError> =>
+  deleteStorageDatabase(`finance-tracker-keys:${userId}`, {
+    failed: 'No se pudo borrar la clave de cifrado.',
+    blocked: 'Otra pestaña mantiene abierta la clave IndexedDB.',
+  })
 
 export const wipeAllClientData = (userId: string): Effect.Effect<void, ClientStorageError> =>
   Effect.gen(function* () {

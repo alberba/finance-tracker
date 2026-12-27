@@ -9,7 +9,6 @@
 
 import { Effect } from 'effect'
 
-import * as crypto from '../../src/lib/client/crypto'
 import * as durableIntents from '../../src/lib/client/durable-intents'
 import * as cache from '../../src/lib/client/idb-cache'
 import * as movementPublication from '../../src/lib/client/movement-publication'
@@ -191,7 +190,7 @@ export const countDurableWork = (storage: ClientStorageHandles) =>
 // -- wipe -----------------------------------------------------------------------
 
 export const wipeEncryptionKey = (userId: string) =>
-  Effect.runPromise(crypto.wipeEncryptionKey(userId))
+  Effect.runPromise(wipe.wipeEncryptionKey(userId))
 
 export const wipeAllClientData = (userId: string) =>
   Effect.runPromise(wipe.wipeAllClientData(userId))

@@ -22,6 +22,7 @@ import type { SyncBootstrap } from './state-projection'
 import {
   attemptStorage,
   ClientStorage,
+  deleteStorageDatabase,
   requestToPromise,
   txDone,
   type ClientStorageError,
@@ -225,15 +226,9 @@ export const loadCachedReadModel = (): Effect.Effect<
 
 /** Deletes the entire per-user cache database (logout / "empezar de cero"). */
 export const wipeIdbCache = (userId: string): Effect.Effect<void, ClientStorageError> =>
-  attemptStorage('No se pudo borrar la caché IndexedDB.', () => {
-    return new Promise((resolve, reject) => {
-      const request = indexedDB.deleteDatabase(dbNameFor(userId))
-      request.onsuccess = () => resolve()
-      request.onerror = () =>
-        reject(request.error ?? new Error('No se pudo borrar la caché IndexedDB.'))
-      request.onblocked = () =>
-        reject(new Error('Otra pestaña mantiene abierta la caché IndexedDB.'))
-    })
+  deleteStorageDatabase(dbNameFor(userId), {
+    failed: 'No se pudo borrar la caché IndexedDB.',
+    blocked: 'Otra pestaña mantiene abierta la caché IndexedDB.',
   })
 
 /**

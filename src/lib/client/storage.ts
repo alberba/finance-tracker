@@ -61,3 +61,17 @@ export function txDone(tx: IDBTransaction): Promise<void> {
     tx.onabort = () => reject(tx.error ?? new Error('Transacción IndexedDB abortada.'))
   })
 }
+
+/** Deletes a whole IndexedDB database; fails, instead of waiting, if another tab holds it open. */
+export const deleteStorageDatabase = (
+  name: string,
+  messages: { readonly failed: string; readonly blocked: string },
+): Effect.Effect<void, ClientStorageError> =>
+  attemptStorage(messages.failed, () => {
+    return new Promise((resolve, reject) => {
+      const request = indexedDB.deleteDatabase(name)
+      request.onsuccess = () => resolve()
+      request.onerror = () => reject(request.error ?? new Error(messages.failed))
+      request.onblocked = () => reject(new Error(messages.blocked))
+    })
+  })
