@@ -2,7 +2,7 @@
  * Market data repository (#622, ADR 0012): the shared instrument catalog
  * (`marketInstruments`, unique by visible symbol + market, with provider
  * and ticker as its only price source) and the per-user tracking link
- * (`userInstruments`, identity only).
+ * (`userInstruments`: identity and the last split reviewed).
  *
  * `marketInstruments` intentionally has no `user_id` column (shared
  * reference data, one XDWH row serves every user), so its methods do not
@@ -65,21 +65,17 @@ export interface CreateUserInstrumentInput {
   quoteSymbol?: string | null
   name?: string | null
   currency?: string | null
+  /** ISO day of the last split the user reviewed. */
+  reviewedSplit?: string | null
 }
 
 /**
  * What an edit of a tracking link may change: the catalog row's own fields
  * (the price source above all — a wrong ticker is fixed in the catalog for
- * everyone, #622). The link itself gains nothing.
+ * everyone, #622) and the last split reviewed, which is the link's own.
  */
-export interface UpdateUserInstrumentInput {
-  symbol?: string
-  market?: string | null
-  type?: InstrumentType | null
-  provider?: string | null
-  quoteSymbol?: string | null
-  name?: string | null
-  currency?: string
+export interface UpdateUserInstrumentInput extends UpdateMarketInstrumentInput {
+  reviewedSplit?: string | null
 }
 
 // -- market_instruments (global catalog) ----------------------------------------
@@ -299,6 +295,7 @@ async function createUserInstrumentSql(
       ...clientIdentity(input.id),
       userId,
       instrumentId: catalog.id,
+      reviewedSplit: input.reviewedSplit ?? null,
       createdAt: now,
       updatedAt: now,
     })
@@ -331,10 +328,13 @@ async function updateUserInstrumentSql(
   if (!existing) {
     return undefined
   }
-  await updateInstrumentSql(db, existing.instrumentId, input)
+  const { reviewedSplit, ...catalog } = input
+  // The catalog is everyone's: reviewing a split does not touch it.
+  if (Object.keys(catalog).length) await updateInstrumentSql(db, existing.instrumentId, catalog)
   const [row] = await db
     .update(userInstruments)
     .set({
+      ...(reviewedSplit === undefined ? {} : { reviewedSplit }),
       updatedAt: nowIso(),
       version: existing.version + 1,
     })

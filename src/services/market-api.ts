@@ -129,11 +129,20 @@ export const fetchInstrumentCloses = (
     fallbackMessage: 'No se pudo cargar el histórico',
   }).pipe(
     Effect.map(
-      ({ closes = [], currency = instrument.currency, lateCloses, splits, rates, lateRates }) => ({
+      ({
+        closes = [],
+        currency = instrument.currency,
+        lateCloses,
+        splits,
+        splitRatios,
+        rates,
+        lateRates,
+      }) => ({
         closes,
         currency,
         lateCloses,
         splits,
+        splitRatios,
         rates,
         lateRates,
       }),

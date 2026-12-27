@@ -14,9 +14,10 @@ const json = createJsonResponse('private, max-age=3600')
 const provisional = createJsonResponse('private, max-age=30')
 
 // GET /api/market/closes?symbol=MSFT&type=stock&currency=USD&year=2026&base=EUR
-// → { closes, currency, lateCloses, splits, rates, lateRates }: the instrument's previous
+// → { closes, currency, lateCloses, splits, splitRatios, rates, lateRates }: the instrument's previous
 // December close, then each month close of the year (null without a price), in `currency`,
-// which of them may not be that month's last price, and the days it was split. `rates` is what
+// which of them may not be that month's last price, and the days it was split, with
+// each one's ratio («10:1»). `rates` is what
 // one unit of `currency` was worth in `base` at each close (null where it is not known) and
 // `lateRates` which of those are late. No `rates` when both are the same.
 export const GET: APIRoute = async ({ url, locals }) =>

@@ -1,8 +1,8 @@
 import type { Page } from '@playwright/test'
 import { test, expect } from './fixtures'
 import type { FinanceTrackerPage } from './pages/FinanceTrackerPage'
-import { expectSyncCommand } from './pages/sync'
-import { editScenarioState, holdVwceInFondos } from './seed-sync'
+import { blockSyncApi, expectSyncCommand } from './pages/sync'
+import { editScenarioState, holdQuotedAndUnquoted, holdVwceInFondos } from './seed-sync'
 
 /**
  * The cover of Inversión (#437), desktop. The clock sits on 20 March 2026, the newest month of
@@ -199,6 +199,50 @@ test.describe('Inversión', () => {
     await tracker.investmentSection.getByRole('link', { name: 'VWCE' }).click()
     await expect(tracker.instrumentPositions).toContainText('2.810,40')
     await expect(tracker.instrumentPositions).toContainText(conversion)
+  })
+
+  test('avisa de un split hasta que se marca revisado, también sin conexión, y el cierre ya no lo pide', async ({
+    page,
+    tracker,
+  }) => {
+    await page.route('**/api/market/closes?**', (route) =>
+      route.fulfill({
+        json: {
+          closes: [100, 100, 100, 10],
+          currency: 'EUR',
+          splits: ['2026-03-16'],
+          splitRatios: { '2026-03-16': '10:1' },
+        },
+      }),
+    )
+    await tracker.goto()
+    await holdQuotedAndUnquoted(page)
+    await tracker.openInvestment()
+    await tracker.investmentSection.getByRole('button', { name: 'Ver Bróker' }).click()
+    await expect(tracker.splitNotice).toContainText(
+      'Tuvo un split 10:1 el 16 mar. Revisa tus títulos.',
+    )
+
+    const reconnect = await blockSyncApi(page)
+    await tracker.splitNotice.getByRole('button', { name: 'Revisado' }).click()
+    await expect(tracker.splitNotice).toHaveCount(0)
+    const saved = expectSyncCommand(
+      page,
+      (command) => 'entityType' in command && command.entityType === 'userInstrument',
+    )
+    await reconnect()
+    await tracker.reload()
+    await saved
+    await expect(tracker.investmentSection.locator('[data-asset-figures]')).toBeVisible()
+    await expect(tracker.splitNotice).toHaveCount(0)
+
+    // «Dólares» was split too and nobody has reviewed it.
+    await tracker.openWealth()
+    await page.locator('#wealth').getByRole('button', { name: 'Cerrar marzo' }).click()
+    const field = (name: string) =>
+      page.locator('#wealth').getByRole('textbox', { name: `Saldo de ${name} en marzo` })
+    await expect(field('Dólares')).toHaveAccessibleDescription(/BBB tuvo un split/)
+    await expect(field('Bróker')).not.toHaveAccessibleDescription(/split/)
   })
 
   test('la cartera a mercado vale lo mismo en Inversión, Dashboard y Patrimonio, y el cierre de mes no la usa', async ({

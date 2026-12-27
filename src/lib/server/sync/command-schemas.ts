@@ -400,6 +400,7 @@ const entityCreateFields = {
   userInstrument: {
     instrumentId: optionalText,
     ...instrumentCatalogFields,
+    reviewedSplit: Schema.optional(Schema.NullOr(isoDate)),
   },
   wealthSnapshot: {
     snapshotDate: nonEmpty,
@@ -482,6 +483,7 @@ const updateFields = {
   budgetEntry: { amount: Schema.optional(finite), currency: Schema.optional(nonEmpty) },
   userInstrument: {
     ...instrumentCatalogFields,
+    reviewedSplit: Schema.optional(Schema.NullOr(isoDate)),
   },
   stockeventsMapping: {
     categoryId: optionalText,
@@ -1065,6 +1067,7 @@ const userInstrumentRow = Schema.Struct({
   currency: Schema.optional(nullableString),
   provider: Schema.optional(nullableString),
   quoteSymbol: Schema.optional(nullableString),
+  reviewedSplit: Schema.optional(nullableString),
   version: optionalVersion,
 })
 const userInstrumentDecoded = Schema.Struct({
@@ -1076,6 +1079,8 @@ const userInstrumentDecoded = Schema.Struct({
   currency: Schema.NullOr(Schema.String),
   provider: Schema.NullOr(Schema.String),
   quoteSymbol: Schema.NullOr(Schema.String),
+  // A copy cached before it was kept does not carry it.
+  reviewedSplit: Schema.optional(nullableString),
   version: optionalVersion,
 })
 const userInstrumentRowCodec = rowCodec(userInstrumentRow, userInstrumentDecoded, (row) => ({
@@ -1087,6 +1092,7 @@ const userInstrumentRowCodec = rowCodec(userInstrumentRow, userInstrumentDecoded
   currency: row.currency ?? null,
   provider: row.provider ?? null,
   quoteSymbol: row.quoteSymbol ?? null,
+  reviewedSplit: row.reviewedSplit ?? null,
   ...(row.version !== undefined ? { version: row.version } : {}),
 }))
 

@@ -624,7 +624,7 @@ export type CloseReason =
   /** Operations with units that point to no instrument, oldest first. */
   | { kind: 'missing-instrument'; movementIds: string[] }
   | { kind: 'no-price-source'; instrumentId: string; symbol: string }
-  /** A split after buying what it holds; `movementIds` are its operations, oldest first. */
+  /** A split after buying what it holds, not reviewed yet; `movementIds` are its operations, oldest first. */
   | { kind: 'split'; instrumentId: string; symbol: string; movementIds: string[] }
   /** That day's price or rate is missing or may not be right: it is asked for again. */
   | { kind: 'unconfirmed-price'; instrumentId: string; symbol: string }
@@ -727,14 +727,15 @@ export function buildCloseProposals(
       .toSorted((a, b) => a.date.localeCompare(b.date))
   /**
    * Prices are in today's units and a split is not a movement: with one after a
-   * purchase of what it holds nobody knows whether its units were put up to date.
+   * purchase of what it holds nobody knows whether its units were put up to date,
+   * until its owner says so.
    */
-  const splitSince = (position: AccountPosition): boolean => {
-    const days = splits?.[position.instrumentId]
-    if (!days) return false
-    const since = heldSince(tradesOf(position))
-    return since !== null && days.some((day) => day > since)
-  }
+  const splitSince = (position: AccountPosition): boolean =>
+    splitsToReview(
+      tradesOf(position),
+      splits?.[position.instrumentId],
+      instruments.get(position.instrumentId)?.reviewedSplit,
+    ).length > 0
   /** Its price is not that day's for sure, or nobody knows whether it has split. */
   const unconfirmed = ({ priced, instrumentId }: AccountPosition): boolean =>
     !priced || Boolean(unitPrices[instrumentId]?.doubtful) || splits?.[instrumentId] === null
@@ -835,6 +836,20 @@ export function buildCloseProposals(
       reasons: status === 'partial' || status === 'unpriced' ? reasonsOf(accountId, positions) : [],
     }
   })
+}
+
+/**
+ * The days a position was split after the first purchase of what it still holds, oldest
+ * first, without those up to the last one its owner has reviewed.
+ */
+export function splitsToReview(
+  trades: readonly Transaction[],
+  splits: readonly string[] | null | undefined,
+  reviewed = '',
+): string[] {
+  const since = heldSince(trades)
+  if (since === null || !splits) return []
+  return splits.filter((day) => day > since && day > reviewed).toSorted()
 }
 
 /** The day of the first purchase since the position was last at zero. */

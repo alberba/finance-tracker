@@ -201,6 +201,8 @@ export type Instrument = Writable<
    * but editing or removing the link addresses the link row by this id.
    */
   trackingId?: string
+  /** ISO day of the last split whose titles this person has checked; kept on the link. */
+  reviewedSplit?: string
   /** The tracking link's version as seen (#624); absent while its create is queued. */
   version?: number
 }

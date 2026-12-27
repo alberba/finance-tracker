@@ -8,6 +8,8 @@ import type { InstrumentDetail } from './instrument-view-model'
 import NeonInvestmentAssetYears from './NeonInvestmentAssetYears.vue'
 import NeonInvestmentInstrumentPositions from './NeonInvestmentInstrumentPositions.vue'
 import NeonInvestmentQuote from './NeonInvestmentQuote.vue'
+import NeonInvestmentSplitNotice from './NeonInvestmentSplitNotice.vue'
+import type { SplitNotice } from './split-notice'
 
 // The detail of an instrument in Inversión (#561, ADR 0011), route
 // `/inversion?instrumento=<id>`: its quote (the same chart as an account's
@@ -16,7 +18,11 @@ import NeonInvestmentQuote from './NeonInvestmentQuote.vue'
 // page and lays the three blocks as cards; the mobile frame (`touch`) puts the
 // header in the top bar and stacks them. The arrow goes back to wherever the
 // instrument was opened from (instrument route), not always to the cover.
-const props = defineProps<{ detail: InstrumentDetail; touch?: boolean }>()
+const props = defineProps<{
+  detail: InstrumentDetail
+  touch?: boolean
+  split?: SplitNotice | null
+}>()
 
 const emit = defineEmits<{ back: [] }>()
 
@@ -62,7 +68,9 @@ function onBack(event: MouseEvent): void {
       :total="detail.total"
       :note="detail.unpricedNote"
       stacked
-    />
+    >
+      <NeonInvestmentSplitNotice v-if="split" :notice="split" />
+    </NeonInvestmentInstrumentPositions>
 
     <section class="gap-sibling grid min-w-0" aria-labelledby="instrument-movements-title">
       <h2
@@ -106,7 +114,9 @@ function onBack(event: MouseEvent): void {
         :positions="detail.positions"
         :total="detail.total"
         :note="detail.unpricedNote"
-      />
+      >
+        <NeonInvestmentSplitNotice v-if="split" :notice="split" />
+      </NeonInvestmentInstrumentPositions>
     </section>
 
     <section

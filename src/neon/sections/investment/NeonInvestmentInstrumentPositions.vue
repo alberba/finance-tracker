@@ -6,7 +6,7 @@ import NeonInvestmentInstrumentPositionRow from './NeonInvestmentInstrumentPosit
 // in and the result, with the total under them when there are several. Desktop is
 // a dense table with the value as the figure of each row; the mobile frame
 // stacks each account as a short list. A position with no quote says so,
-// quietly: its value is an estimate.
+// quietly: its value is an estimate. The slot goes under the title.
 withDefaults(
   defineProps<{
     positions: readonly InstrumentPositionLine[]
@@ -24,6 +24,7 @@ const COLUMNS =
 <template>
   <section class="gap-sibling grid min-w-0" aria-labelledby="instrument-positions-title">
     <h2 id="instrument-positions-title" class="text-block-title m-0 font-extrabold">Posiciones</h2>
+    <slot />
 
     <p v-if="!positions.length" class="text-muted text-note m-0" data-instrument-no-positions>
       Ahora mismo no tienes títulos de este instrumento en ninguna cuenta.

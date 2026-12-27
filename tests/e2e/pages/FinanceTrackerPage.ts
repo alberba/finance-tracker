@@ -95,6 +95,11 @@ export class FinanceTrackerPage {
     return this.investmentAccounts.locator('[data-investment-instrument]')
   }
 
+  /** What the open detail says of a split nobody has reviewed. */
+  get splitNotice(): Locator {
+    return this.investmentSection.locator('[data-split-notice]')
+  }
+
   /** What each account holds of the open instrument, one row per account. */
   get instrumentPositions(): Locator {
     return this.investmentSection.locator('[data-instrument-position]')

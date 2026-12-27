@@ -31,6 +31,8 @@ export interface InstrumentCloses {
   lateCloses?: readonly number[]
   /** ISO days of its splits: the closes are in units of after all of them. Null when unknown. */
   splits?: readonly string[] | null
+  /** Titles after to titles before of each split, by its day: «10:1», «1:10». */
+  splitRatios?: Readonly<Record<string, string>>
   /**
    * What one unit of `currency` was worth in the base currency at each close;
    * null where it is not known. Not needed when the closes are in the base one.

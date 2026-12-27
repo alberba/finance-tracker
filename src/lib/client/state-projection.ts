@@ -454,6 +454,7 @@ export function projectSyncState(bootstrap: SyncBootstrap, year = new Date().get
     // removing the link needs no cache lookup.
     const linkFields = {
       trackingId: link.id,
+      ...(link.reviewedSplit ? { reviewedSplit: link.reviewedSplit } : {}),
       ...(link.version !== undefined ? { version: link.version } : {}),
     }
     if (catalog) {
