@@ -206,44 +206,6 @@ test.describe('Inversión', () => {
     await expect(tracker.instrumentPositions).toContainText(conversion)
   })
 
-  test('con el mercado cerrado dice de qué sesión es el precio, sin darlo por retrasado', async ({
-    page,
-    tracker,
-  }) => {
-    await serveLateQuotes(page, { marketClosed: true })
-    await page.route('**/api/market/history?*', (route) =>
-      route.fulfill({
-        json: {
-          history: {
-            range: new URL(route.request().url()).searchParams.get('range'),
-            currency: 'EUR',
-            intraday: true,
-            previousClose: 128,
-            points: [
-              { t: Date.parse('2026-03-18T08:00:00Z'), close: 129 },
-              { t: Date.parse('2026-03-18T16:30:00Z'), close: 130 },
-            ],
-            source: 'yahoo',
-          },
-        },
-      }),
-    )
-    await tracker.goto()
-    await holdVwceInFondos(page)
-    await tracker.openInvestment()
-    await tracker.investmentSection.getByRole('button', { name: 'Comparar con MSCI World' }).click()
-    await expect(page.getByRole('menuitemradio', { name: 'IBEX 35, sin dividendos' })).toBeVisible()
-    await page.keyboard.press('Escape')
-    await tracker.investmentSection.getByRole('button', { name: 'Ver Fondos Indexados' }).click()
-    await tracker.investmentSection.getByRole('link', { name: 'VWCE' }).click()
-
-    const quote = tracker.investmentSection.locator('[data-asset-quote]')
-    await expect(quote).toContainText('% en la última sesión')
-    await quote.getByRole('button', { name: '1A', exact: true }).click()
-    await expect(quote).toContainText('% en 12 meses')
-    await expect(quote).not.toContainText('Retrasado')
-  })
-
   test('la cartera a mercado vale lo mismo en Inversión, Dashboard y Patrimonio, y el cierre de mes no la usa', async ({
     page,
     tracker,
@@ -307,6 +269,44 @@ test.describe('Inversión', () => {
     await year.click()
     await expect(tracker.investmentMovement('1 ene')).toContainText('Apertura · 20 × 90,00 €')
     await expect(tracker.investmentMovement('1 ene')).toContainText('1.800,00 €')
+  })
+
+  test('con el mercado cerrado dice de qué sesión es el precio, sin darlo por retrasado', async ({
+    page,
+    tracker,
+  }) => {
+    await serveLateQuotes(page, { marketClosed: true })
+    await page.route('**/api/market/history?*', (route) =>
+      route.fulfill({
+        json: {
+          history: {
+            range: new URL(route.request().url()).searchParams.get('range'),
+            currency: 'EUR',
+            intraday: true,
+            previousClose: 128,
+            points: [
+              { t: Date.parse('2026-03-18T08:00:00Z'), close: 129 },
+              { t: Date.parse('2026-03-18T16:30:00Z'), close: 130 },
+            ],
+            source: 'yahoo',
+          },
+        },
+      }),
+    )
+    await tracker.goto()
+    await holdVwceInFondos(page)
+    await tracker.openInvestment()
+    await tracker.investmentSection.getByRole('button', { name: 'Comparar con MSCI World' }).click()
+    await expect(page.getByRole('menuitemradio', { name: 'IBEX 35, sin dividendos' })).toBeVisible()
+    await page.keyboard.press('Escape')
+    await tracker.investmentSection.getByRole('button', { name: 'Ver Fondos Indexados' }).click()
+    await tracker.investmentSection.getByRole('link', { name: 'VWCE' }).click()
+
+    const quote = tracker.investmentSection.locator('[data-asset-quote]')
+    await expect(quote).toContainText('% en la última sesión')
+    await quote.getByRole('button', { name: '1A', exact: true }).click()
+    await expect(quote).toContainText('% en 12 meses')
+    await expect(quote).not.toContainText('Retrasado')
   })
 
   test('edita una compra y elimina varias compras desde los movimientos de una cuenta', async ({
