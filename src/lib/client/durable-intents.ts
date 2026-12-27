@@ -950,7 +950,8 @@ interface ResolutionRecord {
   intentId?: string | null
 }
 
-function commandOccurrenceId(command: OutboxCommand): string | null {
+/** The occurrence a command addresses; null when it names none. */
+export function commandOccurrenceId(command: OutboxCommand): string | null {
   if (!('entityType' in command) || command.entityType !== 'pendingMovement') return null
   if (command.action === 'create') {
     const id = (command.data as { id?: unknown }).id
