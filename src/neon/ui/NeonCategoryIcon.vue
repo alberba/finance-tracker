@@ -7,11 +7,11 @@ defineProps<{ path: string }>()
 
 <template>
   <span
-    class="bg-panel2 text-text grid size-10 shrink-0 place-items-center rounded-full"
+    class="bg-panel2 text-text grid size-[40px] shrink-0 place-items-center rounded-full"
     aria-hidden="true"
   >
     <svg
-      class="size-5"
+      class="size-[20px]"
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"

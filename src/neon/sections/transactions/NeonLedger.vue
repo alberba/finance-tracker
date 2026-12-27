@@ -177,7 +177,7 @@ const CHIP_TONE: Record<string, string> = {
               @click="press(row.id, $event.currentTarget as HTMLElement)"
             >
               <span
-                class="neon-pick grid size-10 *:col-start-1 *:row-start-1"
+                class="neon-pick grid size-[40px] *:col-start-1 *:row-start-1"
                 :class="{ 'is-selecting': selecting, 'is-selected': isSelected(row.id) }"
                 :style="{ '--pick-delay': `${pickDelay(row.id)}ms` }"
                 aria-hidden="true"
@@ -188,7 +188,7 @@ const CHIP_TONE: Record<string, string> = {
                   :class="CHIP_TONE[row.type]"
                 >
                   <svg
-                    class="size-5"
+                    class="size-[20px]"
                     viewBox="0 0 24 24"
                     fill="none"
                     stroke="currentColor"
@@ -217,7 +217,10 @@ const CHIP_TONE: Record<string, string> = {
                 </span>
               </span>
               <span class="gap-bond grid min-w-0">
-                <span class="truncate text-[16px] font-bold" data-tx-description>
+                <span
+                  class="truncate text-[16px] font-bold @max-[16rem]/registry:wrap-anywhere @max-[16rem]/registry:whitespace-normal"
+                  data-tx-description
+                >
                   {{ row.description }}
                 </span>
                 <span
@@ -242,7 +245,7 @@ const CHIP_TONE: Record<string, string> = {
                 row.category
               }}</span>
               <span
-                class="font-display text-end text-[17px] font-semibold whitespace-nowrap tabular-nums"
+                class="neon-ledger-amount font-display text-end text-[17px] font-semibold whitespace-nowrap tabular-nums"
                 :class="TONE[row.tone]"
                 data-tx-amount
               >
@@ -255,14 +258,14 @@ const CHIP_TONE: Record<string, string> = {
             <button
               v-if="!selecting"
               type="button"
-              class="group/pick outline-accent @min-[560px]/registry:inset-s-card absolute inset-bs-1/2 grid size-11 -translate-y-1/2 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:active:scale-[0.94]"
+              class="group/pick outline-accent @min-[560px]/registry:inset-s-card absolute inset-bs-1/2 grid size-[44px] -translate-y-1/2 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:active:scale-[0.94]"
               :class="flat ? 'inset-s-group' : 'inset-s-sibling'"
               :aria-label="`Seleccionar ${row.description}`"
               data-tx-pick
               @click="pickFrom(row.id)"
             >
               <span
-                class="bg-panel border-ctrl-line text-soft grid size-10 place-items-center rounded-full border-2 opacity-0 group-focus-visible/pick:opacity-100 motion-safe:transition-opacity motion-safe:duration-140 pointer-fine:group-hover/pick:opacity-100"
+                class="bg-panel border-ctrl-line text-soft grid size-[40px] place-items-center rounded-full border-2 opacity-0 group-focus-visible/pick:opacity-100 motion-safe:transition-opacity motion-safe:duration-140 pointer-fine:group-hover/pick:opacity-100"
                 aria-hidden="true"
               >
                 <svg
@@ -371,6 +374,22 @@ const CHIP_TONE: Record<string, string> = {
 
 .neon-ledger-category {
   display: none;
+}
+
+/* With enlarged text the amount goes under the name, which keeps the line. */
+@container registry (max-width: 16rem) {
+  .neon-ledger-row {
+    grid-template-columns: 40px minmax(0, 1fr);
+    row-gap: var(--spacing-bond);
+  }
+
+  .neon-pick {
+    grid-row: span 2;
+  }
+
+  .neon-ledger-amount {
+    grid-column: 2;
+  }
 }
 
 @container registry (min-width: 720px) {

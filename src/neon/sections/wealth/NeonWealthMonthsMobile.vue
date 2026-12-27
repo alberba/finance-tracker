@@ -262,7 +262,7 @@ function open(entry: MonthEntry): void {
             class="text-text outline-accent gap-sibling flex min-h-13 w-full items-center justify-between text-start focus-visible:outline-2 focus-visible:-outline-offset-2"
             @click="open(entry)"
           >
-            <span class="gap-item flex min-w-0 items-center text-[16px] font-extrabold">
+            <span class="gap-x-item flex min-w-0 flex-wrap items-center text-[16px] font-extrabold">
               <span
                 class="size-2 flex-none rounded-full border-[1.5px]"
                 :class="entry.closed ? 'border-text bg-text' : 'border-muted'"

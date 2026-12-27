@@ -6,7 +6,8 @@ import NavIcon from './NavIcon.astro'
 
 /**
  * Bottom bar of the mobile frame (DESIGN.md, «Barra inferior móvil»): three
- * sections and «Más», as icons in a floating capsule that leaves room for the FAB beside it. `data-primary-sections` tells the
+ * sections and «Más», as icons in a floating capsule that leaves room for the FAB beside it. Both
+ * are sized in px, so enlarged text does not squeeze the four of them. `data-primary-sections` tells the
  * shell's navigation script which sections the bar already shows, so «Más»
  * lights up for every other one. «Más» carries a dot while a report has news
  * the person has not read (artboard «hoja «Más» con novedades · móvil»):
@@ -27,8 +28,8 @@ const sections = BAR_SECTION_IDS.map((id) => APP_SECTIONS.find((section) => sect
 const moreIsActive = activeSection !== null && !BAR_SECTION_IDS.includes(activeSection)
 
 const ITEM =
-  'group relative z-10 text-muted aria-[current=page]:text-text data-[active=true]:text-text outline-accent flex min-h-12 min-w-0 flex-1 items-center justify-center rounded-full focus-visible:outline-2 focus-visible:-outline-offset-2 motion-safe:transition-[color,scale] motion-safe:duration-[140ms,140ms] motion-safe:ease-out motion-safe:active:scale-[0.97]'
-const PILL = 'grid h-10 w-13 max-w-full grid-cols-1 place-items-center rounded-pill'
+  'group relative z-10 text-muted aria-[current=page]:text-text data-[active=true]:text-text outline-accent flex min-h-[48px] min-w-0 flex-1 items-center justify-center rounded-full focus-visible:outline-2 focus-visible:-outline-offset-2 motion-safe:transition-[color,scale] motion-safe:duration-[140ms,140ms] motion-safe:ease-out motion-safe:active:scale-[0.97]'
+const PILL = 'grid h-[40px] w-[52px] max-w-full grid-cols-1 place-items-center rounded-pill'
 // The slot of the marked item, 0 to 3, for the indicator (written out: Tailwind
 // only finds whole class names).
 const SLOTS =
@@ -37,7 +38,7 @@ const SLOTS =
 
 <nav
   class:list={[
-    'group/nav bg-panel border-line frame:hidden fixed inset-s-sibling inset-e-sibling inset-be-[calc(var(--spacing-group)+env(safe-area-inset-bottom,0px))] z-30 flex h-16 items-center rounded-full border px-item shadow-[0_10px_24px_oklch(0%_0_none/0.35)] [:root:has([data-fab-apuntar]):not(:has([data-bottom-dock]))_&]:inset-e-[5.25rem]',
+    'group/nav bg-panel border-line frame:hidden fixed inset-s-[12px] inset-e-[12px] inset-be-[calc(16px+env(safe-area-inset-bottom,0px))] z-30 flex h-[64px] items-center rounded-full border px-[8px] shadow-[0_10px_24px_oklch(0%_0_none/0.35)] [:root:has([data-fab-apuntar]):not(:has([data-bottom-dock]))_&]:inset-e-[84px]',
     SLOTS,
   ]}
   aria-label="Navegación principal"
@@ -52,7 +53,7 @@ const SLOTS =
       aria-current={section.id === activeSection ? 'page' : undefined}
     >
       <span class={PILL}>
-        <span class="size-5.5 max-w-full [&>svg]:size-full">
+        <span class="size-[22px] max-w-full [&>svg]:size-full">
           <NavIcon sectionId={section.id} />
         </span>
       </span>
@@ -73,7 +74,7 @@ const SLOTS =
   >
     <span class={`${PILL} relative`}>
       <svg
-        class="size-5.5 max-w-full"
+        class="size-[22px] max-w-full"
         viewBox="0 0 24 24"
         fill="none"
         stroke="currentColor"
@@ -85,7 +86,7 @@ const SLOTS =
         <path d="M5 12h.01M12 12h.01M19 12h.01" />
       </svg>
       <span
-        class="bg-accent ring-panel absolute inset-bs-bond inset-e-sibling size-2.25 rounded-full ring-2"
+        class="bg-accent ring-panel absolute inset-bs-[4px] inset-e-[12px] size-[9px] rounded-full ring-2"
         data-reports-badge-dot
         aria-hidden="true"
         hidden
@@ -95,10 +96,10 @@ const SLOTS =
     <span id="more-reports-updates" class="sr-only" data-reports-count-spoken></span>
   </button>
   <span
-    class="pointer-events-none absolute inset-y-0 inset-s-item grid w-[calc((100%-2*var(--spacing-item))/4)] translate-x-[calc(var(--nav-i,0)*100%)] grid-cols-1 place-items-center opacity-0 group-has-[>[aria-current=page]]/nav:opacity-100 group-has-[>[data-active=true]]/nav:opacity-100 motion-safe:transition-[translate,opacity] motion-safe:duration-[420ms,160ms] motion-safe:ease-[cubic-bezier(0.32,0.72,0,1)]"
+    class="pointer-events-none absolute inset-y-0 inset-s-[8px] grid w-[calc((100%-16px)/4)] translate-x-[calc(var(--nav-i,0)*100%)] grid-cols-1 place-items-center opacity-0 group-has-[>[aria-current=page]]/nav:opacity-100 group-has-[>[data-active=true]]/nav:opacity-100 motion-safe:transition-[translate,opacity] motion-safe:duration-[420ms,160ms] motion-safe:ease-[cubic-bezier(0.32,0.72,0,1)]"
     data-nav-indicator
     aria-hidden="true"
   >
-    <span class="rounded-pill h-10 w-13 max-w-full bg-[color-mix(in_oklch,var(--color-accent)_24%,transparent)]"></span>
+    <span class="rounded-pill h-[40px] w-[52px] max-w-full bg-[color-mix(in_oklch,var(--color-accent)_24%,transparent)]"></span>
   </span>
 </nav>

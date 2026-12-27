@@ -127,7 +127,7 @@ const TONE = { gain: 'text-gain', loss: 'text-loss', muted: 'text-muted' } as co
           {{ group.title }}
           <span class="font-display text-[15px] font-semibold tabular-nums">{{ group.total }}</span>
         </h2>
-        <ul class="gap-item grid grid-cols-2">
+        <ul class="gap-item grid grid-cols-2 @max-[16rem]:grid-cols-1">
           <li v-for="tile in group.tiles" :key="`${tile.kind}-${tile.id}`" class="grid min-w-0">
             <button
               type="button"

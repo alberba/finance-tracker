@@ -61,7 +61,7 @@ async function advance(): Promise<void> {
 <template>
   <section
     aria-labelledby="data-danger-title"
-    class="border-line rounded-card motion-safe:animate-rise gap-group px-card py-sibling @max-lg:px-group flex min-w-0 items-center justify-between border border-dashed motion-safe:[animation-delay:210ms]"
+    class="border-line rounded-card motion-safe:animate-rise gap-group px-card py-sibling @max-lg:px-group flex min-w-0 items-center justify-between border border-dashed motion-safe:[animation-delay:210ms] @max-[16rem]:flex-wrap"
     data-data-danger
   >
     <h2 id="data-danger-title" class="text-block-title font-sans font-extrabold">Zona peligrosa</h2>
