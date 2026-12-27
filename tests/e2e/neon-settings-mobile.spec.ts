@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 import { test, expect } from './fixtures'
-import { expectItemsFit, expectNotCut, useLargeText } from './pages/controls'
+import { expectItemsFit, expectNotCut, expectOnScreen, useLargeText } from './pages/controls'
 import { expectSyncCommand } from './pages/sync'
 import { editScenarioState, splitFundInstrument } from './seed-sync'
 
@@ -380,4 +380,14 @@ test('a 320 px con la letra al doble, cada apartado del índice se lee con su co
 }) => {
   await useLargeText(page)
   await expectItemsFit(index(page).getByRole('list').first(), 5)
+})
+
+test('a 320 px con la letra al doble, «Buscar» cabe en su hoja y el título no toca el cierre', async ({
+  page,
+}) => {
+  await useLargeText(page)
+  await page.locator('[data-search-trigger]').click()
+  const sheet = page.getByRole('dialog', { name: 'Buscar movimientos' })
+  await expectOnScreen(sheet.locator('button, input'))
+  await expectNotCut(sheet.getByRole('heading').locator('xpath=..'))
 })

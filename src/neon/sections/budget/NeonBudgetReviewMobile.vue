@@ -221,10 +221,14 @@ const segment =
     </NeonEmptyState>
 
     <template v-else>
-      <div class="gap-bond ps-bond grid">
+      <div class="gap-bond ps-bond grid grid-cols-[minmax(0,1fr)]">
         <span
-          class="font-display text-[38px] leading-[1.05] font-bold tracking-[-0.035em]"
-          :class="verdict.tone"
+          class="font-display leading-[1.05] font-bold tracking-[-0.035em] whitespace-nowrap"
+          :class="[
+            verdict.tone,
+            verdict.figure.length > 10 ? 'text-[min(38px,10.7cqi)]' : 'text-[38px]',
+          ]"
+          data-review-figure
           >{{ verdict.figure }}</span
         >
         <span class="text-muted text-[15px]">{{ verdict.note }}</span>
@@ -409,16 +413,21 @@ const segment =
         data-bottom-dock
         class="bg-panel border-line shadow-float gap-sibling py-sibling ps-group pe-sibling sticky bottom-[calc(6rem+env(safe-area-inset-bottom,0px))] z-20 flex flex-wrap items-center rounded-[20px] border"
       >
-        <div class="grid min-w-0 flex-1 basis-32">
+        <div class="grid min-w-min flex-1 basis-32">
           <span class="text-muted text-[12px] font-bold">Presupuesto mensual</span>
-          <span class="font-display text-[20px] font-semibold tracking-[-0.02em]">
+          <span
+            class="font-display text-[20px] font-semibold tracking-[-0.02em] whitespace-nowrap"
+            data-review-total
+          >
             {{ formatMoney(totals.planAfter) }}
           </span>
           <span class="text-muted text-[12px] font-bold" role="status">{{
             pendingCount ? `${pendingCount} por revisar, sin cambios` : 'Todo revisado'
           }}</span>
         </div>
-        <NeonButton variant="primary" :disabled="!canApply" @click="apply">Aplicar</NeonButton>
+        <NeonButton class="ms-auto" variant="primary" :disabled="!canApply" @click="apply"
+          >Aplicar</NeonButton
+        >
       </div>
     </template>
   </div>

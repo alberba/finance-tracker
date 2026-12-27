@@ -40,7 +40,11 @@ const previousTitle = computed(() => {
       <div class="gap-bond grid min-w-0">
         <h2 id="budget-spent-title" class="text-[18px] font-extrabold">Gastado en {{ month }}</h2>
         <span
-          :class="bare ? 'text-[34px]' : 'text-[clamp(34px,3.4cqi,44px)]'"
+          :class="
+            bare
+              ? 'text-[34px] @max-[16rem]:text-[min(34px,12.5cqi)]'
+              : 'text-[clamp(34px,3.4cqi,44px)]'
+          "
           class="font-display leading-none font-semibold tracking-[-0.04em]"
         >
           <NeonCents :text="formatMoney(chart.total)" />

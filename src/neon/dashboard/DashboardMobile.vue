@@ -36,12 +36,20 @@ const month = computed(() => props.viewModel.month)
 const wealth = computed(() => props.viewModel.wealth)
 const investments = computed(() => props.viewModel.investments)
 const left = computed(() => splitDecimals(month.value.left.text))
+// Three long figures do not fit side by side on a phone: they stack, as with enlarged text.
+const longFlows = computed(
+  () => month.value.rows.reduce((length, row) => length + row.underLabel.length, 0) > 32,
+)
 // A long figure steps down so it stays on one line (DESIGN.md, 52px on mobile).
 // The figures that follow the chart take the size of the longest value they can
 // show, so reading another month never resizes them (nor the slide).
 function heroSize(...texts: string[]): string {
   const length = Math.max(...texts.map((text) => splitDecimals(text).whole.length))
-  return length > 7 ? 'text-[42px]' : length > 5 ? 'text-[48px]' : 'text-[52px]'
+  return length > 7
+    ? 'text-[42px] @max-[16rem]:text-[min(42px,13cqi)]'
+    : length > 5
+      ? 'text-[48px]'
+      : 'text-[52px]'
 }
 
 /** Scroll (px) past which the figure moves into the top bar (DESIGN.md, «Barra superior móvil»). */
@@ -333,13 +341,17 @@ const PRESS =
             }}</span>
           </p>
           <ul
-            class="mbs-bond gap-y-item flex flex-col justify-center @min-[16rem]:flex-row"
+            class="mbs-bond gap-y-item flex flex-col justify-center"
+            :class="longFlows ? '@min-[28rem]:flex-row' : '@min-[16rem]:flex-row'"
             aria-label="Entradas y salidas del mes"
           >
             <li
               v-for="row in month.rows"
               :key="row.kind"
-              class="border-line px-sibling min-[380px]:px-group grid @min-[16rem]:not-first:border-s"
+              class="border-line px-sibling min-[380px]:px-group grid"
+              :class="
+                longFlows ? '@min-[28rem]:not-first:border-s' : '@min-[16rem]:not-first:border-s'
+              "
             >
               <span class="text-muted text-xs">{{ row.label }}</span>
               <span

@@ -359,4 +359,39 @@ test('a 320 px con la letra al doble, los tipos y las flechas de «El año» que
   await useLargeText(page)
   await expect(section(page).getByRole('button', { name: 'Mes siguiente' })).toBeVisible()
   await expectOnScreen(section(page).getByRole('button'))
+
+  await section(page).getByRole('listitem').getByRole('button').first().click()
+  const plan = page.getByRole('dialog').locator('[id^="budget-plan-ref-"]')
+  await expect(plan.filter({ hasText: 'en curso' })).toBeVisible()
+  await expectNotCut(plan)
+})
+
+test('a 320 px, las cifras de siete dígitos de «Revisar» se leen enteras', async ({
+  page,
+  tracker,
+}) => {
+  await tracker.goto()
+  await seedHistory(page)
+  await editScenarioState(page, (state) => {
+    const { id: categoryId } = state.categories.find(({ kind }) => kind === 'expense')!
+    state.budgetCells.find((cell) => cell.month === 2 && cell.categoryId === categoryId)!.amount =
+      1234567.89
+    state.transactions.push({
+      ...state.transactions.find((tx) => tx.type === 'expense')!,
+      id: 'e2e-obra',
+      date: '2026-02-05',
+      month: 2,
+      categoryId,
+      amount: 2345678.9,
+    })
+  })
+  await tracker.openBudget()
+  await page.setViewportSize({ width: 320, height: 690 })
+  await closingCard(page).getByRole('button', { name: 'Revisar' }).click()
+  const figure = section(page).locator('[data-review-figure]')
+  await expect(figure).toContainText('1.111.')
+  await expectNotCut(figure)
+  const total = await section(page).locator('[data-review-total]').boundingBox()
+  const apply = await section(page).getByRole('button', { name: 'Aplicar' }).boundingBox()
+  expect(total!.x + total!.width <= apply!.x || total!.y + total!.height <= apply!.y).toBe(true)
 })

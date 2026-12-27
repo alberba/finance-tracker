@@ -3,6 +3,7 @@ import { test, expect } from './fixtures'
 import { connectStockEvents, editScenarioState, readScenarioState } from './seed-sync'
 import { breakLocalWrites, expectSyncCommand } from './pages/sync'
 import { typeOnKeypad } from './entry-keypad'
+import { expectNotCut, useLargeText } from './pages/controls'
 
 /** Alta y revisión de pendientes. */
 const sheet = (page: Page) => page.getByRole('dialog', { name: 'Nuevo movimiento' })
@@ -226,6 +227,28 @@ test.describe('Mini modal de alta', () => {
     await expect.poll(async () => (await currency.boundingBox())!.x).toBeGreaterThanOrEqual(0)
     // Nothing is left out, so its start does not fade.
     await expect(amount.locator('xpath=..')).toHaveCSS('mask-image', 'none')
+  })
+
+  test('con la letra al doble, el teclado no tapa la cuenta ni la categoría, que se leen enteras', async ({
+    page,
+    tracker,
+  }) => {
+    await tracker.goto()
+    await useLargeText(page)
+    await page.setViewportSize({ width: 390, height: 780 })
+    await page.locator('[data-fab-apuntar]').click()
+
+    const pad = sheet(page).getByRole('group', { name: 'Operaciones' })
+    for (const name of ['Cuenta', 'Categoría']) {
+      const field = sheet(page).getByRole('button', { name, exact: true })
+      await expect
+        .poll(async () => {
+          const { y, height } = (await field.boundingBox())!
+          return (await pad.boundingBox())!.y - (y + height)
+        })
+        .toBeGreaterThanOrEqual(0)
+      await expectNotCut(field.locator('[id$="-value"]'))
+    }
   })
 })
 

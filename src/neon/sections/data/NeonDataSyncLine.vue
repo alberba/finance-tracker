@@ -18,39 +18,41 @@ const queueOpen = ref(useMediaQuery(FRAME_QUERY).value)
   <div class="gap-bond flex min-w-0 flex-col" data-data-sync>
     <section
       aria-labelledby="data-sync-title"
-      class="bg-panel border-line motion-safe:animate-rise rounded-card gap-x-sibling py-item ps-group pe-item flex min-h-[62px] min-w-0 items-center border"
+      class="bg-panel border-line motion-safe:animate-rise rounded-card gap-x-sibling py-item ps-group pe-item flex min-h-[62px] min-w-0 items-center border @max-[16rem]:gap-x-[12px]"
       :class="{ 'flex-wrap': demo }"
     >
       <h2 id="data-sync-title" class="sr-only">Sincronización</h2>
       <span
-        class="size-2.5 shrink-0 rounded-full"
+        class="size-[10px] shrink-0 rounded-full"
         :class="SYNC_DOT_CLASS[view.dot]"
         aria-hidden="true"
       ></span>
       <p
         class="min-w-0 flex-1 text-[16px] font-bold"
-        :class="demo ? 'basis-60' : 'truncate'"
+        :class="demo ? 'basis-60' : 'truncate @max-[16rem]:whitespace-normal'"
         role="status"
         data-sync-state
       >
         <span data-sync-label>{{ view.label }}</span>
-        <span v-if="view.meta" class="text-muted text-meta ms-item font-normal">{{
-          view.meta
-        }}</span>
+        <span
+          v-if="view.meta"
+          class="text-muted text-meta ms-item font-normal @max-[16rem]:ms-0 @max-[16rem]:block"
+          >{{ view.meta }}</span
+        >
       </p>
       <NeonButton v-if="demo" data-demo-reset @click="resetDemo">Restablecer demo</NeonButton>
       <!-- Not `disabled`: that would drop the focus. -->
       <button
         v-else
         type="button"
-        class="bg-panel2 border-ctrl-line text-text outline-accent grid size-11 shrink-0 place-items-center rounded-full border focus-visible:outline-2 focus-visible:outline-offset-2 aria-disabled:cursor-not-allowed aria-disabled:opacity-50 motion-safe:transition-transform motion-safe:duration-160 motion-safe:ease-out motion-safe:not-aria-disabled:active:scale-[0.97]"
+        class="bg-panel2 border-ctrl-line text-text outline-accent grid size-[44px] shrink-0 place-items-center rounded-full border focus-visible:outline-2 focus-visible:outline-offset-2 aria-disabled:cursor-not-allowed aria-disabled:opacity-50 motion-safe:transition-transform motion-safe:duration-160 motion-safe:ease-out motion-safe:not-aria-disabled:active:scale-[0.97]"
         :aria-label="view.button"
         :aria-busy="syncing"
         :aria-disabled="!view.canSync"
         @click="view.canSync && syncNow()"
       >
         <svg
-          class="size-5"
+          class="size-[20px]"
           viewBox="0 0 24 24"
           fill="none"
           stroke="currentColor"

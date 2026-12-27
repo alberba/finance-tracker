@@ -94,7 +94,7 @@ async function submit(): Promise<void> {
   >
     <template v-if="row && figures">
       <dl
-        class="border-line divide-line py-sibling grid grid-cols-[repeat(3,auto)] divide-x border-y"
+        class="border-line divide-line py-sibling @max-[16rem]:gap-y-item grid grid-cols-[repeat(3,auto)] divide-x border-y @max-[16rem]:grid-cols-1 @max-[16rem]:divide-x-0 @max-[16rem]:*:px-0"
         aria-label="Cifras del plan"
         data-budget-plan-figures
       >
@@ -137,7 +137,7 @@ async function submit(): Promise<void> {
               <span class="text-[16px] font-bold" aria-hidden="true">{{
                 monthName(month).charAt(0).toUpperCase() + monthName(month).slice(1)
               }}</span>
-              <span :id="`budget-plan-ref-${month}`" class="text-muted text-meta truncate">{{
+              <span :id="`budget-plan-ref-${month}`" class="text-muted text-meta">{{
                 planReference(atMonth(row.cells, month), currency)
               }}</span>
             </span>
