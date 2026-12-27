@@ -146,3 +146,12 @@ test('a 320 px, una ganancia de siete dígitos no pisa el peso de su posición',
   await expect(rows.first()).toContainText('+1.23')
   await expectNotCut(rows.locator('[data-position-weight]'))
 })
+
+test('a 360 px, una ganancia de cientos sigue en la línea del peso', async ({ page, tracker }) => {
+  await page.setViewportSize({ width: 360, height: 690 })
+  const row = tracker.investmentAccounts.locator('[data-investment-account]').first()
+  await expect(row).toContainText('1 posición')
+  const weight = (await row.locator('[data-position-weight]').boundingBox())!
+  const gain = (await row.locator('[data-position-gain]').boundingBox())!
+  expect(gain.y).toBeLessThan(weight.y + weight.height)
+})

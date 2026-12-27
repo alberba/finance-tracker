@@ -276,6 +276,33 @@ test.describe('Mini modal de alta', () => {
       .toBeGreaterThanOrEqual(0)
     await expect(note).toBeInViewport({ ratio: 1 })
   })
+
+  test('en una ventana baja, el importe se ve mientras se teclea, también al volver de la nota', async ({
+    page,
+    tracker,
+  }) => {
+    await tracker.goto()
+    await page.setViewportSize({ width: 390, height: 480 })
+    await page.locator('[data-fab-apuntar]').click()
+
+    const amount = sheet(page).getByRole('textbox', { name: 'Importe' })
+    const pad = sheet(page).getByRole('group', { name: 'Operaciones' })
+    const amountIsAbovePad = () =>
+      expect
+        .poll(async () => {
+          const { y, height } = (await amount.boundingBox())!
+          return (await pad.boundingBox())!.y - (y + height)
+        })
+        .toBeGreaterThanOrEqual(0)
+    await expect(sheet(page).getByRole('button', { name: 'Coma decimal' })).toBeInViewport()
+    await amountIsAbovePad()
+
+    await sheet(page).getByLabel('Nota').fill('Pan')
+    await typeOnKeypad(sheet(page), '7')
+    await expect(amount).toBeInViewport({ ratio: 1 })
+    await amountIsAbovePad()
+    await expect(sheet(page).getByLabel('Nota')).toHaveValue('Pan')
+  })
 })
 
 test.describe('Editar y confirmar un pendiente', () => {

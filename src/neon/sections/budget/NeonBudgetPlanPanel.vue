@@ -66,16 +66,21 @@ const figures = computed(() =>
 )
 
 // Figures too long to sit side by side stack, as with enlarged text: beside each other, three of
-// up to 33 characters fit a 390px phone, and three of up to 27, a 320px one.
+// up to 33 characters fit a 390px phone; of up to 31, a 360px one; and of up to 27, a 320px one.
 const figuresLayout = computed(() => {
   if (!figures.value) return ''
   const { planned, actual, deviation } = figures.value
   const length = planned.length + actual.length + deviation.length
   if (length > 33) return 'gap-y-item *:px-0'
+  if (length > 31)
+    return 'grid-cols-[repeat(3,auto)] divide-x @max-[22rem]:gap-y-item @max-[22rem]:grid-cols-1 @max-[22rem]:divide-x-0 @max-[22rem]:*:px-0'
   return length > 27
-    ? 'grid-cols-[repeat(3,auto)] divide-x @max-[22rem]:gap-y-item @max-[22rem]:grid-cols-1 @max-[22rem]:divide-x-0 @max-[22rem]:*:px-0'
+    ? 'grid-cols-[repeat(3,auto)] divide-x @max-[20rem]:gap-y-item @max-[20rem]:grid-cols-1 @max-[20rem]:divide-x-0 @max-[20rem]:*:px-0'
     : 'grid-cols-[repeat(3,auto)] divide-x @max-[16rem]:gap-y-item @max-[16rem]:grid-cols-1 @max-[16rem]:divide-x-0 @max-[16rem]:*:px-0'
 })
+
+/** Months of six digits or more need a wider field. */
+const longMonths = computed(() => (figures.value?.planned.length ?? 0) > 11)
 
 const TONE_TEXT = { gain: 'text-gain', loss: 'text-loss' } as const
 
@@ -144,7 +149,10 @@ async function submit(): Promise<void> {
             v-for="month in ALL_MONTHS"
             :key="month"
             ref="months"
-            class="border-line gap-sibling grid min-h-[58px] grid-cols-[minmax(0,1fr)_168px] items-center border-t"
+            class="border-line gap-sibling grid min-h-[58px] items-center border-t"
+            :class="
+              longMonths ? 'grid-cols-[minmax(0,1fr)_168px]' : 'grid-cols-[minmax(0,1fr)_132px]'
+            "
           >
             <span class="grid min-w-0">
               <span class="text-[16px] font-bold" aria-hidden="true">{{

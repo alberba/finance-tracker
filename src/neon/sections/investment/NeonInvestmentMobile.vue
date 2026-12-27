@@ -208,12 +208,32 @@ function openCard(id: string): void {
   openCardId.value = shownCardId.value = id
 }
 
+const ROW_STACK = {
+  enlarged: {
+    row: '@max-[16rem]:grid-cols-[minmax(0,1fr)_auto]',
+    line: '@max-[16rem]:-order-1 @max-[16rem]:col-span-full',
+    name: '@max-[16rem]:wrap-anywhere @max-[16rem]:whitespace-normal',
+  },
+  long: {
+    row: '@max-[20rem]:grid-cols-[minmax(0,1fr)_auto]',
+    line: '@max-[20rem]:-order-1 @max-[20rem]:col-span-full',
+    name: '@max-[20rem]:wrap-anywhere @max-[20rem]:whitespace-normal',
+  },
+  longest: {
+    row: '@max-[22rem]:grid-cols-[minmax(0,1fr)_auto]',
+    line: '@max-[22rem]:-order-1 @max-[22rem]:col-span-full',
+    name: '@max-[22rem]:wrap-anywhere @max-[22rem]:whitespace-normal',
+  },
+} as const
+
 /**
- * Its gain and return do not fit beside its weight on a narrow phone: the row stacks, as with
- * enlarged text. The return's column is never narrower than 8 characters.
+ * The width under which a row stacks, because its gain and return do not fit beside its weight:
+ * up to 30 characters fit a 360px phone, and up to 26, a 320px one. The return's column is never
+ * narrower than 8.
  */
-function longRow(row: { holdings?: string | null; gain: string; ret: string }): boolean {
-  return (row.holdings?.length ?? 0) + row.gain.length + Math.max(row.ret.length, 8) > 26
+function stackOf(row: { holdings?: string | null; gain: string; ret: string }) {
+  const length = (row.holdings?.length ?? 0) + row.gain.length + Math.max(row.ret.length, 8)
+  return ROW_STACK[length > 30 ? 'longest' : length > 26 ? 'long' : 'enlarged']
 }
 
 // The page's own side padding: the chart and the sheet go over it, edge to edge.
@@ -405,11 +425,7 @@ const BLEED = '-mx-gutter'
             <button
               type="button"
               class="outline-accent gap-x-item gap-y-bond py-item grid min-h-16 w-full grid-cols-[minmax(0,1fr)_auto_minmax(3.6rem,auto)] items-baseline text-start focus-visible:outline-2 focus-visible:-outline-offset-2 motion-safe:transition-transform motion-safe:duration-160 motion-safe:ease-out motion-safe:active:scale-[0.99]"
-              :class="
-                longRow(item.row)
-                  ? '@max-[22rem]:grid-cols-[minmax(0,1fr)_auto]'
-                  : '@max-[16rem]:grid-cols-[minmax(0,1fr)_auto]'
-              "
+              :class="stackOf(item.row).row"
               :aria-label="item.row.openLabel"
               :data-investment-account="list.grouping === 'account' ? item.row.id : undefined"
               :data-investment-instrument="list.grouping === 'account' ? undefined : item.row.id"
@@ -417,11 +433,7 @@ const BLEED = '-mx-gutter'
             >
               <span
                 class="text-row min-w-0 truncate font-bold"
-                :class="
-                  longRow(item.row)
-                    ? '@max-[22rem]:-order-1 @max-[22rem]:col-span-full @max-[22rem]:wrap-anywhere @max-[22rem]:whitespace-normal'
-                    : '@max-[16rem]:-order-1 @max-[16rem]:col-span-full @max-[16rem]:wrap-anywhere @max-[16rem]:whitespace-normal'
-                "
+                :class="[stackOf(item.row).line, stackOf(item.row).name]"
                 data-position-name
               >
                 {{ item.row.name }}
@@ -436,11 +448,7 @@ const BLEED = '-mx-gutter'
               </span>
               <span
                 class="text-meta gap-item flex min-w-0 items-center"
-                :class="
-                  longRow(item.row)
-                    ? '@max-[22rem]:-order-1 @max-[22rem]:col-span-full'
-                    : '@max-[16rem]:-order-1 @max-[16rem]:col-span-full'
-                "
+                :class="stackOf(item.row).line"
                 data-position-weight
               >
                 <span v-if="item.row.holdings" class="text-muted font-bold">

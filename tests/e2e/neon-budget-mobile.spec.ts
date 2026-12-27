@@ -391,7 +391,7 @@ test('a 320 px, las cifras de siete dígitos se leen enteras en la categoría, e
   await section(page).locator('[data-budget-category="Comida"]').click()
   const totals = sheet.getByRole('definition')
   await expect(totals.last()).toContainText('2.34')
-  await expectNotCut(totals)
+  await expectNotCut(totals.or(totals.locator('xpath=..')))
   await page.keyboard.press('Escape')
 
   await section(page).getByRole('button', { name: 'Ver el año' }).click()

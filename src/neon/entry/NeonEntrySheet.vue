@@ -432,8 +432,11 @@ function placeDialog(): void {
     // The keyboard takes room from the visual viewport: the screen follows it so
     // the save buttons stay above the keyboard.
     element.style.setProperty('--entry-full-top', `${viewportTop / zoom}px`)
-    element.style.setProperty('--entry-full-height', `${viewportHeight / zoom}px`)
-    showFocused()
+    const height = `${viewportHeight / zoom}px`
+    const resized = element.style.getPropertyValue('--entry-full-height') !== height
+    element.style.setProperty('--entry-full-height', height)
+    // Only then: a pan of the viewport must not undo the user's own scroll.
+    if (resized) showFocused()
     return
   }
   const gutter = 12
@@ -463,14 +466,24 @@ function placeDialog(): void {
   )
 }
 
-/** Scrolls the full screen's focused field out from under what stays fixed at the bottom. */
 function showFocused(): void {
-  const scroller = scrollArea.value
   const focused = document.activeElement
-  if (!full.value || !scroller?.contains(focused) || !dock.value || !dockSave.value) return
+  if (!focused || !scrollArea.value?.contains(focused)) return
   // The keypad moves with the scroll, and an open picker is a layer of its own.
-  if (!focused || dock.value.contains(focused) || focused.closest('[popover]')) return
-  const field = (focused.closest('label') ?? focused).getBoundingClientRect()
+  if (dock.value?.contains(focused) || focused.closest('[popover]')) return
+  showField(focused)
+}
+
+/** The keypad writes in the amount: while it stays fixed, the amount is in view. */
+function showAmount(): void {
+  if (amountInput.value && dock.value?.getClientRects().length) showField(amountInput.value)
+}
+
+/** Scrolls a field of the full screen out from under what stays fixed at the bottom. */
+function showField(element: Element): void {
+  const scroller = scrollArea.value
+  if (!full.value || !scroller || !dock.value || !dockSave.value) return
+  const field = (element.closest('label') ?? element).getBoundingClientRect()
   // In a very short window the dock has no box: only its save buttons stay fixed.
   const bottom = (dock.value.getClientRects()[0] ?? dockSave.value.getBoundingClientRect()).top
   const { top } = scroller.getBoundingClientRect()
@@ -1239,9 +1252,14 @@ const labelClass = ENTRY_LABEL_CLASS
         <div
           v-else-if="full"
           ref="dock"
-          class="bg-panel gap-bond px-sibling pbs-bond sticky inset-be-0 z-1 mx-[calc(var(--entry-gutter)*-1)] grid pbe-[max(var(--spacing-sibling),env(safe-area-inset-bottom,0px))] [@container(height<440px)]:contents"
+          class="bg-panel gap-bond px-sibling pbs-bond sticky inset-be-0 z-1 mx-[calc(var(--entry-gutter)*-1)] grid pbe-[max(var(--spacing-sibling),env(safe-area-inset-bottom,0px))] [@container(height<400px)]:contents"
         >
-          <div class="gap-item pbe-bond grid grid-cols-5" role="group" aria-label="Operaciones">
+          <div
+            class="gap-item pbe-bond grid grid-cols-5"
+            role="group"
+            aria-label="Operaciones"
+            @click="showAmount"
+          >
             <button
               v-for="{ op, label } in CALC_OPS"
               :key="op"
@@ -1262,7 +1280,12 @@ const labelClass = ENTRY_LABEL_CLASS
               =
             </button>
           </div>
-          <div class="grid grid-cols-3" role="group" aria-label="Teclado del importe">
+          <div
+            class="grid grid-cols-3"
+            role="group"
+            aria-label="Teclado del importe"
+            @click="showAmount"
+          >
             <button
               v-for="key in PAD_KEYS"
               :key="key"
@@ -1289,7 +1312,7 @@ const labelClass = ENTRY_LABEL_CLASS
           </div>
           <div
             ref="dockSave"
-            class="gap-bond pbs-item bg-panel z-1 grid [@container(height<440px)]:sticky [@container(height<440px)]:inset-be-0 [@container(height<440px)]:pbe-[max(var(--spacing-sibling),env(safe-area-inset-bottom,0px))]"
+            class="gap-bond pbs-item bg-panel z-1 grid [@container(height<400px)]:sticky [@container(height<400px)]:inset-be-0 [@container(height<400px)]:pbe-[max(var(--spacing-sibling),env(safe-area-inset-bottom,0px))]"
           >
             <button
               type="submit"
