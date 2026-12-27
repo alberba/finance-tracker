@@ -646,7 +646,10 @@ describe('editar con la sesión caducada', () => {
   })
 
   afterEach(async () => {
-    await useSyncStore().dispose()
+    const store = useSyncStore()
+    // A cycle still running would end in the next test, with this one's Pinia as the active one.
+    await store.syncNow()
+    await store.dispose()
     vi.useRealTimers()
     vi.unstubAllGlobals()
   })
