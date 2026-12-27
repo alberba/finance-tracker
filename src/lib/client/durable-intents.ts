@@ -41,14 +41,18 @@ import {
   isRebasable,
   mayHaveLeft,
   parseOutboxCommand,
-  requestToPromise,
-  txDone,
   type OutboxCommandInput,
   type OutboxEntry,
 } from './outbox'
 import type { MovementPublicationRecord } from './movement-publication'
 import type { CommandResolution, SyncEntityType } from '../server/sync/command-schemas'
-import { ClientStorage, storageError, type ClientStorageError } from './storage'
+import {
+  ClientStorage,
+  requestToPromise,
+  storageError,
+  txDone,
+  type ClientStorageError,
+} from './storage'
 
 /** A value that survives IndexedDB's structured clone unchanged. */
 export type IntentPayloadValue = string | number | boolean | null

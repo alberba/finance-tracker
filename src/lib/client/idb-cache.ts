@@ -19,7 +19,13 @@ import { Effect } from 'effect'
 import { newId } from './ids'
 import { parseCachedReadModel, READ_MODEL_SHAPE_VERSION } from './sync-read-model'
 import type { SyncBootstrap } from './state-projection'
-import { attemptStorage, ClientStorage, type ClientStorageError } from './storage'
+import {
+  attemptStorage,
+  ClientStorage,
+  requestToPromise,
+  txDone,
+  type ClientStorageError,
+} from './storage'
 
 import { READ_MODEL_ENTITY_TYPES } from '../server/sync/command-schemas'
 
@@ -62,21 +68,6 @@ export const openIdbCache = (userId: string): Effect.Effect<IDBDatabase, ClientS
         reject(request.error ?? new Error('No se pudo abrir la caché IndexedDB.'))
     })
   })
-
-function requestToPromise<T>(request: IDBRequest<T>): Promise<T> {
-  return new Promise((resolve, reject) => {
-    request.onsuccess = () => resolve(request.result)
-    request.onerror = () => reject(request.error ?? new Error('Fallo en operación IndexedDB.'))
-  })
-}
-
-function txDone(tx: IDBTransaction): Promise<void> {
-  return new Promise((resolve, reject) => {
-    tx.oncomplete = () => resolve()
-    tx.onerror = () => reject(tx.error ?? new Error('Fallo en transacción IndexedDB.'))
-    tx.onabort = () => reject(tx.error ?? new Error('Transacción IndexedDB abortada.'))
-  })
-}
 
 const withCache = <A>(
   message: string,

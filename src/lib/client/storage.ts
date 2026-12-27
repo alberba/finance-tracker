@@ -44,3 +44,20 @@ export const attemptStorage = <A>(
     try: run,
     catch: (cause) => storageError(cause, message),
   })
+
+/** Resolves one IndexedDB request. */
+export function requestToPromise<T>(request: IDBRequest<T>): Promise<T> {
+  return new Promise((resolve, reject) => {
+    request.onsuccess = () => resolve(request.result)
+    request.onerror = () => reject(request.error ?? new Error('Fallo en operación IndexedDB.'))
+  })
+}
+
+/** Resolves when an IndexedDB transaction commits. */
+export function txDone(tx: IDBTransaction): Promise<void> {
+  return new Promise((resolve, reject) => {
+    tx.oncomplete = () => resolve()
+    tx.onerror = () => reject(tx.error ?? new Error('Fallo en transacción IndexedDB.'))
+    tx.onabort = () => reject(tx.error ?? new Error('Transacción IndexedDB abortada.'))
+  })
+}
