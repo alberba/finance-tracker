@@ -7,7 +7,12 @@ import { reportDetail, reportEntry, threadItem } from '../e2e/pages/reports-api'
 
 enableAutoUnmount(afterEach)
 
+let detail: Record<string, unknown>
+
 beforeEach(() => {
+  detail = reportDetail({
+    thread: [threadItem({ id: 555, kind: 'reporter', author: 'Tú', editable: true })],
+  })
   setActivePinia(createPinia())
   window.history.replaceState(null, '', '/reportes?reporte=901')
   vi.stubGlobal(
@@ -17,10 +22,7 @@ beforeEach(() => {
       if (url.endsWith('/seen')) return new Response(null, { status: 204 })
       if (init?.method && init.method !== 'GET')
         return Response.json({ ok: false, error: 'No se pudo consultar GitHub.' }, { status: 502 })
-      if (url.endsWith('/901')) {
-        const own = threadItem({ id: 555, kind: 'reporter', author: 'Tú', editable: true })
-        return Response.json({ ok: true, detail: reportDetail({ thread: [own] }) })
-      }
+      if (url.endsWith('/901')) return Response.json({ ok: true, detail })
       return Response.json({
         ok: true,
         reports: [reportEntry()],
@@ -92,4 +94,27 @@ it('avisa al elegir un fichero que no es una imagen, aunque su extensión lo dig
       '«captura.png» no es una imagen PNG, JPEG, WebP o GIF.',
     ),
   )
+})
+
+it('enseña el título y las aclaraciones de un reporte borrado en GitHub', async () => {
+  detail = {
+    ...detail,
+    report: {
+      number: 901,
+      unavailable: true,
+      title: 'El gráfico no respeta el filtro',
+      submittedAt: '2026-10-18T08:32:00.000Z',
+      lastSeenAt: '2026-10-24T11:00:00.000Z',
+      hasUpdates: false,
+    },
+    threadIssue: null,
+    canComment: false,
+  }
+  const wrapper = mount(NeonReportsSection, { attachTo: document.body })
+  await flushPromises()
+  const shown = wrapper.get('[data-report-detail]')
+  expect(shown.get('h2').text()).toBe('El gráfico no respeta el filtro')
+  expect(shown.get('[data-thread-item="555"]').text()).toContain('Lo reproducimos')
+  expect(shown.text()).toContain('ya no está disponible en GitHub')
+  expect(shown.text()).not.toContain('Este reporte está cerrado')
 })

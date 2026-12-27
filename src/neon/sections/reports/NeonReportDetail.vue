@@ -71,10 +71,7 @@ const shown = computed(() =>
 const view = computed(() =>
   shown.value ? detailStatus(shown.value.report, shown.value.threadIssue) : null,
 )
-const title = computed(() => {
-  const report = shown.value?.report
-  return report && !report.unavailable ? report.title : `Reporte #${props.issueNumber}`
-})
+const title = computed(() => shown.value?.report.title ?? `Reporte #${props.issueNumber}`)
 const available = computed(() => shown.value !== null && !shown.value.report.unavailable)
 const diagnosticExpiresAt = computed(() =>
   withdrawn.value === props.issueNumber ? null : (shown.value?.diagnosticExpiresAt ?? null),
@@ -89,7 +86,7 @@ const hasSubmission = computed(() => {
   )
 })
 /** A closed thread takes no replies; the demo shows the form, disabled. */
-const readOnly = computed(() => shown.value !== null && !shown.value.canComment && !demo)
+const readOnly = computed(() => available.value && !shown.value?.canComment && !demo)
 
 watch(
   () => props.status,
@@ -229,7 +226,7 @@ watch(
       </header>
 
       <NeonReportThread
-        v-if="available"
+        v-if="available || shown.thread.length > 0"
         :items="shown.thread"
         :can-comment="shown.canComment"
         :read-only="readOnly"

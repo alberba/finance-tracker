@@ -217,10 +217,12 @@ function unavailableEntry(row: {
   issueNumber: number
   submittedAt: string
   lastSeenAt: string
+  privateTitle: string | null
 }): ReportEntry {
   return {
     number: row.issueNumber,
     unavailable: true,
+    title: row.privateTitle,
     submittedAt: row.submittedAt,
     lastSeenAt: row.lastSeenAt,
     hasUpdates: false,

@@ -93,6 +93,7 @@ describe('describeReportStatus', () => {
     const description = describeReportStatus({
       number: 30,
       unavailable: true,
+      title: null,
       ...BASE,
     })
     expect(description.headline).toBe('Reporte #30')

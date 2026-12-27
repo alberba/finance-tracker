@@ -23,6 +23,10 @@ y autoría de comentarios están documentadas en `src/domain/reports/`.
   el reporte; vencido, la consulta deja de devolverlo.
 - Las aclaraciones nuevas y sus adjuntos se guardan en la app, no en GitHub. El cuerpo de la issue
   nunca se edita desde la app.
+- Cada aclaración lleva un identificador del navegador, que se mantiene al reintentar el mismo
+  borrador: si se perdió la respuesta, el servidor devuelve la ya guardada.
+- Si la issue desaparece de GitHub, el reporte sigue mostrando el título y las aclaraciones
+  guardados en la app, de solo lectura.
 
 ## Consulta de soporte
 
