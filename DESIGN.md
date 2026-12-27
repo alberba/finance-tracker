@@ -521,6 +521,7 @@ Escritorio (desde 981px, `--breakpoint-frame`): fila con la barra lateral fija d
 - En cifras grandes los céntimos bajan a 0.42em en `--color-muted` (0.4em en la cifra protagonista del móvil, que lleva tracking -0.045em).
 - Columnas de importes alineadas a la derecha con `tabular-nums`.
 - Un importe nunca se corta ni pisa a otro: cuando varios no caben en la misma línea, se apilan.
+- En la cuadrícula de «El año», cada mes mide lo que su cifra más larga: si no cabe, las cifras de los meses bajan de 16px hasta 13px y, a partir de ahí, la cuadrícula se desplaza. En las barras de una categoría, el importe del límite tiene su propio margen a la derecha y no tapa ninguna barra.
 - Fecha en formularios: `DD/MM/AAAA` (`06/10/2026`).
 
 ## Agent Prompt Guide

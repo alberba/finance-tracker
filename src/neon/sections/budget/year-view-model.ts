@@ -18,6 +18,7 @@ import { parseMoneyInput, round2, withoutCurrency } from '../../../lib/number'
 import type { Tone } from '../../../lib/tone'
 import { MOVEMENT_TYPES } from '../../../domain/transactions/movement-types'
 import type { BudgetType } from '../../../scripts/types'
+import { figureEms } from './month-view-model'
 
 // «El año», the yearly screen of Presupuesto (artboard «Presupuesto ·
 // 2560 px», #433): the plan against what was recorded, by category and month,
@@ -415,6 +416,21 @@ export function buildGrid(
     statuses[month] = STATUS_WORD[atMonth(view.totals.cells, month).status]
   }
   return { months: [...months], statuses, rows, monthTotals, total: aggregate(type, every, true) }
+}
+
+/** The widest figure of a month and of the totals, in em: the grid makes room for them. */
+export function gridFigureEms(grid: Grid): { month: number; total: number } {
+  const widest = (amounts: (number | null)[]) =>
+    Math.max(...amounts.map((amount) => (amount === null ? 0 : figureEms(whole(amount)))))
+  const months = [
+    ...grid.rows.flatMap((row) => row.cells.flatMap((cell) => [cell.actual, cell.plan])),
+    ...grid.monthTotals.flatMap((total) => [total.actual, total.planAll]),
+  ]
+  const totals = [...grid.rows.map((row) => row.total), grid.total]
+  return {
+    month: widest(months),
+    total: widest(totals.flatMap((total) => [total.actual, total.planDone])),
+  }
 }
 
 /** How to read a cell of the grid. */
