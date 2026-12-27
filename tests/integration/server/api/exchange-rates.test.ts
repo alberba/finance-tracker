@@ -273,6 +273,7 @@ describe('GET /api/market/closes de un valor en otra divisa', () => {
       closes: [100, 110, 120, 130, 140, 150, 160, 170],
       currency: 'USD',
       lateCloses: [7],
+      splitRatios: {},
       splits: [],
       rates: [0.8, 0.9, null, null, null, null, 0.87, 0.95],
       lateRates: [],
