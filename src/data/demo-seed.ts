@@ -75,6 +75,17 @@ export function buildDemoSeed(now: Date = new Date()): State {
     }
     transactions.push({ id: `${prefix}-${String(txCounters[prefix]).padStart(3, '0')}`, ...tx })
   }
+  /** A monthly movement with an id of its own, so that the counters above do not shift. */
+  const pushMonthlyTx = (
+    name: string,
+    date: string,
+    tx: Omit<Transaction, 'id' | 'date' | 'month'>,
+  ): void => {
+    if (date > today) return
+    const month = Number(date.slice(5, 7)) as Month
+    const slot = date < iso(year, 1, 1) ? `prev-${month}` : month
+    transactions.push({ id: `demo-${name}-${slot}`, date, month, ...tx })
+  }
 
   const groceryStores = ['Supermercado Norte', 'Mercado Central', 'Hiper Ahorro']
   const leisureItems = ['Cena con amigos', 'Cine', 'Concierto', 'Escapada fin de semana', 'Libros']
@@ -317,6 +328,20 @@ export function buildDemoSeed(now: Date = new Date()): State {
     })
   }
 
+  // What the savings account grows each month in the closes.
+  for (const savingYear of [year - 1, year]) {
+    for (const month of ALL_MONTHS) {
+      pushMonthlyTx('saving', iso(savingYear, month, 2), {
+        type: 'saving',
+        accountId: 'cuenta-corriente',
+        destinationAccountId: 'cuenta-ahorro',
+        categoryId: 'demo-category-saving-1',
+        description: 'Ahorro mensual',
+        amount: 150,
+      })
+    }
+  }
+
   const nextChargeOn = (day: number): string =>
     toISODate(new Date(year, currentMonth + (now.getDate() < day ? 0 : 1), day))
   const subscriptions: Subscription[] = [
@@ -354,6 +379,23 @@ export function buildDemoSeed(now: Date = new Date()): State {
       active: true,
     },
   ]
+
+  for (const { id, name, amount, accountId, categoryId, startDate } of subscriptions) {
+    for (const chargeYear of [year - 1, year]) {
+      for (const month of ALL_MONTHS) {
+        const date = iso(chargeYear, month, Number(startDate.slice(8)))
+        pushMonthlyTx(id.replace('demo-', ''), date, {
+          type: 'expense',
+          accountId,
+          categoryId,
+          description: name,
+          amount,
+          subscriptionId: id,
+          subscriptionChargeDate: date,
+        })
+      }
+    }
+  }
 
   const budgetCellsOf = (categoryId: string, value: number) =>
     ALL_MONTHS.map((month) => ({ categoryId, year, month, amount: value }))
@@ -423,8 +465,12 @@ export function buildDemoSeed(now: Date = new Date()): State {
     transactions,
     subscriptions,
     wealthSnapshots,
-    // El mismo plan los dos años.
-    budgetCells: [...budgetCells, ...budgetCells.map((cell) => ({ ...cell, year: year - 1 }))],
+    // El mismo plan los dos años. El del ahorro va al final: el id de cada celda es su
+    // posición, y la cola local de quien ya usó la demo guarda esos ids.
+    budgetCells: [budgetCells, budgetCellsOf('demo-category-saving-1', 150)].flatMap((cells) => [
+      ...cells,
+      ...cells.map((cell) => ({ ...cell, year: year - 1 })),
+    ]),
     goals: [
       {
         id: 'demo-goal-short',
@@ -473,6 +519,24 @@ export function buildDemoSeed(now: Date = new Date()): State {
         name: 'Criptomonedas',
         targetYear: year + 2,
         targetAmount: 4000,
+      },
+      {
+        id: 'demo-goal-saving-1',
+        key: 'saving:demo-goal-saving-1',
+        categoryId: 'demo-category-saving-1',
+        name: 'Tres meses de gastos',
+        targetYear: year + 2,
+        targetMonth: 12,
+        monthlyAmount: 75,
+        targetAmount: 4200,
+      },
+      {
+        id: 'demo-goal-saving-2',
+        key: 'saving:demo-goal-saving-2',
+        categoryId: 'demo-category-saving-1',
+        name: 'Seis meses de gastos',
+        monthlyAmount: 75,
+        targetAmount: 8400,
       },
     ],
     contributions,
