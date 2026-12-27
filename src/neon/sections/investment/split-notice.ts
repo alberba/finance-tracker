@@ -1,7 +1,7 @@
 import type { InstrumentCloses } from '../../../domain/investment/month-end-prices'
 import { splitsToReview, type AccountPosition } from '../../../domain/investment/positions'
 import { formatDayMonth, formatShortDate } from '../../../lib/format'
-import type { State } from '../../../scripts/types'
+import type { Instrument, State } from '../../../scripts/types'
 
 /** What a detail says of an instrument that was split while it was held. */
 export interface SplitNotice {
@@ -35,34 +35,44 @@ function changeLine([after, before]: Ratio, on: string): string {
   return `${on}: ${held} de antes son ${after} ahora.`
 }
 
+const LIST = new Intl.ListFormat('es')
+
 /**
  * The notice of the open detail, from what it holds: its last split not reviewed yet, by the
  * same rule as the month's close. One instrument at a time, the last one split first; with
- * several held, the sentence names it. Null when none is known to have split.
+ * several held, the sentence names it. «Revisado» counts for the instrument in every account, so
+ * the notice speaks for all those with a split to review, and names them when there are several.
+ * Null when none of what is open is known to have split.
  */
 export function splitNotice(
-  state: Pick<State, 'transactions' | 'instruments'>,
+  state: Pick<State, 'accounts' | 'transactions' | 'instruments'>,
   positions: ReadonlyArray<Pick<AccountPosition, 'accountId' | 'instrumentId' | 'symbol'>>,
   closes: Readonly<Record<string, InstrumentCloses>>,
   today: string,
 ): SplitNotice | null {
+  const daysIn = (accountId: string, { id, reviewedSplit }: Instrument): string[] =>
+    splitsToReview(
+      state.transactions.filter(
+        (tx) => tx.instrumentId === id && tx.destinationAccountId === accountId,
+      ),
+      closes[id]?.splits,
+      reviewedSplit,
+    )
   const pending = positions.flatMap(({ accountId, instrumentId, symbol }) => {
     const instrument = state.instruments.find(({ id }) => id === instrumentId)
-    const series = closes[instrumentId]
-    if (!instrument?.provider || !series) return []
-    const trades = state.transactions.filter(
-      (tx) => tx.instrumentId === instrumentId && tx.destinationAccountId === accountId,
-    )
-    const days = splitsToReview(trades, series.splits, instrument.reviewedSplit)
-    return days.length ? [{ instrumentId, symbol, series, days, last: days.at(-1)! }] : []
+    const last = instrument?.provider ? daysIn(accountId, instrument).at(-1) : undefined
+    return instrument && last ? [{ instrument, symbol, last }] : []
   })
-  // The same instrument in two accounts: the one held for longer has every split of the other.
-  const [first] = pending.toSorted(
-    (a, b) => b.last.localeCompare(a.last) || b.days.length - a.days.length,
-  )
+  const [first] = pending.toSorted((a, b) => b.last.localeCompare(a.last))
   if (!first) return null
 
-  const { instrumentId, symbol, series, days, last } = first
+  const { instrument, symbol, last } = first
+  const series = closes[instrument.id]
+  const affected = state.accounts.flatMap(({ id, name }) => {
+    const days = daysIn(id, instrument)
+    return days.length ? [{ name, days }] : []
+  })
+  const days = [...new Set(affected.flatMap((account) => account.days))].toSorted()
   const dayText = (day: string) =>
     day.slice(0, 4) === today.slice(0, 4) ? formatDayMonth(day) : formatShortDate(day)
   const name = splitName(ratioOf(series, last))
@@ -71,10 +81,11 @@ export function splitNotice(
     days.length === 1
       ? `un ${name} el ${dayText(last)}`
       : `${days.length} splits, el último ${name.replace(/^split /, '')} el ${dayText(last)}`
+  const where = affected.length > 1 ? ` en ${LIST.format(affected.map(({ name }) => name))}` : ''
   return {
-    instrumentId,
+    instrumentId: instrument.id,
     day: last,
-    text: `${several ? `${symbol} tuvo` : 'Tuvo'} ${what}. Revisa tus títulos.`,
+    text: `${several ? `${symbol} tuvo` : 'Tuvo'} ${what}. Revisa tus títulos${where}.`,
     changes: days.flatMap((day) => {
       const ratio = ratioOf(series, day)
       return ratio ? [changeLine(ratio, dayText(day))] : []

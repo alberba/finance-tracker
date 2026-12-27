@@ -624,8 +624,8 @@ export type CloseReason =
   /** Operations with units that point to no instrument, oldest first. */
   | { kind: 'missing-instrument'; movementIds: string[] }
   | { kind: 'no-price-source'; instrumentId: string; symbol: string }
-  /** A split after buying what it holds, not reviewed yet; `movementIds` are its operations, oldest first. */
-  | { kind: 'split'; instrumentId: string; symbol: string; movementIds: string[] }
+  /** A split after buying what it holds, not reviewed yet. */
+  | { kind: 'split'; instrumentId: string; symbol: string }
   /** That day's price or rate is missing or may not be right: it is asked for again. */
   | { kind: 'unconfirmed-price'; instrumentId: string; symbol: string }
   /** Part of its balance is in no title, and none of the above says why. */
@@ -717,14 +717,12 @@ export function buildCloseProposals(
   const context = { instruments, baseCurrency: baseCurrencyOf(state), fxRates }
   const manual = new Set(state.accounts.filter((item) => item.manualClose).map(({ id }) => id))
   const tradesOf = ({ accountId, instrumentId }: AccountPosition): Transaction[] =>
-    state.transactions
-      .filter(
-        (tx) =>
-          tx.instrumentId === instrumentId &&
-          tx.destinationAccountId === accountId &&
-          monthEnd(accountingYear(tx) ?? state.year, tx.month) <= at,
-      )
-      .toSorted((a, b) => a.date.localeCompare(b.date))
+    state.transactions.filter(
+      (tx) =>
+        tx.instrumentId === instrumentId &&
+        tx.destinationAccountId === accountId &&
+        monthEnd(accountingYear(tx) ?? state.year, tx.month) <= at,
+    )
   /**
    * Prices are in today's units and a split is not a movement: with one after a
    * purchase of what it holds nobody knows whether its units were put up to date,
@@ -794,11 +792,9 @@ export function buildCloseProposals(
       ...positions
         .filter(sourceless)
         .map((position) => ({ kind: 'no-price-source' as const, ...named(position) })),
-      ...positions.filter(splitSince).map((position) => ({
-        kind: 'split' as const,
-        ...named(position),
-        movementIds: tradesOf(position).map(({ id }) => id),
-      })),
+      ...positions
+        .filter(splitSince)
+        .map((position) => ({ kind: 'split' as const, ...named(position) })),
       ...positions
         .filter((position) => unconfirmed(position) && !sourceless(position))
         .map((position) => ({ kind: 'unconfirmed-price' as const, ...named(position) })),

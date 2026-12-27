@@ -243,6 +243,18 @@ test.describe('Inversión', () => {
       page.locator('#wealth').getByRole('textbox', { name: `Saldo de ${name} en marzo` })
     await expect(field('Dólares')).toHaveAccessibleDescription(/BBB tuvo un split/)
     await expect(field('Bróker')).not.toHaveAccessibleDescription(/split/)
+
+    // Its reason leads to where it is corrected and reviewed, and back.
+    await page
+      .locator('#wealth')
+      .getByRole('button', { name: /BBB tuvo un split/ })
+      .click()
+    await expect(tracker.investmentSection.locator('[data-asset-movement]')).toHaveCount(1)
+    await tracker.splitNotice.getByRole('button', { name: 'Revisado' }).click()
+    await expect(tracker.splitNotice).toHaveCount(0)
+    await page.goBack()
+    await expect(field('Dólares')).toBeFocused()
+    await expect(field('Dólares')).not.toHaveAccessibleDescription(/split/)
   })
 
   test('la cartera a mercado vale lo mismo en Inversión, Dashboard y Patrimonio, y el cierre de mes no la usa', async ({

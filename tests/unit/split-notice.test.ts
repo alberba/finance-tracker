@@ -38,7 +38,14 @@ function noticeOf(
   }: { transactions?: Transaction[]; instrument?: Partial<Instrument>; accounts?: string[] } = {},
 ) {
   return splitNotice(
-    { transactions, instruments: [{ ...AAPL, ...instrument }] },
+    {
+      accounts: [
+        { kind: 'investment', id: 'nueva', name: 'Nueva', openingBalance: 0 },
+        { kind: 'investment', id: 'broker', name: 'Bróker', openingBalance: 0 },
+      ],
+      transactions,
+      instruments: [{ ...AAPL, ...instrument }],
+    },
     accounts.map((accountId) => ({ accountId, instrumentId: 'aapl', symbol: 'AAPL' })),
     { aapl: { closes: [], currency: 'USD', splits: Object.keys(splitRatios), splitRatios } },
     '2026-12-27',
@@ -66,6 +73,7 @@ describe('aviso de split en el detalle', () => {
 
   it.each([
     ['anterior a la compra', { transactions: [trade('2026-11-17')] }],
+    ['del mismo día de la compra', { transactions: [trade('2026-11-16')] }],
     [
       'de cuando no quedaba ninguno, aunque se volviera a comprar',
       { transactions: [trade('2026-09-10'), trade('2026-10-01', 'sell'), trade('2026-12-01')] },
@@ -82,6 +90,19 @@ describe('aviso de split en el detalle', () => {
     expect(noticeOf(NOVEMBER, { transactions, accounts: ['nueva', 'broker'] })).toMatchObject({
       instrumentId: 'aapl',
       day: '2026-11-16',
+    })
+  })
+
+  it('una cuenta avisa de lo que «Revisado» da por bueno en las demás', () => {
+    const transactions = [trade('2026-10-20', 'buy', 'nueva'), trade('2026-09-10')]
+    const splits = { '2026-10-01': '2:1', '2026-11-16': '10:1' }
+    expect(noticeOf(splits, { transactions, accounts: ['nueva'] })).toMatchObject({
+      day: '2026-11-16',
+      text: 'Tuvo 2 splits, el último 10:1 el 16 nov. Revisa tus títulos en Nueva y Bróker.',
+      changes: [
+        '1 oct: cada título de antes son 2 ahora.',
+        '16 nov: cada título de antes son 10 ahora.',
+      ],
     })
   })
 })
