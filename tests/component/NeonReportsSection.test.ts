@@ -63,6 +63,22 @@ it('enseña cada error una sola vez y en el formulario que falló', async () => 
   expect(item().get('[role="alert"]').text()).toBe('No se pudo consultar GitHub.')
 })
 
+it('reintentar la misma aclaración repite su identificador; cambiarla lo renueva', async () => {
+  const wrapper = mount(NeonReportsSection, { attachTo: document.body })
+  await flushPromises()
+  const composer = wrapper.get('[aria-labelledby="reports-composer-title"]')
+  const send = async (text: string) => {
+    await composer.get('textarea').setValue(text)
+    await composer.get('form').trigger('submit')
+    await flushPromises()
+    const [, init] = vi.mocked(fetch).mock.lastCall!
+    return JSON.parse(String(init?.body)).requestId as string
+  }
+  const first = await send('Ocurre en móvil')
+  expect(await send('Ocurre en móvil')).toBe(first)
+  expect(await send('Ocurre en móvil y en tableta')).not.toBe(first)
+})
+
 it('avisa al elegir un fichero que no es una imagen, aunque su extensión lo diga', async () => {
   const wrapper = mount(NeonReportsSection, { attachTo: document.body })
   await flushPromises()

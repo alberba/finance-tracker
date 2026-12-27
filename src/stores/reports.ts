@@ -4,6 +4,7 @@ import { defineStore } from 'pinia'
 import { reactive, ref, shallowRef } from 'vue'
 
 import type { ReportEntry } from '../domain/reports/report-entry'
+import { newId } from '../lib/client/ids'
 import { ApiClientError } from '../lib/client/api-error'
 import { runClientHttp } from '../lib/client/runtime'
 import { fetchReports } from '../services/reports-api'
@@ -12,9 +13,11 @@ import { fetchReports } from '../services/reports-api'
 export interface ReportDraft {
   text: string
   files: { id: number; file: File }[]
+  /** Cambia con el contenido: reintentar lo mismo no lo guarda dos veces. */
+  requestId: string
 }
 
-const emptyDraft = (): ReportDraft => ({ text: '', files: [] })
+const emptyDraft = (): ReportDraft => ({ text: '', files: [], requestId: newId() })
 
 export type ReportsStatus = 'idle' | 'loading' | 'ready' | 'error'
 
@@ -129,8 +132,10 @@ export const useReportsStore = defineStore('reports', () => {
     return drafts.get(issueNumber)!
   }
 
-  function clearDraft(issueNumber: number): void {
-    Object.assign(draftFor(issueNumber), emptyDraft())
+  /** Tras enviarla; si se siguió escribiendo mientras tanto, lo nuevo se queda. */
+  function clearDraft(issueNumber: number, requestId: string): void {
+    const draft = draftFor(issueNumber)
+    if (draft.requestId === requestId) Object.assign(draft, emptyDraft())
   }
 
   return {

@@ -4,7 +4,9 @@ import { computed, ref, watch } from 'vue'
 import { getAttachmentError } from '../../../domain/reports/issue-attachments'
 import { REPORTER_COMMENT_MAX_LENGTH } from '../../../domain/reports/reporter-comment'
 import { isDemoMode } from '../../../scripts/demo-mode'
+import { newId } from '../../../lib/client/ids'
 import type { ReportAttachment } from '../../../services/issue-report-api'
+import type { NewReportCommentInput } from '../../../services/reports-api'
 import { useReportsStore } from '../../../stores/reports'
 import NeonButton from '../../ui/NeonButton.vue'
 import {
@@ -25,7 +27,7 @@ const props = withDefaults(
   defineProps<{ issueNumber: number; pending: boolean; error: string; savedSignal?: number }>(),
   { savedSignal: 0 },
 )
-const emit = defineEmits<{ submit: [payload: { text: string; attachments: ReportAttachment[] }] }>()
+const emit = defineEmits<{ submit: [payload: NewReportCommentInput] }>()
 
 const demo = isDemoMode()
 /** The counter only shows near the limit. */
@@ -76,6 +78,7 @@ async function onSubmit(): Promise<void> {
   }
   localError.value = ''
   submitting.value = true
+  const { requestId } = draft
   try {
     let attachments: ReportAttachment[]
     try {
@@ -84,11 +87,18 @@ async function onSubmit(): Promise<void> {
       localError.value = 'No se pudieron leer los adjuntos. Inténtalo de nuevo.'
       return
     }
-    emit('submit', { text: value, attachments })
+    emit('submit', { text: value, attachments, requestId })
   } finally {
     submitting.value = false
   }
 }
+
+watch(
+  () => [draft.text, draft.files.length],
+  () => {
+    draft.requestId = newId()
+  },
+)
 
 watch(
   () => props.savedSignal,

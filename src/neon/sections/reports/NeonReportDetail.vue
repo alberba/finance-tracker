@@ -7,7 +7,7 @@ import { runClientHttp } from '../../../lib/client/runtime'
 import { formatLongDate } from '../../../lib/format'
 import { withdrawReportDiagnostic } from '../../../services/reports-api'
 import { isDemoMode } from '../../../scripts/demo-mode'
-import type { ReportCommentInput, ReportCommentUpdateInput } from '../../../services/reports-api'
+import type { NewReportCommentInput, ReportCommentUpdateInput } from '../../../services/reports-api'
 import NeonButton from '../../ui/NeonButton.vue'
 import NeonReportCard from './NeonReportCard.vue'
 import NeonReportComposer from './NeonReportComposer.vue'
@@ -34,7 +34,7 @@ const props = defineProps<{
 defineEmits<{
   back: []
   retry: []
-  addComment: [input: ReportCommentInput]
+  addComment: [input: NewReportCommentInput]
   updateComment: [commentId: number, input: ReportCommentUpdateInput]
   removeComment: [commentId: number]
   'update:editingCommentId': [commentId: number | null]

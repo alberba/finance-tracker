@@ -22,28 +22,37 @@ const textSchema = z
       .max(REPORTER_COMMENT_MAX_LENGTH, 'La aclaración supera el límite de caracteres.'),
   )
 
-const attachmentsSchema = z
-  .array(attachmentInputSchema)
-  .max(ISSUE_ATTACHMENT_MAX_COUNT)
-  .optional()
+const attachmentsSchema = z.array(attachmentInputSchema).max(ISSUE_ATTACHMENT_MAX_COUNT).optional()
 
 export const createCommentSchema = z
-  .object({ text: textSchema, attachments: attachmentsSchema })
+  .object({
+    text: textSchema,
+    attachments: attachmentsSchema,
+    /** Identifica el envío: repetirlo no guarda otra aclaración. */
+    requestId: z.uuid().optional(),
+  })
   .superRefine((value, ctx) => refineAttachments(value.attachments, ctx))
   .transform((value) => ({
     text: value.text,
     attachments: resolveAttachments(value.attachments),
+    requestId: value.requestId,
   }))
 
 export const updateCommentSchema = z
   .object({
     text: textSchema,
-    keepAttachments: z.array(z.string().trim().max(2048)).max(ISSUE_ATTACHMENT_MAX_COUNT).default([]),
+    keepAttachments: z
+      .array(z.string().trim().max(2048))
+      .max(ISSUE_ATTACHMENT_MAX_COUNT)
+      .default([]),
     attachments: attachmentsSchema,
   })
   .superRefine((value, ctx) => {
     refineAttachments(value.attachments, ctx)
-    if (value.keepAttachments.length + (value.attachments?.length ?? 0) > ISSUE_ATTACHMENT_MAX_COUNT) {
+    if (
+      value.keepAttachments.length + (value.attachments?.length ?? 0) >
+      ISSUE_ATTACHMENT_MAX_COUNT
+    ) {
       ctx.addIssue({
         code: 'custom',
         path: ['keepAttachments'],

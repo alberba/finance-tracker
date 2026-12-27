@@ -27,6 +27,11 @@ export interface ReportCommentInput {
   attachments?: ReportAttachment[]
 }
 
+export interface NewReportCommentInput extends ReportCommentInput {
+  /** El mismo al reintentar el mismo borrador: el servidor no lo guarda dos veces. */
+  requestId: string
+}
+
 export interface ReportCommentUpdateInput extends ReportCommentInput {
   keepAttachments: string[]
 }
@@ -87,7 +92,7 @@ export const markReportSeen = (
 
 export const postReportComment = (
   issueNumber: number,
-  input: ReportCommentInput,
+  input: NewReportCommentInput,
 ): Effect.Effect<CommentMutationResult, ApiClientError, ClientHttp> => {
   if (isDemoMode()) return Effect.succeed({ ok: false, error: DEMO_MESSAGE })
   return requestApiJson<ReportCommentResponse>(`${detailPath(issueNumber)}/comments`, {

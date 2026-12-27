@@ -15,7 +15,7 @@ import {
   markReportSeen,
   patchReportComment,
   postReportComment,
-  type ReportCommentInput,
+  type NewReportCommentInput,
   type ReportCommentUpdateInput,
 } from '../services/reports-api'
 import { useReportsStore } from '../stores/reports'
@@ -157,17 +157,19 @@ export function useReportThread(issueNumber: Ref<number | null>) {
     return { number, result }
   }
 
-  async function addComment(input: ReportCommentInput): Promise<boolean> {
+  async function addComment(input: NewReportCommentInput): Promise<boolean> {
     const committed = await commit('add', (number) =>
       runClientHttp(postReportComment(number, input)),
     )
     if (!committed) return false
     const { number, result } = committed
-    reportsStore.clearDraft(number)
+    reportsStore.clearDraft(number, input.requestId)
     // Si la persona ya abrió otro reporte, la aclaración se publicó en A pero no
     // se aplica a la vista actual.
     if (issueNumber.value !== number || !detail.value) return false
-    detail.value = { ...detail.value, thread: [...detail.value.thread, result.comment] }
+    // Un reintento devuelve la ya guardada, que el hilo puede traer si se recargó.
+    const others = detail.value.thread.filter((item) => item.id !== result.comment.id)
+    detail.value = { ...detail.value, thread: [...others, result.comment] }
     return true
   }
 

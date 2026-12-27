@@ -7,7 +7,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useReportsRoute } from '../../../composables/useReportsRoute'
 import { useReportThread } from '../../../composables/useReportThread'
 import { requestReportDialogOpen } from '../../../scripts/report-dialog'
-import type { ReportCommentInput, ReportCommentUpdateInput } from '../../../services/reports-api'
+import type { NewReportCommentInput, ReportCommentUpdateInput } from '../../../services/reports-api'
 import { useReportsStore } from '../../../stores/reports'
 import NeonButton from '../../ui/NeonButton.vue'
 import NeonReportCard from './NeonReportCard.vue'
@@ -61,7 +61,7 @@ watch(selectedNumber, (number) => {
   }
 })
 
-async function onAddComment(input: ReportCommentInput): Promise<void> {
+async function onAddComment(input: NewReportCommentInput): Promise<void> {
   if (await addComment(input)) composerSavedSignal.value += 1
 }
 
