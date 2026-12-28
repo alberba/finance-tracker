@@ -50,7 +50,8 @@ import NeonInvestmentChart from './NeonInvestmentChart.vue'
 import NeonInvestmentMobile from './NeonInvestmentMobile.vue'
 import NeonInvestmentAccounts from './NeonInvestmentAccounts.vue'
 import NeonInvestmentScore from './NeonInvestmentScore.vue'
-import { useAccountEvolution } from './use-account-evolution'
+import { splitNotice } from './split-notice'
+import { useAccountEvolution, useInstrumentCloses } from './use-account-evolution'
 import {
   CHART_HEIGHT,
   CHART_WIDTH,
@@ -301,7 +302,7 @@ const cards = computed(() =>
 
 const route = useAssetRoute()
 
-const evolution = useAccountEvolution({
+const { evolution, closes: accountCloses } = useAccountEvolution({
   state,
   month,
   accountId: route.selected,
@@ -320,6 +321,22 @@ const asset = computed(() =>
 const instrument = computed(() =>
   route.instrument.value ? instrumentDetail(state.value, vm.value, route.instrument.value) : null,
 )
+
+// A split of what the open detail holds, until its owner has reviewed it.
+const instrumentCloses = useInstrumentCloses(state, route.instrument)
+const split = computed(() => {
+  const instrumentId = route.instrument.value
+  return splitNotice(
+    state.value,
+    vm.value.positions.filter((position) =>
+      instrumentId
+        ? position.instrumentId === instrumentId
+        : position.accountId === route.selected.value,
+    ),
+    instrumentId ? instrumentCloses.value : accountCloses.value,
+    marketStore.investmentToday.date,
+  )
+})
 
 useScreenDiagnostic('investment', () => ({
   subview: route.selected.value
@@ -376,12 +393,14 @@ function sortBy(key: SortKey, direction: SortDirection): void {
     <NeonInvestmentInstrument
       v-if="instrument"
       :detail="instrument"
+      :split="split"
       :touch="!desktopFrame"
       @back="route.closeInstrument"
     />
     <NeonInvestmentAssetMobile
       v-else-if="!desktopFrame && asset"
       :detail="asset"
+      :split="split"
       :movements="route.movements.value"
       @back="route.close"
       @open-instrument="route.openInstrument"
@@ -412,6 +431,7 @@ function sortBy(key: SortKey, direction: SortDirection): void {
     <NeonInvestmentAsset
       v-else-if="asset"
       :detail="asset"
+      :split="split"
       @back="route.close"
       @open-instrument="route.openInstrument"
       @buy="openInvestmentEntry({ side: 'buy', ...asset.entry }, $event)"

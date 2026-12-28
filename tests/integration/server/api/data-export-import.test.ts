@@ -665,6 +665,7 @@ describe('GET /api/data/export + POST /api/data/import', () => {
           compatibility_reason = 'Mercado desconocido';
         UPDATE movement_links SET role = 'mirror', confidence = 'high';
         UPDATE market_instruments SET name = 'Vanguard All-World';
+        UPDATE user_instruments SET reviewed_split = '2025-06-10';
         -- Kept as text, whatever ids it names: the rule it describes may be gone.
         UPDATE pending_movements SET rule_snapshot = '{"name":"Aporte mensual"}';
       `)

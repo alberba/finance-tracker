@@ -10,6 +10,8 @@ import NeonInvestmentAccountChart from './NeonInvestmentAccountChart.vue'
 import NeonInvestmentAssetYears from './NeonInvestmentAssetYears.vue'
 import NeonInvestmentConversion from './NeonInvestmentConversion.vue'
 import NeonInvestmentQuote from './NeonInvestmentQuote.vue'
+import NeonInvestmentSplitNotice from './NeonInvestmentSplitNotice.vue'
+import type { SplitNotice } from './split-notice'
 import { TONE_TEXT } from './view-model'
 import { useMarketStore } from '../../../stores/market'
 
@@ -24,7 +26,11 @@ import { useMarketStore } from '../../../stores/market'
 // - The movements: the units in big figures with «Comprar» and «Vender» under
 //   them, and the operations by year in a sheet that runs down to the bottom
 //   bar. There the arrow goes back to the summary.
-const props = defineProps<{ detail: AssetDetail; movements: boolean }>()
+const props = defineProps<{
+  detail: AssetDetail
+  movements: boolean
+  split?: SplitNotice | null
+}>()
 
 const emit = defineEmits<{
   back: []
@@ -108,6 +114,7 @@ const PRESS =
 
     <section class="gap-sibling grid min-w-0" aria-labelledby="asset-position-title">
       <h2 id="asset-position-title" class="text-block-title m-0 font-extrabold">Tu posición</h2>
+      <NeonInvestmentSplitNotice v-if="split" :notice="split" />
       <ul class="m-0 list-none p-0" data-asset-position>
         <li
           v-for="row in detail.position"

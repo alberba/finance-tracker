@@ -99,7 +99,8 @@ Un mes sin cerrar propone el valor de cada cuenta de inversión con la misma sum
   dividendos; los índices de referencia sí, porque miden rentabilidad.
 - El precio está en títulos de hoy, con todos los splits aplicados. Un split no es un movimiento, así que no
   se sabe si la persona ha puesto al día sus títulos: si hubo uno después de comprar lo que aún tiene, la
-  cuenta queda por revisar.
+  cuenta queda por revisar hasta que diga que lo ha revisado. Lo dice en el detalle de la inversión, una vez
+  por split: su vínculo con el instrumento guarda el día del último revisado, y uno posterior vuelve a avisar.
 - Una cuenta que lo ha vendido todo se cierra a 0, tenga o no fuente de precio. Si no la tiene y hubo un
   cierre antes, hoy enseña lo que queda de ese cierre; si queda algo, el 0 se propone por revisar.
 - Un mes cerrado no propone nada.

@@ -4,7 +4,7 @@
  * the `cripto` market), unique in the catalog; `provider` and
  * `quoteSymbol` are only its price source — kept once here, nullable when
  * the instrument has none. `userInstruments` is the per-user tracking link
- * to a catalog row and carries nothing else: no copy of the catalog data,
+ * to a catalog row and the last split its owner reviewed: no copy of the catalog data,
  * no fixed account, no opening/manual units. `exchangeRates` is shared too:
  * what each currency is worth in euros, by day (#504).
  */
@@ -54,7 +54,7 @@ export const marketInstruments = sqliteTable(
   ],
 )
 
-/** A user's tracking link to a catalog instrument: identity only, no data of its own. */
+/** A user's tracking link to a catalog instrument. */
 export const userInstruments = sqliteTable(
   'user_instruments',
   {
@@ -65,6 +65,8 @@ export const userInstruments = sqliteTable(
     instrumentId: text('instrument_id')
       .notNull()
       .references(() => marketInstruments.id),
+    /** ISO day of the last split whose titles the user has checked: only a later one warns again. */
+    reviewedSplit: text('reviewed_split'),
     createdAt: createdAtColumn(),
     updatedAt: updatedAtColumn(),
     version: versionColumn(),

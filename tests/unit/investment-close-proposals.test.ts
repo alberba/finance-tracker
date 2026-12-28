@@ -123,11 +123,13 @@ describe('proposal for a month already over', () => {
     ['after a purchase of another year', ['2025-06-10'], 'partial'],
     ['before the first purchase', ['2024-06-10'], 'priced'],
     ['that could not be read', null, 'partial'],
-  ])('a split %s: %j leaves the account «%s»', (_, days, status) => {
-    const state = portfolio([
-      buy('t1', '2025-03-05', 'vwce', 10, 100),
-      buy('t2', '2026-10-05', 'vwce', 5, 100),
-    ])
+    ['already reviewed', ['2025-06-10'], 'priced', '2025-06-10'],
+    ['after the one reviewed', ['2025-06-10', '2026-11-16'], 'partial', '2025-06-10'],
+  ])('a split %s: %j leaves the account «%s»', (_, days, status, reviewedSplit?: string) => {
+    const state = portfolio(
+      [buy('t1', '2025-03-05', 'vwce', 10, 100), buy('t2', '2026-10-05', 'vwce', 5, 100)],
+      { instruments: [{ ...instrument('vwce'), reviewedSplit }] },
+    )
 
     expect(november(state, { vwce: series(120, 130) }, { vwce: days })).toMatchObject({ status })
   })

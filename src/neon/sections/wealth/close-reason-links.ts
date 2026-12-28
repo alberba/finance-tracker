@@ -10,6 +10,7 @@ import { isTrade } from '../../../domain/transactions/movement-types'
 import { accountById } from '../../../lib/accounts'
 import type { Instrument, State } from '../../../scripts/types'
 import { useFinancialStateStore } from '../../../stores/financial-state'
+import { instrumentQuery } from '../investment/asset-route'
 import { closeReasonText } from './view-model'
 import { useNeonWealthScreens } from './wealth-screens'
 
@@ -82,9 +83,13 @@ export function useCloseReasonLinks() {
     )
   }
 
-  function leaveFor(section: 'transactions' | 'settings', accountId: string, hash?: string): void {
+  function leaveFor(
+    section: 'transactions' | 'settings' | 'investment',
+    accountId: string,
+    part?: string,
+  ): void {
     returnTo.value = accountId
-    navigateTo(section, hash)
+    navigateTo(section, part)
   }
 
   function solve(accountId: string, reason: CloseReason, event: MouseEvent): void {
@@ -98,8 +103,8 @@ export function useCloseReasonLinks() {
         leaveFor('transactions', accountId)
         break
       case 'split':
-        requestMovements({ ids: reason.movementIds, label: `Operaciones de ${reason.symbol}` })
-        leaveFor('transactions', accountId)
+        // Its detail has the operations to correct and «Revisado», in every account that holds it.
+        leaveFor('investment', accountId, instrumentQuery(reason.instrumentId))
         break
       case 'no-price-source':
         requestPriceSource({ accountId, instrumentId: reason.instrumentId })

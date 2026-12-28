@@ -97,9 +97,14 @@ export const useMarketStore = defineStore('market', () => {
    * Persists an instrument through its tracking link (#622): creation
    * carries the catalog definition (the server finds-or-creates the shared
    * catalog row by symbol + market and links it); an edit patches the
-   * catalog fields — the price source lives there, once.
+   * catalog fields — the price source lives there, once — or only `edit`,
+   * what is the link's own.
    */
-  function persistConfiguration(instrument: Instrument, create = false): Promise<boolean> {
+  function persistConfiguration(
+    instrument: Instrument,
+    create = false,
+    edit?: Pick<Instrument, 'reviewedSplit'>,
+  ): Promise<boolean> {
     const ownerId = syncStore.userId
     if (isReadOnlyDemoActive() || !ownerId) return Promise.resolve(false)
     const snapshot = structuredClone(instrument)
@@ -130,7 +135,7 @@ export const useMarketStore = defineStore('market', () => {
         // (#624); without a tracking id there is no link row to patch.
         if (!snapshot.trackingId) throw new Error('No se pudo guardar la cotización.')
         const saved = await syncStore.runIntention(
-          syncUpdate('userInstrument', snapshot.trackingId, catalog, snapshot.version),
+          syncUpdate('userInstrument', snapshot.trackingId, edit ?? catalog, snapshot.version),
           false,
         )
         if (saved === false) throw new Error('No se pudo guardar la cotización.')
@@ -301,6 +306,22 @@ export const useMarketStore = defineStore('market', () => {
     })
     const updated = instruments.value.find((instrument) => instrument.id === id)
     return updated ? confirmConfiguration(updated) : false
+  }
+
+  /** Its owner has checked the titles after the split of that day: it, and any before, stop warning. */
+  async function reviewSplit(id: string, day: string): Promise<boolean> {
+    financialStateStore.commitState((draft) => {
+      const instrument = draft.instruments.find((item) => item.id === id)
+      if (instrument) instrument.reviewedSplit = day
+    })
+    const updated = instruments.value.find((instrument) => instrument.id === id)
+    if (!updated) return false
+    if (isReadOnlyDemoActive()) return true
+    const saved = await syncStore.queueShown('instruments', [id], () =>
+      persistConfiguration(updated, false, { reviewedSplit: day }),
+    )
+    if (!saved) await syncStore.repaintSaved()
+    return saved
   }
 
   function removeInstrument(id: string): void {
@@ -516,6 +537,7 @@ export const useMarketStore = defineStore('market', () => {
     setQuoteTicker,
     adoptPriceSource,
     clearQuoteTicker,
+    reviewSplit,
     linkExistingMovements,
     refreshQuotes,
     refreshMissingRates,

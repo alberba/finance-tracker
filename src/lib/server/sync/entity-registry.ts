@@ -81,7 +81,7 @@ import type {
 import { nestOperation, type FlatOperation } from '../../operation'
 import { applyBalanceChanges, keepParts, type CloseParts } from '../../wealth-snapshots'
 import { asMonth } from '../../month'
-import { monthFromISO } from '../../../scripts/utils'
+import { isValidISODate, monthFromISO } from '../../../scripts/utils'
 import { isTrade } from '../../../domain/transactions/movement-types'
 import type { CreateAccountInput, CreateCategoryInput } from '../../../db/repositories/accounts'
 import type { CreateTransactionInput } from '../../../db/repositories/transactions'
@@ -1778,6 +1778,7 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
       currency: 'currency',
       provider: 'provider',
       quoteSymbol: 'quoteSymbol',
+      reviewedSplit: 'reviewedSplit',
     },
     // #622: the ficha is only the link; the example's catalog fields land
     // on the shared catalog row (seeded with the example's fixed id), so the
@@ -1792,10 +1793,12 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
         currency: 'EUR',
         provider: 'yahoo',
         quoteSymbol: 'VWCE.DE',
+        reviewedSplit: '2026-02-10',
       },
       bootstrap: {
         id: 'contract-user-instrument',
         instrumentId: 'contract-catalog-instrument',
+        reviewedSplit: '2026-02-10',
       },
       state: {
         id: 'contract-catalog-instrument',
@@ -1806,6 +1809,7 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
         currency: 'EUR',
         provider: 'yahoo',
         active: true,
+        reviewedSplit: '2026-02-10',
       },
       update: {
         command: {
@@ -1815,10 +1819,12 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
           currency: 'USD',
           provider: 'coingecko',
           quoteSymbol: 'VWCE2.X',
+          reviewedSplit: '2026-03-20',
         },
         bootstrap: {
           id: 'contract-user-instrument',
           instrumentId: 'contract-catalog-instrument',
+          reviewedSplit: '2026-03-20',
         },
         state: {
           id: 'contract-catalog-instrument',
@@ -1829,6 +1835,7 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
           currency: 'USD',
           provider: 'coingecko',
           active: true,
+          reviewedSplit: '2026-03-20',
         },
       },
     },
@@ -1865,6 +1872,7 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
             quoteSymbol: optionalString(row.quoteSymbol),
             name: optionalString(row.name),
             currency: optionalString(row.currency) || 'EUR',
+            reviewedSplit: isValidISODate(row.reviewedSplit) ? String(row.reviewedSplit) : null,
           }
         }),
       restore: (userId, input) => marketRepository.createUserInstrument(userId, input),

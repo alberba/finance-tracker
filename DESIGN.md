@@ -140,16 +140,16 @@ Todo texto de la tabla alcanza 4.5:1 (AA) sobre el lienzo, la barra lateral, el 
 
 Un token por **relación**, no por tamaño. Se elige preguntando qué son dos elementos el uno del otro, nunca cuántos píxeles faltan. Utilidades: `gap-bond`, `p-card`, `px-gutter`, `-mx-sibling`…
 
-| Token               | Valor     | Relación (Gestalt)                                                        | Ejemplos                                                                   |
-| ------------------- | --------- | ------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
-| `--spacing-bond`    | 4px       | Partes de un mismo dato: se leen como una cosa (proximidad máxima)        | título y subtítulo de fila, cifra y su delta debajo, pista y segmento      |
-| `--spacing-item`    | 8px       | Piezas de un mismo elemento                                               | icono y texto, etiqueta y campo, chips de un filtro, relleno de una fila   |
-| `--spacing-sibling` | 12px      | Iguales en una serie (similitud)                                          | icono circular y texto de fila, columnas de una tabla, botones de un pie   |
-| `--spacing-group`   | 16px      | Grupos distintos dentro de un contenedor; relleno de tarjeta estrecha     | título de tarjeta y contenido, campos de una hoja móvil, relleno de campo  |
-| `--spacing-card`    | 24px      | Tarjetas hermanas, y el relleno que hace de una tarjeta una región común  | hueco de la rejilla, relleno de tarjeta y de panel, cabecera y contenido   |
-| `--spacing-region`  | 32px      | Zonas que no se leen juntas                                               | bloques de la barra lateral, resumen y leyenda |
-| `--spacing-page`    | 40px      | El borde de la página                                                     | pie de la página, columnas de la cabecera de Inversión                     |
-| `--spacing-gutter`  | 16 / 40px | Margen lateral y superior de la página: `group` en móvil, `page` en marco | `main`, la franja de demo, lo que sangra hasta el borde (`-mx-gutter`)     |
+| Token               | Valor     | Relación (Gestalt)                                                        | Ejemplos                                                                  |
+| ------------------- | --------- | ------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| `--spacing-bond`    | 4px       | Partes de un mismo dato: se leen como una cosa (proximidad máxima)        | título y subtítulo de fila, cifra y su delta debajo, pista y segmento     |
+| `--spacing-item`    | 8px       | Piezas de un mismo elemento                                               | icono y texto, etiqueta y campo, chips de un filtro, relleno de una fila  |
+| `--spacing-sibling` | 12px      | Iguales en una serie (similitud)                                          | icono circular y texto de fila, columnas de una tabla, botones de un pie  |
+| `--spacing-group`   | 16px      | Grupos distintos dentro de un contenedor; relleno de tarjeta estrecha     | título de tarjeta y contenido, campos de una hoja móvil, relleno de campo |
+| `--spacing-card`    | 24px      | Tarjetas hermanas, y el relleno que hace de una tarjeta una región común  | hueco de la rejilla, relleno de tarjeta y de panel, cabecera y contenido  |
+| `--spacing-region`  | 32px      | Zonas que no se leen juntas                                               | bloques de la barra lateral, resumen y leyenda                            |
+| `--spacing-page`    | 40px      | El borde de la página                                                     | pie de la página, columnas de la cabecera de Inversión                    |
+| `--spacing-gutter`  | 16 / 40px | Margen lateral y superior de la página: `group` en móvil, `page` en marco | `main`, la franja de demo, lo que sangra hasta el borde (`-mx-gutter`)    |
 
 **Anidación.** Al entrar en un contenedor los pasos solo bajan o se repiten:
 
@@ -497,6 +497,8 @@ Escritorio (desde 981px, `--breakpoint-frame`): fila con la barra lateral fija d
 **Venta sin títulos.** Guardar una venta de más títulos de los que había ese día abre un `NeonConfirmDialog` con una frase («Tienes 6 títulos de VWCE el 12 de marzo.»), «Guardar igualmente» y, debajo de la frase, el enlace subrayado «Registrar la apertura que falta», que cambia la hoja a «Apertura» y, al guardarla, vuelve a la venta escrita. El enlace no sale si la cuenta tiene un saldo inicial o un cierre anterior sin apertura: esos títulos ya estaban dentro. Lo mismo al editar o eliminar un movimiento que deja sin títulos una venta posterior («Faltarían 4 títulos de…»); al eliminar varios, la frase va en su confirmación, sin enlace.
 
 **Cambiar la moneda.** Con importes guardados, elegir otra moneda en Preferencias o en la puesta en marcha abre un `NeonConfirmDialog`: «¿Cambiar a US$?», «Tus importes no se convierten: 1.000 € pasan a ser 1.000 US$.» y «Cambiar moneda». Al cancelar, el campo vuelve a la moneda que había. Sin importes cambia sin preguntar.
+
+**Split por revisar.** Si lo que se tiene se dividió o se agrupó después de comprarlo, su detalle lo dice en «Tu posición» (en el de un instrumento, bajo «Posiciones») sobre `--color-panel2` con radio de tile: una frase de `--text-note` («Tuvo un split 10:1 el 16 nov. Revisa tus títulos.»; «contrasplit 1:10» si se agrupan, con el símbolo delante si la cuenta tiene varios, y con las cuentas detrás si son varias, «Revisa tus títulos en Bróker y Fondos.», porque «Revisado» vale para todas), «Qué revisar» (`NeonDisclosure`) con lo que cambia y «Revisado» como botón secundario, que lo quita en todos los dispositivos hasta el siguiente split. Sin color de alerta. Nunca cambia títulos ni importes. Con varios, uno cada vez. El motivo del cierre lleva al detalle del instrumento.
 
 **Motivo en el cierre del mes.** La inversión «Por revisar» o «Pendiente» lleva debajo, a todo el ancho de la fila y nunca junto al importe, una línea de `--text-meta` con el primer motivo por resolver («2 compras sin títulos») como enlace subrayado al sitio donde se resuelve, y «y 1 más» en `--color-muted` si hay otros. Un motivo que nadie puede resolver en un sitio concreto (un precio sin confirmar, parte del saldo sin títulos) va sin subrayar. Al final de la línea, un chevron («Opciones de {cuenta}») despliega los demás motivos y el interruptor «Llevar {cuenta} a mano»; con él puesto, la línea dice solo «La llevas a mano». Sin color de alerta. El campo lee el motivo como descripción y recibe el foco al volver de resolverlo. La apertura abierta desde el motivo dice bajo los títulos cuáles pide («Los que tenías antes de 2026»). Con el dedo, el enlace y el chevron miden 44px de alto. Una cuenta a precio de mercado, con el saldo escrito o de un mes cerrado no lleva esta línea.
 
