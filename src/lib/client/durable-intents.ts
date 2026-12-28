@@ -41,14 +41,18 @@ import {
   isRebasable,
   mayHaveLeft,
   parseOutboxCommand,
-  requestToPromise,
-  txDone,
   type OutboxCommandInput,
   type OutboxEntry,
 } from './outbox'
 import type { MovementPublicationRecord } from './movement-publication'
 import type { CommandResolution, SyncEntityType } from '../server/sync/command-schemas'
-import { ClientStorage, storageError, type ClientStorageError } from './storage'
+import {
+  ClientStorage,
+  requestToPromise,
+  storageError,
+  txDone,
+  type ClientStorageError,
+} from './storage'
 
 /** A value that survives IndexedDB's structured clone unchanged. */
 export type IntentPayloadValue = string | number | boolean | null
@@ -1725,12 +1729,13 @@ async function settleDiscard(
   }
 }
 
-/** Marks an intent as waiting for a dependency instead of fabricating work. */
-export const markIntentWaiting = (
+/** Records why an open intent is stopped; one that is settled or being discarded stays as it is. */
+const stopOpenIntent = (
+  message: string,
   intentId: string,
-  reason: IntentWaitReason,
+  stop: Pick<DurableIntentRecord, 'waitingFor' | 'failure'>,
 ): Effect.Effect<void, ClientStorageError, ClientStorage> =>
-  withQueueDb('No se pudo guardar el estado de la vinculación.', async (db) => {
+  withQueueDb(message, async (db) => {
     const tx = db.transaction([INTENTS_STORE, INTENT_PROGRESS_STORE], 'readwrite')
     const done = txDone(tx)
     done.catch(() => undefined)
@@ -1740,9 +1745,7 @@ export const markIntentWaiting = (
       )) as DurableIntentRecord | undefined
       if (intent && !TERMINAL_INTENT_STATES.has(intent.state) && !intent.discardRequested) {
         const steps = await readIntentSteps(tx.objectStore(INTENT_PROGRESS_STORE), intentId)
-        tx.objectStore(INTENTS_STORE).put(
-          refreshed({ ...intent, waitingFor: reason, failure: null }, steps),
-        )
+        tx.objectStore(INTENTS_STORE).put(refreshed({ ...intent, ...stop }, steps))
       }
       await done
     } catch (error) {
@@ -1751,30 +1754,24 @@ export const markIntentWaiting = (
     }
   })
 
+/** Marks an intent as waiting for a dependency instead of fabricating work. */
+export const markIntentWaiting = (
+  intentId: string,
+  reason: IntentWaitReason,
+): Effect.Effect<void, ClientStorageError, ClientStorage> =>
+  stopOpenIntent('No se pudo guardar el estado de la vinculación.', intentId, {
+    waitingFor: reason,
+    failure: null,
+  })
+
 /** A definitive failure the user can retry or discard. */
 export const failDurableIntent = (
   intentId: string,
   message: string,
 ): Effect.Effect<void, ClientStorageError, ClientStorage> =>
-  withQueueDb('No se pudo guardar el fallo de la vinculación.', async (db) => {
-    const tx = db.transaction([INTENTS_STORE, INTENT_PROGRESS_STORE], 'readwrite')
-    const done = txDone(tx)
-    done.catch(() => undefined)
-    try {
-      const intent = (await requestToPromise(
-        tx.objectStore(INTENTS_STORE).get(intentId) as IDBRequest<DurableIntentRecord | undefined>,
-      )) as DurableIntentRecord | undefined
-      if (intent && !TERMINAL_INTENT_STATES.has(intent.state) && !intent.discardRequested) {
-        const steps = await readIntentSteps(tx.objectStore(INTENT_PROGRESS_STORE), intentId)
-        tx.objectStore(INTENTS_STORE).put(
-          refreshed({ ...intent, waitingFor: null, failure: message }, steps),
-        )
-      }
-      await done
-    } catch (error) {
-      abortQuietly(tx)
-      throw error
-    }
+  stopOpenIntent('No se pudo guardar el fallo de la vinculación.', intentId, {
+    waitingFor: null,
+    failure: message,
   })
 
 /** Cancels one step that a later change invalidated (deleted/relinked target). */

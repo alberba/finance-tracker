@@ -600,7 +600,8 @@ function stepsOf(request: RecurringRuleWriteRequest): string[] {
 
 const pendingStep = (pendingId: string): string => `${PENDING_STEP_PREFIX}${pendingId}`
 
-function calendarChanged(rule: RecurringRule, calendar: RecurringRule): boolean {
+/** Whether two readings of a rule disagree on its calendar: last execution or next occurrence. */
+export function calendarChanged(rule: RecurringRule, calendar: RecurringRule): boolean {
   return (
     rule.lastExecutionDate !== calendar.lastExecutionDate ||
     rule.nextOccurrenceDate !== calendar.nextOccurrenceDate

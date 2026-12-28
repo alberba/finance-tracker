@@ -8,6 +8,7 @@ import { resolveInvestmentCategory as resolveCategory } from '../domain/investme
 import { buildInvestmentDashboardViewModel, type ReturnMode } from '../domain/investment/view-model'
 import {
   computeInvestmentMovement,
+  isValidInvestmentOperation,
   normalizeInvestmentSide,
   normalizeInvestmentSymbol,
 } from '../scripts/investment-movements'
@@ -183,13 +184,7 @@ export const useInvestmentStore = defineStore('investment', () => {
       exchangeRate: exchange?.rate,
       amountCurrency: movementCurrency,
     })
-    // Apertura: títulos y precio de coste; el resto exige precio e importe.
-    const invalidOperation =
-      computed.normalizedUnits <= 0 ||
-      (side === 'opening'
-        ? computed.normalizedUnitPrice < 0
-        : computed.normalizedUnitPrice <= 0 || computed.signedAmount === 0)
-    if (invalidOperation) {
+    if (!isValidInvestmentOperation(side, computed)) {
       showToast('Precio, títulos y gasto deben ser válidos.')
       return false
     }

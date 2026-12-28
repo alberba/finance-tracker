@@ -30,6 +30,7 @@ import {
   type PendingConfirmationStatus,
 } from '../lib/client/recurring-write'
 import {
+  calendarChanged,
   discardRecurringRuleWrites,
   recurringRuleWriteStatuses,
   removeRecurringRule,
@@ -407,13 +408,6 @@ export const useRecurringStore = defineStore('recurring', () => {
     ruleWriteStatus,
   }
 })
-
-function calendarChanged(rule: RecurringRule, calendar: RecurringRule): boolean {
-  return (
-    rule.lastExecutionDate !== calendar.lastExecutionDate ||
-    rule.nextOccurrenceDate !== calendar.nextOccurrenceDate
-  )
-}
 
 function resolveToday(): string {
   const candidate =

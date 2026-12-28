@@ -44,3 +44,34 @@ export const attemptStorage = <A>(
     try: run,
     catch: (cause) => storageError(cause, message),
   })
+
+/** Resolves one IndexedDB request. */
+export function requestToPromise<T>(request: IDBRequest<T>): Promise<T> {
+  return new Promise((resolve, reject) => {
+    request.onsuccess = () => resolve(request.result)
+    request.onerror = () => reject(request.error ?? new Error('Fallo en operación IndexedDB.'))
+  })
+}
+
+/** Resolves when an IndexedDB transaction commits. */
+export function txDone(tx: IDBTransaction): Promise<void> {
+  return new Promise((resolve, reject) => {
+    tx.oncomplete = () => resolve()
+    tx.onerror = () => reject(tx.error ?? new Error('Fallo en transacción IndexedDB.'))
+    tx.onabort = () => reject(tx.error ?? new Error('Transacción IndexedDB abortada.'))
+  })
+}
+
+/** Deletes a whole IndexedDB database; fails, instead of waiting, if another tab holds it open. */
+export const deleteStorageDatabase = (
+  name: string,
+  messages: { readonly failed: string; readonly blocked: string },
+): Effect.Effect<void, ClientStorageError> =>
+  attemptStorage(messages.failed, () => {
+    return new Promise((resolve, reject) => {
+      const request = indexedDB.deleteDatabase(name)
+      request.onsuccess = () => resolve()
+      request.onerror = () => reject(request.error ?? new Error(messages.failed))
+      request.onblocked = () => reject(new Error(messages.blocked))
+    })
+  })

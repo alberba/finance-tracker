@@ -69,22 +69,6 @@ export function publishAccountKindChange(
   })
 }
 
-/** Publishes the live archived flag of the account with this id. */
-export function publishAccountSetArchived(
-  id: string,
-): Effect.Effect<boolean, IntentionError, ClientRuntimeServices> {
-  return Effect.gen(function* () {
-    const account = liveAccount(id)
-    if (!account) return true
-    return yield* syncUpdate(
-      'account',
-      id,
-      { isArchived: Boolean(account.archived) },
-      account.version,
-    )
-  })
-}
-
 /** Publishes whether the account with this id is kept by hand (#703). */
 export function publishAccountManualClose(
   id: string,

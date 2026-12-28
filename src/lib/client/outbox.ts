@@ -28,7 +28,14 @@ import {
 } from '../server/sync/command-schemas'
 import { safeParse } from '../schema'
 import { applyBalanceChanges, type BalanceChange } from '../wealth-snapshots'
-import { ClientStorage, storageError, type ClientStorageError } from './storage'
+import {
+  ClientStorage,
+  deleteStorageDatabase,
+  requestToPromise,
+  storageError,
+  txDone,
+  type ClientStorageError,
+} from './storage'
 
 export const OUTBOX_DB_VERSION = 3
 const STORE = 'commands'
@@ -231,23 +238,6 @@ export const openOutbox = (userId: string): Effect.Effect<IDBDatabase, ClientSto
       }),
     catch: (cause) => storageError(cause, 'No se pudo abrir el outbox IndexedDB.'),
   })
-
-/** Resolves one IndexedDB request; shared with the movement publication transaction. */
-export function requestToPromise<T>(request: IDBRequest<T>): Promise<T> {
-  return new Promise((resolve, reject) => {
-    request.onsuccess = () => resolve(request.result)
-    request.onerror = () => reject(request.error ?? new Error('Fallo en operación del outbox.'))
-  })
-}
-
-/** Resolves when an IndexedDB transaction commits; shared with the movement publication transaction. */
-export function txDone(tx: IDBTransaction): Promise<void> {
-  return new Promise((resolve, reject) => {
-    tx.oncomplete = () => resolve()
-    tx.onerror = () => reject(tx.error ?? new Error('Fallo en transacción del outbox.'))
-    tx.onabort = () => reject(tx.error ?? new Error('Transacción del outbox abortada.'))
-  })
-}
 
 function formatIssues(
   issues: readonly { path: readonly PropertyKey[]; message: string }[],
@@ -784,15 +774,7 @@ export const discard = (seq: number): Effect.Effect<boolean, ClientStorageError,
 
 /** Deletes the entire per-user outbox database (logout). */
 export const wipeOutbox = (userId: string): Effect.Effect<void, ClientStorageError> =>
-  Effect.tryPromise({
-    try: () =>
-      new Promise((resolve, reject) => {
-        const request = indexedDB.deleteDatabase(dbNameFor(userId))
-        request.onsuccess = () => resolve(undefined)
-        request.onerror = () =>
-          reject(request.error ?? new Error('No se pudo borrar el outbox IndexedDB.'))
-        request.onblocked = () =>
-          reject(new Error('Otra pestaña mantiene abierto el outbox IndexedDB.'))
-      }),
-    catch: (cause) => storageError(cause, 'No se pudo borrar el outbox IndexedDB.'),
+  deleteStorageDatabase(dbNameFor(userId), {
+    failed: 'No se pudo borrar el outbox IndexedDB.',
+    blocked: 'Otra pestaña mantiene abierto el outbox IndexedDB.',
   })
