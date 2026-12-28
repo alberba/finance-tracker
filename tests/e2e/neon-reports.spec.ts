@@ -70,6 +70,25 @@ test.describe('Mis reportes', () => {
     },
   )
 
+  test('al abrir un reporte borrado de GitHub, el foco va a su título', async ({
+    page,
+    tracker,
+  }) => {
+    const { number, title, submittedAt, lastSeenAt, hasUpdates } = reportEntry()
+    await mockReportsApi(page, {
+      detail: () =>
+        reportDetail({
+          report: { number, title, submittedAt, lastSeenAt, hasUpdates, unavailable: true },
+          threadIssue: null,
+          canComment: false,
+        }),
+    })
+    await tracker.openReports()
+    await section(page).locator('[data-report-entry="901"]').click()
+    await expect(section(page).getByText('ya no está disponible en GitHub')).toBeVisible()
+    await expect(section(page).getByRole('heading', { name: title })).toBeFocused()
+  })
+
   test('conserva la aclaración a medias al cambiar de reporte y de sección y al retirar el diagnóstico', async ({
     page,
     tracker,

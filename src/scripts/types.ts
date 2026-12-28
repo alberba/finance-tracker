@@ -224,6 +224,8 @@ export interface Quote {
   isStale: boolean
   /** The source failed: it is the last price it gave, served in its place. */
   isFallback?: true
+  /** Its market was closed when it was retrieved, so no newer price could exist. */
+  marketClosed?: true
   previousClose: number | null
   changePercent: number | null
 }

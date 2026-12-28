@@ -2,6 +2,7 @@
 import { computed, shallowRef, watch } from 'vue'
 
 import { useLiveQuotes } from '../../../composables/useLiveQuotes'
+import { useToday } from '../../../composables/useToday'
 import {
   PRICE_RANGE_LABELS,
   priceRangesFor,
@@ -15,6 +16,7 @@ import { fetchPriceHistory } from '../../../services/market-api'
 import { quoteSourceKey } from '../../../domain/investment/symbol-matching'
 import { useMarketStore } from '../../../stores/market'
 import type { Instrument } from '../../../scripts/types'
+import { todayISO } from '../../../scripts/utils'
 import NeonLineChart from '../../ui/NeonLineChart.vue'
 import { quoteLineChart, quoteRangeChange } from './quote-chart'
 
@@ -35,6 +37,7 @@ const props = withDefaults(
 )
 
 const marketStore = useMarketStore()
+const today = useToday()
 useLiveQuotes()
 
 const instrument = computed(() => props.instrument)
@@ -103,14 +106,18 @@ const shownPrice = computed(() => {
 const shownChange = computed(
   () => change.value && { ...change.value, text: `${change.value.text} ${periodWord.value}` },
 )
+const isTodaysSession = computed(() => {
+  const last = history.value?.points.at(-1)
+  return last !== undefined && todayISO(new Date(last.t)) === todayISO(today.value)
+})
 const periodWord = computed(
   () =>
     ({
-      '1d': 'hoy',
+      '1d': isTodaysSession.value ? 'hoy' : 'en la última sesión',
       '5d': 'en la semana',
       '1mo': 'en el mes',
       '6mo': 'en 6 meses',
-      '1y': 'en el año',
+      '1y': 'en 12 meses',
       '5y': 'en 5 años',
     })[range.value],
 )

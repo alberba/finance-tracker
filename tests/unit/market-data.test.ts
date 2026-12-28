@@ -249,6 +249,24 @@ describe('adaptador de mercado server-side', () => {
     expect(quote).toMatchObject({ status: 'unavailable', source: 'unavailable' })
   })
 
+  it.each([
+    ['cerrado, con el precio del cierre', 'CLOSED', '2026-12-23T16:35:00Z', true],
+    ['recién cerrado, con el precio aún por llegar', 'CLOSED', '2026-12-27T11:44:00Z', undefined],
+    ['abierto', 'REGULAR', '2026-12-23T16:35:00Z', undefined],
+    ['sin estado', undefined, '2026-12-23T16:35:00Z', undefined],
+  ])('mercado %s: marketClosed %s', async (name, marketState, time, expected) => {
+    vi.useFakeTimers({ now: new Date('2026-12-27T12:00:00Z'), toFake: ['Date'] })
+    quoteMock.mockResolvedValue({
+      regularMarketPrice: 10,
+      regularMarketTime: new Date(time),
+      exchangeDataDelayedBy: 15,
+      currency: 'EUR',
+      marketState,
+    })
+    const quote = await loadQuote({ instrument: { ...instrument, symbol: name } }, {})
+    expect(quote.marketClosed).toBe(expected)
+  })
+
   it('usa la hora de mercado de Yahoo cuando la envía y registra la recuperación', async () => {
     const marketTime = new Date('2026-10-19T08:00:00Z')
     quoteMock.mockResolvedValue({

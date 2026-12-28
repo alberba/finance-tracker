@@ -84,6 +84,8 @@ export function buildDemoBootstrap(): Record<string, unknown> {
       currency: transaction.movementCurrency ?? currency,
       declared: transaction.declared ?? false,
       time: transaction.time ?? null,
+      subscriptionId: transaction.subscriptionId ?? null,
+      subscriptionChargeDate: transaction.subscriptionChargeDate ?? null,
       tradeDetail: operation
         ? tradeDetailOf(operation, transaction.movementCurrency ?? currency)
         : null,

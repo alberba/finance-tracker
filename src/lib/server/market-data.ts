@@ -326,7 +326,8 @@ function normalizeYahooQuote(
   // The SDK coerces regularMarketTime to Date. When the provider sends no
   // market time, timestamp falls back to the retrieval time (fetchedAt) so it
   // always parses — and the quote is marked delayed/stale, never "live".
-  const delayed = readNumber(raw.exchangeDataDelayedBy, 0) > 0
+  const delayMinutes = readNumber(raw.exchangeDataDelayedBy, 0)
+  const delayed = delayMinutes > 0
   const marketTime = raw.regularMarketTime
   const providerTimestamp =
     marketTime instanceof Date && Number.isFinite(marketTime.getTime())
@@ -334,10 +335,15 @@ function normalizeYahooQuote(
       : null
   const dataType: QuoteDataType = delayed ? 'delayed' : 'unknown'
   const timestamp = providerTimestamp ?? fetchedAt
-  const stale =
-    !providerTimestamp ||
-    delayed ||
-    Date.now() - Date.parse(timestamp) > readNumber(env.MARKET_QUOTE_STALE_MINUTES, 15) * 60_000
+  const age = Date.now() - Date.parse(timestamp)
+  const staleMinutes = readNumber(env.MARKET_QUOTE_STALE_MINUTES, 15)
+  const stale = !providerTimestamp || delayed || age > staleMinutes * 60_000
+  // Just after the bell, a delayed price is not the closing one yet.
+  const marketClosed =
+    typeof raw.marketState === 'string' &&
+    raw.marketState !== 'REGULAR' &&
+    providerTimestamp !== null &&
+    age > (delayMinutes + staleMinutes) * 60_000
   return {
     instrumentId: instrument.id,
     price,
@@ -348,6 +354,7 @@ function normalizeYahooQuote(
     source: 'yahoo',
     status: stale ? 'stale' : 'fresh',
     isStale: stale,
+    ...(marketClosed ? { marketClosed } : {}),
     previousClose,
     changePercent:
       readOptionalNumber(raw.regularMarketChangePercent) ??
