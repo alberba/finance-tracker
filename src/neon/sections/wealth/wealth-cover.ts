@@ -7,7 +7,7 @@ import {
   monthToClose,
   visibleMonthLimit,
 } from '../../../domain/wealth/view-model'
-import { formatAsOf, formatMonthName } from '../../../lib/format'
+import { formatAsOf, formatMonthName, formatMonthOfYear } from '../../../lib/format'
 import { toSnapshotDate } from '../../../scripts/contribution-workflow'
 import type { AccountKind } from '../../../scripts/types'
 import { todayISO } from '../../../scripts/utils'
@@ -55,7 +55,10 @@ export function useWealthCover() {
   const asOf = computed(() =>
     formatAsOf(toSnapshotDate(financialStateStore.year, month.value), todayISO(today.value)),
   )
-  const monthLower = computed(() => formatMonthName(month.value).toLowerCase())
+  const monthName = computed(() =>
+    formatMonthOfYear(month.value, financialStateStore.year, today.value),
+  )
+  const monthLower = computed(() => monthName.value.toLowerCase())
   const needsAccount = computed(() => view.value.groups.every((group) => group.rows.length === 0))
   const totals = computed<MonthTotals>(() => monthTotals(view.value, month.value))
   // A month left open is closed before the one in progress.
@@ -66,14 +69,24 @@ export function useWealthCover() {
     const before = { ...financialStateStore.state, year }
     return buildWealthViewModel(before, closing.value.month, year, undefined, today.value)
   })
-  const status = computed(() => closeStatus(closingView.value, closing.value.month))
-  const card = computed(() => closeCard(closingView.value, closing.value.month))
+  // In another working year, with its year.
+  const closingName = computed(() =>
+    financialStateStore.year === today.value.getFullYear()
+      ? formatMonthName(closing.value.month)
+      : formatMonthOfYear(closing.value.month, closing.value.year, today.value),
+  )
+  const status = computed(() =>
+    closeStatus(closingView.value, closing.value.month, closingName.value),
+  )
+  const card = computed(() => closeCard(closingView.value, closing.value.month, closingName.value))
   // The net worth month by month, earlier years included, for the chart's ranges.
   const chart = computed(() =>
     wealthTimeline(financialStateStore.state, evolution(view.value), financialStateStore.year),
   )
   const mix = computed(() => composition(view.value, month.value))
-  const groups = computed(() => holdings(view.value, month.value, quotes.value?.short))
+  const groups = computed(() =>
+    holdings(view.value, month.value, quotes.value?.short, monthName.value),
+  )
 
   function openMonths(monthsView: MonthsView = 'close'): void {
     if (monthsView === 'history') wealthStore.setMonth(month.value)
@@ -103,6 +116,7 @@ export function useWealthCover() {
     month,
     view,
     asOf,
+    monthName,
     monthLower,
     needsAccount,
     totals,

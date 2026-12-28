@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { nextTick, ref } from 'vue'
+import { computed, nextTick, ref } from 'vue'
 
 import { useMoneyFormatter } from '../../../composables/useMoneyFormatter'
 import { recoverFocus } from '../../../lib/client/focus'
@@ -9,6 +9,7 @@ import NeonBudgetPlanEditor from './NeonBudgetPlanEditor.vue'
 import NeonBudgetYearBar from './NeonBudgetYearBar.vue'
 import {
   gridAria,
+  gridFigureEms,
   excessTone,
   saveLabel,
   shortMonth,
@@ -32,6 +33,25 @@ const props = defineProps<{
 const emit = defineEmits<{ plan: [categoryId: string] }>()
 
 const { currency, formatMoney } = useMoneyFormatter()
+
+// Every month is as wide as the longest figure and the gap to its neighbour. In the year, a figure
+// too long for its column is first set smaller, down to 13px; past that, the grid scrolls.
+const layout = computed(() => {
+  const ems = gridFigureEms(props.grid)
+  const year = props.view === 'year'
+  const totalWidth = Math.max(year ? 140 : 190, Math.ceil(ems.total * 16) + 16)
+  const rest = 230 + totalWidth
+  const months = props.grid.months.length
+  const least = Math.ceil(ems.month * (year ? 13 : 16)) + (year ? 8 : 16)
+  const minWidth = Math.max(year ? 1180 : 720, rest + months * least)
+  return {
+    totalWidth: `${totalWidth}px`,
+    minWidth: `${minWidth}px`,
+    figure: year
+      ? `clamp(13px, ((max(100cqi, ${minWidth}px) - ${rest}px) / ${months} - 8px) / ${ems.month}, 16px)`
+      : '16px',
+  }
+})
 const editing = ref<string | null>(null)
 let editedCell: HTMLElement | null = null
 
@@ -76,15 +96,15 @@ function figureClass(tone: 'gain' | 'loss' | null, actual: number | null): strin
     class="bg-panel border-line rounded-card gap-group p-card grid min-w-0 border"
     data-budget-grid
   >
-    <NeonScrollArea axis="x">
+    <NeonScrollArea axis="x" class="@container">
       <table
         class="w-full table-fixed border-collapse text-left"
-        :class="view === 'year' ? 'min-w-[1180px]' : 'min-w-[720px]'"
+        :style="{ minWidth: layout.minWidth, '--month-figure': layout.figure }"
       >
         <colgroup>
           <col class="w-[230px]" />
           <col v-for="month in grid.months" :key="month" />
-          <col :class="view === 'year' ? 'w-[140px]' : 'w-[190px]'" />
+          <col :style="{ width: layout.totalWidth }" />
         </colgroup>
         <thead>
           <tr>
@@ -162,7 +182,7 @@ function figureClass(tone: 'gain' | 'loss' | null, actual: number | null): strin
                 "
               >
                 <span
-                  class="font-display text-[16px] leading-[1.2] font-semibold tabular-nums"
+                  class="font-display text-[length:var(--month-figure)] leading-[1.2] font-semibold tabular-nums"
                   :class="figureClass(cell.tone, cell.actual)"
                   >{{ cell.actual === null ? '—' : whole(cell.actual) }}</span
                 >
@@ -185,7 +205,7 @@ function figureClass(tone: 'gain' | 'loss' | null, actual: number | null): strin
                   <span class="sr-only">de {{ formatMoney(cell.plan) }} presupuestados</span>
                   <button
                     type="button"
-                    class="text-muted outline-accent min-h-8 cursor-text text-[14px] font-semibold whitespace-nowrap underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2"
+                    class="text-muted outline-accent min-h-8 cursor-text text-[length:min(14px,var(--month-figure))] font-semibold whitespace-nowrap underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2"
                     :class="onDemand(cell.planChanged)"
                     :aria-label="cell.editLabel"
                     @click="open($event, keyOf(row.categoryId, cell.month))"
@@ -238,12 +258,12 @@ function figureClass(tone: 'gain' | 'loss' | null, actual: number | null): strin
             >
               <div class="gap-x-item gap-y-bond flex min-w-0 flex-wrap items-baseline justify-end">
                 <span
-                  class="font-display text-[16px] leading-[1.2] font-bold tabular-nums"
+                  class="font-display text-[length:var(--month-figure)] leading-[1.2] font-bold tabular-nums"
                   :class="figureClass(total.tone, total.actual)"
                   >{{ total.actual === null ? '—' : whole(total.actual) }}</span
                 >
                 <span
-                  class="text-muted text-[14px] font-semibold whitespace-nowrap"
+                  class="text-muted text-[length:min(14px,var(--month-figure))] font-semibold whitespace-nowrap"
                   :class="onDemand(total.planChanged)"
                   >de {{ whole(total.planAll) }}</span
                 >

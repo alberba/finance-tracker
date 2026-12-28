@@ -298,6 +298,53 @@ test.describe('Presupuesto', () => {
     await expect(limit('junio')).toBeFocused()
   })
 
+  test('en «El año», las cifras de siete dígitos no pisan las del mes vecino', async ({
+    page,
+    tracker,
+  }) => {
+    // Narrow enough to need both: smaller figures and a grid that scrolls.
+    await page.setViewportSize({ width: 1180, height: 945 })
+    await tracker.goto()
+    await editScenarioState(page, (state) => {
+      const { id: categoryId } = state.categories.find(({ name }) => name === 'Comida')!
+      for (const cell of state.budgetCells)
+        if (cell.categoryId === categoryId) cell.amount = 9876540 + cell.month
+      const expense = state.transactions.find((tx) => tx.type === 'expense')!
+      for (const month of [1, 2, 3] as const)
+        state.transactions.push({
+          ...expense,
+          id: `e2e-obra-${month}`,
+          date: `2026-0${month}-05`,
+          month,
+          categoryId,
+          amount: 8888888,
+        })
+    })
+    await tracker.openBudget()
+    await section(page).getByRole('button', { name: 'Ver el año' }).click()
+    const row = section(page)
+      .getByRole('row')
+      .filter({ has: page.getByRole('button', { name: 'Plan de Comida para el año' }) })
+    await expect(row).toContainText('8.889.')
+    // The amount and its limit as they are drawn: a text may stick out of the cell that holds it.
+    const gaps = await row.getByRole('cell').evaluateAll((cells) => {
+      const boxes = cells.map((cell) => {
+        const amount = document.createRange()
+        amount.selectNodeContents(cell.querySelector('span')!)
+        const drawn = [amount, ...cell.querySelectorAll('button')].map((item) =>
+          item.getBoundingClientRect(),
+        )
+        return {
+          left: Math.min(...drawn.map((box) => box.left)),
+          right: Math.max(...drawn.map((box) => box.right)),
+        }
+      })
+      return boxes.slice(1).map((box, index) => box.left - boxes[index].right)
+    })
+    expect(gaps).toHaveLength(12)
+    expect(Math.min(...gaps)).toBeGreaterThan(0)
+  })
+
   test('planifica los doce meses de una categoría desde su panel', async ({ page, tracker }) => {
     await tracker.openBudget()
     await section(page).getByRole('button', { name: 'Ver el año' }).click()

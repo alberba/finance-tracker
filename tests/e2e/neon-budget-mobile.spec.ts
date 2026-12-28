@@ -374,8 +374,8 @@ test('a 320 px, las cifras de siete dígitos se leen enteras en la categoría, e
   await seedHistory(page)
   await editScenarioState(page, (state) => {
     const { id: categoryId } = state.categories.find(({ kind }) => kind === 'expense')!
-    state.budgetCells.find((cell) => cell.month === 2 && cell.categoryId === categoryId)!.amount =
-      1234567.89
+    for (const cell of state.budgetCells)
+      if ([2, 3].includes(cell.month) && cell.categoryId === categoryId) cell.amount = 1234567.89
     state.transactions.push({
       ...state.transactions.find((tx) => tx.type === 'expense')!,
       id: 'e2e-obra',
@@ -392,12 +392,16 @@ test('a 320 px, las cifras de siete dígitos se leen enteras en la categoría, e
   const totals = sheet.getByRole('definition')
   await expect(totals.last()).toContainText('2.34')
   await expectNotCut(totals.or(totals.locator('xpath=..')))
+  const chart = sheet.getByRole('radiogroup', { name: /^Gasto mensual de Comida/ })
+  const limit = await chart.getByText('1.234.567,89').boundingBox()
+  const lastBar = await chart.getByRole('radio', { name: 'Diciembre' }).boundingBox()
+  expect(lastBar!.x + lastBar!.width).toBeLessThanOrEqual(limit!.x)
   await page.keyboard.press('Escape')
 
   await section(page).getByRole('button', { name: 'Ver el año' }).click()
   await section(page).getByRole('button', { name: 'Plan de Comida para el año' }).click()
   const planned = sheet.locator('[data-budget-plan-figures]')
-  await expect(planned).toContainText('1.23')
+  await expect(planned).toContainText('2.47')
   await expectNotCut(planned.or(planned.getByRole('definition')))
   await expectNotCut(sheet.getByRole('textbox', { name: 'Presupuesto de Comida en febrero' }))
   await page.keyboard.press('Escape')

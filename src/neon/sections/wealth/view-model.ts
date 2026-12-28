@@ -11,6 +11,7 @@ import {
 import {
   formatMoney,
   formatMonthName,
+  formatMonthOfYear,
   formatMonthYear,
   formatNumber,
   formatWholeAmount,
@@ -169,10 +170,10 @@ export interface HoldingGroup {
 }
 
 /** Where the balance of an account at the month of its view comes from. */
-function originOf({ quoted, snapshot }: SnapshotRowViewModel, month: Month): string {
+function originOf({ quoted, snapshot }: SnapshotRowViewModel, monthName: string): string {
   if (quoted) return 'A precio de mercado'
   if (snapshot === null) return 'Calculado con tus movimientos'
-  return `Apuntado en ${formatMonthName(month).toLowerCase()}`
+  return `Apuntado en ${monthName.toLowerCase()}`
 }
 
 /**
@@ -183,6 +184,7 @@ export function holdings(
   view: WealthViewModel,
   month: Month,
   quotesNote = 'con su última cotización',
+  monthName = formatMonthName(month),
 ): HoldingGroup[] {
   const index = column(view, month)
   return view.groups.map((group) => {
@@ -201,7 +203,7 @@ export function holdings(
         id: row.id,
         kind: group.kind,
         name: row.name,
-        note: row.snapshot !== null && !row.quoted ? originOf(row, month) : null,
+        note: row.snapshot !== null && !row.quoted ? originOf(row, monthName) : null,
         value: formatMoney(values[i], view.currency),
         amount: values[i],
         empty: values[i] === 0,
@@ -237,6 +239,7 @@ export function accountDetail(
   kind: AccountKind,
   id: string,
   month: Month,
+  now: Date,
 ): AccountDetail | null {
   const row = view.history.rows.find((entry) => entry.key === snapshotKey(kind, id))
   const entity = view.groups.find((group) => group.kind === kind)?.rows.find((r) => r.id === id)
@@ -250,6 +253,7 @@ export function accountDetail(
   const high = Math.max(...values)
   const assets = monthTotals(view, month)
   const first = values[0]
+  const nameOf = (entry: Month) => formatMonthOfYear(entry, view.year, now)
   const firstName = formatMonthName(view.history.months[0]).toLowerCase()
   const change = first > 0 && index > 0 ? ((current - first) / first) * 100 : null
 
@@ -265,7 +269,7 @@ export function accountDetail(
               current === previous
                 ? 'Sin cambios'
                 : formatSignedMoney(current - previous, view.currency),
-            note: `desde ${formatMonthName(view.history.months[index - 1]).toLowerCase()}`,
+            note: `desde ${nameOf(view.history.months[index - 1]).toLowerCase()}`,
             tone: figureTone(round2(current - previous)),
           },
     bars: view.history.months.map((entry, i) => ({
@@ -300,7 +304,7 @@ export function accountDetail(
         tone: 'plain',
       },
     ],
-    origin: month === coverMonth(view) ? originOf(entity, month) : null,
+    origin: month === coverMonth(view) ? originOf(entity, nameOf(month)) : null,
   }
 }
 
@@ -571,8 +575,8 @@ export function coverMonth(view: WealthViewModel): Month {
 export function closeCard(
   view: WealthViewModel,
   month: Month,
+  name = formatMonthName(month),
 ): { title: string; note: string; action: string } {
-  const name = formatMonthName(month)
   const lower = name.toLowerCase()
   const { closed, coming } = closeStatus(view, month)
   if (coming) {

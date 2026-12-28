@@ -383,6 +383,11 @@ export function formatMonthName(month: Month): string {
   return name ? `${name.charAt(0).toUpperCase()}${name.slice(1)}` : ''
 }
 
+/** "Julio", or "Julio 2024" when the year is not `now`'s. */
+export function formatMonthOfYear(month: Month, year: number, now: Date): string {
+  return year === now.getFullYear() ? formatMonthName(month) : formatMonthYear(month, year)
+}
+
 /** "Julio 2026" from a month (1-12). */
 export function formatMonthYear(month: Month, year: number): string {
   const name = formatMonthName(month)
