@@ -187,10 +187,14 @@ test('prepara el mes, consulta suscripciones y vuelve al borrador para guardarlo
   const expenses = section(page).locator('[data-prepare-group="expense"]')
   await expenses.click()
   const sheet = page.getByRole('dialog', { name: 'Gastos' })
-  await sheet
-    .getByRole('button', { name: /^Sumar/ })
-    .first()
-    .click()
+  const first = sheet.locator('[data-prepare-row]').first()
+  await first.click()
+  // The same sheet, now with the name of the category.
+  const review = page.getByRole('dialog')
+  await expect(review.getByRole('textbox', { name: /en abril$/ })).toBeFocused()
+  for (const key of '75') await review.getByRole('button', { name: key, exact: true }).click()
+  await review.getByRole('button', { name: 'Volver a Gastos' }).click()
+  await expect(first).toContainText('75,00')
   await sheet.getByRole('button', { name: 'Listo' }).click()
   await expect(sheet).toBeHidden()
 
