@@ -34,7 +34,7 @@ import NeonRegistryAside from './NeonRegistryAside.vue'
 import NeonRegistryFilters from './NeonRegistryFilters.vue'
 import NeonRegistryMobileFilters from './NeonRegistryMobileFilters.vue'
 import NeonRegistryMonthLine from './NeonRegistryMonthLine.vue'
-import { swapLedger } from './ledger-swap'
+import { swapView } from '../../ui/view-swap'
 import { useMovementUndo } from './use-movement-undo'
 import NeonReportPanel from './NeonReportPanel.vue'
 import {
@@ -249,7 +249,7 @@ const breakdown = computed(() =>
 )
 
 function pickCategory(categoryId: string | null | undefined): void {
-  swapLedger(() => {
+  swapView(() => {
     extra.value = { ...extra.value, categoryId }
   })
 }
@@ -291,7 +291,7 @@ function accountName(id: string): string {
 }
 
 async function clearFilters(): Promise<void> {
-  await swapLedger(() => {
+  await swapView(() => {
     ui.txFilters.search = ''
     ui.txFilters.types = []
     ui.txFilters.accountIds = []
@@ -582,7 +582,7 @@ const reportOpen = ref(false)
 }
 
 /* The ledger is the one part of a filter's list swap that crossfades
-   (ledger-swap.ts; the snapshots are in neon.css). */
+   (ui/view-swap.ts; the snapshots are in neon.css). */
 .registry-results {
   /* eslint-disable-next-line css/use-baseline -- Chrome 111, Safari 18, Firefox 144; without it the list changes at once. */
   view-transition-name: tx-ledger;

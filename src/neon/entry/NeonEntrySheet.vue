@@ -22,6 +22,8 @@ import NeonEntryPicker from './NeonEntryPicker.vue'
 import NeonChoiceMenu from '../ui/NeonChoiceMenu.vue'
 import { createBackdropDismiss } from '../ui/dialog-backdrop'
 import { useDiscardGuard } from '../ui/discard-guard'
+import NeonKeypad from '../ui/NeonKeypad.vue'
+import { PAD_KEYS } from '../ui/keypad'
 import NeonDiscardDialog from '../ui/NeonDiscardDialog.vue'
 import { FLICK_WINDOW_MS, releaseVelocity, shouldCloseSheet, TAP_SLOP } from '../ui/sheet-drag'
 import NeonFieldError from '../ui/NeonFieldError.vue'
@@ -46,7 +48,9 @@ const guard = useDiscardGuard(
   dialog,
   closeEntrySheet,
   // The keypad and the physical keys write the amount without going through its field.
-  () => full.value && Boolean(form.amount || calcTerms.value.length),
+  () =>
+    (full.value && Boolean(form.amount || calcTerms.value.length)) ||
+    Boolean(investmentForm.value?.typedLarge),
 )
 const { asking } = guard
 const backdrop = createBackdropDismiss(() => dialog.value, guard.dismiss)
@@ -103,7 +107,6 @@ async function saveInvestment(): Promise<boolean> {
 const {
   form,
   editing,
-  PAD_KEYS,
   SAVE_LABEL,
   amountShown,
   CALC_OPS,
@@ -1280,36 +1283,7 @@ const labelClass = ENTRY_LABEL_CLASS
               =
             </button>
           </div>
-          <div
-            class="grid grid-cols-3"
-            role="group"
-            aria-label="Teclado del importe"
-            @click="showAmount"
-          >
-            <button
-              v-for="key in PAD_KEYS"
-              :key="key"
-              type="button"
-              class="font-display active:bg-panel2 outline-accent grid min-h-[clamp(44px,7.4dvb,62px)] place-items-center rounded-2xl text-[26px] font-medium tabular-nums focus-visible:outline-2 focus-visible:outline-offset-[-2px] motion-safe:transition-colors motion-safe:duration-120"
-              :aria-label="key === '⌫' ? 'Borrar' : key === ',' ? 'Coma decimal' : key"
-              @click="press(key)"
-            >
-              <svg
-                v-if="key === '⌫'"
-                class="text-soft size-6.5"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.9"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                aria-hidden="true"
-              >
-                <path d="M21 5H9l-6 7 6 7h12zM17 9l-6 6M11 9l6 6" />
-              </svg>
-              <template v-else>{{ key }}</template>
-            </button>
-          </div>
+          <NeonKeypad label="Teclado del importe" @click="showAmount" @press="press" />
           <div
             ref="dockSave"
             class="gap-bond pbs-item bg-panel z-1 grid [@container(height<400px)]:sticky [@container(height<400px)]:inset-be-0 [@container(height<400px)]:pbe-[max(var(--spacing-sibling),env(safe-area-inset-bottom,0px))]"

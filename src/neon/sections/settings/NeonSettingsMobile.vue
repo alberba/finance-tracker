@@ -186,6 +186,7 @@ const investmentRuleRows = computed(() =>
     title: row.name,
     meta: ruleMeta(row),
     amount: row.amount,
+    active: row.active,
     muted: !row.active,
   })),
 )
@@ -197,11 +198,11 @@ function openHistory(id: string): void {
 
 // The detail stays open under the question: cancelling goes back to it.
 function askDeleteRule(id: string): void {
-  const row = props.rules.rows.find((candidate) => candidate.id === id)
+  const row = [...ruleRows.value, ...investmentRuleRows.value].find((item) => item.id === id)
   if (!row) return
   emit(
     'ask',
-    ruleDeletion(row.name, () => {
+    ruleDeletion(row.title, () => {
       recurringStore.removeRule(id)
       historyOpen.value = false
     }),
@@ -420,7 +421,15 @@ function newRule(): void {
           :rows="investmentRuleRows"
           :edit-label="(row) => `Historial de la regla ${row.title}`"
           @edit="openHistory($event.id)"
-        />
+        >
+          <template #trailing="{ row }">
+            <NeonSwitch
+              :model-value="row.active"
+              :label="`Regla ${row.title} activa`"
+              @update:model-value="recurringStore.toggleRule(row.id, $event)"
+            />
+          </template>
+        </NeonMobileRows>
       </template>
       <NeonRuleFormPanel v-model:open="ruleOpen" />
     </template>
@@ -439,7 +448,7 @@ function newRule(): void {
     <NeonRuleHistoryPanel
       v-model:open="historyOpen"
       :rule-id="historyRuleId"
-      :removable="ruleRows.some((row) => row.id === historyRuleId)"
+      removable
       @remove="askDeleteRule"
       @open-movement="openMovement"
     />

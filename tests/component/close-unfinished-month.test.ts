@@ -44,6 +44,8 @@ it.each([
     expect(wrapper.text()).toContain('Diciembre cerrado')
     expect(wrapper.text()).not.toContain(WARNING)
 
+    // On mobile the balance is typed in its sheet.
+    if (view === NeonWealthMonthsMobile) await wrapper.get('[data-close-field]').trigger('click')
     await wrapper.get('input[aria-label="Saldo de Banco en diciembre"]').setValue('900')
     await nextTick()
     expect(button('Guardar cambios')).toBeDefined()

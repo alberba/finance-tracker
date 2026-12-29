@@ -101,7 +101,7 @@ describe('contadores del índice', () => {
       cuentas: 1,
       activos: 0,
       categorias: 5,
-      recurrentes: 1,
+      recurrentes: 2,
       preferencias: null,
       seguridad: null,
     })

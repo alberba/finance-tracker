@@ -302,7 +302,7 @@ export interface InvestmentRuleRow {
   active: boolean
 }
 
-/** Existing investment recurring rules: consumed read-only, with history access (#664). */
+/** The recurring purchases, listed apart from the rules that generate pending movements. */
 export function investmentRulesTable(
   rules: readonly RecurringRule[],
   accounts: readonly Account[],
@@ -420,7 +420,7 @@ export function partCounts(
     activos: activeEntities(accountsOfKind(state.accounts, 'investment')).length,
     pasivos: accountsOfKind(state.accounts, 'liability').length,
     categorias: state.categories.length,
-    recurrentes: rulesThatGeneratePendings(state.recurringRules).length,
+    recurrentes: state.recurringRules.length,
     preferencias: null,
     seguridad: null,
     conexiones: PROVIDERS.length,

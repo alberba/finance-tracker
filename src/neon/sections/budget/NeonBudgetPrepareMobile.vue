@@ -1,12 +1,13 @@
 <script setup lang="ts">
-import { computed, ref, useTemplateRef } from 'vue'
+import { computed, nextTick, ref, useTemplateRef } from 'vue'
 
 import { useMoneyFormatter } from '../../../composables/useMoneyFormatter'
 import { useInView } from '../../../composables/useInView'
-import { currencyName } from '../../../lib/format'
 import { formatDecimalInput } from '../../../lib/number'
 import NeonButton from '../../ui/NeonButton.vue'
 import NeonDetailPanel from '../../ui/NeonDetailPanel.vue'
+import NeonFigureField from '../../ui/NeonFigureField.vue'
+import { swapView, type SwapKind } from '../../ui/view-swap'
 import NeonEmptyState from '../../ui/NeonEmptyState.vue'
 import { useNeonBudgetScreens } from './budget-screens'
 import NeonBudgetSubscriptionLink from './NeonBudgetSubscriptionLink.vue'
@@ -17,9 +18,8 @@ import {
   rowNote,
   shareText,
   showUseAverage,
-  stepFor,
-  stepValue,
   type PrepareGroup,
+  type PrepareRow,
 } from './prepare-view-model'
 
 // «Hacer el presupuesto» in the mobile frame (artboard «Presupuesto · móvil ·
@@ -46,7 +46,7 @@ const {
   groupTotal,
   pickStart,
   setValue,
-  onInput,
+  typeValue,
   onBlur,
   save,
 } = usePrepareSession()
@@ -80,7 +80,9 @@ const sheetGroup = ref<PrepareGroup | null>(null)
 const groupOpen = computed({
   get: () => sheetType.value !== null,
   set: (open) => {
-    if (!open) sheetType.value = null
+    if (open) return
+    sheetType.value = null
+    if (review.value) onBlur(review.value.key)
   },
 })
 const startOpen = ref(false)
@@ -88,15 +90,39 @@ const startOpen = ref(false)
 function openGroup(group: PrepareGroup): void {
   sheetGroup.value = group
   sheetType.value = group.type
+  review.value = null
+  picked.value = null
 }
+
+// Pressing a category turns the sheet into its figure, typed large, and from it
+// the next category of the group.
+const review = ref<PrepareRow | null>(null)
+/** The row whose figure turns into the large one, and back. */
+const picked = ref<string | null>(null)
+const groupBody = useTemplateRef<HTMLElement>('groupBody')
+const following = computed(() => {
+  const rows = sheetGroup.value?.rows ?? []
+  const at = rows.findIndex(({ key }) => key === review.value?.key)
+  return at < 0 ? null : (rows[at + 1] ?? null)
+})
+
+async function show(row: PrepareRow | null, kind: SwapKind): Promise<void> {
+  if (review.value) onBlur(review.value.key)
+  if (row) picked.value = row.key
+  // The row's figure takes its name before the snapshot.
+  await nextTick()
+  await swapView(() => (review.value = row), kind)
+  groupBody.value
+    ?.querySelector<HTMLElement>(row ? 'input' : `[data-prepare-row="${picked.value}"]`)
+    ?.focus({ preventScroll: true })
+}
+
+const advance = () => show(following.value, following.value ? 'next' : 'sheet')
 
 function pickStartAndClose(mode: Parameters<typeof pickStart>[0]): void {
   pickStart(mode)
   startOpen.value = false
 }
-
-const iconButton =
-  'border-ctrl-line text-text outline-accent grid size-11 flex-none place-items-center rounded-full border focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:transition-transform motion-safe:duration-160 motion-safe:active:scale-[0.93]'
 </script>
 
 <template>
@@ -305,91 +331,74 @@ const iconButton =
 
   <NeonDetailPanel
     v-model:open="groupOpen"
-    :title="sheetGroup?.label ?? ''"
-    :kicker="`${formatMoney(groupTotal(sheetGroup?.type ?? 'expense')?.total ?? 0)} al mes`"
+    :title="review?.category ?? sheetGroup?.label ?? ''"
+    :kicker="`${review ? `${sheetGroup?.label} · ` : ''}${formatMoney(groupTotal(sheetGroup?.type ?? 'expense')?.total ?? 0)} al mes`"
+    :back-label="review ? `Volver a ${sheetGroup?.label}` : undefined"
+    @back="show(null, 'sheet')"
   >
-    <ul v-if="sheetGroup" class="grid">
-      <li
-        v-for="row in sheetGroup.rows"
-        :key="row.key"
-        class="border-line gap-sibling py-sibling grid border-t"
+    <div v-if="sheetGroup" ref="groupBody">
+      <NeonFigureField
+        v-if="review"
+        :key="review.key"
+        :text="drafts[review.key] ?? formatDecimalInput(values[review.key] ?? 0)"
+        :label="`${review.category} en ${targetName}`"
+        caption="Al mes"
+        :currency="currencySymbol"
+        @input="typeValue(review.key, $event)"
+        @submit="advance"
       >
-        <span class="gap-bond grid">
-          <span class="gap-sibling flex items-baseline justify-between">
-            <span class="text-[16px] font-bold">{{ row.label }}</span>
-            <button
-              v-if="showUseAverage(row, values[row.key] ?? 0)"
-              type="button"
-              :aria-label="`Usar la media de ${formatMoney(row.average)} en ${row.category}`"
-              class="text-muted outline-accent min-h-11 flex-none text-[13px] font-bold underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2"
-              @click="setValue(row.key, row.average ?? 0)"
-            >
-              Usar media · {{ formatMoney(row.average) }}
-            </button>
-          </span>
-          <span
-            v-if="rowNote(row, values[row.key] ?? 0, currentName, currency)"
-            class="text-muted text-[13px]"
-            >{{ rowNote(row, values[row.key] ?? 0, currentName, currency) }}</span
-          >
-        </span>
-        <span class="gap-sibling flex items-center">
+        <button
+          v-if="showUseAverage(review, values[review.key] ?? 0)"
+          type="button"
+          class="outline-accent rounded-pill min-h-11 text-[14px] font-extrabold underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2"
+          @mousedown.prevent
+          @click="setValue(review.key, review.average ?? 0)"
+        >
+          Usar media · {{ formatMoney(review.average) }}
+        </button>
+        <p
+          v-if="rowNote(review, values[review.key] ?? 0, currentName, currency)"
+          class="text-muted text-meta"
+        >
+          {{ rowNote(review, values[review.key] ?? 0, currentName, currency) }}
+        </p>
+      </NeonFigureField>
+      <ul v-else class="bg-panel2 rounded-card overflow-clip">
+        <li
+          v-for="row in sheetGroup.rows"
+          :key="row.key"
+          class="border-ctrl-line not-first:border-t"
+        >
           <button
             type="button"
-            :class="iconButton"
-            :aria-label="`Restar ${stepFor(row.type, values[row.key] ?? 0)} ${currencySymbol} a ${row.category}`"
-            @click="setValue(row.key, stepValue(row.type, values[row.key] ?? 0, -1))"
+            class="outline-accent active:bg-line gap-sibling px-group py-item flex min-h-18 w-full items-center justify-between text-start focus-visible:outline-2 focus-visible:-outline-offset-2 motion-safe:transition-colors motion-safe:duration-160"
+            :data-prepare-row="row.key"
+            @click="show(row, 'sheet')"
           >
-            <svg
-              class="size-5"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-              aria-hidden="true"
+            <span class="grid min-w-0">
+              <span class="text-row line-clamp-2 font-bold">{{ row.label }}</span>
+              <span
+                v-if="showUseAverage(row, values[row.key] ?? 0)"
+                class="text-muted text-meta truncate"
+                >Media {{ formatMoney(row.average) }}</span
+              >
+              <span
+                v-else-if="rowNote(row, values[row.key] ?? 0, currentName, currency)"
+                class="text-muted text-meta truncate"
+                >{{ rowNote(row, values[row.key] ?? 0, currentName, currency) }}</span
+              >
+            </span>
+            <span
+              class="font-display shrink-0 text-[18px] font-semibold whitespace-nowrap tabular-nums"
+              :data-swap-figure="picked === row.key || undefined"
+              >{{ formatMoney(values[row.key] ?? 0) }}</span
             >
-              <path d="M5 12h14" />
-            </svg>
           </button>
-          <label class="gap-item flex min-w-0 flex-1 items-center justify-center">
-            <span class="sr-only"
-              >{{ row.category }} en {{ targetName }}, en {{ currencyName(currency) }}</span
-            >
-            <input
-              type="text"
-              inputmode="decimal"
-              :value="drafts[row.key] ?? formatDecimalInput(values[row.key] ?? 0)"
-              class="bg-panel text-text outline-accent rounded-field font-display px-group min-h-[46px] w-full min-w-0 border text-center text-base font-semibold tabular-nums focus-visible:outline-2 focus-visible:outline-offset-2"
-              :class="row.key in drafts ? 'border-accent' : 'border-ctrl-line'"
-              @input="onInput(row.key, $event)"
-              @blur="onBlur(row.key)"
-            />
-            <span class="text-muted text-base" aria-hidden="true">{{ currencySymbol }}</span>
-          </label>
-          <button
-            type="button"
-            :class="iconButton"
-            :aria-label="`Sumar ${stepFor(row.type, values[row.key] ?? 0)} ${currencySymbol} a ${row.category}`"
-            @click="setValue(row.key, stepValue(row.type, values[row.key] ?? 0, 1))"
-          >
-            <svg
-              class="size-5"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-              aria-hidden="true"
-            >
-              <path d="M12 5v14M5 12h14" />
-            </svg>
-          </button>
-        </span>
-      </li>
-    </ul>
+        </li>
+      </ul>
+    </div>
     <NeonBudgetSubscriptionLink
-      v-if="sheetGroup?.subscriptions && target"
+      v-if="!review && sheetGroup?.subscriptions && target"
       :year="target.year"
       :month="target.month"
     />
@@ -400,7 +409,10 @@ const iconButton =
           formatMoney(figure.free)
         }}</span>
       </span>
-      <NeonButton variant="primary" @click="groupOpen = false">Listo</NeonButton>
+      <NeonButton v-if="review" variant="primary" @click="advance">{{
+        following ? 'Siguiente' : 'Listo'
+      }}</NeonButton>
+      <NeonButton v-else variant="primary" @click="groupOpen = false">Listo</NeonButton>
     </template>
   </NeonDetailPanel>
 

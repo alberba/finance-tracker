@@ -26,6 +26,8 @@ const props = defineProps<{
   title: string
   /** Small label over the title («Pendiente»). */
   kicker?: string
+  /** Names the arrow before the title that goes back to the view this one came from. */
+  backLabel?: string
   /**
    * Where the focus goes back on close, when it is not what had it on open:
    * a panel opened from another one (a list sheet) would hand it to a row
@@ -38,7 +40,7 @@ const props = defineProps<{
 
 const open = defineModel<boolean>('open', { required: true })
 /** `opened`: it is on screen, scrolled to its start. `closed`: the exit finished and the focus is back where it belongs. */
-const emit = defineEmits<{ opened: []; closed: [] }>()
+const emit = defineEmits<{ opened: []; closed: []; back: [] }>()
 
 const EXIT_MS = 200
 const PANEL_EXIT_MS = 240
@@ -263,6 +265,7 @@ function onDragEnd(event: PointerEvent): void {
     ref="dialog"
     class="bg-panel text-text rounded-t-sheet shadow-sheet frame:m-0 frame:ms-auto frame:h-(--ui-dvh) frame:max-h-(--ui-dvh) frame:w-[min(460px,100%)] frame:max-w-none frame:rounded-none frame:border-s frame:border-line frame:shadow-float motion-safe:max-frame:open:animate-sheet-in motion-safe:frame:open:animate-side-in motion-safe:backdrop:animate-fade-in mx-auto mbs-auto mbe-0 max-h-[88%] w-full max-w-140 overflow-hidden p-0 backdrop:bg-[oklch(0%_none_none/0.55)] open:flex open:flex-col"
     :aria-label="title"
+    data-swap-panel
     @pointerdown="backdrop.pointerdown"
     @pointercancel="backdrop.pointercancel"
     @click="backdrop.click"
@@ -281,7 +284,27 @@ function onDragEnd(event: PointerEvent): void {
           aria-hidden="true"
         ></div>
         <header class="gap-group pbe-sibling flex items-start justify-between">
-          <div class="gap-item grid min-w-0">
+          <button
+            v-if="backLabel"
+            type="button"
+            class="text-soft outline-accent -ms-sibling -me-item grid size-[44px] shrink-0 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:transition-transform motion-safe:duration-140 motion-safe:ease-out motion-safe:active:scale-[0.97]"
+            :aria-label="backLabel"
+            @click="emit('back')"
+          >
+            <svg
+              class="size-[22px]"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="m15 18-6-6 6-6" />
+            </svg>
+          </button>
+          <div class="gap-item grid min-w-0 flex-1" :class="backLabel && 'self-center'">
             <p v-if="kicker" class="text-muted text-label tracking-label font-extrabold uppercase">
               {{ kicker }}
             </p>

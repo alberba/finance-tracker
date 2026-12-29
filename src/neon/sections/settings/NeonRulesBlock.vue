@@ -18,9 +18,8 @@ import { DATA_ROW, HEAD_ROW, PLAIN_ROW, TOTAL_FIGURE } from './table-styles'
 import { investmentRulesTable, type RulesTable } from './view-model'
 
 // Recurrentes: the income, expense and saving rules that keep generating
-// pending movements. They are paused or resumed in place; the name opens the
-// history of the rule, where it is removed. The investment purchases that
-// repeat live in Inversión.
+// pending movements and, below, the purchases that repeat. They are paused or
+// resumed in place; the name opens the history of the rule, where it is removed.
 const props = defineProps<{ table: RulesTable }>()
 const emit = defineEmits<{ ask: [deletion: PendingDeletion] }>()
 
@@ -55,7 +54,7 @@ function openMovement(transactionId: string): void {
 
 // The history stays open under the question: cancelling goes back to it.
 function askDelete(id: string): void {
-  const row = props.table.rows.find((candidate) => candidate.id === id)
+  const row = [...props.table.rows, ...investmentRules.value].find((item) => item.id === id)
   if (!row) return
   emit(
     'ask',
@@ -155,7 +154,7 @@ const adding = ref(false)
           <span class="grid min-w-0 flex-1 basis-[220px]">
             <button
               type="button"
-              :class="NAME_BUTTON"
+              :class="[NAME_BUTTON, rule.active ? '' : 'opacity-60']"
               :aria-label="`Historial de la regla ${rule.name}`"
               @click="openHistory(rule.id)"
             >
@@ -167,6 +166,11 @@ const adding = ref(false)
             rule.active ? `Próxima: ${rule.next}` : rule.next
           }}</span>
           <span class="font-display text-[15px] font-semibold tabular-nums">{{ rule.amount }}</span>
+          <NeonSwitch
+            :model-value="rule.active"
+            :label="`Regla ${rule.name} activa`"
+            @update:model-value="recurringStore.toggleRule(rule.id, $event)"
+          />
         </li>
       </ul>
     </section>
@@ -174,7 +178,7 @@ const adding = ref(false)
     <NeonRuleHistoryPanel
       v-model:open="historyOpen"
       :rule-id="historyRuleId"
-      :removable="table.rows.some((row) => row.id === historyRuleId)"
+      removable
       @remove="askDelete"
       @open-movement="openMovement"
     />

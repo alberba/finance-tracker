@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
 
-import { unitShortfall, type UnitTrade } from '../../src/domain/investment/unit-shortfall'
+import {
+  unitShortfall,
+  unitsHeldOn,
+  type UnitTrade,
+} from '../../src/domain/investment/unit-shortfall'
 
 // Vender más títulos de los que constan en la fecha de la operación (R2-2).
 
@@ -76,5 +80,29 @@ describe('títulos que faltan', () => {
     expect(unitShortfall([january, sale], { removed: [january], added: [moved] })).toMatchObject(
       missing,
     )
+  })
+})
+
+describe('títulos que hay para «Vender todo»', () => {
+  const position = { accountId: 'fondos', instrumentId: 'vwce' }
+
+  it('cuenta la apertura y lo movido hasta ese día, solo de esa cuenta y ese instrumento', () => {
+    const movements = [
+      trade('o', '2026-06-01', 'opening', 4),
+      january,
+      trade('s', '2026-03-12', 'sell', 2.5),
+      trade('later', '2026-03-13', 'buy', 100),
+      trade('a', '2026-01-10', 'buy', 100, { destinationAccountId: 'otra' }),
+      trade('i', '2026-01-10', 'buy', 100, { instrumentId: 'iwda' }),
+    ]
+
+    expect(unitsHeldOn(movements, position, '2026-03-12')).toBe(7.5)
+  })
+
+  it('sin movimientos, o vendidos de más, no hay nada que vender', () => {
+    expect(unitsHeldOn([], position, '2026-03-12')).toBe(0)
+    expect(
+      unitsHeldOn([january, trade('s', '2026-01-11', 'sell', 9)], position, '2026-03-12'),
+    ).toBe(0)
   })
 })

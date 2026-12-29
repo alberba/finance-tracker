@@ -270,3 +270,23 @@ describe('confirmPending — editing and confirming in one step (issue #408)', (
     expect(recurringStore.pendingMovements[0].description).toBe('  Alquiler  ')
   })
 })
+
+describe('compra por importe sin precio', () => {
+  const byAmount = investmentPending({ units: undefined, unitPrice: undefined })
+
+  it('no se confirma sin títulos ni precio', async () => {
+    setupState([byAmount])
+    expect(await useRecurringStore().confirmPending('pm-inv')).toMatchObject({
+      accepted: false,
+      reason: 'invalid',
+    })
+    expect(useFinancialStateStore().state.transactions).toEqual([])
+  })
+
+  it('se confirma al escribirlos', async () => {
+    setupState([byAmount])
+    const outcome = await useRecurringStore().confirmPending('pm-inv', { units: 4, unitPrice: 25 })
+    expect(outcome.accepted).toBe(true)
+    expect(useFinancialStateStore().state.transactions).toMatchObject([{ units: 4, amount: 100 }])
+  })
+})

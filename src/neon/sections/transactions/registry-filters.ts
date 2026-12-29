@@ -3,7 +3,7 @@ import { computed, type Ref } from 'vue'
 import { useFinancialStateStore } from '../../../stores/financial-state'
 import { useUiStore } from '../../../stores/ui'
 import type { FilterOption } from './NeonFilterChip.vue'
-import { swapLedger } from './ledger-swap'
+import { swapView } from '../../ui/view-swap'
 import { chosenType, NO_EXTRA_FILTERS, TYPE_CHIPS, type ExtraFilters } from './registry-view-model'
 
 const TYPE_DOT: Record<string, string> = {
@@ -16,7 +16,7 @@ const TYPE_DOT: Record<string, string> = {
 /**
  * The registry's filters as choices: the type and the account (in the UI
  * store) and the registry's own `extra` (day, amounts,
- * category). Each change swaps the ledger (ledger-swap.ts). Used by the chips
+ * category). Each change swaps the ledger (ui/view-swap.ts). Used by the chips
  * of the desktop and by the phone's filter sheet.
  */
 export function useRegistryFilters(extra: Ref<ExtraFilters>) {
@@ -45,13 +45,13 @@ export function useRegistryFilters(extra: Ref<ExtraFilters>) {
   )
 
   function setType(value: string): Promise<void> {
-    return swapLedger(() => {
+    return swapView(() => {
       filters.types = value ? [value as (typeof TYPE_CHIPS)[number]['value']] : []
     })
   }
 
   function setAccount(value: string): Promise<void> {
-    return swapLedger(() => {
+    return swapView(() => {
       filters.accountIds = value ? [value] : []
     })
   }
@@ -61,7 +61,7 @@ export function useRegistryFilters(extra: Ref<ExtraFilters>) {
   }
 
   function clearExtra(keys: Array<keyof ExtraFilters>): Promise<void> {
-    return swapLedger(() => {
+    return swapView(() => {
       extra.value = {
         ...extra.value,
         ...Object.fromEntries(keys.map((key) => [key, NO_EXTRA_FILTERS[key]])),

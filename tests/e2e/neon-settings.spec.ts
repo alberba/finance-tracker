@@ -394,6 +394,42 @@ test.describe('Configuración', () => {
     await expect(rule).toHaveCount(0)
   })
 
+  test('crea un plan de compra por importe, lo pausa y lo elimina', async ({ page, tracker }) => {
+    await tracker.openSettings('Recurrentes')
+    await section(page).getByRole('button', { name: 'Añadir regla' }).click()
+    const form = page.getByRole('dialog', { name: 'Nueva regla' })
+    await form.getByRole('button', { name: 'Inversión' }).click()
+    await form.getByLabel('Descripción').fill('Plan mensual')
+    await form.getByLabel('Qué compras').selectOption({ label: 'FNDX · XETRA' })
+    await form.getByLabel('Importe').fill('55')
+    const created = expectSyncCommand(
+      page,
+      (command) =>
+        command.action === 'create' &&
+        command.entityType === 'recurringRule' &&
+        command.data.side === 'buy' &&
+        command.data.amount === 55 &&
+        command.data.units === null,
+    )
+    await form.getByRole('button', { name: 'Crear regla' }).click()
+    await expect(form).toBeHidden()
+    await created
+
+    const plan = section(page).locator('[data-settings-investment-rule]')
+    await expect(plan).toContainText('Plan mensual')
+    await plan.getByRole('switch', { name: 'Regla Plan mensual activa' }).click()
+    await expect(plan).toContainText('En pausa')
+    await tracker.waitForSync()
+    await tracker.reload()
+    await expect(plan).toContainText('En pausa')
+
+    await plan.getByRole('button', { name: 'Historial de la regla Plan mensual' }).click()
+    const history = page.getByRole('dialog', { name: 'Historial de la regla' })
+    await history.getByRole('button', { name: 'Eliminar regla' }).click()
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Eliminar regla' }).click()
+    await expect(plan).toHaveCount(0)
+  })
+
   test('enseña un bloque cada vez y no pierde lo que está a medio escribir', async ({
     page,
     tracker,
