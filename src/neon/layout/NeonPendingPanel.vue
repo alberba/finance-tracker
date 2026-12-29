@@ -11,7 +11,7 @@ import NeonButton from '../ui/NeonButton.vue'
 import NeonDetailPanel from '../ui/NeonDetailPanel.vue'
 import NeonEmptyState from '../ui/NeonEmptyState.vue'
 import { holdDone } from '../ui/row-motion'
-import { swapView } from '../ui/view-swap'
+import { swapView, type SwapKind } from '../ui/view-swap'
 import NeonPendingDone from './NeonPendingDone.vue'
 import NeonPendingList from './NeonPendingList.vue'
 import NeonPendingReview from './NeonPendingReview.vue'
@@ -62,7 +62,7 @@ function focusView(): void {
   target?.focus({ preventScroll: true })
 }
 
-async function show(item: PendingMovement | null, kind: string, change?: () => void) {
+async function show(item: PendingMovement | null, kind: SwapKind, change?: () => void) {
   entering.value = false
   if (item) picked.value = item.id
   // The row's figure takes its name before the snapshot.
@@ -74,8 +74,8 @@ async function show(item: PendingMovement | null, kind: string, change?: () => v
   focusView()
 }
 
-const pick = (item: PendingMovement) => void show(item, 'pending-open')
-const back = () => void show(null, 'pending-back')
+const pick = (item: PendingMovement) => void show(item, 'sheet')
+const back = () => void show(null, 'sheet')
 
 watch(open, (opening) => {
   if (!opening) return
@@ -116,7 +116,7 @@ async function confirm(): Promise<void> {
   // Closed, or back in the list, while it said «Confirmado».
   if (!open.value || review.value?.id !== item.id) return purchases.confirm(item.id)
   const next = nextAfter(item)
-  await show(next, next ? 'pending-next' : 'pending-back', () => purchases.confirm(item.id))
+  await show(next, next ? 'next' : 'sheet', () => purchases.confirm(item.id))
 }
 
 async function confirmReady(): Promise<void> {
@@ -145,7 +145,7 @@ function skip(): void {
   const { id } = review.value ?? {}
   if (!id) return
   if (pending.value.length > 1)
-    return void show(null, 'pending-back', () => recurringStore.skipPending(id))
+    return void show(null, 'sheet', () => recurringStore.skipPending(id))
   recurringStore.skipPending(id)
   open.value = false
 }
@@ -154,7 +154,6 @@ function skip(): void {
 <template>
   <NeonDetailPanel
     v-model:open="open"
-    class="pending-panel"
     :title="review?.description ?? 'Por confirmar'"
     :back-label="review ? 'Volver a la lista' : undefined"
     :return-focus="props.returnFocus ?? null"
@@ -205,10 +204,3 @@ function skip(): void {
     </template>
   </NeonDetailPanel>
 </template>
-
-<style scoped>
-.pending-panel {
-  /* eslint-disable-next-line css/use-baseline -- Chrome 111, Safari 18, Firefox 144; without it the view changes at once. */
-  view-transition-name: pending-panel;
-}
-</style>

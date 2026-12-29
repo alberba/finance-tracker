@@ -18,9 +18,6 @@ import { useFinancialStateStore } from '../../stores/financial-state'
 import { useMarketStore } from '../../stores/market'
 import { useRecurringStore } from '../../stores/recurring'
 
-/** More digits than any broker gives, and all the large figure has room for. */
-const MAX_LENGTH = 14
-
 /** What a recurring purchase is confirmed with, from the units typed in its row. */
 interface PurchaseReading {
   edit: Partial<PendingMovementEdit> | null
@@ -94,15 +91,6 @@ export const usePendingPurchasesStore = defineStore('neon-pending-purchases', ()
     return day === item.occurrenceDate ? '' : `Se apunta el lunes, ${formatDayMonth(day)}.`
   }
 
-  /** A key of the keypad: a digit, the decimal comma or erase. */
-  function press(item: PendingMovement, key: string): void {
-    const units = unitsOf(item)
-    if (key === '⌫') typed.value[item.id] = units.slice(0, -1)
-    else if (units.length >= MAX_LENGTH) return
-    else if (key !== ',') typed.value[item.id] = units === '0' ? key : units + key
-    else if (!/[.,]/.test(units)) typed.value[item.id] = `${units || '0'},`
-  }
-
   const canConfirm = (item: PendingMovement) =>
     !isRecurringPurchase(item) || read(item).edit !== null
 
@@ -128,7 +116,6 @@ export const usePendingPurchasesStore = defineStore('neon-pending-purchases', ()
     read,
     dayOf,
     hintOf,
-    press,
     canConfirm,
     ready,
     confirm,

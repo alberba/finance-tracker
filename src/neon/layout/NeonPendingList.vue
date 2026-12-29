@@ -129,14 +129,14 @@ function rowLabel(item: PendingMovement): string {
                   <span
                     v-if="purchases.unitsOf(item)"
                     class="font-display text-[18px] font-semibold tabular-nums"
-                    :class="picked === item.id && 'pending-figure'"
+                    :data-swap-figure="picked === item.id || undefined"
                   >
                     {{ purchases.unitsOf(item) }}
                   </span>
                   <span
                     v-else
                     class="text-sm font-extrabold underline underline-offset-4"
-                    :class="picked === item.id && 'pending-figure'"
+                    :data-swap-figure="picked === item.id || undefined"
                   >
                     Añadir
                   </span>
@@ -152,7 +152,8 @@ function rowLabel(item: PendingMovement): string {
                 <span
                   v-else
                   class="font-display shrink-0 text-[18px] font-semibold whitespace-nowrap tabular-nums"
-                  :class="[AMOUNT_TEXT[item.type], picked === item.id && 'pending-figure']"
+                  :class="AMOUNT_TEXT[item.type]"
+                  :data-swap-figure="picked === item.id || undefined"
                 >
                   {{ formatMovementAmount(item) }}
                 </span>
@@ -164,10 +165,3 @@ function rowLabel(item: PendingMovement): string {
     </TransitionGroup>
   </div>
 </template>
-
-<style scoped>
-.pending-figure {
-  /* eslint-disable-next-line css/use-baseline -- Chrome 111, Safari 18, Firefox 144; without it the view changes at once. */
-  view-transition-name: pending-figure;
-}
-</style>

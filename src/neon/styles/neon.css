@@ -676,11 +676,26 @@
   animation: neon-ledger-in 320ms cubic-bezier(0.23, 1, 0.32, 1) both;
 }
 
-/* «Por confirmar» between its list and the review of one (NeonPendingPanel.vue):
-   the panel eases to its new height, solid all the way, and the pressed row's figure
-   grows into the large one. From one purchase to the next (`data-view-swap`) the
-   figure and its details slide sideways, and the keypad stays. */
-:root::view-transition-group(pending-panel) {
+/* A detail panel that turns into another view of itself (swapView with a kind, which
+   stays in `data-view-swap`). `sheet`: the panel eases to its new height, solid all the
+   way, and the figure of one view moves to its place in the other. `next`, from one
+   figure to the one after it: the figure and its details slide sideways, and the
+   keypad stays. */
+:root:is([data-view-swap='sheet'], [data-view-swap='next']) dialog[data-swap-panel][open] {
+  view-transition-name: swap-panel;
+}
+
+:root:is([data-view-swap='sheet'], [data-view-swap='next'])
+  dialog[data-swap-panel][open]
+  [data-swap-figure] {
+  view-transition-name: swap-figure;
+}
+
+:root[data-view-swap='next'] dialog[data-swap-panel][open] [data-swap-details] {
+  view-transition-name: swap-details;
+}
+
+:root::view-transition-group(swap-panel) {
   overflow: clip;
   background: var(--color-panel);
   border-start-start-radius: var(--radius-sheet);
@@ -691,38 +706,43 @@
 }
 
 @media (width >= 61.3125rem) {
-  :root::view-transition-group(pending-panel) {
+  :root::view-transition-group(swap-panel) {
     border-radius: 0;
   }
 }
 
-:root::view-transition-old(pending-panel) {
+:root::view-transition-old(swap-panel) {
   animation-duration: 120ms;
 }
 
-:root::view-transition-new(pending-panel) {
+:root::view-transition-new(swap-panel) {
   animation-duration: 240ms;
 }
 
-:root::view-transition-group(pending-figure) {
+/* At the same pace the two add up: the keypad and the button do not dim on the way. */
+:root[data-view-swap='next']::view-transition-old(swap-panel) {
+  animation-duration: 240ms;
+}
+
+:root::view-transition-group(swap-figure) {
   animation-duration: 380ms;
   animation-timing-function: cubic-bezier(0.32, 0.72, 0, 1);
 }
 
-:root::view-transition-old(pending-figure),
-:root::view-transition-new(pending-figure) {
+:root::view-transition-old(swap-figure),
+:root::view-transition-new(swap-figure) {
   block-size: 100%;
   object-fit: contain;
   animation-duration: 200ms;
 }
 
-:root[data-view-swap='pending-next']::view-transition-old(pending-details),
-:root[data-view-swap='pending-next']::view-transition-old(pending-figure) {
+:root[data-view-swap='next']::view-transition-old(swap-details),
+:root[data-view-swap='next']::view-transition-old(swap-figure) {
   animation: neon-step-out 180ms ease-out both;
 }
 
-:root[data-view-swap='pending-next']::view-transition-new(pending-details),
-:root[data-view-swap='pending-next']::view-transition-new(pending-figure) {
+:root[data-view-swap='next']::view-transition-new(swap-details),
+:root[data-view-swap='next']::view-transition-new(swap-figure) {
   animation: neon-step-in 380ms cubic-bezier(0.23, 1, 0.32, 1) both;
 }
 /* eslint-enable css/use-baseline */

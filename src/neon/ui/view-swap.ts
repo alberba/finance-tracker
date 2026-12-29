@@ -1,5 +1,8 @@
 import { nextTick } from 'vue'
 
+/** `sheet`: a panel between two views of itself. `next`: from one figure to the one after it. */
+export type SwapKind = 'sheet' | 'next'
+
 /**
  * Applies a change as one View Transition: what the page names
  * (`view-transition-name`) moves or crossfades to its new state, with the
@@ -7,7 +10,7 @@ import { nextTick } from 'vue'
  * while it plays, for changes whose direction matters. Without the API or with
  * reduced motion the change is immediate. It settles with the new state on the page.
  */
-export function swapView(update: () => void, kind?: string): Promise<void> {
+export function swapView(update: () => void, kind?: SwapKind): Promise<void> {
   if (
     typeof document.startViewTransition !== 'function' ||
     window.matchMedia('(prefers-reduced-motion: reduce)').matches

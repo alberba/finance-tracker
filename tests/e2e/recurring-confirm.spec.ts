@@ -200,7 +200,7 @@ test.describe('compra recurrente por importe', () => {
     const review = page.getByRole('dialog', { name: 'Plan E2E' })
     const confirm = review.getByRole('button', { name: 'Confirmar' })
     await expect(confirm).toBeDisabled()
-    const keypad = review.getByRole('group', { name: 'Teclado de los títulos' })
+    const keypad = review.getByRole('group', { name: 'Teclado de títulos' })
     for (const key of ['5', 'Coma decimal', '8', '6', '3', '5', '3', '9'])
       await keypad.getByRole('button', { name: key }).click()
     await expect(review.getByRole('textbox', { name: 'Títulos de Plan E2E' })).toHaveValue(
