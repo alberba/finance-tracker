@@ -25,8 +25,11 @@ import { monthFromISO, todayISO } from '../../scripts/utils'
 import { useFinancialStateStore } from '../../stores/financial-state'
 import { useMovementsStore, type NewTransactionInput } from '../../stores/movements'
 import { useRecurringStore } from '../../stores/recurring'
+import { isRecurringPurchase } from '../../domain/recurring/purchase'
+import { instrumentOptions as instrumentOptionsOf } from '../../domain/investment/instrument-labels'
 import { baseCurrencyOf } from '../../domain/investment/exchange-rates'
 import { carriesDestination, isTrade } from '../../domain/transactions/movement-types'
+import { usePendingPurchasesStore } from '../layout/pending-purchases'
 import { categoryIcon } from '../ui/category-icons'
 import { ENTRY_TYPES, keepUntouchedDated, nextAccountingMonth } from './entry-types'
 
@@ -59,8 +62,6 @@ export interface EntryFormHooks {
   investmentOnly: () => boolean
 }
 
-const PAD_KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', ',', '0', '⌫'] as const
-
 const NO_AMOUNT = 'El importe debe ser mayor que 0.'
 
 const SAVE_LABEL: Record<TransactionType, string> = {
@@ -86,6 +87,7 @@ export function useEntryForm(hooks: EntryFormHooks) {
   const { open, pending, closeEntrySheet, trackOpening } = useEntrySheet()
   const movementsStore = useMovementsStore()
   const recurringStore = useRecurringStore()
+  const purchases = usePendingPurchasesStore()
   const financialStateStore = useFinancialStateStore()
   const { showToast } = useToast()
   const today = useToday()
@@ -227,18 +229,7 @@ export function useEntryForm(hooks: EntryFormHooks) {
     })),
   )
   const instrumentOptions = computed(() =>
-    financialStateStore.state.instruments
-      .filter((instrument) => instrument.active !== false)
-      .map((instrument) => ({
-        value: instrument.id,
-        label: instrument.market
-          ? `${instrument.symbol} · ${instrument.market}`
-          : instrument.symbol,
-      }))
-      .toSorted(
-        (left, right) =>
-          left.label.localeCompare(right.label, 'es') || left.value.localeCompare(right.value),
-      ),
+    instrumentOptionsOf(financialStateStore.state.instruments),
   )
   // The amount an investment operation records: gross for a purchase, net of
   // fees for a sale. The store recomputes it with the same function.
@@ -435,6 +426,11 @@ export function useEntryForm(hooks: EntryFormHooks) {
 
   /** The form a pending movement fills. */
   function formOf(item: PendingMovement): typeof form {
+    // A recurring purchase brings the units typed in «Por confirmar» and the day the market opens.
+    const purchase = isRecurringPurchase(item) ? purchases.read(item).edit : null
+    const date = isRecurringPurchase(item) ? purchases.dayOf(item) : item.occurrenceDate
+    const units = purchase?.units ?? item.units
+    const unitPrice = purchase?.unitPrice ?? item.unitPrice
     return {
       type: item.type || 'expense',
       amount: formatDecimalInput(item.amount),
@@ -442,12 +438,12 @@ export function useEntryForm(hooks: EntryFormHooks) {
       categoryId: item.categoryId ?? '',
       accountId: item.accountId,
       destinationAccountId: item.destinationAccountId ?? '',
-      date: item.occurrenceDate,
-      month: item.accountingMonth ?? monthFromISO(item.occurrenceDate) ?? form.month,
+      date,
+      month: item.accountingMonth ?? monthFromISO(date) ?? form.month,
       side: item.side ?? 'buy',
       instrumentId: item.instrumentId ?? '',
-      units: String(item.units ?? 0),
-      unitPrice: toUnitPriceDecimal(item.unitPrice ?? 0),
+      units: units ? String(units) : '',
+      unitPrice: unitPrice ? toUnitPriceDecimal(unitPrice) : '',
       fee: formatDecimalInput(item.fee ?? 0),
       time: item.time ?? '',
     }
@@ -591,7 +587,6 @@ export function useEntryForm(hooks: EntryFormHooks) {
   return {
     form,
     editing,
-    PAD_KEYS,
     SAVE_LABEL,
     amountShown,
     CALC_OPS,

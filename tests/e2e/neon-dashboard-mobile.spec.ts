@@ -71,7 +71,13 @@ test('confirma un pendiente desde la hoja «Por confirmar» de la cifra', async 
       command.entityType === 'pendingMovement' &&
       command.patch.status === 'confirmed',
   )
-  await pendingSheet(page).getByRole('button', { name: 'Confirmar Alquiler' }).click()
+  await pendingSheet(page)
+    .getByRole('button', { name: /^Revisar Alquiler/ })
+    .click()
+  await page
+    .getByRole('dialog', { name: 'Alquiler' })
+    .getByRole('button', { name: 'Confirmar' })
+    .click()
   await confirmed
 
   await expect(pendingSheet(page).locator('[data-pending-item]')).toHaveCount(1)

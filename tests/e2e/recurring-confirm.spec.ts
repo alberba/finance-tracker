@@ -170,6 +170,56 @@ test.describe('confirmación recurrente tras recargar (#492)', () => {
   })
 })
 
+test.describe('compra recurrente por importe', () => {
+  test.use({ fixedTime: '2026-11-17T10:00:00Z', viewport: { width: 393, height: 780 } })
+
+  test('con los títulos tecleados queda apuntada con su precio', async ({ page, tracker }) => {
+    await editScenarioState(page, (state) => {
+      state.recurringRules.push({
+        id: 'e2e-plan',
+        type: 'investment',
+        side: 'buy',
+        accountId: state.accounts.find(({ kind }) => kind === 'cash')!.id,
+        destinationAccountId: state.accounts.find(({ kind }) => kind === 'investment')!.id,
+        categoryId: state.categories.find(({ kind }) => kind === 'investment')!.id,
+        instrumentId: state.instruments.find(({ symbol }) => symbol === 'FNDX')!.id,
+        description: 'Plan E2E',
+        amount: 55,
+        frequency: 'monthly',
+        interval: 1,
+        startDate: '2026-11-16',
+        endDate: null,
+        active: true,
+        lastExecutionDate: null,
+        nextOccurrenceDate: '2026-11-16',
+      })
+    })
+    await tracker.pendingTrigger.click()
+    const row = tracker.pendingItems.filter({ hasText: 'Plan E2E' })
+    await row.getByRole('button', { name: /^Revisar Plan E2E/ }).click()
+    const review = page.getByRole('dialog', { name: 'Plan E2E' })
+    const confirm = review.getByRole('button', { name: 'Confirmar' })
+    await expect(confirm).toBeDisabled()
+    const keypad = review.getByRole('group', { name: 'Teclado de los títulos' })
+    for (const key of ['5', 'Coma decimal', '8', '6', '3', '5', '3', '9'])
+      await keypad.getByRole('button', { name: key }).click()
+    await expect(review.getByRole('textbox', { name: 'Títulos de Plan E2E' })).toHaveValue(
+      '5,863539',
+    )
+    await expect(review).toContainText('9,38')
+    await confirm.click()
+    await expect(row).toHaveCount(0)
+    await tracker.waitForSync()
+
+    const saved = (await readScenarioState(page)).transactions.filter(
+      ({ description }) => description === 'Plan E2E',
+    )
+    expect(saved).toMatchObject([
+      { date: '2026-11-16', amount: 55, units: 5.863539, unitPrice: 9.38 },
+    ])
+  })
+})
+
 test.describe('reanudar una regla en pausa', () => {
   test.use({ fixedTime: '2026-11-12T10:00:00Z' })
 

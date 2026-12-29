@@ -7,6 +7,7 @@ import { useFinancialStateStore } from '../../stores/financial-state'
 import { useMarketStore } from '../../stores/market'
 import { useRecurringStore } from '../../stores/recurring'
 import { useUiStore } from '../../stores/ui'
+import { usePendingPurchasesStore } from '../layout/pending-purchases'
 import { buildNeonDashboardViewModel, type ChartRange } from './view-model'
 
 /**
@@ -38,11 +39,9 @@ export const useNeonDashboardStore = defineStore('neon-dashboard', () => {
     navigateTo('transactions')
   }
 
-  /** Confirms every open pending movement, oldest first, as «Confirmar» one by one would. */
+  /** Confirms the open pending movements that lack nothing. */
   function confirmAllPending(): void {
-    for (const id of recurringStore.openPendingMovements.map((item) => item.id)) {
-      recurringStore.confirmPending(id)
-    }
+    usePendingPurchasesStore().confirmReady()
   }
 
   return {

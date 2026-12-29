@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, it } from 'vitest'
 import { h, ref } from 'vue'
 
 import NeonRuleFormPanel from '../../src/neon/sections/settings/NeonRuleFormPanel.vue'
+import type { Instrument } from '../../src/scripts/types'
 import { useFinancialStateStore } from '../../src/stores/financial-state'
 import { useSyncStore } from '../../src/stores/sync'
 
@@ -119,4 +120,85 @@ it('lo escrito vuelve sin la cuenta que se borró mientras tanto, y pide otra', 
   expect(button('Crear regla').element.disabled).toBe(true)
   await field('accountId').setValue('nomina')
   expect(button('Crear regla').element.disabled).toBe(false)
+})
+
+it('un plan de compra guarda el importe y el instrumento, sin títulos ni precio', async () => {
+  useFinancialStateStore().commitState((draft) => {
+    draft.accounts.push({ id: 'broker', kind: 'investment', name: 'Broker', openingBalance: 0 })
+    draft.instruments = [
+      { id: 'aged', symbol: 'AGED', market: 'XETRA', type: 'etf', currency: 'EUR' },
+      { id: 'btc', symbol: 'BTC', market: 'cripto', type: 'crypto', currency: 'EUR' },
+    ].map((instrument) => ({ ...instrument, provider: 'yahoo', active: true }) as Instrument)
+  })
+  const { open, button, field, submit } = openPanel()
+  await button('Inversión').trigger('click')
+  await field('description').setValue('Plan mensual')
+  await field('instrumentId').setValue('aged')
+  await field('amount').setValue('55')
+  await submit()
+  await flushPromises()
+
+  expect(open.value).toBe(false)
+  const [rule] = rules()
+  expect(rule).toMatchObject({
+    type: 'investment',
+    side: 'buy',
+    instrumentId: 'aged',
+    amount: 55,
+    accountId: 'nomina',
+    destinationAccountId: 'broker',
+  })
+  expect(rule.units).toBeUndefined()
+  expect(rule.unitPrice).toBeUndefined()
+})
+
+it('al elegir qué se compra propone las cuentas y la categoría de su última compra', async () => {
+  const buy = (id: string, date: string, destinationAccountId: string, categoryId: string) => ({
+    id,
+    date,
+    month: 5 as const,
+    type: 'investment' as const,
+    accountId: 'hucha',
+    destinationAccountId,
+    categoryId,
+    description: 'Compra',
+    amount: 55,
+    instrumentId: 'aged',
+    side: 'buy' as const,
+    units: 5,
+    unitPrice: 11,
+  })
+  useFinancialStateStore().commitState((draft) => {
+    draft.accounts.push(
+      { id: 'oro', kind: 'investment', name: 'Oro', openingBalance: 0 },
+      { id: 'etf', kind: 'investment', name: 'ETF AGED', openingBalance: 0 },
+    )
+    draft.categories.push(
+      { id: 'c-oro', kind: 'investment', name: 'Oro', sortOrder: 0 },
+      { id: 'c-etf', kind: 'investment', name: 'ETF AGED', sortOrder: 1 },
+    )
+    draft.instruments = ['aaa', 'aged'].map((id) => ({
+      id,
+      symbol: id.toUpperCase(),
+      type: 'etf',
+      currency: 'EUR',
+      provider: 'yahoo',
+      active: true,
+    })) as Instrument[]
+    draft.transactions = [
+      buy('vieja', '2026-04-16', 'oro', 'c-oro'),
+      buy('nueva', '2026-05-16', 'etf', 'c-etf'),
+    ]
+  })
+  const { button, field, submit } = openPanel()
+  await button('Inversión').trigger('click')
+  await field('instrumentId').setValue('aged')
+  await field('description').setValue('Plan mensual')
+  await field('amount').setValue('55')
+  await submit()
+  await flushPromises()
+
+  expect(rules()).toMatchObject([
+    { accountId: 'hucha', destinationAccountId: 'etf', categoryId: 'c-etf' },
+  ])
 })

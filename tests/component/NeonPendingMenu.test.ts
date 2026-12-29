@@ -1,10 +1,11 @@
 import { makeState } from '../helpers/state'
-import { mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
 
 import NeonPendingMenu from '../../src/neon/layout/NeonPendingMenu.vue'
+import type { Instrument, Quote } from '../../src/scripts/types'
 import { useFinancialStateStore } from '../../src/stores/financial-state'
 import { useRecurringStore } from '../../src/stores/recurring'
 
@@ -74,24 +75,39 @@ function openSheet(wrapper: ReturnType<typeof mount>, title = 'Por confirmar') {
   return sheet
 }
 
+/** Opens the review of the pending `description` from its row in the list. */
+async function review(wrapper: ReturnType<typeof mount>, description: string) {
+  await openSheet(wrapper).get(`button[aria-label^="Revisar ${description}"]`).trigger('click')
+  await flushPromises()
+  return openSheet(wrapper, description)
+}
+
 beforeEach(() => {
   document.body.innerHTML = ''
+  // Without motion: no «Confirmado» pause.
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    matches: query.includes('reduce'),
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+  }))
 })
 
 afterEach(() => {
   wrappers.splice(0).forEach((wrapper) => wrapper.unmount())
+  vi.unstubAllGlobals()
 })
 
 describe('NeonPendingMenu', () => {
-  it('confirma uno desde su fila, sin abrir el detalle', async () => {
+  it('al confirmar uno vuelve a la lista con los que quedan', async () => {
     const { wrapper, recurringStore } = setup([
       pendingMovement('p1', 'Alquiler', 500),
       pendingMovement('p2', 'Internet', 40),
     ])
     await openMenu(wrapper)
 
-    await openSheet(wrapper).get('button[aria-label="Confirmar Alquiler"]').trigger('click')
-    await nextTick()
+    const sheet = await review(wrapper, 'Alquiler')
+    await sheet.get('[data-pending-confirm]').trigger('click')
+    await flushPromises()
 
     expect(recurringStore.openPendingMovements.map((item) => item.description)).toEqual([
       'Internet',
@@ -99,7 +115,7 @@ describe('NeonPendingMenu', () => {
     expect(openSheet(wrapper).findAll('[data-pending-item]')).toHaveLength(1)
   })
 
-  it('«Confirmar los N» los apunta todos y dice cuánto suman', async () => {
+  it('«Confirmar los N» los apunta todos, dice cuánto suman y cierra la hoja', async () => {
     const { wrapper, recurringStore } = setup([
       pendingMovement('p1', 'Alquiler', 500),
       pendingMovement('p2', 'Internet', 40),
@@ -109,23 +125,146 @@ describe('NeonPendingMenu', () => {
     expect(confirmAll.text().replace(/\s/g, ' ')).toBe('Confirmar los 2 · −540,00 €')
 
     await confirmAll.trigger('click')
-    await nextTick()
+    await flushPromises()
 
     expect(recurringStore.openPendingMovements).toHaveLength(0)
     expect(useFinancialStateStore().transactions).toHaveLength(2)
-    expect(openSheet(wrapper).text()).toContain('Nada por confirmar')
+    expect(
+      wrapper.findAll('dialog').some(({ element }) => (element as HTMLDialogElement).open),
+    ).toBe(false)
   })
 
   it('saltar desde el detalle descarta el vencimiento sin apuntar nada', async () => {
     const { wrapper, recurringStore } = setup([pendingMovement('p1', 'Alquiler', 500)])
     await openMenu(wrapper)
-    await wrapper.get('[data-pending-item="p1"] button[aria-label^="Revisar"]').trigger('click')
-    await nextTick()
-
-    await openSheet(wrapper, 'Alquiler').get('button[data-pending-skip]').trigger('click')
-    await nextTick()
+    const sheet = await review(wrapper, 'Alquiler')
+    await sheet.get('button[data-pending-skip]').trigger('click')
+    await flushPromises()
 
     expect(recurringStore.openPendingMovements).toHaveLength(0)
     expect(useFinancialStateStore().transactions).toHaveLength(0)
+  })
+})
+
+describe('NeonPendingMenu: compras recurrentes', () => {
+  /** A plan of 55 € of AGED due on `date`; the market says 9.41 €. */
+  function setupPurchase(date = '2026-02-02', others: never[] = []) {
+    const purchase = {
+      ...pendingMovement('p1', 'AGED mensual', 55),
+      occurrenceDate: date,
+      type: 'investment' as const,
+      destinationAccountId: 'acc-etf',
+      instrumentId: 'aged',
+      side: 'buy' as const,
+      fee: 0,
+    }
+    const app = setup([purchase as never, ...others, pendingMovement('p2', 'Internet', 40)])
+    useFinancialStateStore().commitState((draft) => {
+      draft.accounts.push({ id: 'acc-etf', kind: 'investment', name: 'ETF', openingBalance: 0 })
+      draft.instruments = [
+        { id: 'aged', symbol: 'AGED', type: 'etf', currency: 'EUR', provider: 'yahoo' },
+      ] as Instrument[]
+      draft.quotes = { aged: { instrumentId: 'aged', price: 9.41, currency: 'EUR' } as Quote }
+    })
+    return app
+  }
+  const confirmOne = '[data-pending-confirm]'
+  const units = 'input[aria-label="Títulos de AGED mensual"]'
+  const purchased = () =>
+    useFinancialStateStore().transactions.filter(({ type }) => type === 'investment')
+
+  it('se confirma escribiendo solo los títulos, con el precio que sale del importe', async () => {
+    const { wrapper } = setupPurchase()
+    await openMenu(wrapper)
+    const sheet = await review(wrapper, 'AGED mensual')
+    expect(sheet.get<HTMLButtonElement>(confirmOne).element.disabled).toBe(true)
+
+    await sheet.get(units).setValue('5,863539')
+    expect(sheet.text().replace(/\s/g, ' ')).toContain('a 9,38 €')
+    await sheet.get(confirmOne).trigger('click')
+    await flushPromises()
+
+    expect(purchased()).toMatchObject([
+      { date: '2026-02-02', amount: 55, units: 5.863539, unitPrice: 9.38, fee: 0 },
+    ])
+  })
+
+  it('el teclado escribe una sola coma, un cero delante si falta, y borra', async () => {
+    const { wrapper } = setupPurchase()
+    await openMenu(wrapper)
+    const sheet = await review(wrapper, 'AGED mensual')
+    for (const key of ['Coma decimal', '5', 'Coma decimal', '8', '6', 'Borrar'])
+      await sheet.get(`button[aria-label="${key}"]`).trigger('click')
+
+    expect(sheet.get<HTMLInputElement>(units).element.value).toBe('0,58')
+  })
+
+  it('los títulos escritos siguen en la lista al volver sin confirmar', async () => {
+    const { wrapper } = setupPurchase()
+    await openMenu(wrapper)
+    const sheet = await review(wrapper, 'AGED mensual')
+    await sheet.get(units).setValue('5,863539')
+    await sheet.get('button[aria-label="Volver a la lista"]').trigger('click')
+    await flushPromises()
+
+    const list = openSheet(wrapper)
+    expect(list.get('[data-pending-item="p1"]').text()).toContain('5,863539')
+    expect(list.get('[data-pending-confirm-all]').text()).toContain('Confirmar los 2')
+  })
+
+  it('tras confirmar una compra pide los títulos de la siguiente', async () => {
+    const other = {
+      ...pendingMovement('p3', 'IQQI mensual', 55),
+      type: 'investment',
+      destinationAccountId: 'acc-etf',
+      instrumentId: 'aged',
+      side: 'buy',
+      fee: 0,
+    } as never
+    const { wrapper } = setupPurchase('2026-02-02', [other])
+    await openMenu(wrapper)
+    const sheet = await review(wrapper, 'AGED mensual')
+    await sheet.get(units).setValue('5,863539')
+    await sheet.get(confirmOne).trigger('click')
+    await flushPromises()
+
+    const next = openSheet(wrapper, 'IQQI mensual')
+    expect(next.get<HTMLInputElement>('input').element.value).toBe('')
+  })
+
+  it('«Confirmar» de abajo deja esperando la compra sin títulos', async () => {
+    const { wrapper, recurringStore } = setupPurchase()
+    await openMenu(wrapper)
+    const confirmAll = openSheet(wrapper).get('[data-pending-confirm-all]')
+    expect(confirmAll.text().replace(/\s/g, ' ')).toBe('Confirmar 1 · −40,00 €')
+    await confirmAll.trigger('click')
+    await flushPromises()
+
+    expect(recurringStore.openPendingMovements.map(({ id }) => id)).toEqual(['p1'])
+  })
+
+  it('unos títulos que no cuadran con el mercado avisan y no entran en «Confirmar los N»', async () => {
+    const { wrapper, recurringStore } = setupPurchase()
+    await openMenu(wrapper)
+    const sheet = await review(wrapper, 'AGED mensual')
+    await sheet.get(units).setValue('58,63539')
+    expect(sheet.text()).toContain('Revisa los títulos')
+
+    await sheet.get('button[aria-label="Volver a la lista"]').trigger('click')
+    await flushPromises()
+    await openSheet(wrapper).get('[data-pending-confirm-all]').trigger('click')
+    await flushPromises()
+    expect(recurringStore.openPendingMovements.map(({ id }) => id)).toEqual(['p1'])
+  })
+
+  it('si cae en sábado se apunta el lunes', async () => {
+    const { wrapper } = setupPurchase('2026-01-31')
+    await openMenu(wrapper)
+    const sheet = await review(wrapper, 'AGED mensual')
+    await sheet.get(units).setValue('5,863539')
+    await sheet.get(confirmOne).trigger('click')
+    await flushPromises()
+
+    expect(purchased()).toMatchObject([{ date: '2026-02-02', month: 2 }])
   })
 })

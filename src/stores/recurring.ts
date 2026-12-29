@@ -302,6 +302,10 @@ export const useRecurringStore = defineStore('recurring', () => {
     if (isTrade(fields.type) && (!fields.destinationAccountId || !fields.instrumentId)) {
       return { accepted: false, reason: 'invalid' }
     }
+    // A purchase by amount has no units until the person types them.
+    if (isTrade(fields.type) && !(fields.units && fields.unitPrice)) {
+      return { accepted: false, reason: 'invalid' }
+    }
     const now = new Date().toISOString()
     const transaction = buildPendingTransaction(fields, uid('tx'), now)
     if (transaction.instrumentId && !transaction.symbol) {
