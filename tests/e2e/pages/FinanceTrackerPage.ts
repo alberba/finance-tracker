@@ -664,9 +664,32 @@ export class FinanceTrackerPage {
     return this.dashboardSection.getByRole('region', { name: 'Por confirmar', exact: true })
   }
 
+  /** The open «Por confirmar» sheet, on its list. */
+  get pendingSheet(): Locator {
+    return this.page.getByRole('dialog', { name: 'Por confirmar' })
+  }
+
   /** The open pendings listed in «Por confirmar» (open it first). */
   get pendingItems(): Locator {
-    return this.page.getByRole('dialog', { name: 'Por confirmar' }).locator('[data-pending-item]')
+    return this.pendingSheet.locator('[data-pending-item]')
+  }
+
+  /**
+   * Swipes a pending of the open «Por confirmar» sideways: `long` goes past half the row, which
+   * does the action on release; `soft` stops short, which leaves its button open.
+   */
+  async swipePending(description: string, side: 'left' | 'right', how: 'soft' | 'long') {
+    const row = this.pendingItems.filter({ hasText: description })
+    // The row takes a press once the sheet has stopped sliding in.
+    await row.getByRole('button', { name: /^Revisar/ }).click({ trial: true })
+    const box = (await row.boundingBox())!
+    const y = box.y + box.height / 2
+    const from = side === 'right' ? box.x + 24 : box.x + box.width - 24
+    const travel = how === 'long' ? box.width * 0.7 : 60
+    await this.page.mouse.move(from, y)
+    await this.page.mouse.down()
+    await this.page.mouse.move(from + (side === 'right' ? travel : -travel), y, { steps: 6 })
+    await this.page.mouse.up()
   }
 
   /** The sheet that edits a pending before confirming it. */

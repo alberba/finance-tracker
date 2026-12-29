@@ -134,6 +134,27 @@ describe('NeonPendingMenu', () => {
     ).toBe(false)
   })
 
+  it('uno recién confirmado no reaparece mientras el servidor contesta', async () => {
+    const { wrapper } = setup([
+      pendingMovement('p1', 'Alquiler', 500),
+      pendingMovement('p2', 'Internet', 40),
+    ])
+    await openMenu(wrapper)
+    const sheet = await review(wrapper, 'Alquiler')
+    await sheet.get('[data-pending-confirm]').trigger('click')
+    await flushPromises()
+
+    // What the sync renders between the movement's answer and the pending's.
+    useFinancialStateStore().commitState((draft) => {
+      draft.pendingMovements.find(({ id }) => id === 'p1')!.status = 'pending'
+    })
+    await flushPromises()
+
+    const list = openSheet(wrapper)
+    expect(list.findAll('[data-pending-item]')).toHaveLength(1)
+    expect(list.get('[data-pending-confirm-all]').text()).toContain('Confirmar 1 ')
+  })
+
   it('saltar desde el detalle descarta el vencimiento sin apuntar nada', async () => {
     const { wrapper, recurringStore } = setup([pendingMovement('p1', 'Alquiler', 500)])
     await openMenu(wrapper)
@@ -255,6 +276,21 @@ describe('NeonPendingMenu: compras recurrentes', () => {
     await openSheet(wrapper).get('[data-pending-confirm-all]').trigger('click')
     await flushPromises()
     expect(recurringStore.openPendingMovements.map(({ id }) => id)).toEqual(['p1'])
+  })
+
+  it('deslizar a la derecha una compra sin títulos abre su revisión en vez de confirmarla', async () => {
+    const { wrapper, recurringStore } = setupPurchase()
+    await openMenu(wrapper)
+    const row = openSheet(wrapper).get('[data-pending-item="p1"] button')
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(300)
+    const at = (clientX: number) => ({ clientX, clientY: 10, pointerId: 1, isPrimary: true })
+    await row.trigger('pointerdown', at(20))
+    await row.trigger('pointermove', at(220))
+    await row.trigger('pointerup', at(220))
+    await flushPromises()
+
+    expect(openSheet(wrapper, 'AGED mensual').find(units).exists()).toBe(true)
+    expect(recurringStore.openPendingMovements).toHaveLength(2)
   })
 
   it('si cae en sábado se apunta el lunes', async () => {

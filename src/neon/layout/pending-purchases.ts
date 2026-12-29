@@ -101,13 +101,14 @@ export const usePendingPurchasesStore = defineStore('neon-pending-purchases', ()
     ),
   )
 
-  function confirm(id: string): void {
+  /** Resolves to whether it is saved on this device. */
+  async function confirm(id: string): Promise<boolean> {
     const item = recurringStore.openPendingMovements.find((candidate) => candidate.id === id)
-    if (!item || !canConfirm(item)) return
+    if (!item || !canConfirm(item)) return false
     const edit = isRecurringPurchase(item) ? read(item).edit : null
-    void recurringStore.confirmPending(id, edit ?? undefined).then(({ accepted }) => {
-      if (accepted) delete typed.value[id]
-    })
+    const { accepted } = await recurringStore.confirmPending(id, edit ?? undefined)
+    if (accepted) delete typed.value[id]
+    return accepted
   }
 
   return {
@@ -120,6 +121,6 @@ export const usePendingPurchasesStore = defineStore('neon-pending-purchases', ()
     ready,
     confirm,
     /** Oldest first, as «Confirmar» one by one would. */
-    confirmReady: () => ready.value.map(({ id }) => id).forEach(confirm),
+    confirmReady: () => ready.value.forEach(({ id }) => void confirm(id)),
   }
 })

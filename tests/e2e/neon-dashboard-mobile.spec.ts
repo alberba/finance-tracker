@@ -94,6 +94,34 @@ test('confirma un pendiente desde la hoja «Por confirmar» de la cifra', async 
   expect(statusOf('Gimnasio')).toBe('pending')
 })
 
+test('deslizar un pendiente lo salta, «Deshacer» lo recupera, y flojo deja el botón de confirmar', async ({
+  page,
+  tracker,
+}) => {
+  await addMonthlyRules(page, [
+    ['rent-rule', 'Alquiler', 900],
+    ['gym-rule', 'Gimnasio', 39.9],
+  ])
+  await tracker.reload()
+  await tracker.pendingTrigger.click()
+
+  await tracker.swipePending('Alquiler', 'left', 'long')
+  await expect(tracker.pendingItems).toHaveCount(1)
+  await tracker.pendingSheet.getByRole('button', { name: 'Deshacer' }).click()
+  await expect(tracker.pendingItems).toHaveCount(2)
+
+  await tracker.swipePending('Gimnasio', 'right', 'soft')
+  await tracker.pendingItems.getByRole('button', { name: 'Confirmar Gimnasio' }).click()
+  await expect(tracker.pendingItems).toHaveCount(1)
+  await tracker.waitForSync()
+
+  await tracker.reload()
+  const { pendingMovements } = await readScenarioState(page)
+  expect(
+    Object.fromEntries(pendingMovements.map((item) => [item.description, item.status])),
+  ).toEqual({ Alquiler: 'pending', Gimnasio: 'confirmed' })
+})
+
 test('con la letra ampliada, las pestañas, los totales del mes, los movimientos y la barra inferior caben', async ({
   page,
   tracker,
