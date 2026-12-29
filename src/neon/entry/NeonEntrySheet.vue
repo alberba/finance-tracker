@@ -48,7 +48,9 @@ const guard = useDiscardGuard(
   dialog,
   closeEntrySheet,
   // The keypad and the physical keys write the amount without going through its field.
-  () => full.value && Boolean(form.amount || calcTerms.value.length),
+  () =>
+    (full.value && Boolean(form.amount || calcTerms.value.length)) ||
+    Boolean(investmentForm.value?.typedLarge),
 )
 const { asking } = guard
 const backdrop = createBackdropDismiss(() => dialog.value, guard.dismiss)

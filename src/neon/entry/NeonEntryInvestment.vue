@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { computed, nextTick, reactive, ref, useTemplateRef, watch } from 'vue'
 
+import { useMediaQuery } from '../../composables/useMediaQuery'
 import { useEntrySheet, type InvestmentEntryPreset } from '../../composables/useEntrySheet'
 
 import { openingDate } from '../../domain/investment/opening'
-import type { UnitShortfall } from '../../domain/investment/unit-shortfall'
+import { unitsHeldOn, type UnitShortfall } from '../../domain/investment/unit-shortfall'
 import { currencyCodes } from '../../lib/currencies'
 import type { Month } from '../../lib/month'
 import { toUnitPriceDecimal } from '../../lib/money'
@@ -19,7 +20,10 @@ import { useStockEventsStore } from '../../stores/stockevents'
 import { providerDisplayName } from '../providers'
 import NeonButton from '../ui/NeonButton.vue'
 import NeonConfirmDialog from '../ui/NeonConfirmDialog.vue'
+import type { FigureStep } from '../ui/figure-step'
 import NeonFieldError from '../ui/NeonFieldError.vue'
+import NeonFigureSheet from '../ui/NeonFigureSheet.vue'
+import { FRAME_QUERY } from '../ui/sheet-drag'
 import { useFieldError } from '../ui/field-error'
 import NeonSwitch from '../ui/NeonSwitch.vue'
 import NeonTonalRadios from '../ui/NeonTonalRadios.vue'
@@ -206,6 +210,10 @@ const money = useOperationMoney(form)
 const { base, foreign, rate, shownIn, status: rateStatus, total, breakdown } = money
 const currencies = currencyCodes([base.value, form.currency])
 const selling = computed(() => form.side === 'sell')
+const totalLabel = computed(() => {
+  if (selling.value) return 'Total de la venta'
+  return form.side === 'opening' ? 'Apertura (sin importe)' : 'Total de la compra'
+})
 const cashLabel = computed(() =>
   selling.value ? 'Añadir al efectivo en Stock Events' : 'Descontar del efectivo en Stock Events',
 )
@@ -360,7 +368,8 @@ function registerOpening({ missing, firstYear }: UnitShortfall): void {
     date: start,
     month: monthFromISO(start),
   })
-  void nextTick(() => priceInput.value?.focus())
+  if (desktopFrame.value) void nextTick(() => priceInput.value?.focus())
+  else writing.value = 'unitPrice'
 }
 
 function refuse(...refused: Parameters<typeof fieldError.refuse>): false {
@@ -368,9 +377,54 @@ function refuse(...refused: Parameters<typeof fieldError.refuse>): false {
   return false
 }
 
-defineExpose({ save, side: computed(() => form.side) })
+// On a phone the three figures are typed large, one after another, with the
+// total in sight; on desktop, in their own fields.
+type Figure = 'units' | 'unitPrice' | 'fee'
+const desktopFrame = useMediaQuery(FRAME_QUERY)
+const FIGURES: ReadonlyArray<{ key: Figure; label: string; placeholder: string }> = [
+  { key: 'units', label: 'Títulos', placeholder: '0' },
+  { key: 'unitPrice', label: 'Precio', placeholder: '0,00' },
+  { key: 'fee', label: 'Comisión', placeholder: '0,00' },
+]
+const writing = ref<Figure | null>(null)
+/** Typed in that sheet: the one behind does not see it, and closing it would lose it. */
+const typedLarge = ref(false)
+const steps = computed(() =>
+  FIGURES.map(({ key, label, placeholder }): FigureStep<Figure> => ({
+    key,
+    title: label,
+    label,
+    caption: label,
+    text: form[key],
+    placeholder,
+    currency: key === 'units' ? undefined : form.currency,
+    decimals: key === 'fee' ? 2 : 12,
+  })),
+)
+const nextFigure = (key: Figure): Figure | null =>
+  FIGURES[FIGURES.findIndex((figure) => figure.key === key) + 1]?.key ?? null
+function write(key: Figure, text: string): void {
+  form[key] = text
+  typedLarge.value = true
+}
+
+/** What there is to sell that day of the instrument, in the chosen account. */
+const held = computed(() => {
+  const instrumentId = namedInstrumentId() ?? investmentStore.findInstrumentId(form.symbol)
+  if (!selling.value || !instrumentId) return 0
+  const position = { accountId: form.investmentAccountId, instrumentId }
+  return unitsHeldOn(financialStateStore.transactions, position, form.date)
+})
+const sellsAll = computed(() => parseDecimal(form.units) === held.value)
+function sellAll(): void {
+  write('units', decimalField(held.value))
+}
+
+defineExpose({ save, side: computed(() => form.side), typedLarge })
 
 const numberClass = `${ENTRY_FIELD_CLASS} font-display text-end tabular-nums`
+const sellAllClass =
+  'text-text outline-accent rounded-pill min-h-11 text-[14px] font-extrabold underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2'
 </script>
 
 <template>
@@ -405,7 +459,32 @@ const numberClass = `${ENTRY_FIELD_CLASS} font-display text-end tabular-nums`
     <NeonFieldError v-bind="fieldError.shown('symbol')" class="col-span-full" />
   </div>
 
-  <div class="gap-item grid grid-cols-3">
+  <div v-if="!desktopFrame" class="gap-item grid grid-cols-3">
+    <div v-for="figure in FIGURES" :key="figure.key" :class="ENTRY_LABEL_CLASS">
+      <span aria-hidden="true">{{ figure.label }}</span>
+      <button
+        type="button"
+        aria-haspopup="dialog"
+        :aria-label="`${figure.label}: ${form[figure.key] || 'sin escribir'}`"
+        v-bind="
+          figure.key === 'fee'
+            ? {}
+            : fieldError.attrs(
+                figure.key,
+                figure.key === 'units' && openingHint ? 'entry-opening-hint' : undefined,
+              )
+        "
+        :class="[numberClass, 'truncate', form[figure.key] ? '' : 'text-faint!']"
+        :data-figure="figure.key"
+        @click="writing = figure.key"
+      >
+        {{ form[figure.key] || figure.placeholder }}
+      </button>
+    </div>
+    <NeonFieldError v-bind="fieldError.shown('units')" class="col-span-full" />
+    <NeonFieldError v-bind="fieldError.shown('unitPrice')" class="col-span-full" />
+  </div>
+  <div v-else class="gap-item grid grid-cols-3">
     <label :class="ENTRY_LABEL_CLASS">
       Títulos
       <input
@@ -443,6 +522,16 @@ const numberClass = `${ENTRY_FIELD_CLASS} font-display text-end tabular-nums`
     <NeonFieldError v-bind="fieldError.shown('unitPrice')" class="col-span-full" />
   </div>
 
+  <button
+    v-if="held > 0 && !sellsAll"
+    type="button"
+    class="-mbs-item self-start justify-self-start"
+    :class="sellAllClass"
+    @click="sellAll"
+  >
+    Vender todo · {{ decimalField(held) }}
+  </button>
+
   <p v-if="openingHint" id="entry-opening-hint" class="text-soft text-[13px] font-bold">
     {{ openingHint }}
   </p>
@@ -462,13 +551,7 @@ const numberClass = `${ENTRY_FIELD_CLASS} font-display text-end tabular-nums`
     class="bg-bg rounded-field gap-x-sibling p-sibling flex flex-wrap items-center justify-between"
   >
     <span class="text-muted min-w-0 text-[13px] font-bold">
-      {{
-        selling
-          ? 'Total de la venta'
-          : form.side === 'opening'
-            ? 'Apertura (sin importe)'
-            : 'Total de la compra'
-      }}
+      {{ totalLabel }}
     </span>
     <output
       class="font-display shrink-0 text-[24px] leading-tight font-bold tracking-tight tabular-nums"
@@ -543,6 +626,34 @@ const numberClass = `${ENTRY_FIELD_CLASS} font-display text-end tabular-nums`
     <span class="text-[14px] font-bold">{{ cashLabel }}</span>
     <NeonSwitch v-model="form.toCash" :label="cashLabel" />
   </div>
+
+  <NeonFigureSheet
+    v-if="!desktopFrame"
+    v-model="writing"
+    :steps="steps"
+    :next="nextFigure"
+    @input="write"
+  >
+    <template #details>
+      <p class="text-muted text-note gap-sibling flex items-baseline justify-between font-bold">
+        {{ totalLabel }}
+        <span class="font-display text-text text-[18px] font-semibold tabular-nums">{{
+          total
+        }}</span>
+      </p>
+    </template>
+    <template #hint="{ step }">
+      <button
+        v-if="step.key === 'units' && held > 0 && !sellsAll"
+        type="button"
+        :class="sellAllClass"
+        @mousedown.prevent
+        @click="sellAll"
+      >
+        Vender todo · {{ decimalField(held) }}
+      </button>
+    </template>
+  </NeonFigureSheet>
 
   <NeonShortfallDialog
     v-model="shortfall"

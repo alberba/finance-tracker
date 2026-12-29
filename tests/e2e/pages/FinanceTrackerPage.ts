@@ -1,5 +1,7 @@
 import { expect, type Locator, type Page } from '@playwright/test'
 
+import { fillFigure } from './controls'
+
 /** `--breakpoint-frame` in src/neon/styles/neon.css (61.3125rem): sidebar from here up. */
 const FRAME_BREAKPOINT_PX = 981
 
@@ -476,9 +478,15 @@ export class FinanceTrackerPage {
       .getByRole('radio', { name: params.side === 'buy' ? 'Compra' : 'Venta' })
       .click()
     await sheet.getByLabel('Símbolo').fill(params.symbol)
-    await sheet.getByLabel('Títulos').fill(String(params.units))
-    await sheet.getByLabel('Precio', { exact: true }).fill(String(params.unitPrice))
-    await sheet.getByLabel('Comisión').fill(String(params.fee))
+    for (const [label, value] of [
+      ['Títulos', params.units],
+      ['Precio', params.unitPrice],
+      ['Comisión', params.fee],
+    ] as const) {
+      if ((this.page.viewportSize()?.width ?? 0) >= FRAME_BREAKPOINT_PX)
+        await sheet.getByLabel(label, { exact: true }).fill(String(value))
+      else await fillFigure(sheet, label, String(value))
+    }
     await this.operationDetails(sheet).click()
     if (params.brokerName) await this.pickEntryOption('Broker', params.brokerName)
     if (params.category) await this.pickEntryOption('Categoría', params.category)

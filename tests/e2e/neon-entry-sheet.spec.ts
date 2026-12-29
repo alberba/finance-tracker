@@ -3,7 +3,7 @@ import { test, expect } from './fixtures'
 import { connectStockEvents, editScenarioState, readScenarioState } from './seed-sync'
 import { breakLocalWrites, expectSyncCommand } from './pages/sync'
 import { typeOnKeypad } from './entry-keypad'
-import { expectNotCut, useLargeText } from './pages/controls'
+import { expectNotCut, fillFigure, useLargeText } from './pages/controls'
 
 /** Alta y revisión de pendientes. */
 const sheet = (page: Page) => page.getByRole('dialog', { name: 'Nuevo movimiento' })
@@ -65,8 +65,8 @@ test.describe('Mini modal de alta', () => {
         // It asks for the operation: an amount alone is not an investment (#622).
         const purchase = page.getByRole('dialog', { name: 'Nueva inversión' })
         await purchase.getByLabel('Símbolo').fill('VWCE')
-        await purchase.getByLabel('Títulos').fill('2')
-        await purchase.getByLabel('Precio', { exact: true }).fill('100')
+        await fillFigure(purchase, 'Títulos', '2')
+        await fillFigure(purchase, 'Precio', '100')
         const saved = expectSyncCommand(
           page,
           (command) =>

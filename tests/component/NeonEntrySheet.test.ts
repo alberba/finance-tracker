@@ -80,6 +80,18 @@ async function openSheet(open = () => useEntrySheet().openEntrySheet()) {
   return wrapper
 }
 
+/** Types one of the figures of an operation in its large sheet, and closes it. */
+async function writeFigure(
+  wrapper: Awaited<ReturnType<typeof openSheet>>,
+  figure: 'units' | 'unitPrice' | 'fee',
+  text: string,
+): Promise<void> {
+  await wrapper.get(`[data-figure="${figure}"]`).trigger('click')
+  const sheet = wrapper.get('dialog dialog[data-swap-panel]')
+  await sheet.get('input').setValue(text)
+  await sheet.get('button[aria-label="Cerrar"]').trigger('click')
+}
+
 const transactions = () => useFinancialStateStore().transactions
 
 describe('NeonEntrySheet', () => {
@@ -129,8 +141,8 @@ describe('NeonEntrySheet', () => {
 
     await wrapper.get('[data-entry-type="investment"]').trigger('click')
     await wrapper.get('[name="symbol"]').setValue('VWCE')
-    await wrapper.get('[name="units"]').setValue('2')
-    await wrapper.get('[name="unitPrice"]').setValue('100')
+    await writeFigure(wrapper, 'units', '2')
+    await writeFigure(wrapper, 'unitPrice', '100')
     await submit(wrapper)
 
     expect(transactions()).toMatchObject([
@@ -238,8 +250,8 @@ describe('NeonEntrySheet: compra desde Inversión', () => {
 
   async function fillPurchase(wrapper: Awaited<ReturnType<typeof openSheet>>, symbol: string) {
     await wrapper.get('[name="symbol"]').setValue(symbol)
-    await wrapper.get('[name="units"]').setValue('2')
-    await wrapper.get('[name="unitPrice"]').setValue('100')
+    await writeFigure(wrapper, 'units', '2')
+    await writeFigure(wrapper, 'unitPrice', '100')
   }
 
   it('pide la cuenta de inversión y propone la del instrumento del símbolo', async () => {
@@ -343,8 +355,8 @@ describe('NeonEntrySheet: apertura desde el cierre (#703)', () => {
         before: { year: 2026, month: 1 },
       }),
     )
-    await wrapper.get('[name="units"]').setValue('4')
-    await wrapper.get('[name="unitPrice"]').setValue('100')
+    await writeFigure(wrapper, 'units', '4')
+    await writeFigure(wrapper, 'unitPrice', '100')
     return wrapper
   }
 
@@ -402,8 +414,8 @@ describe('NeonEntrySheet: Stock Events sin haber abierto Configuración', () => 
     await wrapper.get('[data-entry-type="investment"]').trigger('click')
     await flushPromises()
     await wrapper.get('[name="symbol"]').setValue('VWCE')
-    await wrapper.get('[name="units"]').setValue('2')
-    await wrapper.get('[name="unitPrice"]').setValue('100')
+    await writeFigure(wrapper, 'units', '2')
+    await writeFigure(wrapper, 'unitPrice', '100')
     return { wrapper, sent }
   }
   const cashSwitch = '[role="switch"][aria-label="Descontar del efectivo en Stock Events"]'
@@ -464,8 +476,8 @@ describe('NeonEntrySheet: vender más títulos de los que hay', () => {
     const wrapper = await openSheet(() =>
       useEntrySheet().openInvestmentEntry({ side: 'sell', symbol: 'VWCE', categoryId: 'Fondos' }),
     )
-    await wrapper.get('[name="units"]').setValue('10')
-    await wrapper.get('[name="unitPrice"]').setValue('200')
+    await writeFigure(wrapper, 'units', '10')
+    await writeFigure(wrapper, 'unitPrice', '200')
     await wrapper.get('input[placeholder="DD/MM/AAAA"]').setValue('12/03/2020')
     await wrapper.get('input[placeholder="DD/MM/AAAA"]').trigger('change')
     await prepare?.(wrapper)
@@ -480,7 +492,7 @@ describe('NeonEntrySheet: vender más títulos de los que hay', () => {
       await buttonByText(sheet, 'USD').trigger('click')
     })
     await buttonByText(wrapper, 'Registrar la apertura que falta').trigger('click')
-    await wrapper.get('[name="unitPrice"]').setValue('80')
+    await writeFigure(wrapper, 'unitPrice', '80')
     await wrapper.get('[name="exchangeRate"]').setValue('0,8')
     await submit(wrapper)
     // The catalog has not come back yet: the instrument is there without its symbol.
@@ -494,6 +506,38 @@ describe('NeonEntrySheet: vender más títulos de los que hay', () => {
       exchange: { currency: 'USD', rate: 0.9, shownIn: 'operation' },
     })
     expect(transactions()).toHaveLength(3)
+  })
+
+  it('«Vender todo» pone los títulos que hay, y de ahí se pasa al precio y a la comisión', async () => {
+    const wrapper = await openSheet(() =>
+      useEntrySheet().openInvestmentEntry({ side: 'sell', symbol: 'VWCE', categoryId: 'Fondos' }),
+    )
+    await wrapper.get('[data-figure="units"]').trigger('click')
+    const sheet = wrapper.get('dialog dialog[data-swap-panel]')
+    await buttonByText(sheet as never, 'Vender todo · 6').trigger('click')
+    await buttonByText(sheet as never, 'Siguiente').trigger('click')
+    await flushPromises()
+    for (const key of ['2', '0', '0'])
+      await sheet.get(`button[aria-label="${key}"]`).trigger('click')
+    await buttonByText(sheet as never, 'Siguiente').trigger('click')
+    await flushPromises()
+    await sheet.get('button[aria-label="1"]').trigger('click')
+    await buttonByText(sheet as never, 'Listo').trigger('click')
+    await submit(wrapper)
+
+    expect(saved('sell')).toMatchObject({ units: 6, unitPrice: 200, fee: 1 })
+  })
+
+  it('cerrar sin querer con cifras tecleadas pregunta antes de perderlas', async () => {
+    const wrapper = await openSheet(() =>
+      useEntrySheet().openInvestmentEntry({ side: 'sell', symbol: 'VWCE', categoryId: 'Fondos' }),
+    )
+    await writeFigure(wrapper, 'units', '2')
+    wrapper.get('dialog').element.dispatchEvent(new Event('cancel', { cancelable: true }))
+    await nextTick()
+
+    expect(useEntrySheet().open.value).toBe(true)
+    expect(wrapper.text()).toContain('¿Descartar lo escrito?')
   })
 
   it('dice cuántos hay y solo guarda si se confirma', async () => {
@@ -516,7 +560,7 @@ describe('NeonEntrySheet: vender más títulos de los que hay', () => {
   it('registra la apertura con los que faltan y vuelve a la venta escrita', async () => {
     const wrapper = await sellTen()
     await buttonByText(wrapper, 'Registrar la apertura que falta').trigger('click')
-    await wrapper.get('[name="unitPrice"]').setValue('80')
+    await writeFigure(wrapper, 'unitPrice', '80')
     await submit(wrapper)
 
     expect(saved('opening')).toMatchObject({ units: 4, date: '2020-01-01' })
@@ -625,8 +669,8 @@ describe('NeonEntrySheet: mes contable visible y en todos los flujos (#573)', ()
     const wrapper = await openSheet()
 
     await wrapper.get('[name="symbol"]').setValue('VWCE')
-    await wrapper.get('[name="units"]').setValue('2')
-    await wrapper.get('[name="unitPrice"]').setValue('100')
+    await writeFigure(wrapper, 'units', '2')
+    await writeFigure(wrapper, 'unitPrice', '100')
     await wrapper.get('input[placeholder="DD/MM/AAAA"]').setValue('28/08/2026')
     await wrapper.get('input[placeholder="DD/MM/AAAA"]').trigger('change')
     const select = accountingMonthSelect(wrapper)
@@ -731,8 +775,8 @@ describe('NeonEntrySheet: lo que falta para apuntar una inversión (#330)', () =
 
   async function buy(wrapper: Awaited<ReturnType<typeof openSheet>>) {
     await wrapper.get('[name="symbol"]').setValue('VWCE')
-    await wrapper.get('[name="units"]').setValue('2')
-    await wrapper.get('[name="unitPrice"]').setValue('100')
+    await writeFigure(wrapper, 'units', '2')
+    await writeFigure(wrapper, 'unitPrice', '100')
     await submit(wrapper)
   }
 
