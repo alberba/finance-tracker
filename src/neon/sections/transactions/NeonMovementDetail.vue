@@ -28,6 +28,7 @@ import NeonDetailPanel from '../../ui/NeonDetailPanel.vue'
 import NeonDisclosure from '../../ui/NeonDisclosure.vue'
 import NeonSwitch from '../../ui/NeonSwitch.vue'
 import NeonTonalRadios from '../../ui/NeonTonalRadios.vue'
+import { swapView } from '../../ui/view-swap'
 import NeonRuleHistoryPanel from '../settings/NeonRuleHistoryPanel.vue'
 import type { AmountTone, MovementDetail } from './registry-view-model'
 import { movementProvenanceView } from './registry-view-model'
@@ -213,7 +214,12 @@ function startEdit(): void {
   Object.assign(form, fields)
   money.load(movement.movementCurrency === base.value ? movement.exchange : undefined)
   detailsOpen.value = false
-  editing.value = true
+  setEditing(true)
+}
+
+/** The panel turns from one view into the other, with the amount going to its place in it. */
+function setEditing(value: boolean): void {
+  void swapView(() => (editing.value = value), 'sheet')
 }
 
 // A new day carries its own month only when the month was still following it.
@@ -320,7 +326,7 @@ async function save(evenIfShort = false): Promise<void> {
     .finally(() => saving.delete(movement.id))
   // Another movement may be on the panel by now.
   if (props.movement?.id !== movement.id) return
-  if (saved) editing.value = false
+  if (saved) setEditing(false)
   else if (detailsIncomplete.value) detailsOpen.value = true
 }
 
@@ -386,7 +392,9 @@ const labelClass = 'text-muted grid min-w-0 gap-item text-[13px] font-bold'
           </p>
           <dl class="text-note gap-x-sibling gap-y-bond grid grid-cols-[auto_1fr]">
             <dt class="text-muted">Importe</dt>
-            <dd class="font-display font-semibold tabular-nums">{{ detail.amount }}</dd>
+            <dd class="font-display font-semibold tabular-nums" data-swap-figure>
+              {{ detail.amount }}
+            </dd>
             <dt class="text-muted">Fecha</dt>
             <dd class="font-bold">{{ formatLongDate(movement.date) }}</dd>
           </dl>
@@ -456,6 +464,7 @@ const labelClass = 'text-muted grid min-w-0 gap-item text-[13px] font-bold'
               class="font-display shrink-0 text-[24px] leading-tight font-bold tracking-tight tabular-nums"
               aria-live="polite"
               data-investment-edit-total
+              data-swap-figure
             >
               {{ total }}
             </output>
@@ -537,6 +546,7 @@ const labelClass = 'text-muted grid min-w-0 gap-item text-[13px] font-bold'
           <input
             v-model="form.amount"
             name="amount"
+            data-swap-figure
             inputmode="decimal"
             :class="[fieldClass, 'font-display text-[18px] tabular-nums']"
           />
@@ -587,6 +597,7 @@ const labelClass = 'text-muted grid min-w-0 gap-item text-[13px] font-bold'
           class="font-display text-[22px] font-semibold tracking-[-0.02em] tabular-nums"
           :class="TONE[detail.tone]"
           data-detail-amount
+          data-swap-figure
         >
           {{ detail.amount }}
         </p>
@@ -695,7 +706,7 @@ const labelClass = 'text-muted grid min-w-0 gap-item text-[13px] font-bold'
 
     <template v-if="movement" #footer>
       <template v-if="editing">
-        <NeonButton @click="editing = false">Descartar</NeonButton>
+        <NeonButton @click="setEditing(false)">Descartar</NeonButton>
         <NeonButton variant="primary" type="submit" form="neon-movement-edit">Guardar</NeonButton>
       </template>
       <template v-else>

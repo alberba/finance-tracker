@@ -11,6 +11,7 @@ import { todayISO } from '../../../scripts/utils'
 import { useFinancialStateStore } from '../../../stores/financial-state'
 import { useMovementsStore } from '../../../stores/movements'
 import NeonButton from '../../ui/NeonButton.vue'
+import { swapView } from '../../ui/view-swap'
 import NeonDetailPanel from '../../ui/NeonDetailPanel.vue'
 import NeonEmptyState from '../../ui/NeonEmptyState.vue'
 import NeonFigure from '../../ui/NeonFigure.vue'
@@ -145,7 +146,12 @@ function startEdit(): void {
   const subscription = selected.value
   if (!subscription) return
   Object.assign(form, formOf(subscription))
-  mode.value = 'edit'
+  setMode('edit')
+}
+
+/** The open panel turns from one view into the other. */
+function setMode(next: Mode): void {
+  void swapView(() => (mode.value = next), 'sheet')
 }
 
 function parsedAmount(text: string): number {
@@ -193,7 +199,7 @@ async function submit(): Promise<void> {
   )
   if (!updated) return
   refreshSelected(subscription.id)
-  mode.value = 'view'
+  setMode('view')
 }
 
 function refreshSelected(id: string): void {
@@ -412,6 +418,7 @@ const labelClass = 'text-muted grid min-w-0 gap-item text-[13px] font-bold'
             <input
               v-model="form.amount"
               name="amount"
+              data-swap-figure
               inputmode="decimal"
               placeholder="0,00"
               :class="[fieldClass, 'font-display tabular-nums']"
@@ -474,7 +481,12 @@ const labelClass = 'text-muted grid min-w-0 gap-item text-[13px] font-bold'
             class="border-line gap-sibling py-item flex justify-between border-t"
           >
             <dt class="text-muted">{{ field.label }}</dt>
-            <dd class="text-end font-bold">{{ field.value }}</dd>
+            <dd
+              class="text-end font-bold"
+              :data-swap-figure="field.label === 'Importe' || undefined"
+            >
+              {{ field.value }}
+            </dd>
           </div>
         </dl>
         <p v-if="!selected.active" class="text-soft text-[14px]">En pausa</p>
@@ -485,7 +497,7 @@ const labelClass = 'text-muted grid min-w-0 gap-item text-[13px] font-bold'
 
       <template #footer>
         <template v-if="mode === 'new' || mode === 'edit'">
-          <NeonButton @click="mode === 'new' ? (panelOpen = false) : (mode = 'view')">
+          <NeonButton @click="mode === 'new' ? (panelOpen = false) : setMode('view')">
             Descartar
           </NeonButton>
           <NeonButton variant="primary" type="submit" form="neon-subscription-form">
@@ -493,11 +505,13 @@ const labelClass = 'text-muted grid min-w-0 gap-item text-[13px] font-bold'
           </NeonButton>
         </template>
         <template v-else-if="mode === 'confirm-delete'">
-          <NeonButton @click="mode = 'view'">Cancelar</NeonButton>
+          <NeonButton @click="setMode('view')">Cancelar</NeonButton>
           <NeonButton danger @click="confirmDelete">Eliminar suscripción</NeonButton>
         </template>
         <template v-else-if="selected">
-          <NeonButton danger class="me-auto" @click="mode = 'confirm-delete'">Eliminar</NeonButton>
+          <NeonButton danger class="me-auto" @click="setMode('confirm-delete')"
+            >Eliminar</NeonButton
+          >
           <NeonButton @click="startEdit">Editar</NeonButton>
           <NeonButton @click="toggleActive">{{
             selected.active ? 'Pausar' : 'Reactivar'
