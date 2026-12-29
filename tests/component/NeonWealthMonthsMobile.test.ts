@@ -115,3 +115,51 @@ it('el mes en curso ya cerrado enseña en el historial el saldo con el que se ce
   expect(net).toBe('1.250,00 €')
   expect(april).toBe('Abril, cerrado: 1.250,00\u00a0€')
 })
+
+it('al cerrar, «Siguiente» va a la cuenta que falta y salta la ya escrita', async () => {
+  // The mobile frame: no `min-width` query matches.
+  vi.stubGlobal('matchMedia', (media: string) => ({
+    matches: false,
+    media,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }))
+  const pinia = createPinia()
+  setActivePinia(pinia)
+  const names = ['Banco', 'Hucha', 'Tarjeta']
+  useFinancialStateStore().replaceState(
+    makeState({
+      year: 2026,
+      accounts: names.map((name) => ({ kind: 'cash', id: name, name, openingBalance: 1000 })),
+    }),
+  )
+  useWealthStore().setMonth(3)
+  useNeonWealthScreens().go('months', 'close')
+  const wrapper = mount(NeonWealthMonthsMobile, { global: { plugins: [pinia] } })
+  const sheet = wrapper.get('dialog')
+  const press = async (...keys: string[]) => {
+    for (const key of keys) await sheet.get(`button[aria-label="${key}"]`).trigger('click')
+  }
+  const advance = async () => {
+    await sheet.get('[data-figure-next]').trigger('click')
+    await vi.advanceTimersByTimeAsync(0)
+  }
+
+  await wrapper.get('[data-close-field="Hucha"]').trigger('click')
+  await press('5', '0')
+  await sheet.get('button[aria-label="Cerrar"]').trigger('click')
+  await wrapper.get('[data-close-field="Banco"]').trigger('click')
+  await press('9', '0', '0')
+  await advance()
+  expect(sheet.get('h2').text()).toBe('Tarjeta')
+  await press('2', '0', 'Coma decimal', '5')
+  await wrapper
+    .findAll('button')
+    .find((button) => button.text() === 'En negativo')!
+    .trigger('click')
+  expect(sheet.get('[data-figure-next]').text()).toBe('Listo')
+  await advance()
+
+  expect(wrapper.get('[data-wealth-net]').text().replace(/\s/g, ' ')).toBe('929,50 €')
+  vi.unstubAllGlobals()
+})
