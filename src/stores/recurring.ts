@@ -351,18 +351,18 @@ export const useRecurringStore = defineStore('recurring', () => {
     return true
   }
 
-  async function changePendingStatus(id: string, status: 'skipped' | 'cancelled'): Promise<void> {
-    const pending = pendingMovements.value.find(
-      (item) => item.id === id && item.status === 'pending',
-    )
-    if (!pending) return
+  /** Skips an open pending, or opens again one just skipped. Returns whether it was saved. */
+  async function changePendingStatus(
+    id: string,
+    from: 'pending' | 'skipped',
+    status: 'pending' | 'skipped',
+  ): Promise<boolean> {
+    const pending = pendingMovements.value.find((item) => item.id === id && item.status === from)
+    if (!pending) return false
     const draft = { ...pending, status, updatedAt: new Date().toISOString() }
     const saved = await syncStore.runIntention(savePendingMovementWrite(draft), { accepted: false })
-    if (!saved.accepted) {
-      showToast('El cambio aún no está guardado.')
-      return
-    }
-    showToast(status === 'skipped' ? 'Vencimiento saltado.' : 'Pendiente descartado.')
+    if (!saved.accepted) showToast('El cambio aún no está guardado.')
+    return saved.accepted
   }
 
   /** Retries the failed/discarded durable writes of one rule. */
@@ -406,7 +406,9 @@ export const useRecurringStore = defineStore('recurring', () => {
     pendingConfirmationStatus: (id: string): Promise<PendingConfirmationStatus | null> =>
       syncStore.runIntention(readPendingConfirmationStatus(id), null),
     editPending,
-    skipPending: (id: string) => changePendingStatus(id, 'skipped'),
+    skipPending: (id: string) => changePendingStatus(id, 'pending', 'skipped'),
+    /** The undo of a skip. */
+    reopenPending: (id: string) => changePendingStatus(id, 'skipped', 'pending'),
     retryRuleWrite,
     discardRuleWrite,
     ruleWriteStatus,

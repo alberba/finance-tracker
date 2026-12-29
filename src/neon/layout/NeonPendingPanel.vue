@@ -10,7 +10,8 @@ import { useRecurringStore } from '../../stores/recurring'
 import NeonButton from '../ui/NeonButton.vue'
 import NeonDetailPanel from '../ui/NeonDetailPanel.vue'
 import NeonEmptyState from '../ui/NeonEmptyState.vue'
-import { holdDone } from '../ui/row-motion'
+import NeonUndoToast from '../ui/NeonUndoToast.vue'
+import { holdDone, SWIPED_HOLD } from '../ui/row-motion'
 import { swapView, type SwapKind } from '../ui/view-swap'
 import NeonPendingDone from './NeonPendingDone.vue'
 import NeonPendingList from './NeonPendingList.vue'
@@ -33,8 +34,16 @@ const { openPendingEdit } = useEntrySheet()
 
 /** The last ones, confirmed at once: they stay in sight while the panel slides out. */
 const leaving = ref<PendingMovement[] | null>(null)
-const pending = computed(() => leaving.value ?? recurringStore.openPendingMovements)
-const ready = computed(() => leaving.value ?? purchases.ready)
+/**
+ * Confirmed since the panel opened: when the server answers, the sync shows them open again for a
+ * moment, and their rows would unfold and fold back.
+ */
+const confirmed = ref<ReadonlySet<string>>(new Set())
+const unconfirmed = ({ id }: PendingMovement) => !confirmed.value.has(id)
+const pending = computed(
+  () => leaving.value ?? recurringStore.openPendingMovements.filter(unconfirmed),
+)
+const ready = computed(() => leaving.value ?? purchases.ready.filter(unconfirmed))
 const confirmAllLabel = computed(() => {
   const count = ready.value.length
   const total = ready.value.reduce((sum, item) => sum + signedAmount(item), 0)
@@ -46,6 +55,9 @@ const review = ref<PendingMovement | null>(null)
 /** The row the review came from, or goes back to. */
 const picked = ref<string | null>(null)
 const done = ref<ReadonlySet<string>>(new Set())
+const skipped = ref<ReadonlySet<string>>(new Set())
+const undoable = ref<PendingMovement | null>(null)
+const undoOpen = ref(false)
 const entering = ref(true)
 const body = useTemplateRef<HTMLElement>('body')
 const footer = useTemplateRef<HTMLElement>('footer')
@@ -74,7 +86,11 @@ async function show(item: PendingMovement | null, kind: SwapKind, change?: () =>
   focusView()
 }
 
-const pick = (item: PendingMovement) => void show(item, 'sheet')
+function pick(item: PendingMovement): void {
+  // The notice would cover the keypad.
+  undoOpen.value = false
+  void show(item, 'sheet')
+}
 const back = () => void show(null, 'sheet')
 
 watch(open, (opening) => {
@@ -82,6 +98,7 @@ watch(open, (opening) => {
   review.value = null
   picked.value = null
   leaving.value = null
+  confirmed.value = new Set()
   done.value = new Set()
   entering.value = true
 })
@@ -100,6 +117,10 @@ function nextAfter(item: PendingMovement): PendingMovement | null {
   return pending.value.find(waiting) ?? null
 }
 
+async function save(id: string): Promise<void> {
+  if (await purchases.confirm(id)) confirmed.value = new Set([...confirmed.value, id])
+}
+
 async function confirm(): Promise<void> {
   const item = review.value
   if (!item || !purchases.canConfirm(item) || done.value.has(item.id)) return
@@ -108,28 +129,36 @@ async function confirm(): Promise<void> {
   // Nothing else to confirm: the panel has done its job.
   if (open.value && pending.value.every(({ id }) => id === item.id)) {
     review.value = settled(item)
-    purchases.confirm(item.id)
+    void save(item.id)
     open.value = false
     return
   }
   done.value = new Set()
   // Closed, or back in the list, while it said «Confirmado».
-  if (!open.value || review.value?.id !== item.id) return purchases.confirm(item.id)
+  if (!open.value || review.value?.id !== item.id) return void save(item.id)
   const next = nextAfter(item)
-  await show(next, next ? 'next' : 'sheet', () => purchases.confirm(item.id))
+  await show(next, next ? 'next' : 'sheet', () => void save(item.id))
 }
 
-async function confirmReady(): Promise<void> {
-  if (done.value.size) return
-  const ids = purchases.ready.map(({ id }) => id)
-  done.value = new Set(ids)
-  body.value?.focus({ preventScroll: true })
-  await holdDone()
-  if (ids.length === pending.value.length) {
+async function confirmRows(ids: string[], hold?: number): Promise<void> {
+  if (!ids.length) return
+  done.value = new Set([...done.value, ...ids])
+  await holdDone(hold)
+  // With another row still saying «Confirmado», the last one of them closes the panel.
+  if (open.value && !review.value && pending.value.every(({ id }) => done.value.has(id))) {
     leaving.value = pending.value.map(settled)
     open.value = false
-  } else done.value = new Set()
-  ids.forEach(purchases.confirm)
+  }
+  await Promise.all(ids.map(save))
+  // The rows left as they were: one that could not be saved comes back.
+  if (open.value) done.value = new Set([...done.value].filter((id) => !ids.includes(id)))
+}
+
+function confirmReady(): void {
+  body.value?.focus({ preventScroll: true })
+  void confirmRows(
+    ready.value.map(({ id }) => id).filter((id) => !done.value.has(id) && !skipped.value.has(id)),
+  )
 }
 
 function edit(): void {
@@ -141,13 +170,33 @@ function edit(): void {
   open.value = false
 }
 
+async function skipItem(item: PendingMovement): Promise<boolean> {
+  const saved = await recurringStore.skipPending(item.id)
+  if (saved) {
+    undoable.value = item
+    undoOpen.value = true
+  }
+  return saved
+}
+
 function skip(): void {
-  const { id } = review.value ?? {}
-  if (!id) return
-  if (pending.value.length > 1)
-    return void show(null, 'sheet', () => recurringStore.skipPending(id))
-  recurringStore.skipPending(id)
+  const item = review.value
+  if (!item) return
+  if (pending.value.length > 1) return void show(null, 'sheet', () => void skipItem(item))
+  void skipItem(item)
   open.value = false
+}
+
+async function skipRow(item: PendingMovement): Promise<void> {
+  skipped.value = new Set([...skipped.value, item.id])
+  await holdDone(SWIPED_HOLD)
+  const saved = await skipItem(item)
+  skipped.value = new Set([...skipped.value].filter((id) => id !== item.id))
+  if (saved && !pending.value.length) open.value = false
+}
+
+function undoSkip(): void {
+  if (undoable.value) void recurringStore.reopenPending(undoable.value.id)
 }
 </script>
 
@@ -165,11 +214,21 @@ function skip(): void {
         v-else-if="pending.length"
         :pending="pending"
         :done="done"
+        :skipped="skipped"
         :picked="picked"
         :entering="entering"
         @pick="pick"
+        @confirm="confirmRows([$event.id], SWIPED_HOLD)"
+        @skip="skipRow"
       />
       <NeonEmptyState v-else class="motion-safe:animate-swap">Nada por confirmar.</NeonEmptyState>
+      <!-- Outside the open dialog it would be inert. -->
+      <NeonUndoToast
+        :open="undoOpen && open"
+        :message="`Saltado: ${undoable?.description}`"
+        @update:open="undoOpen = $event"
+        @undo="undoSkip"
+      />
     </div>
     <template v-if="review || ready.length" #footer>
       <div
@@ -203,4 +262,10 @@ function skip(): void {
       </NeonButton>
     </template>
   </NeonDetailPanel>
+  <NeonUndoToast
+    :open="undoOpen && !open"
+    :message="`Saltado: ${undoable?.description}`"
+    @update:open="undoOpen = $event"
+    @undo="undoSkip"
+  />
 </template>
