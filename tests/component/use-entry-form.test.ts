@@ -208,6 +208,15 @@ describe('useEntryForm with a pending a provider already brought', () => {
       expect(useEntrySheet().pending.value?.id).toBe(item.id)
       expect(form.description).toBe('Compra editada')
       expect(useFinancialStateStore().state.transactions).toHaveLength(1)
+
+      // Answered that it is another one, it asks for what it lacks and not again about that.
+      if (units) return
+      const again = save()
+      await flushPromises()
+      usePendingPurchasesStore().question?.answer('apart')
+      await again
+      expect(hooks.refuse).toHaveBeenCalledWith('units', 'Indica los títulos.')
+      await expect(usePendingPurchasesStore().askImported(item)).resolves.toBe('apart')
     },
   )
 })
