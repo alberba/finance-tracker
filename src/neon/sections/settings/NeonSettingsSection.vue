@@ -26,6 +26,7 @@ import NeonPreferencesBlock from './NeonPreferencesBlock.vue'
 import NeonRulesBlock from './NeonRulesBlock.vue'
 import NeonSecurityBlock from './NeonSecurityBlock.vue'
 import NeonSettingsMobile from './NeonSettingsMobile.vue'
+import NeonStockEventsPage from './NeonStockEventsPage.vue'
 import type { PendingDeletion } from './deletion'
 import { OPEN_BLOCK } from './settings-layout'
 import { useSettingsPart } from './use-settings-part'
@@ -38,6 +39,7 @@ import {
   partCounts,
   rulesTable,
   SETTINGS_PARTS,
+  STOCK_EVENTS_PAGE,
 } from './view-model'
 
 // Configuración (artboard «Configuración · 2560 px», #443):
@@ -84,7 +86,13 @@ const parts = computed(() => [
   ),
   ...(demo ? [] : [{ ...ACCOUNT_PART, count: null }]),
 ])
-const { part: current, named: mobileView, open, close } = useSettingsPart(parts)
+/** The apartados and the page of Stock Events, which the demo does not open. */
+const pages = computed(() => [...parts.value, ...(demo ? [] : [STOCK_EVENTS_PAGE])])
+const { part: current, named: mobileView, open, close } = useSettingsPart(pages)
+/** The apartado the index marks: a page is in its own. */
+const indexed = computed(() =>
+  current.value === STOCK_EVENTS_PAGE.id ? STOCK_EVENTS_PAGE.parent.id : current.value,
+)
 provide(OPEN_BLOCK, current)
 const diagnosticViews = {
   cuentas: 'accounts',
@@ -95,6 +103,7 @@ const diagnosticViews = {
   preferencias: 'preferences',
   seguridad: 'security',
   conexiones: 'connections',
+  'stock-events': 'connections',
   cuenta: 'account',
 } as const
 useScreenDiagnostic('settings', () => {
@@ -116,8 +125,7 @@ onMounted(async () => {
     field?.scrollIntoView({ block: 'center' })
   }
   // The watchlists feed the Stock Events lists the accounts and assets show.
-  await stockEventsStore.initializeCredential()
-  if (stockEventsStore.credentialConfigured) await stockEventsStore.loadWatchlists()
+  await stockEventsStore.loadConnection()
 })
 
 const deletion = ref<PendingDeletion | null>(null)
@@ -195,11 +203,11 @@ function confirmDeletion(): void {
           :href="`#${part.id}`"
           class="outline-accent rounded-field gap-sibling px-group flex min-h-[46px] shrink-0 items-center text-[15px] focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:transition-transform motion-safe:duration-160 motion-safe:active:scale-[0.97]"
           :class="
-            current === part.id
+            indexed === part.id
               ? 'bg-nav-active-bg text-nav-active-text font-bold'
               : 'text-soft pointer-fine:hover:bg-panel2 font-semibold'
           "
-          :aria-current="current === part.id ? 'location' : undefined"
+          :aria-current="indexed === part.id ? 'location' : undefined"
         >
           <svg
             class="size-5 shrink-0"
@@ -217,7 +225,7 @@ function confirmDeletion(): void {
           <span
             v-if="part.count !== null"
             class="text-meta shrink-0 font-bold"
-            :class="current !== part.id && 'text-muted'"
+            :class="indexed !== part.id && 'text-muted'"
             :data-settings-count="part.id"
           >
             {{ part.count }}
@@ -235,7 +243,8 @@ function confirmDeletion(): void {
         <NeonRulesBlock :table="rules" @ask="ask" />
         <NeonPreferencesBlock />
         <NeonSecurityBlock v-if="!demo" />
-        <NeonConnectionsBlock />
+        <NeonConnectionsBlock @open="open" />
+        <NeonStockEventsPage v-if="current === STOCK_EVENTS_PAGE.id" @ask="ask" />
         <NeonAccountBlock />
       </div>
     </div>

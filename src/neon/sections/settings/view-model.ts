@@ -61,6 +61,15 @@ export const SETTINGS_PARTS = [
   },
 ] as const
 
+/** A connection with a page of its own, under Conexiones and not in the index. */
+export const STOCK_EVENTS_PAGE = {
+  id: 'stock-events',
+  label: 'Stock Events',
+  parent: { id: 'conexiones', label: 'Conexiones' },
+} as const
+
+export type SettingsPageId = (typeof STOCK_EVENTS_PAGE)['id']
+
 export type SettingsPartId = (typeof SETTINGS_PARTS)[number]['id']
 
 /** The lists of Categorías, in the order of the page. */

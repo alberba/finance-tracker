@@ -17,6 +17,7 @@ import {
   tickerHolder,
 } from '../domain/stockevents/symbol-mapping'
 import { proposeTicker } from '../domain/stockevents/proposed-ticker'
+import { ApiClientError } from '../lib/client/api-error'
 import { runClientHttp } from '../lib/client/runtime'
 import {
   checkStockEventsSymbols,
@@ -27,7 +28,6 @@ import {
   saveStockEventsCredential,
   type StockEventsCredentialStatus,
   type StockEventsWatchlist,
-  type SymbolCheckResult,
 } from '../services/stockevents-api'
 import { isDemoMode } from '../scripts/demo-mode'
 import type { Instrument, StockEventsSymbolMapping, Transaction } from '../scripts/types'
@@ -52,7 +52,6 @@ export interface StockEventsSymbolRow {
   targetSymbol: string
   hidden: boolean
   isCrypto: boolean
-  checkResult: SymbolCheckResult | null
 }
 
 export interface StockEventsSyncOptions {
@@ -77,23 +76,34 @@ export interface StockEventsAssetConfig {
 /** `message` says why not, to show by the field; without it, a toast has already said it. */
 export type StockEventsOutcome = { ok: true } | { ok: false; message?: string }
 
+/** Why there is no connection: the key is no longer good, or nobody answers. */
+export type StockEventsConnectionError = 'key-rejected' | 'unreachable'
+
+/** The server tells apart a request Stock Events refused (422) from one it could not make. */
+function isKeyRejection(error: unknown): boolean {
+  return error instanceof ApiClientError && (error.status === 400 || error.status === 422)
+}
+
 export const useStockEventsStore = defineStore('stockEvents', () => {
   const financialStateStore = useFinancialStateStore()
   const { showToast } = useToast()
 
   const watchlists = shallowRef<StockEventsWatchlist[]>([])
+  /** The lists are those of the saved key; until then, none of them is known to be missing. */
+  const watchlistsLoaded = shallowRef(false)
   const isLoadingWatchlists = shallowRef(false)
-  const isChecking = shallowRef(false)
+  /** Whether there is a key is known: until then, «not configured» says nothing. */
+  const credentialLoaded = shallowRef(false)
   const credentialConfigured = shallowRef(false)
   /** The saved key as the server masks it. Only in memory: never in the State or the local copy. */
   const maskedApiKey = shallowRef('')
   const isSavingCredential = shallowRef(false)
-  const connectionError = shallowRef('')
-  const checkResults = shallowRef<Record<string, SymbolCheckResult>>({})
+  const connectionError = shallowRef<StockEventsConnectionError | null>(null)
   let credentialInitialization: Promise<void> | null = null
-  let credentialStatusLoaded = false
   // Goes up when the user leaves: an answer asked for before is not the next one's.
   let credentialSession = 0
+  // Goes up when the key changes: the lists asked for with the one before are not its own.
+  let watchlistsRequest = 0
 
   const syncStore = useSyncStore()
   watch(
@@ -103,8 +113,9 @@ export const useStockEventsStore = defineStore('stockEvents', () => {
       credentialSession += 1
       credentialConfigured.value = false
       maskedApiKey.value = ''
-      credentialStatusLoaded = false
+      credentialLoaded.value = false
       credentialInitialization = null
+      forgetWatchlists()
     },
     { flush: 'sync' },
   )
@@ -112,7 +123,15 @@ export const useStockEventsStore = defineStore('stockEvents', () => {
   function showCredential(status: StockEventsCredentialStatus): void {
     credentialConfigured.value = status.configured
     maskedApiKey.value = status.maskedKey
-    credentialStatusLoaded = true
+    credentialLoaded.value = true
+  }
+
+  function forgetWatchlists(): void {
+    watchlistsRequest += 1
+    watchlists.value = []
+    watchlistsLoaded.value = false
+    isLoadingWatchlists.value = false
+    connectionError.value = null
   }
 
   const settings = computed(() => financialStateStore.state.stockEvents)
@@ -179,33 +198,31 @@ export const useStockEventsStore = defineStore('stockEvents', () => {
         targetSymbol: mapping?.targetSymbol || '',
         hidden: mapping?.hidden === true,
         isCrypto: cryptoSymbols.has(symbol),
-        checkResult: checkResults.value[mapping?.targetSymbol || symbol] || null,
       }))
     })
   })
 
   async function initializeCredential(): Promise<void> {
-    if (credentialStatusLoaded || isDemoMode()) return
+    if (credentialLoaded.value || isDemoMode()) return
     if (credentialInitialization) return credentialInitialization
 
     const session = credentialSession
     // A key saved while asking is newer than the answer.
-    const outdated = () => session !== credentialSession || credentialStatusLoaded
+    const outdated = () => session !== credentialSession || credentialLoaded.value
     credentialInitialization = (async () => {
-      connectionError.value = ''
       try {
         const status = await runClientHttp(fetchStockEventsCredentialStatus())
         if (outdated()) return
         showCredential(status)
+        connectionError.value = null
         if (settings.value.apiKey) {
           financialStateStore.commitState((draft) => {
             draft.stockEvents.apiKey = ''
           })
         }
-      } catch (error) {
+      } catch {
         if (outdated()) return
-        connectionError.value =
-          error instanceof Error ? error.message : 'No se pudo consultar Stock Events'
+        connectionError.value = 'unreachable'
       } finally {
         if (session === credentialSession) credentialInitialization = null
       }
@@ -214,40 +231,47 @@ export const useStockEventsStore = defineStore('stockEvents', () => {
     return credentialInitialization
   }
 
-  /** Saves a new key; a blank one changes nothing. */
-  async function saveApiKey(value: string): Promise<void> {
-    if (value.trim()) await writeCredential(saveStockEventsCredential(value))
+  /**
+   * Saves a new key and asks for its lists. The first one also turns the sending on, which is what
+   * connecting is for. A blank one changes nothing.
+   */
+  async function saveApiKey(value: string): Promise<StockEventsOutcome> {
+    if (!value.trim()) return { ok: false, message: 'Pega la clave de Stock Events.' }
+    const first = !credentialConfigured.value
+    const outcome = await writeCredential(saveStockEventsCredential(value))
+    if (!outcome.ok) return outcome
+    showToast('Clave de Stock Events guardada.')
+    void loadWatchlists()
+    if (first && !settings.value.enabled) await setEnabled(true)
+    return outcome
   }
 
-  async function removeApiKey(): Promise<void> {
-    await writeCredential(removeStockEventsCredential())
-    if (!credentialConfigured.value) watchlists.value = []
+  async function removeApiKey(): Promise<StockEventsOutcome> {
+    const outcome = await writeCredential(removeStockEventsCredential())
+    showToast(outcome.ok ? 'Clave de Stock Events quitada.' : (outcome.message ?? ''))
+    return outcome.ok ? outcome : { ok: false }
   }
 
   async function writeCredential(
     write: ReturnType<typeof saveStockEventsCredential>,
-  ): Promise<void> {
-    if (isSavingCredential.value) return
+  ): Promise<StockEventsOutcome> {
+    if (isSavingCredential.value) return { ok: false }
     isSavingCredential.value = true
-    connectionError.value = ''
     const session = credentialSession
     try {
       const status = await runClientHttp(write)
-      if (session !== credentialSession) return
+      if (session !== credentialSession) return { ok: false }
+      forgetWatchlists()
       showCredential(status)
       financialStateStore.commitState((draft) => {
         draft.stockEvents.apiKey = ''
       })
       observeReportOutcome('settings', 'settings-saved', 'connections')
-      showToast(
-        credentialConfigured.value
-          ? 'API key de Stock Events guardada de forma segura.'
-          : 'API key de Stock Events eliminada.',
-      )
+      return { ok: true }
     } catch (error) {
       observeReportOutcome('settings', 'settings-rejected', 'connections')
-      connectionError.value =
-        error instanceof Error ? error.message : 'No se pudo guardar la API key de Stock Events'
+      const message = error instanceof Error ? error.message : 'No se ha podido guardar la clave.'
+      return { ok: false, message }
     } finally {
       isSavingCredential.value = false
     }
@@ -286,58 +310,29 @@ export const useStockEventsStore = defineStore('stockEvents', () => {
     return confirmOptions({ stockeventsTradesToCash: tradesToCash })
   }
 
+  /** Those already loaded stay while they are asked for again, and if that fails. */
   async function loadWatchlists(): Promise<void> {
     if (!credentialConfigured.value || isLoadingWatchlists.value) return
+    const request = ++watchlistsRequest
     isLoadingWatchlists.value = true
-    connectionError.value = ''
     try {
-      watchlists.value = await runClientHttp(fetchStockEventsWatchlists())
+      const loaded = await runClientHttp(fetchStockEventsWatchlists())
+      if (request !== watchlistsRequest) return
+      watchlists.value = loaded
+      watchlistsLoaded.value = true
+      connectionError.value = null
     } catch (error) {
-      watchlists.value = []
-      connectionError.value =
-        error instanceof Error ? error.message : 'No se pudo conectar con Stock Events'
+      if (request !== watchlistsRequest) return
+      connectionError.value = isKeyRejection(error) ? 'key-rejected' : 'unreachable'
     } finally {
-      isLoadingWatchlists.value = false
+      if (request === watchlistsRequest) isLoadingWatchlists.value = false
     }
   }
 
-  async function checkSymbols(): Promise<void> {
-    if (!credentialConfigured.value || isChecking.value) return
-    const rows = symbolRows.value.filter((row) => row.sync && row.watchlistId)
-    const checks = rows.map((row) => ({
-      symbol: resolveStockEventsSymbol(row.symbol, row.targetSymbol, row.isCrypto),
-      watchlistId: row.watchlistId,
-    }))
-    if (!checks.length) {
-      showToast('No hay símbolos con sincronización y lista asignada.')
-      return
-    }
-    isChecking.value = true
-    connectionError.value = ''
-    try {
-      const results = await runClientHttp(checkStockEventsSymbols(checks))
-      // Results keep the request order, so index them back to the row's own ticker
-      // (the checked one may carry the .CRYPTO it lacks).
-      checkResults.value = Object.fromEntries(
-        results.map((result, index) => [
-          rows[index]?.targetSymbol || rows[index]?.symbol || result.symbol,
-          result,
-        ]),
-      )
-      const failed = results.filter(
-        (result) => result.status === 'not-detected' || result.status === 'error',
-      )
-      showToast(
-        failed.length
-          ? `Comprobación completada: ${failed.length} símbolo(s) con problemas.`
-          : 'Todos los símbolos se detectaron correctamente.',
-      )
-    } catch (error) {
-      connectionError.value =
-        error instanceof Error ? error.message : 'No se pudieron comprobar los símbolos'
-    } finally {
-      isChecking.value = false
-    }
+  /** Asks for the key and its lists: on opening Configuración, and to try again. */
+  async function loadConnection(): Promise<void> {
+    await initializeCredential()
+    await loadWatchlists()
   }
 
   function instrumentById(id: string | undefined): Instrument | undefined {
@@ -558,14 +553,15 @@ export const useStockEventsStore = defineStore('stockEvents', () => {
 
   return {
     settings,
+    credentialLoaded,
     credentialConfigured,
     maskedApiKey,
     isSavingCredential,
     isConnected,
     watchlists,
+    watchlistsLoaded,
     watchlistName,
     isLoadingWatchlists,
-    isChecking,
     connectionError,
     symbolRows,
     canSyncSymbol,
@@ -575,7 +571,7 @@ export const useStockEventsStore = defineStore('stockEvents', () => {
     setEnabled,
     setTradesToCash,
     loadWatchlists,
-    checkSymbols,
+    loadConnection,
     assetConfig,
     checkTicker,
     saveAssetConfig,
