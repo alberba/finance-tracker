@@ -26,6 +26,8 @@ async function provisionUser(
   })
   expect(initialization.ok()).toBe(true)
   const page = await context.newPage()
+  // The movements are from early 2026, and Movimientos opens on the current year.
+  await page.clock.setFixedTime(new Date('2026-03-20T12:00:00Z'))
   const tracker = new FinanceTrackerPage(page)
   await tracker.goto()
   // `goto()` waits for `data-finance-ready=true`, which the application

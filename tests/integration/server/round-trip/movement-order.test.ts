@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 import { runWithDb } from '../../../../src/db/database'
 import * as accounts from '../../../../src/db/repositories/accounts'
+import type { Transaction } from '../../../../src/scripts/types'
 import { useMovementsStore } from '../../../../src/stores/movements'
 import { useUiStore } from '../../../../src/stores/ui'
 import { startRoundTrip, type RoundTrip } from './harness'
@@ -45,9 +46,14 @@ function write(description: string): Promise<boolean> {
   })
 }
 
-function listed(): string[] {
+/** The registry on June 2026: a client that just started shows the year of its clock. */
+function rows(): Transaction[] {
   Object.assign(useUiStore().ui, { txYear: 2026, txFilterMonth: 6 })
-  return useMovementsStore().monthGroups.flatMap(({ rows }) => rows.map((tx) => tx.description))
+  return useMovementsStore().monthGroups.flatMap((group) => group.rows)
+}
+
+function listed(): string[] {
+  return rows().map((tx) => tx.description)
 }
 
 it('los gastos de un mismo día salen del último apuntado al primero, antes y después de enviarse', async () => {
@@ -90,9 +96,7 @@ it('no saltan mientras la cola se envía a trozos ni al deshacer un borrado', as
   await trip.reload()
 
   const movements = useMovementsStore()
-  const bread = movements.monthGroups
-    .flatMap(({ rows }) => rows)
-    .find((tx) => tx.description === 'pan')!
+  const bread = rows().find((tx) => tx.description === 'pan')!
   await movements.deleteTransaction(bread.id)
   await movements.restoreTransaction(bread)
   const restored = ['pan', ...names.toReversed()]

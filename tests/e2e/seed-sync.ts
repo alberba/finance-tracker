@@ -323,12 +323,16 @@ export async function seedSyncUser(request: APIRequestContext, email: string): P
   expect((await response.json()).skipped).toEqual({})
 }
 
-/** Reads the same bootstrap contract the authenticated application consumes. */
+/**
+ * Reads the same bootstrap contract the authenticated application consumes. The working year is not
+ * in it: it is the one of the page's clock, which a spec may have fixed, not of this process's.
+ */
 export async function readScenarioState(page: Page): Promise<State> {
   await new FinanceTrackerPage(page).waitForSync()
   const response = await page.request.get('/api/bootstrap')
   expect(response.ok()).toBe(true)
-  return projectSyncState(parseSyncBootstrap(await response.json()))
+  const year = await page.evaluate(() => new Date().getFullYear())
+  return projectSyncState(parseSyncBootstrap(await response.json()), year)
 }
 
 /** Installs scenario edits through the existing backup contract, then reloads the app. */

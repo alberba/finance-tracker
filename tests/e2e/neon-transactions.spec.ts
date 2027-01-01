@@ -200,7 +200,7 @@ test.describe('Movimientos', () => {
     ])
     await row(page, 'e2e-se-queda').click()
     const panel = detail(page, 'e2e-se-queda')
-    const undoNotice = page.locator('[data-undo-toast]')
+    const undoNotice = section(page).locator('[data-undo-toast]')
 
     let restore = await breakLocalWrites(page)
     await panel.getByRole('button', { name: 'Eliminar' }).click()
@@ -276,7 +276,7 @@ test.describe('Movimientos', () => {
     await expect(toast).toHaveText('Movimiento actualizado. Hazlo también en Stock Events.')
 
     await panel.getByRole('button', { name: 'Eliminar' }).click()
-    const notice = page.locator('[data-undo-toast]')
+    const notice = section(page).locator('[data-undo-toast]')
     await expect(notice).toContainText(
       'Movimiento eliminado: e2e-uno con nota. Hazlo también en Stock Events.',
     )
