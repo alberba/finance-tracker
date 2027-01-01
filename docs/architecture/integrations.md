@@ -308,10 +308,17 @@ leen al enviar; si el movimiento ya no existe o ya no toca enviarlo, el envío s
 el navegador un vencimiento que el servidor ya cumplió no lo repite, ni al revés. Quien envía reserva la
 fila diez minutos; otro proceso solo la toma si esa reserva vence. Cada intento lleva la misma
 `Idempotency-Key` (`finance-tracker-<id del movimiento>`), guardada en la fila: un corte después de crearla
-allí se repite sin duplicar mientras Stock Events recuerde la clave. Si «Es la misma» une dos
+allí se repite sin duplicar, porque Stock Events guarda las claves para siempre. Si el movimiento o su
+activo cambiaron entre medias responde `409 idempotency_key_conflict`: la compra ya está allí y cuenta
+como enviada, con los datos del primer intento. Si «Es la misma» une dos
 movimientos, se unen sus envíos.
 
-**Fallos.** Red, 5xx, 408, 409, 425 y 429 se reintentan a los 10 minutos, 1, 4 y 12 horas; después queda como
+Una recurrente confirmada en el navegador se envía entera, y el proveedor puede traerla en partes: la
+primera se enlaza y las demás quedan en revisión. Al crear una de estas no se envía si cabe en lo que
+queda de lo enviado para esa ocurrencia (`gross_minor`, títulos por precio, sin comisión). Si no cabe, o
+si lo enviado fue solo la primera parte, se envía.
+
+**Fallos.** Red, 5xx, 408, 425, 429 y los demás 409 se reintentan a los 10 minutos, 1, 4 y 12 horas; después queda como
 fallido. Un 401 o 403 detiene todos los envíos de esa persona hasta que cambie la clave o pulse
 «Reintentar». Otro 4xx queda como fallido. La fila guarda el tipo de fallo y el estado HTTP, nunca la clave
 ni lo que contesta Stock Events.

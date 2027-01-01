@@ -27,8 +27,10 @@ import {
   buildStockEventsTransactionPayload,
   type StockEventsTransactionPayload,
 } from '../../domain/stockevents/transaction-payload'
+import { DEFAULT_RECONCILIATION_POLICY } from '../../domain/reconciliation'
 import { isTrade } from '../../domain/transactions/movement-types'
 import type { InstrumentType } from '../../scripts/types'
+import { exactProduct, toMinorUnits } from '../money'
 import { flattenOperation } from '../operation'
 import type { DataEncryptionEnv, DataEncryptionError } from './crypto/data-encryption'
 import { reportBackgroundFailure } from './error-tracking'
@@ -111,13 +113,56 @@ function payloadOf(
   })
 }
 
+const grossOf = (units: number, price: number, currency: string) => ({
+  grossMinor: toMinorUnits(exactProduct(Math.abs(units), price), currency),
+  grossCurrency: currency,
+})
+
+/**
+ * Whether this purchase is one more part of an occurrence that got there whole: the browser sent it
+ * on confirming it, and the provider brings it split. It takes its part of what was sent, so that
+ * the parts together never hide more than that. Without fees, which the plan may not have.
+ */
+function wasSentWhole(
+  userId: string,
+  transactionId: string,
+  occurrenceIds: readonly string[],
+): Effect.Effect<boolean, DatabaseError, Database> {
+  return Effect.gen(function* () {
+    const gross = (id: string) =>
+      Effect.map(transactions.getTradeDetailByTransaction(userId, id), (detail) =>
+        detail ? grossOf(detail.units, detail.unitPrice, detail.currency) : undefined,
+      )
+    const part = yield* gross(transactionId)
+    if (!part) return false
+    const tolerance = toMinorUnits(
+      DEFAULT_RECONCILIATION_POLICY.manualAmountTolerance,
+      part.grossCurrency,
+    )
+    for (const occurrenceId of occurrenceIds) {
+      const whole = yield* deliveries.findByOccurrence(userId, occurrenceId)
+      if (whole?.status !== 'sent' || whole.grossMinor === null) continue
+      const first = yield* gross(whole.transactionId)
+      if (!first || whole.grossCurrency !== part.grossCurrency) continue
+      const left = whole.grossMinor - part.grossMinor
+      if (left - first.grossMinor < -tolerance) continue
+      yield* deliveries.setGross(userId, whole.id, left)
+      return true
+    }
+    return false
+  })
+}
+
 /**
  * Queues the movement an import has just created, inside its transaction. Nothing is queued if it
- * was executed before this was turned on, or if its asset is not sent.
+ * was executed before this was turned on, if its asset is not sent, or if it is part of a purchase
+ * sent whole.
  */
 export function queueImportedTrade(
   userId: string,
   trade: { transactionId: string; occurrenceId: string | null; executedAt: string | null },
+  /** Those it was proposed for, when the person said that it is another movement. */
+  declinedOccurrenceIds: readonly string[] = [],
 ): Effect.Effect<void, DatabaseError, Database> {
   return Effect.gen(function* () {
     // The browser may have sent it on confirming the occurrence, for a movement this one replaces.
@@ -129,6 +174,7 @@ export function queueImportedTrade(
     if (!isWanted(trade.executedAt, settings)) return
     if (!(yield* credentials.hasProvider(userId, PROVIDER))) return
     if (!(yield* payloadOf(userId, trade.transactionId, settings, null))) return
+    if (yield* wasSentWhole(userId, trade.transactionId, declinedOccurrenceIds)) return
     yield* deliveries.reserve(userId, {
       ...trade,
       toCash: null,
@@ -170,9 +216,16 @@ export function fulfilDelivery(
   })
 }
 
-/** 409 is the same key still being dealt with. */
+/** A 409 is the same key still being dealt with, unless it is `isAlreadyCreated`. */
 const isTemporary = (status: number): boolean =>
   status >= 500 || [408, 409, 425, 429].includes(status)
+
+/**
+ * The key was used with another body: it was created there by an attempt whose answer was lost, and
+ * the movement or its asset changed afterwards.
+ */
+const isAlreadyCreated = (error: StockEventsApiError): boolean =>
+  error.status === 409 && error.code === 'idempotency_key_conflict'
 
 /** It is not about this trade: the next one would get the same answer. */
 const isOutage = (status: number): boolean => [429, 502, 503, 504].includes(status)
@@ -200,20 +253,27 @@ function settleFailure(
   })
 }
 
-/** One attempt of a reserved delivery, with its outcome noted. */
+/** One attempt of a reserved delivery, with its outcome noted; null if it was already there. */
 function attempt(
   delivery: StockeventsDeliveryRow,
   apiKey: string,
   payload: StockEventsTransactionPayload,
 ): Effect.Effect<
-  StockEventsCreatedTransaction,
+  StockEventsCreatedTransaction | null,
   StockEventsApiError | DatabaseError,
   Database | Http
 > {
   return createStockEventsTransaction(apiKey, payload, delivery.idempotencyKey).pipe(
+    Effect.catchIf(isAlreadyCreated, () => Effect.succeed(null)),
     Effect.tapError((error) => settleFailure(delivery, error.status)),
-    Effect.tap(() =>
-      deliveries.settle(delivery, { status: 'sent', lastError: null, lastStatus: null }),
+    Effect.tap((created) =>
+      deliveries.settle(delivery, {
+        status: 'sent',
+        lastError: null,
+        lastStatus: null,
+        // Already there, it has the figures of the attempt that created it.
+        ...(created ? grossOf(payload.change, payload.price, payload.priceCurrency) : {}),
+      }),
     ),
   )
 }
@@ -234,6 +294,7 @@ export function sendRecordedTrade(
       ...movement,
       executedAt: null,
       toCash: payload.toCash === true,
+      ...grossOf(payload.change, payload.price, payload.priceCurrency),
       status: 'sending',
       nextAttemptAt: Date.now() + LEASE_MS,
     })

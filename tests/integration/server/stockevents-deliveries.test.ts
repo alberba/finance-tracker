@@ -12,6 +12,10 @@ import * as userSettings from '../../../src/db/repositories/user-settings'
 import * as users from '../../../src/db/repositories/users'
 import { runInTransaction } from '../../../src/db/repositories/shared'
 import { runWithDb } from '../../../src/db/database'
+import {
+  buildStockEventsTransactionPayload,
+  type StockEventsTransactionPayload,
+} from '../../../src/domain/stockevents/transaction-payload'
 import { restoreBackup, readBackup } from '../../../src/lib/server/data-backup'
 import type { NormalizedExternalRecord } from '../../../src/lib/server/integrations/contract'
 import {
@@ -30,6 +34,7 @@ import {
   mergeImportedTwin,
   resolveReconciliationReview,
 } from '../../../src/lib/server/reconciliation/service'
+import { POST as postTransaction } from '../../../src/pages/api/stockevents/transactions'
 import { runServer } from '../../../src/lib/server/runtime'
 import {
   RETRY_DELAYS_MS,
@@ -46,16 +51,20 @@ import {
 } from '../../fixtures/fake-provider-adapter'
 import { createTestDb, type TestDatabase } from './setup'
 
+vi.mock('../../../src/db/client', () => ({ getDb: () => testDb.db }))
+
 const env = { DATA_ENCRYPTION_KEY: btoa('a'.repeat(32)) }
 const TURNED_ON = '2026-06-01T10:00:00.000Z'
 const BEFORE = '2026-06-01T09:59:00.000Z'
 const AFTER = '2026-06-01T10:05:00.000Z'
 const MINUTE = 60_000
 
-/** Stock Events: keeps what is created, once per `Idempotency-Key`. */
+/** Stock Events: keeps what is created, once per `Idempotency-Key`, which it never forgets. */
 class FakeStockEvents {
   created = new Map<string, Record<string, unknown>>()
   posts: string[] = []
+  bodies: string[] = []
+  errorCode: string | undefined
   status = 201
   revokedKeys = new Set<string>()
   /** The transaction is created but its answer never arrives. */
@@ -67,10 +76,18 @@ class FakeStockEvents {
     if (!url.endsWith('/transactions')) return Response.json({ data: [] })
     const key = headers['Idempotency-Key']
     this.posts.push(key)
+    this.bodies.push(String(init.body))
     await this.onPost()
     if (this.revokedKeys.has(headers.Authorization)) return Response.json({}, { status: 401 })
-    if (this.status >= 400) return Response.json({}, { status: this.status })
-    if (!this.created.has(key)) this.created.set(key, JSON.parse(String(init.body)))
+    if (this.status >= 400) {
+      return Response.json({ error: { code: this.errorCode } }, { status: this.status })
+    }
+    const body = JSON.parse(String(init.body))
+    const earlier = this.created.get(key)
+    if (earlier && JSON.stringify(earlier) !== JSON.stringify(body)) {
+      return Response.json({ error: { code: 'idempotency_key_conflict' } }, { status: 409 })
+    }
+    this.created.set(key, body)
     if (this.losesAnswer) throw new Error('socket hang up')
     return Response.json({ data: { id: key } }, { status: 201 })
   }) as typeof fetch
@@ -98,19 +115,19 @@ const run = <A, E>(effect: Parameters<typeof runServer<A, E>>[1]) =>
 const deliver = () => run(deliverPendingTrades(env))
 const wait = (ms: number) => vi.setSystemTime(Date.now() + ms)
 
-function trade(externalId: string, executedAt = AFTER): NormalizedExternalRecord {
+function trade(externalId: string, executedAt = AFTER) {
   return {
     externalId,
     executedAt,
     timeZone: 'Europe/Madrid',
-    side: 'buy',
+    side: 'buy' as const,
     symbol: 'ACME',
     quantity: '2',
     unitPrice: '50',
     fee: '0.25',
     amount: '100.25',
     currency: 'EUR',
-    compatibility: 'compatible',
+    compatibility: 'compatible' as const,
   }
 }
 
@@ -328,6 +345,90 @@ describe('una sola vez por compra', () => {
     expect(await left(owner.userId)).toBe(0)
   })
 
+  it('si el movimiento cambia tras un corte, Stock Events ya la tiene y cuenta como enviada', async () => {
+    const owner = await withImportedTrade()
+    stockEvents.losesAnswer = true
+    await deliver()
+    stockEvents.losesAnswer = false
+    await sync(owner, [{ ...trade('ext-1'), quantity: '3', amount: '150.25' }])
+    wait(RETRY_DELAYS_MS[0])
+    await deliver()
+    expect(await left(owner.userId)).toBe(0)
+
+    wait(30 * 24 * 60 * MINUTE)
+    await deliver()
+    expect(stockEvents.posts).toHaveLength(2)
+    expect(sent()).toEqual([expect.objectContaining({ change: 2 })])
+  })
+
+  it.each(['idempotency_key_in_progress', undefined])(
+    'un 409 con código %s es temporal: se reintenta',
+    async (code) => {
+      const owner = await withImportedTrade()
+      stockEvents.status = 409
+      stockEvents.errorCode = code
+      await deliver()
+      expect(await left(owner.userId)).toBe(1)
+
+      stockEvents.status = 201
+      wait(RETRY_DELAYS_MS[0])
+      await deliver()
+      expect(sent()).toHaveLength(1)
+      expect(await left(owner.userId)).toBe(0)
+    },
+  )
+
+  it.each([
+    { title: 'con hora y comisión', time: '18:42', fee: 0.25, toCash: undefined },
+    { title: 'sin hora ni comisión', time: undefined, fee: 0, toCash: false },
+    { title: 'moviendo el efectivo', time: '18:42', fee: 0.25, toCash: true },
+  ])(
+    'lo que reintenta el servidor es idéntico a lo que mandó el navegador: $title',
+    async ({ time, fee, toCash }) => {
+      const owner = await person()
+      const manual = byHand(owner)
+      const operation = { ...manual.operation, units: 0.00123457, unitPrice: 40512.123456789, fee }
+      const movement = await db(
+        transactions.create(owner.userId, { ...manual, time, amount: 50.02, operation }),
+      )
+      const transaction = buildStockEventsTransactionPayload(
+        {
+          ...operation,
+          exchange: undefined,
+          type: 'investment',
+          date: manual.date,
+          time,
+          symbol: 'ACME',
+          movementCurrency: 'EUR',
+        },
+        'lista-owner@example.com',
+        'EUR',
+        'ACME.DE',
+        toCash,
+      )
+      vi.stubGlobal('fetch', stockEvents.request)
+      onTestFinished(() => void vi.unstubAllGlobals())
+      stockEvents.losesAnswer = true
+      const answer = await postTransaction({
+        request: new Request('https://app.example/api/stockevents/transactions', {
+          method: 'POST',
+          body: JSON.stringify({ transaction, movementId: movement.id }),
+        }),
+        locals: {
+          principal: { userId: owner.userId, email: 'owner@example.com', provider: 'password' },
+          runtimeEnv: env,
+        },
+      } as never)
+      expect(answer.status).toBe(502)
+      stockEvents.losesAnswer = false
+      wait(RETRY_DELAYS_MS[0])
+      await deliver()
+
+      expect(stockEvents.bodies).toHaveLength(2)
+      expect(stockEvents.bodies[1]).toBe(stockEvents.bodies[0])
+    },
+  )
+
   it('un proceso que muere a medias deja el envío para el siguiente', async () => {
     const owner = await withImportedTrade()
     // Reserved by a process that never came back.
@@ -477,6 +578,105 @@ describe('una sola vez por compra', () => {
         'finance-tracker-del-navegador',
       ])
       expect(await left(owner.userId)).toBe(0)
+    })
+
+    describe('que el proveedor trae en partes', () => {
+      const part = (id: string, units: number) => ({
+        ...trade(id),
+        quantity: String(units),
+        amount: String(units * 50 + 0.25),
+      })
+
+      /** The person confirms the whole purchase, two units, in the browser. */
+      async function confirmed(sentPayload: StockEventsTransactionPayload = payload) {
+        const owner = await withOccurrence()
+        const movement = await db(transactions.create(owner.userId, byHand(owner)))
+        await db(
+          pendingMovements.update(owner.userId, owner.occurrenceId, {
+            status: 'confirmed',
+            transactionId: movement.id,
+          }),
+        )
+        await run(
+          sendRecordedTrade(owner.userId, 'key', sentPayload, {
+            transactionId: movement.id,
+            occurrenceId: owner.occurrenceId,
+          }),
+        ).catch(() => {})
+        return owner
+      }
+
+      /** Imports them: the first is linked, and the person creates the others one by one. */
+      async function importParts(owner: Person, units: number[], { retried = true } = {}) {
+        const records = units.map((value, index) => part(`parte-${index}`, value))
+        await sync(owner, records.slice(0, 1))
+        if (retried) {
+          wait(RETRY_DELAYS_MS[0])
+          await deliver()
+        }
+        await sync(owner, records)
+        for (;;) {
+          const review = (await db(listPendingReconciliationReviews(owner.userId))).at(-1)
+          if (!review) break
+          await db(
+            resolveReconciliationReview(owner.userId, review.operation.id, { kind: 'create' }),
+          )
+        }
+        wait(RETRY_DELAYS_MS[0])
+        await deliver()
+        expect(await movements(owner.userId)).toHaveLength(units.length)
+      }
+
+      const changes = () => sent().map(({ change }) => change)
+
+      it('enviada entera desde el navegador, sus partes no se envían', async () => {
+        await importParts(await confirmed(), [1, 0.6, 0.4])
+
+        expect(changes()).toEqual([2])
+      })
+
+      it('lo que ya no cabe en lo enviado es otra compra y se envía', async () => {
+        await importParts(await confirmed(), [1, 0.7, 0.7])
+
+        expect(changes()).toEqual([2, 0.7])
+      })
+
+      it('enviada en otra moneda no se puede comparar, y la parte se envía', async () => {
+        await importParts(await confirmed({ ...payload, priceCurrency: 'USD' }), [1, 1])
+
+        expect(changes()).toEqual([2, 1])
+      })
+
+      it('si el servidor solo envió la primera parte, envía las demás', async () => {
+        await importParts(await withOccurrence(), [1, 1])
+
+        expect(changes()).toEqual([1, 1])
+      })
+
+      it.each([
+        { when: 'después', retried: true },
+        { when: 'antes', retried: false },
+      ])(
+        'si el navegador no llegó a enviarla, el servidor envía cada parte, decidida $when de reintentar',
+        async ({ retried }) => {
+          stockEvents.status = 503
+          const owner = await confirmed()
+          stockEvents.status = 201
+          await importParts(owner, [1, 1], { retried })
+
+          expect(changes()).toEqual([1, 1])
+        },
+      )
+
+      it('si llegó entera pero se perdió la respuesta, tampoco se envían', async () => {
+        stockEvents.losesAnswer = true
+        const owner = await confirmed()
+        stockEvents.losesAnswer = false
+        await importParts(owner, [1, 1])
+
+        expect(changes()).toEqual([2])
+        expect(await left(owner.userId)).toBe(0)
+      })
     })
   })
 

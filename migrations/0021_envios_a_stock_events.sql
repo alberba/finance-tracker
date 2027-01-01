@@ -15,6 +15,8 @@ CREATE TABLE `stockevents_deliveries` (
 	`executed_at` text,
 	`to_cash` integer,
 	`idempotency_key` text NOT NULL,
+	`gross_minor` integer,
+	`gross_currency` text,
 	`status` text DEFAULT 'pending' NOT NULL,
 	`attempts` integer DEFAULT 0 NOT NULL,
 	`next_attempt_at` integer NOT NULL,

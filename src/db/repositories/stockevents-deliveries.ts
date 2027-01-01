@@ -22,6 +22,8 @@ export interface ReserveDeliveryInput {
   /** `sending` when the caller sends it right away. */
   status: 'pending' | 'sending'
   nextAttemptAt: number
+  grossMinor?: number
+  grossCurrency?: string
 }
 
 /** Undefined when its movement, or its occurrence, already has one. */
@@ -102,6 +104,13 @@ async function relinkSql(db: Db, userId: string, id: string, transactionId: stri
     .where(and(eq(deliveries.userId, userId), eq(deliveries.id, id)))
 }
 
+async function setGrossSql(db: Db, userId: string, id: string, grossMinor: number): Promise<void> {
+  await db
+    .update(deliveries)
+    .set({ grossMinor, updatedAt: nowIso() })
+    .where(and(eq(deliveries.userId, userId), eq(deliveries.id, id)))
+}
+
 async function removeSql(db: Db, userId: string, id: string): Promise<void> {
   await db.delete(deliveries).where(and(eq(deliveries.userId, userId), eq(deliveries.id, id)))
 }
@@ -158,6 +167,8 @@ async function settleSql(
     lastError: DeliveryError | null
     lastStatus: number | null
     nextAttemptAt?: number
+    grossMinor?: number
+    grossCurrency?: string
   },
 ): Promise<void> {
   await db
@@ -232,6 +243,7 @@ export const findByOccurrence = lift(findByOccurrenceSql)
 export const setOccurrence = lift(setOccurrenceSql)
 export const relink = lift(relinkSql)
 export const relinkOccurrence = lift(relinkOccurrenceSql)
+export const setGross = lift(setGrossSql)
 export const remove = lift(removeSql)
 export const listUsersWithDue = lift(listUsersWithDueSql)
 export const claimNext = lift(claimNextSql)

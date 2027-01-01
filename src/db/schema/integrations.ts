@@ -94,6 +94,12 @@ export const stockeventsDeliveries = sqliteTable(
     toCash: integer('to_cash', { mode: 'boolean' }),
     /** Fixed at the first attempt, even if the movement is later merged into another. */
     idempotencyKey: text('idempotency_key').notNull(),
+    /**
+     * Units by price of what was sent, less the parts of it imported as other movements. The
+     * movement does not tell: an import replaces its figures with those of one part.
+     */
+    grossMinor: integer('gross_minor'),
+    grossCurrency: text('gross_currency'),
     status: text('status')
       .notNull()
       .default('pending')
