@@ -42,16 +42,32 @@ afterEach(() => {
 
 describe('guardar la credencial de Stock Events', () => {
   it('con una clave no vacía hace PUT y manda el cuerpo normalizado', async () => {
-    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(jsonResponse({ configured: true }))
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(jsonResponse({ configured: true, maskedKey: 'se_live_••••3f9a' }))
     vi.stubGlobal('fetch', fetchMock)
 
-    await expect(saveStockEventsCredential('  clave-secreta  ')).resolves.toBe(true)
+    await expect(saveStockEventsCredential('  clave-secreta  ')).resolves.toEqual({
+      configured: true,
+      maskedKey: 'se_live_••••3f9a',
+    })
     expect(fetchMock).toHaveBeenCalledWith('/api/integrations/stockevents', {
       method: 'PUT',
       headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
       body: JSON.stringify({ apiKey: 'clave-secreta' }),
     })
   })
+})
+
+it('quitar la credencial es una petición aparte, sin clave', async () => {
+  const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(jsonResponse({ configured: false }))
+  vi.stubGlobal('fetch', fetchMock)
+
+  await expect(runClientHttp(stockeventsApi.removeStockEventsCredential())).resolves.toEqual({
+    configured: false,
+    maskedKey: '',
+  })
+  expect(fetchMock.mock.calls[0]?.[1]).toMatchObject({ method: 'DELETE' })
 })
 
 describe('crear una transacción en Stock Events', () => {

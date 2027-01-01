@@ -1,9 +1,11 @@
 /** `stockevents_symbol_mappings` repository (sync flags + optimistic concurrency). */
 
-import { and, eq } from 'drizzle-orm'
+import { and, eq, ne } from 'drizzle-orm'
 import { lift } from '../database'
 import { stockeventsSymbolMappings } from '../schema'
 import {
+  RejectedCommandError,
+  assertInstrumentTracked,
   assertOwnedReferences,
   clientIdentity,
   nowIso,
@@ -17,6 +19,8 @@ export type StockeventsSymbolMappingRow = typeof stockeventsSymbolMappings.$infe
 export interface CreateStockeventsSymbolMappingInput {
   id?: string
   categoryId?: string | null
+  /** The instrument it sends; without it, inferred from the ticker. */
+  instrumentId?: string | null
   stockeventsSymbol: string
   sync?: boolean
   watchlistId?: string | null
@@ -25,6 +29,8 @@ export interface CreateStockeventsSymbolMappingInput {
 
 export interface UpdateStockeventsSymbolMappingInput {
   categoryId?: string | null
+  /** The instrument it sends; without it, inferred from the ticker. */
+  instrumentId?: string | null
   stockeventsSymbol?: string
   sync?: boolean
   watchlistId?: string | null
@@ -50,12 +56,64 @@ async function getSql(
   return row
 }
 
+async function findByInstrumentSql(
+  db: Db,
+  userId: string,
+  instrumentId: string,
+): Promise<StockeventsSymbolMappingRow | undefined> {
+  const [row] = await db
+    .select()
+    .from(stockeventsSymbolMappings)
+    .where(
+      and(
+        eq(stockeventsSymbolMappings.userId, userId),
+        eq(stockeventsSymbolMappings.instrumentId, instrumentId),
+      ),
+    )
+  return row
+}
+
+/** Says which of its two unique keys another mapping already holds. */
+async function assertFree(
+  db: Db,
+  userId: string,
+  { id, stockeventsSymbol, instrumentId }: Partial<StockeventsSymbolMappingRow>,
+): Promise<void> {
+  if (stockeventsSymbol) {
+    const [taken] = await db
+      .select({ id: stockeventsSymbolMappings.id })
+      .from(stockeventsSymbolMappings)
+      .where(
+        and(
+          eq(stockeventsSymbolMappings.userId, userId),
+          eq(stockeventsSymbolMappings.stockeventsSymbol, stockeventsSymbol),
+          id ? ne(stockeventsSymbolMappings.id, id) : undefined,
+        ),
+      )
+    if (taken) {
+      throw new RejectedCommandError(
+        `El ticker ${stockeventsSymbol} de Stock Events ya lo usa otro activo.`,
+      )
+    }
+  }
+  if (instrumentId) {
+    const taken = await findByInstrumentSql(db, userId, instrumentId)
+    if (taken && taken.id !== id) {
+      throw new RejectedCommandError('Ese activo ya tiene su ticker de Stock Events.')
+    }
+  }
+}
+
 async function createSql(
   db: Db,
   userId: string,
   input: CreateStockeventsSymbolMappingInput,
 ): Promise<StockeventsSymbolMappingRow> {
   await assertOwnedReferences(db, userId, { categoryId: input.categoryId })
+  const instrumentId = input.instrumentId
+    ? await assertInstrumentTracked(db, userId, input.instrumentId)
+    : null
+  await assertFree(db, userId, { stockeventsSymbol: input.stockeventsSymbol, instrumentId })
   const now = nowIso()
   const [row] = await db
     .insert(stockeventsSymbolMappings)
@@ -63,6 +121,7 @@ async function createSql(
       ...clientIdentity(input.id),
       userId,
       categoryId: input.categoryId ?? null,
+      instrumentId,
       stockeventsSymbol: input.stockeventsSymbol,
       sync: toFlag(input.sync),
       watchlistId: input.watchlistId ?? null,
@@ -86,10 +145,17 @@ async function updateSql(
     return undefined
   }
   await assertOwnedReferences(db, userId, { categoryId: input.categoryId })
+  // Only a new one is checked: editing the list does not track again an instrument since removed.
+  const instrumentId =
+    input.instrumentId && input.instrumentId !== existing.instrumentId
+      ? await assertInstrumentTracked(db, userId, input.instrumentId)
+      : input.instrumentId
+  await assertFree(db, userId, { id, stockeventsSymbol: input.stockeventsSymbol, instrumentId })
   const [row] = await db
     .update(stockeventsSymbolMappings)
     .set({
       categoryId: input.categoryId === undefined ? existing.categoryId : input.categoryId,
+      instrumentId: instrumentId === undefined ? existing.instrumentId : instrumentId,
       stockeventsSymbol: input.stockeventsSymbol ?? existing.stockeventsSymbol,
       sync: input.sync === undefined ? existing.sync : toFlag(input.sync),
       watchlistId: input.watchlistId === undefined ? existing.watchlistId : input.watchlistId,
@@ -133,6 +199,7 @@ async function removeSql(
 
 export const listByUser = lift(listByUserSql)
 export const get = lift(getSql)
+export const findByInstrument = lift(findByInstrumentSql)
 export const create = lift(createSql)
 export const update = lift(updateSql)
 export const remove = lift(removeSql)

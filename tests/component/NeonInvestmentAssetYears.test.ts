@@ -8,6 +8,7 @@ import type { State, Transaction } from '../../src/scripts/types'
 import { useFinancialStateStore } from '../../src/stores/financial-state'
 import { useSyncStore } from '../../src/stores/sync'
 import { makeState } from '../helpers/state'
+import { makeMapping } from '../helpers/stockevents'
 
 const buy = (id: string, date: string): Transaction => ({
   id,
@@ -95,11 +96,10 @@ it('deshacer un borrado que no se puede guardar se ofrece otra vez', async () =>
 function mountConnected() {
   vi.stubGlobal('fetch', async () => Response.json({ configured: true }))
   const queued = vi.spyOn(useSyncStore(), 'queueShown').mockResolvedValue(true)
-  const mapping = { symbol: 'VWCE', sync: true, watchlistId: 'lista', targetSymbol: '' }
   return {
     queued,
     ...mountYears({
-      stockEvents: { enabled: true, apiKey: '', symbolMappings: [{ ...mapping, hidden: false }] },
+      stockEvents: { enabled: true, apiKey: '', symbolMappings: [makeMapping('VWCE')] },
     }),
   }
 }

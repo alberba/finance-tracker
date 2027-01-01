@@ -21,6 +21,7 @@ import NeonMobileRows from './NeonMobileRows.vue'
 import NeonPreferencesBlock from './NeonPreferencesBlock.vue'
 import NeonRuleFormPanel from './NeonRuleFormPanel.vue'
 import NeonSecurityBlock from './NeonSecurityBlock.vue'
+import NeonStockEventsPage from './NeonStockEventsPage.vue'
 import { BARE_BLOCK } from './settings-layout'
 import { MOBILE_CARD, PRESS } from './table-styles'
 import {
@@ -29,11 +30,13 @@ import {
   investmentRulesTable,
   mobileIndex,
   ruleMeta,
+  STOCK_EVENTS_PAGE,
   type AccountsTable,
   type AssetsTable,
   type LiabilitiesTable,
   type MobilePartId,
   type RulesTable,
+  type SettingsPageId,
   type SettingsPartId,
 } from './view-model'
 
@@ -45,7 +48,7 @@ import {
 // are the desktop ones, without their own title.
 const props = defineProps<{
   /** The apartado open on its own screen; null shows the index. */
-  view: MobilePartId | null
+  view: MobilePartId | SettingsPageId | null
   isActive: boolean
   accounts: AccountsTable
   assets: AssetsTable
@@ -58,8 +61,8 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{
   ask: [deletion: PendingDeletion]
-  open: [part: MobilePartId]
-  close: []
+  open: [part: MobilePartId | SettingsPageId]
+  close: [to?: MobilePartId]
 }>()
 
 provide(BARE_BLOCK, true)
@@ -80,8 +83,10 @@ const groups = computed(() =>
     account: !isDemoMode(),
   }),
 )
-const current = computed(() =>
-  groups.value.flatMap((group) => group.items).find((item) => item.id === props.view),
+const page = computed(() => (props.view === STOCK_EVENTS_PAGE.id ? STOCK_EVENTS_PAGE : undefined))
+const current = computed(
+  () =>
+    page.value ?? groups.value.flatMap((group) => group.items).find(({ id }) => id === props.view),
 )
 
 // Each screen starts at its top, with the focus on its title.
@@ -281,7 +286,7 @@ function newRule(): void {
         type="button"
         class="text-accent-text text-row gap-bond pe-sibling inline-flex min-h-11 items-center font-extrabold"
         :class="PRESS"
-        @click="emit('close')"
+        @click="emit('close', page?.parent.id)"
       >
         <svg
           class="size-5"
@@ -295,7 +300,7 @@ function newRule(): void {
         >
           <path d="M15 6l-6 6 6 6" />
         </svg>
-        Ajustes
+        {{ page?.parent.label ?? 'Ajustes' }}
       </button>
     </div>
     <header class="gap-item grid min-w-0">
@@ -417,7 +422,11 @@ function newRule(): void {
     <div v-else-if="current.id === 'seguridad'" :class="MOBILE_CARD">
       <NeonSecurityBlock />
     </div>
-    <NeonConnectionsBlock v-else-if="current.id === 'conexiones'" />
+    <NeonConnectionsBlock v-else-if="current.id === 'conexiones'" @open="emit('open', $event)" />
+    <NeonStockEventsPage
+      v-else-if="current.id === STOCK_EVENTS_PAGE.id"
+      @ask="emit('ask', $event)"
+    />
     <div v-else-if="current.id === 'cuenta'" :class="MOBILE_CARD">
       <NeonAccountBlock />
     </div>

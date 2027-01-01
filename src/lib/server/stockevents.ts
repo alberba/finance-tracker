@@ -11,6 +11,18 @@ import { Http } from './http'
 
 const STOCK_EVENTS_BASE_URL = 'https://stockevents.app/api/v1'
 const DEFAULT_TIMEOUT = '8 seconds'
+const API_KEY_PREFIX = 'se_live_'
+
+/**
+ * What of a stored key may leave the server, to tell which one it is: the prefix all keys share and
+ * the end, at most four characters and never over a quarter of the secret part.
+ */
+export function maskApiKey(apiKey: string): string {
+  const prefix = apiKey.startsWith(API_KEY_PREFIX) ? API_KEY_PREFIX : ''
+  const secret = apiKey.slice(prefix.length)
+  const shown = Math.min(4, Math.floor(secret.length / 4))
+  return `${prefix}••••${secret.slice(secret.length - shown)}`
+}
 
 export interface StockEventsWatchlist {
   id: string

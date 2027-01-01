@@ -549,6 +549,9 @@ export function projectSyncState(bootstrap: SyncBootstrap, year = new Date().get
   projected.stockEvents.tradesToCash = settings?.stockeventsTradesToCash ?? false
   projected.stockEvents.symbolMappings = (bootstrap.stockeventsSymbolMappings || []).map(
     (mapping) => ({
+      id: mapping.id,
+      ...(mapping.version !== undefined ? { version: mapping.version } : {}),
+      instrumentId: mapping.instrumentId,
       symbol: mapping.stockeventsSymbol.toUpperCase(),
       sync: mapping.sync,
       watchlistId: mapping.watchlistId ?? '',

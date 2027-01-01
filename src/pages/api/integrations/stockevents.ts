@@ -5,6 +5,7 @@ import { integrationCredentialsRepository } from '../../../db/repositories'
 import { jsonResponse, requirePrincipal, withApiErrorHandling } from '../../../lib/server/api-auth'
 import { getRuntimeEnv } from '../../../lib/server/runtime-env'
 import { runServer } from '../../../lib/server/runtime'
+import { maskApiKey } from '../../../lib/server/stockevents'
 
 const PROVIDER = 'stockevents'
 const MAX_API_KEY_LENGTH = 512
@@ -23,7 +24,12 @@ async function getCredential(locals: App.Locals) {
 export const GET: APIRoute = async ({ locals }) =>
   withApiErrorHandling('/api/integrations/stockevents', async () => {
     const { credential } = await getCredential(locals)
-    return jsonResponse({ configured: Boolean(credential) }, 200)
+    return jsonResponse(
+      credential
+        ? { configured: true, maskedKey: maskApiKey(credential.secret) }
+        : { configured: false },
+      200,
+    )
   })
 
 export const PUT: APIRoute = async ({ request, locals }) =>
@@ -79,7 +85,7 @@ export const PUT: APIRoute = async ({ request, locals }) =>
         ),
       )
     }
-    return jsonResponse({ configured: true }, 200)
+    return jsonResponse({ configured: true, maskedKey: maskApiKey(apiKey) }, 200)
   })
 
 export const DELETE: APIRoute = async ({ locals }) =>

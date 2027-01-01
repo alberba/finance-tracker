@@ -10,6 +10,7 @@ import { useStockEventsStore } from '../../src/stores/stockevents'
 import { useSyncStore } from '../../src/stores/sync'
 import { useUiStore } from '../../src/stores/ui'
 import { buttonByText } from '../helpers/buttons'
+import { makeMapping } from '../helpers/stockevents'
 
 const showToast = vi.hoisted(() => vi.fn())
 vi.mock('../../src/scripts/toast', () => ({ showToast }))
@@ -405,9 +406,7 @@ describe('NeonEntrySheet: Stock Events sin haber abierto Configuración', () => 
         ...draft.stockEvents,
         enabled: true,
         tradesToCash: true,
-        symbolMappings: [
-          { symbol: 'VWCE', sync: true, watchlistId: 'w', targetSymbol: '', hidden: false },
-        ],
+        symbolMappings: [makeMapping('VWCE')],
       }
     })
     const wrapper = await openSheet()

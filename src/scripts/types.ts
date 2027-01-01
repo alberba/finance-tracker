@@ -311,10 +311,7 @@ export type Contribution = Writable<
  * UI shows it (uppercased by the projection).
  */
 export type StockEventsSymbolMapping = Writable<
-  Omit<
-    DecodedStockeventsMapping,
-    'id' | 'version' | 'categoryId' | 'stockeventsSymbol' | 'watchlistId'
-  >
+  Omit<DecodedStockeventsMapping, 'categoryId' | 'stockeventsSymbol' | 'watchlistId'>
 > & {
   symbol: string
   watchlistId: string

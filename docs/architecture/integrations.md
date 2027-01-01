@@ -323,7 +323,7 @@ proveedor y la conciliación es común. Los pasos son:
    la ruta `src/pages/api/integrations/bitvavo.ts` es el ejemplo de endpoint.
 3. **Registrar la presentación**. Añade una entrada a `PROVIDERS` en
    `src/neon/providers/index.ts` con `info` (`id`, `order`, nombre, iniciales, descripción y
-   acción), `loadPanel`, opcionalmente `setupText` y `dataImport` (descripción, icono y componente
+   acción), `loadPanel`, opcionalmente `page` (su página en Configuración, si no le basta un panel), `setupText` y `dataImport` (descripción, icono y componente
    de importación). La tarjeta de Configuración → Conexiones, los orígenes de importación y el
    nombre visible de la procedencia salen de ahí; el panel debe reutilizar `NeonConnectionState`,
    los helpers de `src/neon/providers/preview.ts`, `NeonReconciliationInbox` y la procedencia del

@@ -19,25 +19,47 @@ export type {
   SymbolCheckResult,
 }
 
+export interface StockEventsCredentialStatus {
+  configured: boolean
+  /** Which key it is, as the server masks it; empty without one. */
+  maskedKey: string
+}
+
+const credentialStatus = (
+  body: Partial<StockEventsCredentialStatus>,
+): StockEventsCredentialStatus => ({
+  configured: body.configured === true,
+  maskedKey: body.maskedKey ?? '',
+})
+
 export const fetchStockEventsCredentialStatus = (): Effect.Effect<
-  boolean,
+  StockEventsCredentialStatus,
   ApiClientError,
   ClientHttp
 > =>
-  requestApiJson<{ configured?: boolean }>('/api/integrations/stockevents', {
+  requestApiJson<Partial<StockEventsCredentialStatus>>('/api/integrations/stockevents', {
     fallbackMessage: 'No se pudo consultar la credencial de Stock Events',
-  }).pipe(Effect.map((body) => body.configured === true))
+  }).pipe(Effect.map(credentialStatus))
 
 export const saveStockEventsCredential = (
   apiKey: string,
-): Effect.Effect<boolean, ApiClientError, ClientHttp> => {
-  const normalized = apiKey.trim()
-  return requestApiJson<{ configured?: boolean }>('/api/integrations/stockevents', {
-    method: normalized ? 'PUT' : 'DELETE',
-    ...(normalized ? { body: { apiKey: normalized } } : {}),
+): Effect.Effect<StockEventsCredentialStatus, ApiClientError, ClientHttp> => {
+  return requestApiJson<Partial<StockEventsCredentialStatus>>('/api/integrations/stockevents', {
+    method: 'PUT',
+    body: { apiKey: apiKey.trim() },
     fallbackMessage: 'No se pudo guardar la credencial de Stock Events',
-  }).pipe(Effect.map((body) => body.configured === true))
+  }).pipe(Effect.map(credentialStatus))
 }
+
+export const removeStockEventsCredential = (): Effect.Effect<
+  StockEventsCredentialStatus,
+  ApiClientError,
+  ClientHttp
+> =>
+  requestApiJson<Partial<StockEventsCredentialStatus>>('/api/integrations/stockevents', {
+    method: 'DELETE',
+    fallbackMessage: 'No se pudo quitar la credencial de Stock Events',
+  }).pipe(Effect.map(credentialStatus))
 
 export const fetchStockEventsWatchlists = (): Effect.Effect<
   StockEventsWatchlist[],

@@ -2103,6 +2103,7 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
     table: stockeventsSymbolMappings,
     fields: {
       categoryId: 'categoryId',
+      instrumentId: 'instrumentId',
       stockeventsSymbol: 'stockeventsSymbol',
       sync: 'sync',
       watchlistId: 'watchlistId',
@@ -2114,6 +2115,7 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
       command: {
         id: 'contract-stockevents-mapping',
         categoryId: 'contract-seed-expense-category',
+        instrumentId: 'contract-catalog-instrument',
         stockeventsSymbol: 'aged.mi',
         sync: true,
         watchlistId: 'watchlist-1',
@@ -2122,12 +2124,15 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
       bootstrap: {
         id: 'contract-stockevents-mapping',
         categoryId: 'contract-seed-expense-category',
+        instrumentId: 'contract-catalog-instrument',
         stockeventsSymbol: 'aged.mi',
         sync: 1,
         watchlistId: 'watchlist-1',
         hidden: 1,
       },
       state: {
+        id: 'contract-stockevents-mapping',
+        instrumentId: 'contract-catalog-instrument',
         symbol: 'AGED.MI',
         targetSymbol: 'AGED.MI',
         sync: true,
@@ -2137,6 +2142,7 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
       update: {
         command: {
           categoryId: 'contract-seed-expense-category',
+          instrumentId: null,
           stockeventsSymbol: 'msci.mi',
           sync: false,
           watchlistId: 'watchlist-2',
@@ -2145,12 +2151,15 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
         bootstrap: {
           id: 'contract-stockevents-mapping',
           categoryId: 'contract-seed-expense-category',
+          instrumentId: null,
           stockeventsSymbol: 'msci.mi',
           sync: 0,
           watchlistId: 'watchlist-2',
           hidden: 0,
         },
         state: {
+          id: 'contract-stockevents-mapping',
+          instrumentId: null,
           symbol: 'MSCI.MI',
           targetSymbol: 'MSCI.MI',
           sync: false,
@@ -2168,6 +2177,7 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
           stockeventsSymbolMappingsRepository.create(userId, {
             id: typeof data.id === 'string' ? data.id : undefined,
             categoryId: data.categoryId ?? null,
+            instrumentId: data.instrumentId ?? null,
             stockeventsSymbol: String(data.stockeventsSymbol),
             sync: data.sync === true,
             watchlistId:
@@ -2183,6 +2193,7 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
             id,
             {
               categoryId: patch.categoryId,
+              instrumentId: patch.instrumentId,
               stockeventsSymbol: patch.stockeventsSymbol,
               sync: patch.sync,
               watchlistId: patch.watchlistId,
@@ -2195,14 +2206,26 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
       remove: (userId, id, expectedVersion) =>
         stockeventsSymbolMappingsRepository.remove(userId, id, expectedVersion),
     },
+    findSameEntity: (userId, data) => {
+      const { instrumentId } = data as CreateStockeventsSymbolMappingInput
+      return instrumentId
+        ? Effect.map(
+            stockeventsSymbolMappingsRepository.findByInstrument(userId, instrumentId),
+            asMaybeRow,
+          )
+        : Effect.succeed(undefined)
+    },
     backup: {
       decode: (row, refs) =>
-        Effect.sync(() => {
+        Effect.gen(function* () {
           const categoryId = refs.optionalId('category', row.categoryId)
           if (categoryId === undefined) return null
+          // Without its instrument, as in an older backup, it is inferred from the ticker again.
+          const instrumentId = yield* decodeBackupInstrumentId(row, refs)
           return {
             id: undefined,
             categoryId,
+            instrumentId,
             stockeventsSymbol: stringOr(row.stockeventsSymbol, ''),
             sync: isFlagSet(row.sync),
             watchlistId: optionalString(row.watchlistId),
