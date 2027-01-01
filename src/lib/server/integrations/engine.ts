@@ -19,6 +19,7 @@ import { recordReadOnlyChange } from '../sync/read-only-changes'
 import { DataEncryptionError, type DataEncryptionEnv } from '../crypto/data-encryption'
 import { materializeDueOccurrences } from '../recurring/occurrences'
 import {
+  fulfilOccurrencesWithImports,
   isStoredReading,
   proposeProviderOperation,
   reconcileProviderOperation,
@@ -1180,6 +1181,8 @@ export function syncIntegration(
         countReconciliationResult(counts, applied)
         if (automaticRun && applied.revision !== undefined) automaticRun.changed = true
       }
+      // After the new records: one of them may be the planned purchase.
+      yield* resumable(fulfilOccurrencesWithImports(userId), SYNC_RETRY)
       const skipped = yield* resumable(
         repository.listSkippedProviderOperations(userId, active.id),
         SYNC_RETRY,

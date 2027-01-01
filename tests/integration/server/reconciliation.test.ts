@@ -9,6 +9,7 @@ import * as syncRepository from '../../../src/db/repositories/sync'
 import * as transactionsRepository from '../../../src/db/repositories/transactions'
 import { runWithDb } from '../../../src/db/database'
 import {
+  fulfilOccurrencesWithImports,
   listPendingReconciliationReviews,
   mergeImportedTwin,
   proposeProviderOperation,
@@ -1337,6 +1338,36 @@ describe('reconciliation service (#662)', () => {
     expect(repeated.outcome).toBe('linked')
     expect(await scenario.movements()).toHaveLength(1)
     expect(await scenario.links()).toHaveLength(1)
+  })
+
+  it('fulfils with an imported Movement an occurrence saved without its investment account', async () => {
+    const scenario = await setup()
+    const { movement } = await scenario.reconcile()
+    const rule = await scenario.createRule()
+    await scenario.createOccurrence(rule.id)
+    // The repositories refuse it now: the ones saved before are still in the database.
+    testDb.sqlite.prepare('UPDATE pending_movements SET destination_account_id = NULL').run()
+
+    await runWithDb(testDb.db, fulfilOccurrencesWithImports(scenario.user.id, '2026-12-31'))
+
+    expect(await scenario.occurrences()).toMatchObject([
+      {
+        status: 'confirmed',
+        transactionId: movement!.id,
+        destinationAccountId: scenario.investment.id,
+      },
+    ])
+  })
+
+  it('does not fulfil later the occurrence the person had turned down for the record', async () => {
+    const scenario = await setup()
+    const rule = await scenario.createRule()
+    await scenario.createOccurrence(rule.id)
+    await scenario.reconcile({}, { decision: { kind: 'create' } })
+
+    await runWithDb(testDb.db, fulfilOccurrencesWithImports(scenario.user.id, '2026-12-31'))
+
+    expect(await scenario.occurrences()).toMatchObject([{ status: 'pending', transactionId: null }])
   })
 
   it('converges when the same external record is reconciled concurrently', async () => {
