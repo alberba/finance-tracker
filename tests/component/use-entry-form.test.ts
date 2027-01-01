@@ -19,6 +19,7 @@ vi.mock('../../src/lib/client/movement-commands', () => ({
 
 import { useEntrySheet } from '../../src/composables/useEntrySheet'
 import { useEntryForm } from '../../src/neon/entry/use-entry-form'
+import { usePendingPurchasesStore } from '../../src/neon/layout/pending-purchases'
 import { useFinancialStateStore } from '../../src/stores/financial-state'
 import type { PendingMovement } from '../../src/scripts/types'
 
@@ -155,6 +156,53 @@ describe('useEntryForm adaptation', () => {
     expect(form.accountId).toBe('corriente')
     expect(form.destinationAccountId).toBe('corriente')
     expect(form.categoryId).toBe('Fondo de emergencia')
+  })
+})
+
+describe('useEntryForm with a pending a provider already brought', () => {
+  it('asks before confirming it and, without an answer, keeps what was typed', async () => {
+    const item = pendingInvestment()
+    useFinancialStateStore().commitState((draft) => {
+      draft.pendingMovements = [item]
+      draft.transactions = [
+        {
+          id: 'brought',
+          type: 'investment',
+          accountId: 'crypto',
+          categoryId: 'Crypto',
+          description: 'Compra ETH',
+          date: '2026-02-01',
+          month: 2,
+          amount: 200,
+          instrumentId: 'i-eth',
+          side: 'buy',
+          units: 2,
+          unitPrice: 100,
+          provenance: {
+            provider: 'broker-x',
+            reason: 'Importación',
+            compatibility: 'compatible',
+            recurring: false,
+          },
+        },
+      ]
+    })
+    useEntrySheet().openPendingEdit(item)
+    const { form, fillFromPending, save } = useEntryForm(hooks)
+    fillFromPending(item)
+    await nextTick()
+    form.description = 'Compra editada'
+
+    const saving = save()
+    await flushPromises()
+    const { question } = usePendingPurchasesStore()
+    expect(question?.imported.map(({ id }) => id)).toEqual(['brought'])
+    question?.answer(null)
+    await saving
+
+    expect(useEntrySheet().pending.value?.id).toBe(item.id)
+    expect(form.description).toBe('Compra editada')
+    expect(useFinancialStateStore().state.transactions).toHaveLength(1)
   })
 })
 

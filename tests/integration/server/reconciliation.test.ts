@@ -1405,13 +1405,14 @@ describe('reconciliation service (#662)', () => {
     expect(await confirm()).toEqual({ transactionId: large.movement!.id })
     expect(await scenario.changes()).toHaveLength(settled)
 
-    const other = await scenario.createRule({ name: 'Otra compra ABC' })
-    await scenario.createOccurrence(other.id, { dueDate: '2026-03-12' })
-    await runWithDb(testDb.db, fulfilOccurrencesWithImports(scenario.user.id, '2026-12-31'))
-    expect((await scenario.occurrences()).map(({ status }) => status).sort()).toEqual([
-      'confirmed',
-      'pending',
-    ])
+    const otherRule = await scenario.createRule({ name: 'Otra compra ABC' })
+    const other = await scenario.createOccurrence(otherRule.id, { dueDate: '2026-03-12' })
+    await expect(
+      runWithDb(
+        testDb.db,
+        fulfilOccurrenceWithParts(scenario.user.id, other.id, [small.movement!.id]),
+      ),
+    ).rejects.toThrow('ya no coincide')
   })
 
   it('does not fulfil an occurrence with a purchase another one took meanwhile', async () => {

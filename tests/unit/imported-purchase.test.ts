@@ -58,16 +58,20 @@ const found = (movements: Transaction[], figures = typed, pendings = [pending]) 
 
 describe('compra recurrente que un proveedor ya trajo', () => {
   it.each<[string, Transaction[], typeof typed]>([
-    ['in parts, by their units', [brought('a'), brought('b')], { ...typed, unitPrice: 1 }],
     [
-      'in parts of two days',
-      [brought('a'), brought('b', { date: '2026-11-15' })],
+      'in parts, by their units',
+      [brought('a', { amount: 40 }), brought('b')],
       { ...typed, unitPrice: 1 },
     ],
-    // 50,02 €: each part was rounded to the cent on its own.
+    [
+      'in parts of two days',
+      [brought('a', { amount: 40 }), brought('b', { date: '2026-11-15' })],
+      { ...typed, unitPrice: 1 },
+    ],
+    // 50,04 €: each part was rounded to the cent on its own.
     [
       'by the planned amount, fee included',
-      [brought('a', { amount: 25.01 }), brought('b', { amount: 25.01 })],
+      [brought('a', { amount: 25.02 }), brought('b', { amount: 25.02 })],
       untyped,
     ],
     ['by the planned amount, fee apart', [brought('a'), brought('b')], untyped],
@@ -78,7 +82,7 @@ describe('compra recurrente que un proveedor ya trajo', () => {
   it('is the whole one, and not another purchase of that day', () => {
     const extra = brought('extra', { time: '09:00', units: 0.0001, amount: 6.27 })
     const whole = brought('whole', { units: 0.0008, amount: 50.12, fee: 0.12 })
-    expect(found([extra, whole])).toEqual(['whole'])
+    expect(found([{ ...extra, time: whole.time }, whole])).toEqual(['whole'])
     expect(found([extra, brought('a'), brought('b')])).toEqual(['a', 'b'])
   })
 
