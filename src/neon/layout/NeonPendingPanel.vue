@@ -112,8 +112,7 @@ function settled(item: PendingMovement): PendingMovement {
 /** After a purchase, the next one without its units: they are copied from the broker in a row. */
 function nextAfter(item: PendingMovement): PendingMovement | null {
   if (!isRecurringPurchase(item)) return null
-  const waiting = (other: PendingMovement) =>
-    other.id !== item.id && isRecurringPurchase(other) && !purchases.canConfirm(other)
+  const waiting = (other: PendingMovement) => other.id !== item.id && !purchases.isComplete(other)
   return pending.value.find(waiting) ?? null
 }
 
@@ -124,20 +123,27 @@ async function save(id: string): Promise<void> {
 async function confirm(): Promise<void> {
   const item = review.value
   if (!item || !purchases.canConfirm(item) || done.value.has(item.id)) return
+  const closing = settled(item)
+  const answer = await purchases.askImported(item)
+  if (!answer || review.value?.id !== item.id) return
+  // It is another one, still without its units.
+  if (answer === 'apart' && !purchases.isComplete(item)) return focusView()
+  // With what was imported it is already confirmed.
+  const write = () => (answer === 'same' ? undefined : void save(item.id))
   done.value = new Set([item.id])
   await holdDone()
   // Nothing else to confirm: the panel has done its job.
   if (open.value && pending.value.every(({ id }) => id === item.id)) {
-    review.value = settled(item)
-    void save(item.id)
+    review.value = closing
+    write()
     open.value = false
     return
   }
   done.value = new Set()
   // Closed, or back in the list, while it said «Confirmado».
-  if (!open.value || review.value?.id !== item.id) return void save(item.id)
+  if (!open.value || review.value?.id !== item.id) return write()
   const next = nextAfter(item)
-  await show(next, next ? 'next' : 'sheet', () => void save(item.id))
+  await show(next, next ? 'next' : 'sheet', write)
 }
 
 async function confirmRows(ids: string[], hold?: number): Promise<void> {
@@ -251,15 +257,19 @@ function undoSkip(): void {
           <NeonButton data-pending-edit :disabled="done.size > 0" @click="edit">Editar</NeonButton>
         </div>
       </div>
-      <NeonButton
-        v-else
-        variant="primary"
-        class="min-h-13.5 w-full"
-        data-pending-confirm-all
-        @click="confirmReady"
-      >
-        <span :key="confirmAllLabel" class="motion-safe:animate-swap">{{ confirmAllLabel }}</span>
-      </NeonButton>
+      <div v-else class="gap-bond grid w-full">
+        <p v-if="purchases.leftOut" class="text-muted text-note text-pretty">
+          {{ purchases.leftOut }}
+        </p>
+        <NeonButton
+          variant="primary"
+          class="min-h-13.5 w-full"
+          data-pending-confirm-all
+          @click="confirmReady"
+        >
+          <span :key="confirmAllLabel" class="motion-safe:animate-swap">{{ confirmAllLabel }}</span>
+        </NeonButton>
+      </div>
     </template>
   </NeonDetailPanel>
   <NeonUndoToast

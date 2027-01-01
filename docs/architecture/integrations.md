@@ -198,6 +198,15 @@ de otro día podría ser una compra suelta con la del plan aún por llegar: espe
 ser la única. Con duda, la ocurrencia sigue en «Por confirmar». Un registro para el que la persona eligió crear un
 Movimiento teniendo una ocurrencia propuesta queda con confianza `explicit` y no se vuelve a ofrecer.
 
+Lo que queda en duda se pregunta al confirmar la ocurrencia («Bitvavo ya trajo esta compra en 2 partes»), y
+«Confirmar todo» lo deja fuera. `importedPurchase` (`src/domain/reconciliation/imported-purchase.ts`) busca con la
+misma ventana las compras importadas libres cuyas cifras cuadran: una sola o todas las de un instante, un día o la
+ventana, nunca una combinación suelta. Cuadran los títulos tecleados (diferencia de hasta el 0,1 %) o el importe previsto o
+tecleado, con comisión o sin ella (2 céntimos por parte, que se redondea por separado). «Es la misma»
+(`fulfilOccurrenceWithParts`) no crea nada: cumple la ocurrencia con la parte mayor, igual que el sync, y deja las demás
+con confianza `explicit` para que no se ofrezcan a otra. Necesita conexión. «Apuntar igualmente» crea el movimiento con
+`notImported`; en una regla solo con importe pide antes los títulos, que «Es la misma» no necesita, y no vuelve a preguntar. Apuntado sin conexión, si el sync enlaza antes la ocurrencia, al volver la red manda lo enlazado.
+
 En el orden contrario (la operación ya importada y la persona la apunta después), el alta avisa antes
 de guardar con los mismos criterios (`importedTwin`, `src/domain/reconciliation/imported-twin.ts`) y
 deja elegir. Lo apuntado sin conexión, o antes de que lo importado llegue a ese dispositivo, se guarda

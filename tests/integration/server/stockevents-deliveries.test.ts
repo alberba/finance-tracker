@@ -30,6 +30,7 @@ import {
 } from '../../../src/lib/server/integrations/automatic-sync'
 import { registerProviderAdapter } from '../../../src/lib/server/integrations/registry'
 import {
+  fulfilOccurrenceWithParts,
   listPendingReconciliationReviews,
   mergeImportedTwin,
   resolveReconciliationReview,
@@ -667,6 +668,68 @@ describe('una sola vez por compra', () => {
           expect(changes()).toEqual([1, 1])
         },
       )
+
+      describe.each([
+        { when: 'ya enviadas', delivered: true },
+        { when: 'aún por enviar', delivered: false },
+      ])('importadas antes que su vencimiento, $when', ({ delivered }) => {
+        /** Both parts imported, and the occurrence they would fulfil still open. */
+        async function importedFirst() {
+          const owner = await person()
+          await firstImport(owner, [])
+          wait(10 * MINUTE)
+          await sync(owner, [part('parte-0', 1), part('parte-1', 1)])
+          if (delivered) await deliver()
+          const occurrenceId = await occurrenceOf(owner)
+          return { ...owner, occurrenceId, parts: await movements(owner.userId) }
+        }
+
+        it('«Es la misma» no envía nada más que cada parte, una vez', async () => {
+          const owner = await importedFirst()
+          const ids = owner.parts.map(({ id }) => id)
+          await db(fulfilOccurrenceWithParts(owner.userId, owner.occurrenceId, ids))
+          // Another device confirmed it by hand before knowing.
+          const again = await run(
+            sendRecordedTrade(owner.userId, 'key', payload, {
+              transactionId: 'de-otro-dispositivo',
+              occurrenceId: owner.occurrenceId,
+            }),
+          )
+          wait(60 * MINUTE)
+          await deliver()
+
+          expect(again).toBeNull()
+          expect(stockEvents.posts.toSorted()).toEqual(
+            ids.map((id) => `finance-tracker-${id}`).toSorted(),
+          )
+          expect(changes()).toEqual([1, 1])
+        })
+
+        it('«Apuntar igualmente» envía además solo lo apuntado aparte', async () => {
+          const owner = await importedFirst()
+          const movement = await db(
+            transactions.create(owner.userId, { ...byHand(owner), notImported: true }),
+          )
+          await db(
+            pendingMovements.update(owner.userId, owner.occurrenceId, {
+              status: 'confirmed',
+              transactionId: movement.id,
+            }),
+          )
+          await run(
+            sendRecordedTrade(owner.userId, 'key', payload, {
+              transactionId: movement.id,
+              occurrenceId: owner.occurrenceId,
+            }),
+          )
+          wait(60 * MINUTE)
+          await sync(owner, [part('parte-0', 1), part('parte-1', 1)])
+          await deliver()
+
+          expect(stockEvents.posts).toHaveLength(3)
+          expect(changes().toSorted()).toEqual([1, 1, 2])
+        })
+      })
 
       it('si llegó entera pero se perdió la respuesta, tampoco se envían', async () => {
         stockEvents.losesAnswer = true

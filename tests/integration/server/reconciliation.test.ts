@@ -9,6 +9,7 @@ import * as syncRepository from '../../../src/db/repositories/sync'
 import * as transactionsRepository from '../../../src/db/repositories/transactions'
 import { runWithDb } from '../../../src/db/database'
 import {
+  fulfilOccurrenceWithParts,
   fulfilOccurrencesWithImports,
   listPendingReconciliationReviews,
   mergeImportedTwin,
@@ -1357,6 +1358,108 @@ describe('reconciliation service (#662)', () => {
         destinationAccountId: scenario.investment.id,
       },
     ])
+  })
+
+  it('fulfils an occurrence with a purchase executed in parts, and offers none of them to another', async () => {
+    const scenario = await setup()
+    const small = await scenario.reconcile({ externalId: 'small', quantity: '0.5', amount: '26' })
+    const large = await scenario.reconcile({ externalId: 'large', quantity: '1.5', amount: '75' })
+    const ids = [small.movement!.id, large.movement!.id]
+    const rule = await scenario.createRule()
+    const occurrence = await scenario.createOccurrence(rule.id)
+    testDb.sqlite.prepare('UPDATE pending_movements SET destination_account_id = NULL').run()
+    const confirm = () =>
+      runWithDb(
+        testDb.db,
+        fulfilOccurrenceWithParts(scenario.user.id, occurrence.id, ids, {
+          description: 'Aportación ABC',
+        }),
+      )
+
+    expect(await confirm()).toEqual({ transactionId: large.movement!.id })
+
+    // As the sync leaves the one it links on its own.
+    expect(await scenario.occurrences()).toMatchObject([
+      {
+        status: 'confirmed',
+        transactionId: large.movement!.id,
+        destinationAccountId: scenario.investment.id,
+      },
+    ])
+    expect(
+      (await scenario.links()).find((link) => link.transactionId === large.movement!.id),
+    ).toMatchObject({ reason: 'Ocurrencia recurrente', confidence: 'high' })
+    const movements = await scenario.movements()
+    expect(movements).toHaveLength(2)
+    expect(movements.find(({ id }) => id === large.movement!.id)).toMatchObject({
+      amount: 75,
+      accountingMonth: 7,
+      description: 'Aportación ABC',
+    })
+    expect(movements.find(({ id }) => id === small.movement!.id)).toEqual(
+      expect.objectContaining({ amount: 26, version: small.movement!.version }),
+    )
+
+    // The answer was lost and it is asked again.
+    const settled = (await scenario.changes()).length
+    expect(await confirm()).toEqual({ transactionId: large.movement!.id })
+    expect(await scenario.changes()).toHaveLength(settled)
+
+    const otherRule = await scenario.createRule({ name: 'Otra compra ABC' })
+    const other = await scenario.createOccurrence(otherRule.id, { dueDate: '2026-03-12' })
+    await expect(
+      runWithDb(
+        testDb.db,
+        fulfilOccurrenceWithParts(scenario.user.id, other.id, [small.movement!.id]),
+      ),
+    ).rejects.toThrow('ya no coincide')
+  })
+
+  it('what is changed while confirming wins over what the imported Movement had', async () => {
+    const scenario = await setup()
+    const { movement } = await scenario.reconcile()
+    await runWithDb(
+      testDb.db,
+      transactionsRepository.update(
+        scenario.user.id,
+        movement!.id,
+        { categoryId: scenario.category.id, description: 'Escrita antes' },
+        movement!.version,
+      ),
+    )
+    const occurrence = await scenario.createOccurrence((await scenario.createRule()).id)
+    const chosen = await seedCategory(testDb.db, scenario.user.id, {
+      name: 'Jubilación',
+      kind: 'investment',
+    })
+
+    await runWithDb(
+      testDb.db,
+      fulfilOccurrenceWithParts(scenario.user.id, occurrence.id, [movement!.id], {
+        categoryId: chosen.id,
+        description: 'Aportación',
+      }),
+    )
+
+    expect(await scenario.movements()).toMatchObject([
+      { categoryId: chosen.id, description: 'Aportación' },
+    ])
+  })
+
+  it('does not fulfil an occurrence with a purchase another one took meanwhile', async () => {
+    const scenario = await setup()
+    const { movement } = await scenario.reconcile()
+    const taken = await scenario.createOccurrence((await scenario.createRule()).id)
+    const late = await scenario.createOccurrence((await scenario.createRule({ name: 'B' })).id)
+    const confirm = (id: string) =>
+      runWithDb(testDb.db, fulfilOccurrenceWithParts(scenario.user.id, id, [movement!.id]))
+    await confirm(taken.id)
+
+    await expect(confirm(late.id)).rejects.toThrow('ya no coincide')
+    expect((await scenario.occurrences()).find(({ id }) => id === late.id)).toMatchObject({
+      status: 'pending',
+      transactionId: null,
+    })
   })
 
   it('does not fulfil later the occurrence the person had turned down for the record', async () => {

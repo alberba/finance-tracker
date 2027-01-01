@@ -14,6 +14,8 @@ export interface ReconciliationPolicy {
   occurrenceWindowDays: number
   /** Maximum absolute cash-amount difference for a manual Movement candidate. */
   manualAmountTolerance: number
+  /** Maximum difference in units, as a share of them, between what is typed and what was executed. */
+  typedUnitsTolerance: number
   /** Accept the historical manual sale amount (gross + fee = net + 2 × fee). */
   manualSaleGrossFeeTolerance: boolean
 }
@@ -22,5 +24,6 @@ export const DEFAULT_RECONCILIATION_POLICY: ReconciliationPolicy = {
   version: RECONCILIATION_POLICY_VERSION,
   occurrenceWindowDays: 3,
   manualAmountTolerance: 0.02,
+  typedUnitsTolerance: 0.001,
   manualSaleGrossFeeTolerance: true,
 }

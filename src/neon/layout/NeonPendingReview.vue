@@ -64,7 +64,7 @@ const details = computed(() => {
       :decimals="12"
       :described-by="hintId"
       @input="purchases.type(item.id, $event)"
-      @submit="reading.edit && emit('submit')"
+      @submit="purchases.canConfirm(item) && emit('submit')"
     >
       <p
         v-if="reading.price"

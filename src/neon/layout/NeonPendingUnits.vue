@@ -30,7 +30,7 @@ const hintId = useId()
           :aria-describedby="hintId"
           class="bg-panel border-ctrl-line text-text placeholder:text-faint outline-accent rounded-field px-sibling font-display min-h-11 w-[9.5rem] border text-[16px] font-semibold tabular-nums focus-visible:outline-2 focus-visible:outline-offset-2"
           @input="purchases.type(item.id, ($event.target as HTMLInputElement).value)"
-          @keydown.enter.prevent="reading.edit && emit('submit', $event)"
+          @keydown.enter.prevent="purchases.canConfirm(item) && emit('submit', $event)"
         />
       </label>
       <span v-if="reading.price" class="text-soft text-meta font-bold tabular-nums">

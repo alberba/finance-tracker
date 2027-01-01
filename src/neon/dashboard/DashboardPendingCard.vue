@@ -50,19 +50,25 @@ function edit(id: string, event: MouseEvent): void {
 // the card title, as the row it was on is leaving.
 const confirming = ref<ReadonlySet<string>>(new Set())
 
-function confirm(id: string, event: Event): void {
+async function confirm(id: string, event: Event): Promise<void> {
   if (confirming.value.has(id)) return
-  const title = (event.currentTarget as HTMLElement)
-    .closest('section')
-    ?.querySelector<HTMLElement>('h2')
+  const pressed = event.currentTarget as HTMLElement
+  const title = pressed.closest('section')?.querySelector<HTMLElement>('h2')
+  const units = pressed.closest('li')?.querySelector<HTMLElement>('input')
+  const item = movementOf(id)
+  const answer = item ? await purchases.askImported(item) : 'none'
+  if (!answer) return
+  // It is another one, still without its units.
+  if (answer === 'apart' && item && !purchases.isComplete(item)) return units?.focus()
   // The pressed button is about to be replaced: the focus waits on the title.
   title?.setAttribute('tabindex', '-1')
   title?.focus({ preventScroll: true })
+  // With what was imported it is already confirmed, and its row gone.
+  if (answer === 'same') return
   confirming.value = new Set([...confirming.value, id])
-  void holdDone().then(() => {
-    purchases.confirm(id)
-    confirming.value = new Set([...confirming.value].filter((other) => other !== id))
-  })
+  await holdDone()
+  void purchases.confirm(id)
+  confirming.value = new Set([...confirming.value].filter((other) => other !== id))
 }
 
 // How many rows the box shows: when it cannot show them all, the button to
@@ -117,6 +123,9 @@ const linkButton =
 
     <p v-if="pending.count" class="text-muted text-note -mt-item text-pretty">
       No cuentan hasta que los confirmes.
+      <template v-if="pending.count > 1 && purchases.ready.length">{{
+        purchases.leftOut
+      }}</template>
     </p>
     <div v-if="!pending.count" class="grid flex-1">
       <NeonEmptyState
