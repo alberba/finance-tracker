@@ -8,7 +8,7 @@ import NeonStockEventsKeyForm from './NeonStockEventsKeyForm.vue'
 
 // The saved key, told by its last characters. «Cambiar» opens the field of
 // another one; only «Quitar», once confirmed, removes it.
-const emit = defineEmits<{ ask: [deletion: PendingDeletion]; removed: [] }>()
+const emit = defineEmits<{ ask: [deletion: PendingDeletion] }>()
 
 const store = useStockEventsStore()
 const changing = ref(false)
@@ -29,9 +29,7 @@ function askRemoval(): void {
     title: '¿Quitar la clave?',
     message: 'Tus compras y ventas dejarán de enviarse. Las listas y los tickers se conservan.',
     confirmLabel: 'Quitar',
-    run: async () => {
-      if ((await store.removeApiKey()).ok) emit('removed')
-    },
+    run: () => void store.removeApiKey(),
   })
 }
 

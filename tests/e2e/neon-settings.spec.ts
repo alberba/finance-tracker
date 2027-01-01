@@ -519,6 +519,7 @@ test.describe('Configuración', () => {
       await tracker.openSettings('Conexiones')
       await stockEvents.openFromCard()
       await stockEvents.connect('se_live_inventada0000111122223f9a')
+      await expect(stockEvents.title).toBeFocused()
       const masked = (end: string) => stockEvents.root.getByText(`se_live_••••${end}`)
       await expect(masked('3f9a')).toBeVisible()
       await expect(
@@ -542,6 +543,7 @@ test.describe('Configuración', () => {
       await remove.click()
       await question.getByRole('button', { name: 'Quitar' }).click()
       await expect(stockEvents.root.getByRole('button', { name: 'Conectar' })).toBeVisible()
+      await expect(stockEvents.title).toBeFocused()
       await tracker.reload()
       await expect(stockEvents.root.getByRole('button', { name: 'Conectar' })).toBeVisible()
     })
@@ -580,7 +582,7 @@ test.describe('Configuración', () => {
       tracker,
     }) => {
       const stockEvents = new StockEventsPage(page)
-      await stockEvents.simulate(['FNDX.XETRA'])
+      await stockEvents.simulate(['FNDX.XETRA', 'FNDX.MI'])
       await tracker.openSettings('Conexiones')
       await stockEvents.openFromCard()
       await stockEvents.connect()
@@ -600,7 +602,7 @@ test.describe('Configuración', () => {
       await expect(editor.getByText('Stock Events no reconoce')).toBeHidden()
 
       // Escape drops what was being typed, and gives the focus back to the row.
-      await ticker.fill('OTRO')
+      await ticker.fill('FNDX.MI')
       await ticker.press('Escape')
       await expect(row).toBeFocused()
       await tracker.waitForSync()

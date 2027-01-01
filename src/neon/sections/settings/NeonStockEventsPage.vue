@@ -84,6 +84,9 @@ async function keepFocus(): Promise<void> {
   recoverFocus(document.getElementById(`cfg-${STOCK_EVENTS_PAGE.id}-title`))
 }
 
+// Connecting and removing the key take away the button that did it.
+watch(() => store.credentialConfigured, keepFocus)
+
 const retrying = ref(false)
 async function retry(): Promise<void> {
   if (retrying.value) return
@@ -107,10 +110,7 @@ const SIDE_ROW = mobile ? 'border-line border-t first:border-t-0' : 'border-line
     :title="STOCK_EVENTS_PAGE.label"
     :parent="STOCK_EVENTS_PAGE.parent"
   >
-    <NeonStockEventsConnect
-      v-if="store.credentialLoaded && !store.credentialConfigured"
-      @connected="keepFocus"
-    />
+    <NeonStockEventsConnect v-if="store.credentialLoaded && !store.credentialConfigured" />
     <div v-else class="gap-card @container/stock-events grid min-w-0">
       <div
         :role="status.action ? 'alert' : 'status'"
@@ -159,11 +159,7 @@ const SIDE_ROW = mobile ? 'border-line border-t first:border-t-0' : 'border-line
             <h3 id="stockevents-clave" :class="SIDE_TITLE">Clave</h3>
             <div :class="SIDE_BOX">
               <div :class="SIDE_ROW">
-                <NeonStockEventsKey
-                  ref="keyBlock"
-                  @ask="emit('ask', $event)"
-                  @removed="keepFocus"
-                />
+                <NeonStockEventsKey ref="keyBlock" @ask="emit('ask', $event)" />
               </div>
             </div>
           </section>

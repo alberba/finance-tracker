@@ -3,6 +3,7 @@ import { expect, type Locator, type Page } from '@playwright/test'
 /** Conexiones › Stock Events. The service is never asked: it knows two lists and the tickers it is told. */
 export class StockEventsPage {
   readonly root: Locator
+  readonly title: Locator
   readonly status: Locator
   readonly keyField: Locator
   /** Stock Events answers; false is a service that is down. */
@@ -11,6 +12,7 @@ export class StockEventsPage {
 
   constructor(private readonly page: Page) {
     this.root = page.locator('[data-settings-part="stock-events"]')
+    this.title = page.getByRole('heading', { name: 'Stock Events' })
     this.status = this.root.locator('[data-stockevents-status]')
     this.keyField = this.root.getByLabel(/^Clave (de Stock Events|nueva)$/)
   }
@@ -57,7 +59,7 @@ export class StockEventsPage {
       .locator('#settings')
       .getByRole('button', { name: /^Stock Events/ })
       .click()
-    await expect(this.page.getByRole('heading', { name: 'Stock Events' })).toBeFocused()
+    await expect(this.title).toBeFocused()
   }
 
   async connect(key = 'se_live_inventada0000111122223f9a'): Promise<void> {

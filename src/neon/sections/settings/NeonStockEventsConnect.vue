@@ -3,8 +3,6 @@ import NeonStockEventsKeyForm from './NeonStockEventsKeyForm.vue'
 
 // Stock Events without a key: what it does and how to connect it. The page of
 // Configuración and the setup wizard both show it.
-const emit = defineEmits<{ connected: [] }>()
-
 const STEP = 'border-line py-group grid grid-cols-[28px_minmax(0,1fr)] border-t'
 const NUMBER = 'font-display text-muted text-[16px] font-semibold'
 </script>
@@ -27,11 +25,7 @@ const NUMBER = 'font-display text-muted text-[16px] font-semibold'
         <span :class="NUMBER" aria-hidden="true">2</span>
         <div class="gap-sibling grid">
           <p class="text-row font-bold">Pégala aquí</p>
-          <NeonStockEventsKeyForm
-            label="Clave de Stock Events"
-            action="Conectar"
-            @saved="emit('connected')"
-          />
+          <NeonStockEventsKeyForm label="Clave de Stock Events" action="Conectar" />
         </div>
       </li>
       <li :class="STEP">
