@@ -666,6 +666,8 @@ describe('GET /api/data/export + POST /api/data/import', () => {
         UPDATE movement_links SET role = 'mirror', confidence = 'high';
         UPDATE market_instruments SET name = 'Vanguard All-World';
         UPDATE user_instruments SET reviewed_split = '2025-06-10';
+        UPDATE stockevents_symbol_mappings
+          SET instrument_id = (SELECT id FROM market_instruments);
         -- Kept as text, whatever ids it names: the rule it describes may be gone.
         UPDATE pending_movements SET rule_snapshot = '{"name":"Aporte mensual"}';
       `)
@@ -710,6 +712,27 @@ describe('GET /api/data/export + POST /api/data/import', () => {
       const restored = await bootstrapOf(server.db, user.id)
       expect(comparableFields(restored, user.id)).toEqual(comparableFields(saved, principal.userId))
     })
+  })
+
+  it('una copia anterior a que los mapeos de Stock Events supieran su activo se restaura igual', async () => {
+    await seedFullDataset(testDb.db, principal.userId)
+    const { GET } = await import('../../../../src/pages/api/data/export')
+    const { POST } = await import('../../../../src/pages/api/data/import')
+    const copy = (await (await GET({ locals: { principal } } as never)).json()) as {
+      stockeventsSymbolMappings: Row[]
+    }
+    for (const mapping of copy.stockeventsSymbolMappings) delete mapping.instrumentId
+    const url = new URL('https://example.test/api/data/import?mode=replace')
+
+    await POST({ request: postJson(url.href, copy), locals: { principal }, url } as never)
+
+    const restored = await runWithDb(
+      testDb.db,
+      stockeventsSymbolMappingsRepository.listByUser(principal.userId),
+    )
+    expect(restored).toMatchObject([
+      { stockeventsSymbol: 'VWCE.DE', watchlistId: 'wl-1', instrumentId: null },
+    ])
   })
 
   it('ensayar la restauración no deja rastro, ni si sale bien ni si falla', async () => {

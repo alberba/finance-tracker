@@ -40,7 +40,10 @@ export const integrationCredentials = sqliteTable(
   ],
 )
 
-/** Maps a user's internal category to a Stock Events transaction symbol. */
+/**
+ * Which Stock Events ticker and list an instrument of the user is sent to. Without `instrumentId`
+ * (a row from before it existed and in doubt) the instrument is inferred from the ticker.
+ */
 export const stockeventsSymbolMappings = sqliteTable(
   'stockevents_symbol_mappings',
   {
@@ -49,6 +52,7 @@ export const stockeventsSymbolMappings = sqliteTable(
       .notNull()
       .references(() => users.id),
     categoryId: text('category_id').references(() => categories.id),
+    instrumentId: text('instrument_id').references(() => marketInstruments.id),
     stockeventsSymbol: text('stockevents_symbol').notNull(),
     sync: integer('sync').notNull().default(0),
     watchlistId: text('watchlist_id'),
@@ -63,6 +67,9 @@ export const stockeventsSymbolMappings = sqliteTable(
       table.userId,
       table.stockeventsSymbol,
     ),
+    uniqueIndex('stockevents_symbol_mappings_user_id_instrument_id_idx')
+      .on(table.userId, table.instrumentId)
+      .where(sql`${table.instrumentId} IS NOT NULL`),
   ],
 )
 
