@@ -286,7 +286,10 @@ function updateAmount(event: Event): void {
 
 // --- Opening and closing -------------------------------------------------
 
+/** What takes the focus back on close. */
 let opener: HTMLElement | null = null
+/** The button the sheet stands beside and grows from; none when the keyboard opened it without one. */
+let origin: HTMLElement | null = null
 let closeTimer: ReturnType<typeof setTimeout> | undefined
 let resizeObserver: ResizeObserver | undefined
 
@@ -311,8 +314,6 @@ function morphKeyframes(element: HTMLElement): {
   content: Keyframe[]
 } | null {
   const sidePanel = sheet.value && !narrow.value
-  // Focus can rest on the page itself: that is no button to grow from.
-  const origin = opener === document.body || opener === document.documentElement ? null : opener
   if (sidePanel || !origin?.isConnected) return null
   const from = origin.getBoundingClientRect()
   if (!from.width || !from.height) return null
@@ -446,7 +447,7 @@ function placeDialog(): void {
   element.style.setProperty('--entry-max-height', `${(viewportHeight - 2 * gutter) / zoom}px`)
   const width = element.offsetWidth * zoom
   const height = element.offsetHeight * zoom
-  const trigger = opener?.getBoundingClientRect()
+  const trigger = origin?.getBoundingClientRect()
   const anchored = trigger && trigger.width > 0 && trigger.height > 0
   const viewportBottom = viewportTop + viewportHeight
   const below = anchored && trigger.bottom + gutter + height <= viewportBottom - gutter
@@ -510,7 +511,10 @@ function present(): void {
   // Always empty (or the pending movement's data), even when reopened while
   // the exit animation still runs.
   fromInvestment.value =
-    !pending.value && (investmentPreset.value !== null || uiStore.ui.activeSection === 'investment')
+    !pending.value &&
+    (investmentPreset.value !== null ||
+      // «Mis reportes» keeps the section it was opened from as the active one.
+      (uiStore.page === 'section' && uiStore.ui.activeSection === 'investment'))
   narrow.value = !window.matchMedia('(width >= 61.3125rem)').matches
   openings.value++
   fieldError.clear()
@@ -518,6 +522,7 @@ function present(): void {
   else resetForNew(undefined, fromInvestment.value)
   decideInvestmentSetup()
   const returnTo = takeReturnFocus()
+  origin = returnTo
   if (!element.open) {
     opener =
       returnTo ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null)
@@ -561,6 +566,7 @@ function dismiss(): void {
     const fallback = takeFocusFallback()
     ;(opener?.isConnected ? opener : fallback)?.focus()
     opener = null
+    origin = null
   }
   if (reducedMotion()) return finish()
   element.setAttribute('data-leaving', '')

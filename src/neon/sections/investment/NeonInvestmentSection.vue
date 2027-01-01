@@ -467,7 +467,7 @@ function sortBy(key: SortKey, direction: SortDirection): void {
           </p>
           <NeonInvestmentAttention />
         </div>
-        <NeonButton variant="primary" @click="openEntrySheet">
+        <NeonButton variant="primary" data-investment-apuntar @click="openEntrySheet">
           <svg
             class="size-[18px]"
             viewBox="0 0 24 24"

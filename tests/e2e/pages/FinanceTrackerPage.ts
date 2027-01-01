@@ -143,6 +143,15 @@ export class FinanceTrackerPage {
     return this.transactionsSection.getByRole('button', { name: 'Nuevo movimiento', exact: true })
   }
 
+  get investmentEntryButton(): Locator {
+    return this.investmentSection.getByRole('button', { name: 'Nueva operación', exact: true })
+  }
+
+  /** What shows while ⌘ or Ctrl is held: the shortcut of the entry sheet. */
+  get entryShortcutNotice(): Locator {
+    return this.page.locator('[data-entry-shortcut]')
+  }
+
   /** The rate of an operation in another currency, in the entry sheet or in a movement's detail. */
   exchangeRateField(form: Locator): Locator {
     return form.getByLabel('Cambio de')
@@ -325,6 +334,13 @@ export class FinanceTrackerPage {
 
   async openData() {
     await this.open('data')
+  }
+
+  /** The section's button in the desktop sidebar. */
+  navItem(sectionId: FinanceSectionId): Locator {
+    return this.page
+      .getByRole('navigation', { name: 'Secciones del tracker' })
+      .getByRole('button', { name: SECTION_CONFIG[sectionId].buttonLabel, exact: true })
   }
 
   section(sectionId: FinanceSectionId): Locator {

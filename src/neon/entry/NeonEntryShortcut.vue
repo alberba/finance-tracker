@@ -10,19 +10,13 @@ const uiStore = useUiStore()
 const { needsAccount } = useAccountRequirement()
 const { open, openEntrySheet } = useEntrySheet()
 const available = computed(
-  () =>
-    !needsAccount.value &&
-    !open.value &&
-    !uiStore.setupOpen &&
-    !uiStore.tourOpen &&
-    uiStore.page === 'section' &&
-    (uiStore.ui.activeSection === 'dashboard' || uiStore.ui.activeSection === 'transactions'),
+  () => !needsAccount.value && !open.value && !uiStore.setupOpen && !uiStore.tourOpen,
 )
 const modifier = useEntryShortcut(() => available.value, openFromShortcut)
 
 function openFromShortcut(): void {
   const buttons = document.querySelectorAll<HTMLButtonElement>(
-    ':is([data-dashboard-apuntar], [data-transactions-apuntar], [data-fab-apuntar]):enabled',
+    ':is([data-dashboard-apuntar], [data-transactions-apuntar], [data-investment-apuntar], [data-fab-apuntar]):enabled',
   )
   const trigger = Array.from(buttons).find((button) => button.getClientRects().length > 0)
   openEntrySheet(trigger)
