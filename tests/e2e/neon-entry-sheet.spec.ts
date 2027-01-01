@@ -305,6 +305,71 @@ test.describe('Mini modal de alta', () => {
   })
 })
 
+test.describe('Atajo de nuevo movimiento', () => {
+  test.use({ fixedTime: '2026-03-20T12:00:00Z' })
+  const SHORTCUT = 'ControlOrMeta+Enter'
+
+  test('abre el alta en todas las pantallas y devuelve el foco', async ({ page, tracker }) => {
+    await page.setViewportSize(DESKTOP)
+    await tracker.goto()
+
+    // Its own button takes the focus back; without one, whatever had it.
+    const screens = [
+      { section: 'dashboard', returnsTo: tracker.dashboardEntryButton },
+      { section: 'transactions', returnsTo: tracker.transactionsEntryButton },
+      { section: 'investment', returnsTo: tracker.investmentEntryButton },
+      { section: 'budget', returnsTo: tracker.navItem('budget') },
+      { section: 'wealth', returnsTo: tracker.navItem('wealth') },
+      { section: 'goals', returnsTo: tracker.navItem('goals') },
+      { section: 'settings', returnsTo: tracker.navItem('settings') },
+      { section: 'data', returnsTo: tracker.navItem('data') },
+    ] as const
+    for (const { section, returnsTo } of screens) {
+      await test.step(section, async () => {
+        await tracker.open(section)
+        await page.keyboard.down('ControlOrMeta')
+        await expect(tracker.entryShortcutNotice).toBeVisible()
+        await page.keyboard.press('Enter')
+        await page.keyboard.up('ControlOrMeta')
+        await expect(tracker.entrySheet).toBeVisible()
+        await expect(tracker.entryShortcutNotice).toBeHidden()
+        await page.keyboard.press('Escape')
+        await expect(tracker.entrySheet).toBeHidden()
+        await expect(returnsTo).toBeFocused()
+      })
+    }
+  })
+
+  test('en «Mis reportes» abre un movimiento, también al llegar desde Inversión', async ({
+    page,
+    tracker,
+  }) => {
+    await page.setViewportSize(DESKTOP)
+    await tracker.goto()
+    await tracker.openInvestment()
+    await tracker.openGlobalReportDialog()
+    await tracker.issueReportDialog.getByRole('link', { name: /reportes/i }).click()
+    await expect(tracker.issueReportDialog).toBeHidden()
+    await expect(
+      tracker.reportsPage.getByRole('heading', { name: 'Mis reportes', exact: true }),
+    ).toBeVisible()
+    await page.keyboard.press(SHORTCUT)
+    await expect(sheet(page)).toBeVisible()
+  })
+
+  test('con el foco en la gráfica de Patrimonio abre el alta', async ({ page, tracker }) => {
+    await page.setViewportSize(DESKTOP)
+    await tracker.goto()
+    await tracker.openWealth()
+    const chart = tracker.wealthSection.getByRole('slider')
+    await chart.focus()
+    await page.keyboard.press(SHORTCUT)
+    await expect(tracker.entrySheet).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(chart).toBeFocused()
+  })
+})
+
 test.describe('Editar y confirmar un pendiente', () => {
   const editSheet = (page: Page) => page.getByRole('dialog', { name: 'Editar y confirmar' })
 
