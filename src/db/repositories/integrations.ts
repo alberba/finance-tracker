@@ -893,13 +893,14 @@ async function relinkMovementSql(
   id: string,
   transactionId: string,
   reason: string,
+  confidence = 'explicit',
 ): Promise<MovementLinkRow | undefined> {
   const [row] = await db
     .update(movementLinks)
     .set({
       transactionId,
       reason,
-      confidence: 'explicit',
+      confidence,
       updatedAt: nowIso(),
       version: sql`${movementLinks.version} + 1`,
     })
