@@ -180,37 +180,13 @@ export interface StockEventsSyncSummary {
   tone: StatusTone | null
 }
 
-/** The one place a Stock Events symbol check becomes words and a tone. */
-export function describeSymbolCheck(result: {
-  status: string
-  message?: string
-}): StockEventsSyncSummary & { tone: StatusTone } {
-  if (result.status === 'in-watchlist') return { label: 'En la lista', tone: 'gain' }
-  if (result.status === 'detected') return { label: 'Detectado', tone: 'gain' }
-  if (result.status === 'not-detected') return { label: 'No detectado', tone: 'warn' }
-  return { label: result.message || 'Error', tone: 'loss' }
-}
-
 /** How an asset's symbols reach Stock Events, in one line. */
 export function summarizeStockEventsSync(
-  rows: ReadonlyArray<{
-    sync: boolean
-    watchlistId: string
-    checkResult: { status: string; message?: string } | null
-  }>,
+  rows: ReadonlyArray<{ sync: boolean; watchlistId: string }>,
 ): StockEventsSyncSummary {
   if (!rows.length) return { label: 'Sin símbolo', tone: null }
   const synced = rows.filter((row) => row.sync)
   if (!synced.length) return { label: 'No se sincroniza', tone: null }
   if (synced.some((row) => !row.watchlistId)) return { label: 'Falta la lista', tone: 'warn' }
-  const checks = synced.map((row) =>
-    row.checkResult ? describeSymbolCheck(row.checkResult) : null,
-  )
-  // The worst check speaks for the asset; unchecked symbols only "sync".
-  const problem = checks.find((check) => check && check.tone !== 'gain')
-  if (problem) return { ...problem, tone: 'warn' }
-  if (checks.some((check) => !check)) return { label: 'Sincroniza', tone: 'gain' }
-  return checks.every((check) => check!.label === 'En la lista')
-    ? { label: 'En la lista', tone: 'gain' }
-    : { label: 'Detectado', tone: 'gain' }
+  return { label: 'Sincroniza', tone: 'gain' }
 }

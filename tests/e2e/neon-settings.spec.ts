@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test'
 import { test, expect } from './fixtures'
+import { StockEventsPage } from './pages/StockEventsPage'
 import { FinanceTrackerPage } from './pages/FinanceTrackerPage'
 import { breakLocalWrites, expectSyncCommand } from './pages/sync'
 import { splitFundInstrument } from './seed-sync'
@@ -512,46 +513,134 @@ test.describe('Configuración', () => {
     await expect(section(page).getByRole('heading', { name: 'Activos', level: 2 })).toBeFocused()
   })
 
-  test('la API key de Stock Events se reconoce por su final, también al recargar y al sustituirla, y se puede quitar', async ({
-    page,
-    tracker,
-  }) => {
-    // The lists come from the real service: never asked.
-    await page.route('**/api/stockevents/watchlists', (route) =>
-      route.fulfill({ json: { watchlists: [] } }),
-    )
-    const panel = page.getByRole('dialog', { name: 'Stock Events' })
-    const open = async () => {
+  test.describe('Stock Events', () => {
+    const TICKER = 'Ticker en Stock Events'
+
+    test('la clave se reconoce por su final, se cambia sin poder vaciarla y se quita tras confirmarlo', async ({
+      page,
+      tracker,
+    }) => {
+      const stockEvents = new StockEventsPage(page)
+      await stockEvents.simulate()
       await tracker.openSettings('Conexiones')
-      await section(page)
-        .getByRole('button', { name: /^Stock Events/ })
-        .click()
-    }
-    const save = async (key: string) => {
-      await panel.getByLabel('API key').fill(key)
-      await panel.getByRole('button', { name: 'Guardar API key' }).click()
-    }
-    await open()
-    await expect(panel.getByText('Clave guardada')).toBeHidden()
-    await save('se_live_inventada0000111122223f9a')
-    await expect(panel.getByText('se_live_••••3f9a', { exact: true })).toBeVisible()
-    await expect(panel.getByLabel('API key')).toHaveValue('')
+      await stockEvents.openFromCard()
+      await stockEvents.connect('se_live_inventada0000111122223f9a')
+      await expect(stockEvents.title).toBeFocused()
+      const masked = (end: string) => stockEvents.root.getByText(`se_live_••••${end}`)
+      await expect(masked('3f9a')).toBeVisible()
+      await expect(
+        stockEvents.root.getByRole('switch', { name: 'Enviar compras y ventas' }),
+      ).toBeChecked()
 
-    await tracker.reload()
-    await open()
-    await expect(panel.getByText('se_live_••••3f9a', { exact: true })).toBeVisible()
-    await save('se_live_inventada00001111222277b0')
-    await expect(panel.getByText('se_live_••••77b0', { exact: true })).toBeVisible()
+      await tracker.reload()
+      await stockEvents.root.getByRole('button', { name: 'Cambiar' }).click()
+      await expect(stockEvents.keyField).toBeFocused()
+      await stockEvents.keyField.press('Enter')
+      await expect(stockEvents.root.getByText('Pega la clave de Stock Events.')).toBeVisible()
+      await stockEvents.keyField.fill('se_live_inventada00001111222277b0')
+      await stockEvents.keyField.press('Enter')
+      await expect(masked('77b0')).toBeVisible()
 
-    // Only the explicit action removes it.
-    await panel.getByLabel('API key').press('Enter')
-    await expect(panel.getByText('se_live_••••77b0', { exact: true })).toBeVisible()
-    await panel.getByRole('button', { name: 'Quitar API key' }).click()
-    await expect(panel.getByText('Clave guardada')).toBeHidden()
-    await tracker.reload()
-    await open()
-    await expect(panel.getByLabel('API key')).toBeVisible()
-    await expect(panel.getByText('Clave guardada')).toBeHidden()
+      const remove = stockEvents.root.getByRole('button', { name: 'Quitar' })
+      const question = page.getByRole('alertdialog', { name: '¿Quitar la clave?' })
+      await remove.click()
+      await question.getByRole('button', { name: 'Cancelar' }).click()
+      await expect(masked('77b0')).toBeVisible()
+      await remove.click()
+      await question.getByRole('button', { name: 'Quitar' }).click()
+      await expect(stockEvents.root.getByRole('button', { name: 'Conectar' })).toBeVisible()
+      await expect(stockEvents.title).toBeFocused()
+      await tracker.reload()
+      await expect(stockEvents.root.getByRole('button', { name: 'Conectar' })).toBeVisible()
+    })
+
+    test('un activo se envía a la lista y con el ticker elegidos, también al recargar', async ({
+      page,
+      tracker,
+    }) => {
+      const stockEvents = new StockEventsPage(page)
+      await stockEvents.simulate(['FNDX.XETRA', 'FNDX.MI'])
+      await tracker.openSettings('Conexiones')
+      await stockEvents.openFromCard()
+      await stockEvents.connect()
+      const row = stockEvents.asset('FNDX')
+      await expect(row).toContainText('No se envía')
+
+      const editor = await stockEvents.openAsset('FNDX')
+      await expect(editor.getByRole('button', { name: 'No se envía' })).toBeFocused()
+      await editor.getByRole('button', { name: 'Seguimiento' }).click()
+      await expect(row).toContainText('FNDX.XETRA')
+      await editor.getByLabel(TICKER).fill('fndx.mi')
+      // Leaving by pressing elsewhere also keeps what was typed.
+      await stockEvents.status.click()
+      await expect(editor).toBeHidden()
+      await expect(row).toContainText('FNDX.MI')
+      await expect(stockEvents.status).toContainText('1 activo')
+
+      await tracker.waitForSync()
+      await tracker.reload()
+      await expect(row).toContainText('Seguimiento')
+      await expect(row).toContainText('FNDX.MI')
+    })
+
+    test('un ticker que Stock Events no reconoce no se guarda y ofrece el propuesto', async ({
+      page,
+      tracker,
+    }) => {
+      const stockEvents = new StockEventsPage(page)
+      await stockEvents.simulate(['FNDX.XETRA', 'FNDX.MI'])
+      await tracker.openSettings('Conexiones')
+      await stockEvents.openFromCard()
+      await stockEvents.connect()
+      const row = stockEvents.asset('FNDX')
+      const editor = await stockEvents.openAsset('FNDX')
+      await editor.getByRole('button', { name: 'Cartera' }).click()
+      await expect(row).toContainText('FNDX.XETRA')
+
+      const ticker = editor.getByLabel(TICKER)
+      await ticker.fill('OTRO')
+      await ticker.press('Enter')
+      await expect(editor.getByText('Stock Events no reconoce el ticker OTRO.')).toBeVisible()
+      await expect(ticker).toHaveValue('OTRO')
+      await expect(row).toContainText('FNDX.XETRA')
+      await editor.getByRole('button', { name: 'Usar FNDX.XETRA' }).click()
+      await expect(ticker).toHaveValue('FNDX.XETRA')
+      await expect(editor.getByText('Stock Events no reconoce')).toBeHidden()
+
+      // Escape drops what was being typed, and gives the focus back to the row.
+      await ticker.fill('FNDX.MI')
+      await ticker.press('Escape')
+      await expect(row).toBeFocused()
+      await tracker.waitForSync()
+      await tracker.reload()
+      await expect(row).toContainText('FNDX.XETRA')
+    })
+
+    test('si Stock Events no responde, lo que se envía no sale como «No se envía» y se puede reintentar', async ({
+      page,
+      tracker,
+    }) => {
+      const stockEvents = new StockEventsPage(page)
+      await stockEvents.simulate(['FNDX.XETRA'])
+      await tracker.openSettings('Conexiones')
+      await stockEvents.openFromCard()
+      await stockEvents.connect()
+      const row = stockEvents.asset('FNDX')
+      await (await stockEvents.openAsset('FNDX')).getByRole('button', { name: 'Cartera' }).click()
+      await expect(row).toContainText('Cartera')
+      await tracker.waitForSync()
+
+      stockEvents.up = false
+      await tracker.reload()
+      await expect(stockEvents.status).toContainText('Stock Events no responde.')
+      await expect(row).toContainText('Se envía')
+      await expect(row).not.toContainText('No se envía')
+
+      stockEvents.up = true
+      await stockEvents.status.getByRole('button', { name: 'Reintentar' }).click()
+      await expect(row).toContainText('Cartera')
+      await expect(stockEvents.status).toContainText('Conectado.')
+    })
   })
 
   test('«Nueva categoría» la crea en el grupo elegido', async ({ page, tracker }) => {

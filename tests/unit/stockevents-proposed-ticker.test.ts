@@ -16,3 +16,15 @@ it.each([
 ] as const)('%s en «%s» (%s) propone %s', (symbol, market, type, ticker) => {
   expect(proposeTicker({ symbol, market, type })).toBe(ticker)
 })
+
+it.each([
+  ['', 'PPFB.DE', 'PPFB.XETRA'],
+  ['', 'ppfb.mi', 'PPFB.MI'],
+  ['', 'PPFB.L', 'PPFB.LSE'],
+  ['', 'PPFB.AS', 'PPFB'],
+  ['', 'PPFB', 'PPFB'],
+  ['Milán', 'PPFB.DE', 'PPFB.MI'],
+  ['Ámsterdam', 'PPFB.DE', 'PPFB'],
+])('con mercado «%s» y cotización %s propone %s', (market, quoteSymbol, ticker) => {
+  expect(proposeTicker({ symbol: 'PPFB', market, type: 'etf', quoteSymbol })).toBe(ticker)
+})

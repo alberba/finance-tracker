@@ -9,6 +9,7 @@ export const stockEventsProvider: ProviderRegistryEntry = {
     description: 'Envía tu inversión y tu efectivo.',
     action: 'Ajustes y sincronización',
   },
-  loadPanel: () => import('../sections/settings/NeonStockEventsPanel.vue'),
+  page: 'stock-events',
+  loadPanel: () => import('../onboarding/steps/SetupStockEvents.vue'),
   setupText: 'Sincroniza tus movimientos de inversión con tus listas de seguimiento.',
 }

@@ -9,6 +9,7 @@ vi.mock('../../src/services/stockevents-api', () => ({
   removeStockEventsCredential: vi.fn(),
   createStockEventsTransaction: vi.fn(),
   checkStockEventsSymbols: vi.fn(),
+  fetchStockEventsWatchlists: vi.fn(),
 }))
 
 import { makeState } from '../helpers/state'
@@ -16,8 +17,8 @@ import { makeMapping } from '../helpers/stockevents'
 import type { Transaction } from '../../src/scripts/types'
 import {
   createStockEventsTransaction,
-  checkStockEventsSymbols,
   fetchStockEventsCredentialStatus,
+  fetchStockEventsWatchlists,
   removeStockEventsCredential,
   saveStockEventsCredential,
 } from '../../src/services/stockevents-api'
@@ -96,7 +97,7 @@ beforeEach(() => {
       symbol: 'ETH',
     }),
   )
-  vi.mocked(checkStockEventsSymbols).mockReturnValue(Effect.succeed([]))
+  vi.mocked(fetchStockEventsWatchlists).mockReturnValue(Effect.succeed([]))
 })
 
 afterEach(() => {
@@ -144,18 +145,6 @@ it('en la demo no pregunta por la clave, no envía el movimiento ni avisa de un 
   } finally {
     vi.unstubAllGlobals()
   }
-})
-
-it('comprueba el ticker cripto efectivo en Stock Events', async () => {
-  seedState([ethBuy])
-  const store = useStockEventsStore()
-  await store.initializeCredential()
-
-  await store.checkSymbols()
-
-  expect(checkStockEventsSymbols).toHaveBeenCalledWith([
-    { symbol: 'ETH.CRYPTO', watchlistId: 'wl-1' },
-  ])
 })
 
 describe('stockEvents syncMovement — éxito y fallo', () => {
@@ -247,22 +236,12 @@ describe('mapeo guardado con sufijo (BTC.CRYPTO)', () => {
     )
   })
 
-  it('Configuración lo cuenta como sincronizado y comprueba ese ticker', async () => {
-    vi.mocked(checkStockEventsSymbols).mockReturnValue(
-      Effect.succeed([{ symbol: 'BTC.CRYPTO', watchlistId: 'wl-1', status: 'in-watchlist' }]),
-    )
+  it('Configuración lo cuenta como sincronizado', async () => {
     const store = useStockEventsStore()
     await store.initializeCredential()
+
     expect(store.canSyncSymbol('BTC')).toBe(true)
-
-    await store.checkSymbols()
-
-    expect(checkStockEventsSymbols).toHaveBeenCalledWith([
-      { symbol: 'BTC.CRYPTO', watchlistId: 'wl-1' },
-    ])
-    expect(store.symbolRows).toMatchObject([
-      { symbol: 'BTC', sync: true, checkResult: { status: 'in-watchlist' } },
-    ])
+    expect(store.symbolRows).toMatchObject([{ symbol: 'BTC', sync: true }])
   })
 })
 
@@ -396,7 +375,87 @@ describe('la clave guardada de Stock Events', () => {
     await store.removeApiKey()
     expect(store.credentialConfigured).toBe(false)
     expect(store.maskedApiKey).toBe('')
-    expect(toastText()).toBe('API key de Stock Events eliminada.')
+    expect(toastText()).toBe('Clave de Stock Events quitada.')
+  })
+})
+
+describe('conexión con Stock Events', () => {
+  const lists = [{ id: 'wl-1', name: 'Cartera' }] as Effect.Success<
+    ReturnType<typeof fetchStockEventsWatchlists>
+  >
+  const failWith = (status?: number) =>
+    vi.mocked(fetchStockEventsWatchlists).mockReturnValueOnce(
+      Effect.fail(
+        new ApiClientError(status ? 'api-error' : 'offline', {
+          endpoint: '/api/stockevents/watchlists',
+          fallbackMessage: '',
+          status,
+        }),
+      ),
+    )
+
+  it.each([
+    ['la rechaza', 422, 'key-rejected'],
+    ['no responde', 502, 'unreachable'],
+    ['no hay red', undefined, 'unreachable'],
+  ])('distingue si %s y conserva las listas que ya tenía', async (_, status, problem) => {
+    seedState([])
+    vi.mocked(fetchStockEventsWatchlists).mockReturnValueOnce(Effect.succeed(lists))
+    const store = useStockEventsStore()
+    await store.loadConnection()
+    failWith(status)
+
+    await store.loadConnection()
+    expect(store.connectionError).toBe(problem)
+    expect(store.watchlistName('wl-1')).toBe('Cartera')
+
+    await store.loadConnection()
+    expect(store.connectionError).toBeNull()
+  })
+
+  it('al cambiar la clave no muestra las listas pedidas con la anterior', async () => {
+    seedState([])
+    const store = useStockEventsStore()
+    let answer!: (value: typeof lists) => void
+    vi.mocked(fetchStockEventsWatchlists).mockReturnValueOnce(
+      Effect.promise(() => new Promise((resolve) => (answer = resolve))),
+    )
+    const before = store.loadConnection()
+    await vi.waitFor(() => expect(answer).toBeDefined())
+    vi.mocked(saveStockEventsCredential).mockReturnValueOnce(
+      Effect.succeed({ configured: true, maskedKey: 'se_live_••••77b0' }),
+    )
+
+    await store.saveApiKey('se_live_inventada_77b0')
+    await vi.waitFor(() => expect(store.watchlistsLoaded).toBe(true))
+    answer(lists)
+    await before
+
+    expect(store.watchlists).toEqual([])
+  })
+
+  it('la primera clave activa el envío; cambiarla respeta la pausa', async () => {
+    seedState([])
+    const financial = useFinancialStateStore()
+    financial.commitState((draft) => {
+      draft.stockEvents.enabled = false
+    })
+    vi.spyOn(useSyncStore(), 'queueShownSettings').mockResolvedValue(true)
+    vi.mocked(fetchStockEventsCredentialStatus).mockReturnValue(
+      Effect.succeed({ configured: false, maskedKey: '' }),
+    )
+    vi.mocked(saveStockEventsCredential).mockReturnValue(
+      Effect.succeed({ configured: true, maskedKey: 'se_live_••••77b0' }),
+    )
+    const store = useStockEventsStore()
+    await store.loadConnection()
+
+    await store.saveApiKey('se_live_inventada_77b0')
+    expect(store.settings.enabled).toBe(true)
+
+    await store.setEnabled(false)
+    await store.saveApiKey('se_live_inventada_77b0')
+    expect(store.settings.enabled).toBe(false)
   })
 })
 
