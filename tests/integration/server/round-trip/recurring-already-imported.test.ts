@@ -7,7 +7,10 @@ import * as integrations from '../../../../src/db/repositories/integrations'
 import * as market from '../../../../src/db/repositories/market'
 import * as pendingMovements from '../../../../src/db/repositories/pending-movements'
 import * as rules from '../../../../src/db/repositories/recurring-rules'
-import { reconcileProviderOperation } from '../../../../src/lib/server/reconciliation/service'
+import {
+  fulfilOccurrencesWithImports,
+  reconcileProviderOperation,
+} from '../../../../src/lib/server/reconciliation/service'
 import { useRecurringStore } from '../../../../src/stores/recurring'
 import type { TestDatabase } from '../setup'
 import { startRoundTrip, type RoundTrip } from './harness'
@@ -20,7 +23,7 @@ const PARTS = [
   { externalId: 'part-2', quantity: '0.00033673', fee: '0.06', amount: '21.11' },
 ]
 
-/** The occurrence of 13/11 still open, with both parts already imported on their own. */
+/** Both parts imported before the occurrence of 13/11 reached the server, which is still open. */
 async function seedImportedParts(db: TestDatabase['db'], userId: string): Promise<void> {
   const account = (name: string, kind: 'cash' | 'investment') =>
     runWithDb(db, accounts.create(userId, { name, kind, currency: 'EUR', openingBalance: 0 }))
@@ -48,6 +51,23 @@ async function seedImportedParts(db: TestDatabase['db'], userId: string): Promis
     amount: 50,
     currency: 'EUR',
   }
+  for (const part of PARTS) {
+    await runWithDb(
+      db,
+      reconcileProviderOperation(userId, {
+        ...part,
+        connectionId: connection.id,
+        provider: PROVIDER,
+        executedAt: '2026-11-13T19:04:00.000Z',
+        timeZone: 'Europe/Madrid',
+        side: 'buy',
+        instrumentId,
+        symbol: 'BTC',
+        unitPrice: '62512',
+        currency: 'EUR',
+      }),
+    )
+  }
   const rule = await runWithDb(
     db,
     rules.create(userId, {
@@ -69,28 +89,6 @@ async function seedImportedParts(db: TestDatabase['db'], userId: string): Promis
       description: 'Compra semanal BTC',
     }),
   )
-  for (const part of PARTS) {
-    await runWithDb(
-      db,
-      reconcileProviderOperation(
-        userId,
-        {
-          ...part,
-          connectionId: connection.id,
-          provider: PROVIDER,
-          executedAt: '2026-11-13T19:04:00.000Z',
-          timeZone: 'Europe/Madrid',
-          side: 'buy',
-          instrumentId,
-          symbol: 'BTC',
-          unitPrice: '62512',
-          currency: 'EUR',
-        },
-        // Imported without looking at the occurrences, as the importer before #663 did.
-        { decision: { kind: 'create' } },
-      ),
-    )
-  }
 }
 
 let trip: RoundTrip | undefined
@@ -101,18 +99,35 @@ afterEach(() => {
   delete (window as Window & { __FINANCE_TODAY__?: string }).__FINANCE_TODAY__
 })
 
+const typed = { date: '2026-11-13', time: '20:04', units: 0.0007977, unitPrice: 62512 }
+
 it('confirmar una compra recurrente que el proveedor ya trajo en dos partes no la cuenta dos veces', async () => {
   Object.assign(window, { __FINANCE_TODAY__: '2026-11-19' })
   trip = await startRoundTrip(seedImportedParts)
 
-  await useRecurringStore().confirmPending('pending-btc', {
-    date: '2026-11-13',
-    time: '20:04',
-    units: 0.0007977,
-    unitPrice: 62512,
-  })
+  await useRecurringStore().confirmPending('pending-btc', typed)
 
-  const { transactions } = await trip.reload()
+  const { transactions, pendingMovements: pendings } = await trip.reload()
   const bought = transactions.reduce((sum, { units }) => sum + (units ?? 0), 0)
   expect(bought).toBeCloseTo(0.0007977, 8)
+  expect(pendings.find(({ id }) => id === 'pending-btc')?.status).toBe('pending')
+})
+
+it('apuntarla igualmente la deja aparte de lo importado, sin que después se enlace', async () => {
+  Object.assign(window, { __FINANCE_TODAY__: '2026-11-19' })
+  trip = await startRoundTrip(seedImportedParts)
+
+  const outcome = await useRecurringStore().confirmPending('pending-btc', typed, { apart: true })
+  await trip.reload()
+  await runWithDb(trip.testDb.db, fulfilOccurrencesWithImports(trip.userId, '2026-12-31'))
+
+  const { transactions, pendingMovements: pendings } = await trip.reload()
+  expect(transactions).toHaveLength(3)
+  const written = transactions.find(({ provenance }) => !provenance?.provider)
+  expect(written).toMatchObject({ units: 0.0007977, notImported: true })
+  expect(outcome).toMatchObject({ accepted: true, transactionId: written?.id })
+  expect(pendings.find(({ id }) => id === 'pending-btc')).toMatchObject({
+    status: 'confirmed',
+    transactionId: written?.id,
+  })
 })

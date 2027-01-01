@@ -117,27 +117,32 @@ function nextAfter(item: PendingMovement): PendingMovement | null {
   return pending.value.find(waiting) ?? null
 }
 
-async function save(id: string): Promise<void> {
-  if (await purchases.confirm(id)) confirmed.value = new Set([...confirmed.value, id])
+async function save(id: string, apart = false): Promise<void> {
+  if (await purchases.confirm(id, { apart })) confirmed.value = new Set([...confirmed.value, id])
 }
 
 async function confirm(): Promise<void> {
   const item = review.value
   if (!item || !purchases.canConfirm(item) || done.value.has(item.id)) return
+  const closing = settled(item)
+  const answer = await purchases.askImported(item)
+  if (!answer || review.value?.id !== item.id) return
+  // With what was imported it is already confirmed.
+  const write = () => (answer === 'same' ? undefined : void save(item.id, answer === 'apart'))
   done.value = new Set([item.id])
   await holdDone()
   // Nothing else to confirm: the panel has done its job.
   if (open.value && pending.value.every(({ id }) => id === item.id)) {
-    review.value = settled(item)
-    void save(item.id)
+    review.value = closing
+    write()
     open.value = false
     return
   }
   done.value = new Set()
   // Closed, or back in the list, while it said «Confirmado».
-  if (!open.value || review.value?.id !== item.id) return void save(item.id)
+  if (!open.value || review.value?.id !== item.id) return write()
   const next = nextAfter(item)
-  await show(next, next ? 'next' : 'sheet', () => void save(item.id))
+  await show(next, next ? 'next' : 'sheet', write)
 }
 
 async function confirmRows(ids: string[], hold?: number): Promise<void> {
@@ -149,7 +154,7 @@ async function confirmRows(ids: string[], hold?: number): Promise<void> {
     leaving.value = pending.value.map(settled)
     open.value = false
   }
-  await Promise.all(ids.map(save))
+  await Promise.all(ids.map((id) => save(id)))
   // The rows left as they were: one that could not be saved comes back.
   if (open.value) done.value = new Set([...done.value].filter((id) => !ids.includes(id)))
 }
@@ -251,15 +256,19 @@ function undoSkip(): void {
           <NeonButton data-pending-edit :disabled="done.size > 0" @click="edit">Editar</NeonButton>
         </div>
       </div>
-      <NeonButton
-        v-else
-        variant="primary"
-        class="min-h-13.5 w-full"
-        data-pending-confirm-all
-        @click="confirmReady"
-      >
-        <span :key="confirmAllLabel" class="motion-safe:animate-swap">{{ confirmAllLabel }}</span>
-      </NeonButton>
+      <div v-else class="gap-bond grid w-full">
+        <p v-if="purchases.leftOut" class="text-muted text-note text-pretty">
+          {{ purchases.leftOut }}
+        </p>
+        <NeonButton
+          variant="primary"
+          class="min-h-13.5 w-full"
+          data-pending-confirm-all
+          @click="confirmReady"
+        >
+          <span :key="confirmAllLabel" class="motion-safe:animate-swap">{{ confirmAllLabel }}</span>
+        </NeonButton>
+      </div>
     </template>
   </NeonDetailPanel>
   <NeonUndoToast

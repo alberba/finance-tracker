@@ -680,6 +680,21 @@ export class FinanceTrackerPage {
     return this.dashboardSection.getByRole('region', { name: 'Por confirmar', exact: true })
   }
 
+  /** The pendings listed in that card. */
+  get pendingCardItems(): Locator {
+    return this.dashboardPendingCard.locator('[data-dashboard-pending-item]')
+  }
+
+  /** A pending reviewed on its own, in the same sheet as the list. */
+  pendingReview(description: string): Locator {
+    return this.page.getByRole('dialog', { name: description })
+  }
+
+  /** «Bitvavo ya trajo esta compra en 2 partes», asked before confirming it. */
+  get importedQuestion(): Locator {
+    return this.page.getByRole('alertdialog', { name: /ya trajo esta compra en 2 partes$/ })
+  }
+
   /** The open «Por confirmar» sheet, on its list. */
   get pendingSheet(): Locator {
     return this.page.getByRole('dialog', { name: 'Por confirmar' })
