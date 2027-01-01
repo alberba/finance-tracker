@@ -512,6 +512,38 @@ test.describe('Configuración', () => {
     await expect(section(page).getByRole('heading', { name: 'Activos', level: 2 })).toBeFocused()
   })
 
+  test('la API key de Stock Events se reconoce por su final, también al recargar y al sustituirla', async ({
+    page,
+    tracker,
+  }) => {
+    // The lists come from the real service: never asked.
+    await page.route('**/api/stockevents/watchlists', (route) =>
+      route.fulfill({ json: { watchlists: [] } }),
+    )
+    const panel = page.getByRole('dialog', { name: 'Stock Events' })
+    const open = async () => {
+      await tracker.openSettings('Conexiones')
+      await section(page)
+        .getByRole('button', { name: /^Stock Events/ })
+        .click()
+    }
+    const save = async (key: string) => {
+      await panel.getByLabel('API key').fill(key)
+      await panel.getByRole('button', { name: 'Guardar API key' }).click()
+    }
+    await open()
+    await expect(panel.getByText('Clave guardada')).toBeHidden()
+    await save('se_live_inventada0000111122223f9a')
+    await expect(panel.getByText('se_live_••••3f9a', { exact: true })).toBeVisible()
+    await expect(panel.getByLabel('API key')).toHaveValue('')
+
+    await tracker.reload()
+    await open()
+    await expect(panel.getByText('se_live_••••3f9a', { exact: true })).toBeVisible()
+    await save('se_live_inventada00001111222277b0')
+    await expect(panel.getByText('se_live_••••77b0', { exact: true })).toBeVisible()
+  })
+
   test('«Nueva categoría» la crea en el grupo elegido', async ({ page, tracker }) => {
     // The link other sections use: straight to the apartado.
     await tracker.openDashboard()

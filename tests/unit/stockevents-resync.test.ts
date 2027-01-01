@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('../../src/services/stockevents-api', () => ({
   fetchStockEventsCredentialStatus: vi.fn(),
+  saveStockEventsCredential: vi.fn(),
   createStockEventsTransaction: vi.fn(),
   checkStockEventsSymbols: vi.fn(),
 }))
@@ -15,6 +16,7 @@ import {
   createStockEventsTransaction,
   checkStockEventsSymbols,
   fetchStockEventsCredentialStatus,
+  saveStockEventsCredential,
 } from '../../src/services/stockevents-api'
 import { ApiClientError } from '../../src/lib/client/api-error'
 import { useInvestmentStore } from '../../src/stores/investment'
@@ -83,7 +85,9 @@ beforeEach(() => {
   setActivePinia(createPinia())
   document.body.innerHTML = '<div id="toast"></div>'
   vi.spyOn(console, 'warn').mockImplementation(() => {})
-  vi.mocked(fetchStockEventsCredentialStatus).mockReturnValue(Effect.succeed(true))
+  vi.mocked(fetchStockEventsCredentialStatus).mockReturnValue(
+    Effect.succeed({ configured: true, maskedKey: 'se_live_••••3f9a' }),
+  )
   vi.mocked(createStockEventsTransaction).mockReturnValue(
     Effect.succeed({
       id: 'se-tx-1',
@@ -327,9 +331,61 @@ describe('recordar Stock Events al editar o borrar', () => {
 
   it('no lo recuerda sin clave de Stock Events', async () => {
     seedState([ethBuy])
-    vi.mocked(fetchStockEventsCredentialStatus).mockReturnValue(Effect.succeed(false))
+    vi.mocked(fetchStockEventsCredentialStatus).mockReturnValue(
+      Effect.succeed({ configured: false, maskedKey: '' }),
+    )
     const store = useStockEventsStore()
     await store.initializeCredential()
     expect(store.withReminder('Hecho.', [{ before: ethBuy }])).toBe('Hecho.')
+  })
+})
+
+describe('la clave guardada de Stock Events', () => {
+  const ana = { configured: true, maskedKey: 'se_live_••••3f9a' }
+
+  it('se olvida al cerrar sesión, también si la respuesta llega después', async () => {
+    const sync = useSyncStore()
+    sync.userId = 'ana'
+    const store = useStockEventsStore()
+    await store.initializeCredential()
+    expect(store.maskedApiKey).toBe(ana.maskedKey)
+    sync.userId = null
+    expect(store.maskedApiKey).toBe('')
+    expect(store.credentialConfigured).toBe(false)
+
+    sync.userId = 'ana'
+    let answer!: (status: typeof ana) => void
+    vi.mocked(fetchStockEventsCredentialStatus).mockReturnValueOnce(
+      Effect.promise(() => new Promise((resolve) => (answer = resolve))),
+    )
+    const asked = store.initializeCredential()
+    await vi.waitFor(() => expect(answer).toBeDefined())
+    sync.userId = 'luis'
+    answer(ana)
+    await asked
+    expect(store.maskedApiKey).toBe('')
+
+    vi.mocked(fetchStockEventsCredentialStatus).mockReturnValueOnce(
+      Effect.succeed({ configured: true, maskedKey: 'se_live_••••77b0' }),
+    )
+    await store.initializeCredential()
+    expect(store.maskedApiKey).toBe('se_live_••••77b0')
+  })
+
+  it('es la recién guardada aunque la consulta anterior conteste más tarde', async () => {
+    const store = useStockEventsStore()
+    let answer!: (status: typeof ana) => void
+    vi.mocked(fetchStockEventsCredentialStatus).mockReturnValueOnce(
+      Effect.promise(() => new Promise((resolve) => (answer = resolve))),
+    )
+    const asked = store.initializeCredential()
+    await vi.waitFor(() => expect(answer).toBeDefined())
+    vi.mocked(saveStockEventsCredential).mockReturnValueOnce(
+      Effect.succeed({ configured: true, maskedKey: 'se_live_••••77b0' }),
+    )
+    await store.saveApiKey('se_live_inventada_77b0')
+    answer(ana)
+    await asked
+    expect(store.maskedApiKey).toBe('se_live_••••77b0')
   })
 })

@@ -1,6 +1,6 @@
 import { observeReportOutcome } from '../lib/client/report-observations'
 import { defineStore } from 'pinia'
-import { computed, shallowRef } from 'vue'
+import { computed, shallowRef, watch } from 'vue'
 
 import { useToast } from '../composables/useToast'
 import {
@@ -17,6 +17,7 @@ import {
   fetchStockEventsCredentialStatus,
   fetchStockEventsWatchlists,
   saveStockEventsCredential,
+  type StockEventsCredentialStatus,
   type StockEventsWatchlist,
   type SymbolCheckResult,
 } from '../services/stockevents-api'
@@ -60,11 +61,35 @@ export const useStockEventsStore = defineStore('stockEvents', () => {
   const isLoadingWatchlists = shallowRef(false)
   const isChecking = shallowRef(false)
   const credentialConfigured = shallowRef(false)
+  /** The saved key as the server masks it. Only in memory: never in the State or the local copy. */
+  const maskedApiKey = shallowRef('')
   const isSavingCredential = shallowRef(false)
   const connectionError = shallowRef('')
   const checkResults = shallowRef<Record<string, SymbolCheckResult>>({})
   let credentialInitialization: Promise<void> | null = null
   let credentialStatusLoaded = false
+  // Goes up when the user leaves: an answer asked for before is not the next one's.
+  let credentialSession = 0
+
+  const syncStore = useSyncStore()
+  watch(
+    () => syncStore.userId,
+    (_, leaving) => {
+      if (!leaving) return
+      credentialSession += 1
+      credentialConfigured.value = false
+      maskedApiKey.value = ''
+      credentialStatusLoaded = false
+      credentialInitialization = null
+    },
+    { flush: 'sync' },
+  )
+
+  function showCredential(status: StockEventsCredentialStatus): void {
+    credentialConfigured.value = status.configured
+    maskedApiKey.value = status.maskedKey
+    credentialStatusLoaded = true
+  }
 
   const settings = computed(() => financialStateStore.state.stockEvents)
 
@@ -139,21 +164,26 @@ export const useStockEventsStore = defineStore('stockEvents', () => {
     if (credentialStatusLoaded || isDemoMode()) return
     if (credentialInitialization) return credentialInitialization
 
+    const session = credentialSession
+    // A key saved while asking is newer than the answer.
+    const outdated = () => session !== credentialSession || credentialStatusLoaded
     credentialInitialization = (async () => {
       connectionError.value = ''
       try {
-        credentialConfigured.value = await runClientHttp(fetchStockEventsCredentialStatus())
-        credentialStatusLoaded = true
+        const status = await runClientHttp(fetchStockEventsCredentialStatus())
+        if (outdated()) return
+        showCredential(status)
         if (settings.value.apiKey) {
           financialStateStore.commitState((draft) => {
             draft.stockEvents.apiKey = ''
           })
         }
       } catch (error) {
+        if (outdated()) return
         connectionError.value =
           error instanceof Error ? error.message : 'No se pudo consultar Stock Events'
       } finally {
-        credentialInitialization = null
+        if (session === credentialSession) credentialInitialization = null
       }
     })()
 
@@ -164,9 +194,11 @@ export const useStockEventsStore = defineStore('stockEvents', () => {
     if (isSavingCredential.value) return
     isSavingCredential.value = true
     connectionError.value = ''
+    const session = credentialSession
     try {
-      credentialConfigured.value = await runClientHttp(saveStockEventsCredential(value))
-      credentialStatusLoaded = true
+      const status = await runClientHttp(saveStockEventsCredential(value))
+      if (session !== credentialSession) return
+      showCredential(status)
       financialStateStore.commitState((draft) => {
         draft.stockEvents.apiKey = ''
       })
@@ -358,6 +390,7 @@ export const useStockEventsStore = defineStore('stockEvents', () => {
   return {
     settings,
     credentialConfigured,
+    maskedApiKey,
     isSavingCredential,
     isConnected,
     watchlists,

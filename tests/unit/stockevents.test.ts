@@ -10,6 +10,7 @@ import {
   checkStockEventsSymbols,
   createStockEventsTransaction,
   listStockEventsWatchlists,
+  maskApiKey,
 } from '../../src/lib/server/stockevents'
 import { Http } from '../../src/lib/server/http'
 import type { Instrument, StockEventsSettings, Transaction } from '../../src/scripts/types'
@@ -385,4 +386,14 @@ describe('creación de transacciones en Stock Events', () => {
       ?.Authorization
     expect(authHeader).toBe('Bearer se_live_x')
   })
+})
+
+it.each([
+  ['la forma esperada', 'se_live_inventada0000111122223f9a', 'se_live_••••3f9a'],
+  ['la forma esperada pero corta', 'se_live_abcdefgh', 'se_live_••••gh'],
+  ['solo el prefijo', 'se_live_', 'se_live_••••'],
+  ['otra forma', 'clave-de-otro-sitio', '••••itio'],
+  ['otra forma y muy corta', 'abc', '••••'],
+])('de una clave con %s no enseña más de 4 caracteres ni de una cuarta parte', (_, key, masked) => {
+  expect(maskApiKey(key)).toBe(masked)
 })
