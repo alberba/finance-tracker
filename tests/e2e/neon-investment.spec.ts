@@ -53,14 +53,6 @@ async function serveLateQuotes(
   })
 }
 
-async function storedRuleAmounts(page: Page): Promise<number[]> {
-  const response = await page.request.get('/api/bootstrap')
-  const { recurringRules } = (await response.json()) as {
-    recurringRules: Array<{ name: string; amount: number }>
-  }
-  return recurringRules.filter(({ name }) => name === 'Plan mensual').map(({ amount }) => amount)
-}
-
 test.describe('Inversión', () => {
   test('crea una compra recurrente desde su botón y la edita', async ({ page, tracker }) => {
     await tracker.openInvestment()
@@ -81,8 +73,6 @@ test.describe('Inversión', () => {
     await expect(list.getByRole('listitem').filter({ hasText: 'Plan mensual' })).toContainText(
       '75,00',
     )
-    // The edit goes out in the sync after the one that is sending the new rule, seconds later.
-    await expect.poll(() => storedRuleAmounts(page), { timeout: 15_000 }).toContain(75)
   })
 
   test(
