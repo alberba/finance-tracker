@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as transactionsRepo from '../../../../src/db/repositories/transactions'
 import * as marketRepo from '../../../../src/db/repositories/market'
 import { createTestDb, type TestDatabase } from '../setup'
@@ -14,6 +14,7 @@ describe('transactions repository', () => {
 
   afterEach(() => {
     testDb.close()
+    vi.useRealTimers()
   })
 
   it('enforces cross-user isolation', async () => {
@@ -35,6 +36,32 @@ describe('transactions repository', () => {
 
     expect(await runWithDb(db, transactionsRepo.get(userB.id, created.id))).toBeUndefined()
     expect(await runWithDb(db, transactionsRepo.listByUser(userB.id))).toHaveLength(0)
+  })
+
+  it('un movimiento guardado con el reloj adelantado no arrastra a los siguientes', async () => {
+    const { db } = testDb
+    const user = await seedUser(db)
+    const account = await seedAccount(db, user.id)
+    const createAt = (now: string) => {
+      vi.useFakeTimers({ toFake: ['Date'], now: new Date(now) })
+      return runWithDb(
+        db,
+        transactionsRepo.create(user.id, {
+          accountId: account.id,
+          type: 'expense',
+          date: '2026-06-15',
+          amount: 1,
+          currency: 'EUR',
+        }),
+      )
+    }
+    await createAt('2027-06-15T10:00:00.000Z')
+
+    const first = await createAt('2026-06-15T10:00:00.000Z')
+    const second = await createAt('2026-06-15T10:00:00.000Z')
+
+    expect(first.createdAt).toBe('2026-06-15T10:00:00.000Z')
+    expect(second.createdAt).toBe('2026-06-15T10:00:00.001Z')
   })
 
   describe('investment trade details', () => {
@@ -113,7 +140,13 @@ describe('transactions repository', () => {
           date: '2026-09-12',
           amount: 24.68,
           currency: 'EUR',
-          operation: { instrumentId, side: 'buy', units: 2_000_000, unitPrice: 0.00001234, fee: 0.5 },
+          operation: {
+            instrumentId,
+            side: 'buy',
+            units: 2_000_000,
+            unitPrice: 0.00001234,
+            fee: 0.5,
+          },
         }),
       )
       const stored = await runWithDb(
@@ -124,7 +157,9 @@ describe('transactions repository', () => {
       expect(stored?.fee).toBe(0.5)
       expect(
         testDb.sqlite
-          .prepare('SELECT unit_price, fee_minor FROM investment_trade_details WHERE transaction_id = ?')
+          .prepare(
+            'SELECT unit_price, fee_minor FROM investment_trade_details WHERE transaction_id = ?',
+          )
           .get(movement.id),
       ).toEqual({ unit_price: '0.00001234', fee_minor: 50 })
 

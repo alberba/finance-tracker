@@ -657,6 +657,49 @@ describe('NeonEntrySheet: mes contable visible y en todos los flujos (#573)', ()
     expect(transactions()[0]).toMatchObject({ date: '2026-08-28', month: 9 })
   })
 
+  it('los meses van por orden desde el más antiguo, con su año si no es el de la fecha', async () => {
+    const wrapper = await openSheet()
+    const labels = () =>
+      accountingMonthSelect(wrapper)!
+        .findAll('option')
+        .map((option) => option.text())
+    const date = wrapper.get('input[placeholder="DD/MM/AAAA"]')
+
+    await date.setValue('28/12/2026')
+    await date.trigger('change')
+    expect(labels()).toEqual([
+      'Junio',
+      'Julio',
+      'Agosto',
+      'Septiembre',
+      'Octubre',
+      'Noviembre',
+      'Diciembre',
+      'Enero 2027',
+      'Febrero 2027',
+      'Marzo 2027',
+      'Abril 2027',
+      'Mayo 2027',
+    ])
+
+    await date.setValue('02/01/2026')
+    await date.trigger('change')
+    expect(labels()).toEqual([
+      'Agosto 2025',
+      'Septiembre 2025',
+      'Octubre 2025',
+      'Noviembre 2025',
+      'Diciembre 2025',
+      'Enero',
+      'Febrero',
+      'Marzo',
+      'Abril',
+      'Mayo',
+      'Junio',
+      'Julio',
+    ])
+  })
+
   it('el alta de inversión guarda un mes contable distinto del de la fecha', async () => {
     useFinancialStateStore().commitState((draft) => {
       draft.accounts = [

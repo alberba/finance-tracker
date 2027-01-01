@@ -11,7 +11,7 @@
  * `units`/`unitPrice`.
  */
 
-import { and, eq, min, sql } from 'drizzle-orm'
+import { and, desc, eq, min, sql } from 'drizzle-orm'
 import { lift } from '../database'
 import { carriesDestination, isTrade, isTransfer } from '../../domain/transactions/movement-types'
 import {
@@ -240,6 +240,28 @@ function newMovementValues(
   }
 }
 
+/** A last movement further ahead than this comes from a wrong clock: new ones do not follow it. */
+const MAX_CLOCK_LEAD_MS = 60_000
+
+/**
+ * The creation time of the user's next movement: now, or 1 ms after their last one when the clock
+ * has not passed it. It is what orders the movements of a day, so two never share it. Must run in
+ * the transaction that inserts the movement.
+ */
+async function nextCreatedAt(db: Db, userId: string): Promise<string> {
+  const now = Date.now()
+  // The last one inserted, not the latest date: `rowid` closes every index, so this reads one row.
+  const [last] = await db
+    .select({ createdAt: transactions.createdAt })
+    .from(transactions)
+    .where(eq(transactions.userId, userId))
+    .orderBy(desc(sql`rowid`))
+    .limit(1)
+  const lead = last ? Date.parse(last.createdAt) - now : -1
+  const follows = lead >= 0 && lead <= MAX_CLOCK_LEAD_MS
+  return new Date(follows ? now + lead + 1 : now).toISOString()
+}
+
 async function createSql(
   db: Db,
   userId: string,
@@ -248,7 +270,7 @@ async function createSql(
   const destinationAccountId = await assertNewMovement(db, userId, input)
   const [row] = await db
     .insert(transactions)
-    .values(newMovementValues(userId, input, destinationAccountId, nowIso()))
+    .values(newMovementValues(userId, input, destinationAccountId, await nextCreatedAt(db, userId)))
     .returning()
   await writeOperation(db, userId, row.id, input.type, input.currency, input.operation)
   return toTransactionRow(row)

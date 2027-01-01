@@ -32,7 +32,6 @@ import {
   ACCOUNT_ICON,
   ENTRY_FIELD_CLASS,
   ENTRY_LABEL_CLASS,
-  MONTH_OPTIONS,
   nextAccountingMonth,
   openingBeforeLabel,
 } from './entry-types'
@@ -617,7 +616,6 @@ const sellAllClass =
   <NeonEntryDatePicker
     ref="datePicker"
     v-model:accounting-month="form.month"
-    :months="MONTH_OPTIONS"
     :model-value="form.date"
     @update:model-value="pickDate"
   />

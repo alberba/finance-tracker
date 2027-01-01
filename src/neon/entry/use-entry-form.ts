@@ -4,7 +4,9 @@ import { useEntrySheet } from '../../composables/useEntrySheet'
 import { useToast } from '../../composables/useToast'
 import { useToday } from '../../composables/useToday'
 import {
+  formatDayMonth,
   formatMonthName,
+  formatShortMonthYear,
   formatShortDate,
   formatWeekdayDate,
   currencySymbol as symbolOf,
@@ -32,7 +34,13 @@ import { baseCurrencyOf } from '../../domain/investment/exchange-rates'
 import { carriesDestination, isTrade } from '../../domain/transactions/movement-types'
 import { usePendingPurchasesStore } from '../layout/pending-purchases'
 import { categoryIcon } from '../ui/category-icons'
-import { ENTRY_TYPES, keepUntouchedDated, nextAccountingMonth } from './entry-types'
+import {
+  accountingMonthLabel,
+  ENTRY_TYPES,
+  keepUntouchedDated,
+  nextAccountingMonth,
+  otherAccountingYear,
+} from './entry-types'
 
 /**
  * Entry-form state and save dispatch, extracted from `NeonEntrySheet.vue`:
@@ -313,21 +321,31 @@ export function useEntryForm(hooks: EntryFormHooks) {
   const dateSummary = computed(() => {
     const date = form.date || todayISO()
     const label = date === todayISO(today.value) ? 'Hoy' : formatShortDate(date)
-    return monthFromISO(date) === form.month ? label : `${label} · ${formatMonthName(form.month)}`
+    return monthFromISO(date) === form.month
+      ? label
+      : `${label} · ${accountingMonthLabel(date, form.month)}`
   })
   // The phone pill always names the month it counts in, so the entry point to
   // «Cuenta en el mes» is visible before opening its panel (#573).
-  const dateChipText = computed(() =>
-    monthFromISO(form.date || todayISO()) === form.month
+  // With a year of its own, day and month go short: the note shares the row.
+  const dateChipText = computed(() => {
+    const date = form.date || todayISO()
+    const year = otherAccountingYear(date, form.month)
+    if (year !== null) {
+      const day = date === todayISO(today.value) ? 'Hoy' : formatDayMonth(date)
+      return `${day} · ${formatShortMonthYear(form.month, year)}`
+    }
+    return monthFromISO(date) === form.month
       ? `${dateSummary.value} · ${formatMonthName(form.month)}`
-      : dateSummary.value,
-  )
+      : dateSummary.value
+  })
   // The accounting month only needs saying when it is not the day's own.
-  const accountingMonthHint = computed(() =>
-    monthFromISO(form.date || todayISO()) === form.month
+  const accountingMonthHint = computed(() => {
+    const date = form.date || todayISO()
+    return monthFromISO(date) === form.month
       ? ''
-      : `Cuenta en ${formatMonthName(form.month).toLocaleLowerCase('es')}`,
-  )
+      : `Cuenta en ${accountingMonthLabel(date, form.month).toLocaleLowerCase('es')}`
+  })
 
   function pickDate(date: string): void {
     form.month = nextAccountingMonth(form.date, form.month, date)
