@@ -19,6 +19,7 @@ import {
 } from '../../../lib/server/bitvavo/import'
 import { linkProviderMovementInstrument } from '../../../lib/server/integrations/movement-link'
 import { runServer } from '../../../lib/server/runtime'
+import { deliverInBackground } from '../../../lib/server/stockevents-background'
 import { DataEncryptionError } from '../../../lib/server/crypto/data-encryption'
 import {
   IntegrationCredentialError,
@@ -139,6 +140,10 @@ export const PUT: APIRoute = async ({ locals, request }) =>
 export const POST: APIRoute = async ({ locals, request }) =>
   handle(locals, async ({ db, userId, env }) => {
     const action = actionSchema.parse(await request.json())
+    const afterImport = (result: unknown) => {
+      deliverInBackground(request, locals)
+      return jsonResponse(result, 200)
+    }
     switch (action.action) {
       case 'preview':
         return jsonResponse(
@@ -151,18 +156,16 @@ export const POST: APIRoute = async ({ locals, request }) =>
         )
       case 'sync':
       case 'retrySkipped':
-        return jsonResponse(
+        return afterImport(
           await runServer(
             db,
             syncBitvavo(userId, env, { retrySkipped: action.action === 'retrySkipped' }),
             bitvavoHttpForRequest(request, requirePrincipal(locals), env),
           ),
-          200,
         )
       case 'confirm':
-        return jsonResponse(
+        return afterImport(
           await runServer(db, confirmBitvavo(userId, action.previewId, action.resolutions)),
-          200,
         )
       case 'linkInstrument':
         await runServer(

@@ -76,6 +76,7 @@ import { toCanonicalDecimal, toMinorUnits, toUnitPriceDecimal } from '../../mone
 import { recordReadOnlyChanges, type ReadOnlyChangeInput } from '../sync/read-only-changes'
 import { recordSyncChange } from '../sync/record-change'
 import { resolveOccurrenceWithinTransaction } from '../recurring/resolve-occurrence'
+import { mergeDeliveries, queueImportedTrade } from '../stockevents-deliveries'
 
 export interface ReconcileProviderOperationInput {
   connectionId: string
@@ -1483,6 +1484,13 @@ function reconcileInTransaction(
         explicit && evaluation.proposals.some(({ kind }) => kind === 'recurringOccurrence')
       applied = yield* applyCreateMovement(scope, operation, turnedDown ? 'explicit' : 'high')
     }
+    if (applied.outcome === 'created') {
+      yield* queueImportedTrade(userId, {
+        transactionId: applied.movement.id,
+        occurrenceId: applied.occurrence?.id ?? null,
+        executedAt: resolution.fields.executedAt,
+      })
+    }
     if (explicit && action.kind !== 'linkMovement') {
       yield* markNotImported(scope, evaluation.proposals)
     }
@@ -1849,6 +1857,7 @@ export function mergeImportedTwin(
       const stored = yield* transactionsRepository.getTradeDetailByTransaction(userId, kept.id)
       if (row) yield* recordMovementChange(scope, 'update', row, stored ?? null)
     }
+    yield* mergeDeliveries(userId, { removed: removed.id, kept: kept.id })
     yield* transactionsRepository.remove(userId, removed.id)
     yield* recordSyncChange(userId, {
       entityType: 'transaction',
