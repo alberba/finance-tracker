@@ -1,5 +1,6 @@
 <script setup lang="ts" generic="T extends string | number">
 import { computed, nextTick, ref, useId, useTemplateRef } from 'vue'
+import { useMediaQuery } from '../../composables/useMediaQuery'
 import { foldText } from '../../lib/text'
 import NeonScrollArea from '../ui/NeonScrollArea.vue'
 
@@ -34,6 +35,8 @@ const expanded = ref(false)
 
 const query = ref('')
 const searchInput = useTemplateRef<HTMLInputElement>('search')
+// On a touch screen the focus would bring up the keyboard over the options.
+const opensToType = useMediaQuery('(hover: hover) and (pointer: fine)')
 const showRecent = computed(() => Boolean(props.recent?.length) && !query.value.trim())
 const filteredOptions = computed(() => {
   const term = foldText(query.value.trim())
@@ -52,6 +55,10 @@ function onToggle(event: ToggleEvent): void {
   expanded.value = event.newState === 'open'
   if (!expanded.value) return
   void nextTick(() => {
+    if (searchInput.value && opensToType.value) {
+      searchInput.value.focus()
+      return
+    }
     const first =
       panel.value?.querySelector<HTMLElement>(
         props.searchable ? '[data-picker-option]' : '[data-picker-focus]',
@@ -68,6 +75,12 @@ function pick(option: T): void {
 
 function focusFirstOption(): void {
   panel.value?.querySelector<HTMLElement>('[data-picker-option]')?.focus()
+}
+
+function pickFirstMatch(event: KeyboardEvent): void {
+  if (event.isComposing || event.ctrlKey || event.metaKey || !query.value.trim()) return
+  const first = filteredOptions.value?.[0]
+  if (first) pick(first.value)
 }
 
 function openWithArrow(event: KeyboardEvent): void {
@@ -221,7 +234,7 @@ function moveOption(event: KeyboardEvent): void {
                 placeholder="Buscar categoría"
                 autocomplete="off"
                 class="text-text placeholder:text-muted caret-accent min-w-0 flex-1 bg-transparent text-[16px] font-bold outline-2 outline-transparent"
-                @keydown.enter.prevent
+                @keydown.enter.prevent="pickFirstMatch"
                 @keydown.down.prevent="focusFirstOption"
               />
               <button

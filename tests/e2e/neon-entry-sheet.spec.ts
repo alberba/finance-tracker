@@ -212,6 +212,47 @@ test.describe('Mini modal de alta', () => {
     })
   })
 
+  test('el selector de categoría se abre listo para escribir e Intro elige la primera coincidencia', async ({
+    page,
+    tracker,
+  }) => {
+    await page.setViewportSize(DESKTOP)
+    await tracker.goto()
+    await tracker.dashboardEntryButton.click()
+    await tracker.entryAmount.fill('7')
+
+    const trigger = tracker.entryPickerTrigger('Categoría')
+    const picker = tracker.entryPicker('Categoría')
+    const search = picker.getByRole('searchbox', { name: 'Buscar categoría' })
+    await trigger.click()
+    await expect(search).toBeFocused()
+
+    // Nothing written, or nothing found: Intro neither picks nor saves.
+    await page.keyboard.press('Enter')
+    await expect(picker).toBeVisible()
+    await page.keyboard.type('zzzz')
+    await expect(picker.getByRole('status')).toHaveText('No hay categorías que coincidan.')
+    await page.keyboard.press('Enter')
+    await expect(picker).toBeVisible()
+
+    await search.clear()
+    await page.keyboard.type('om')
+    await expect(picker.getByRole('button', { name: /^Com/ })).toHaveText(['Comer fuera', 'Comida'])
+    await page.keyboard.press('Enter')
+    await expect(picker).toBeHidden()
+    await expect(trigger).toHaveAccessibleDescription('Comer fuera')
+    await expect(trigger).toBeFocused()
+    await expect(tracker.entrySheet).toBeVisible()
+
+    // From the keyboard too, and Escape closes only the picker.
+    await page.keyboard.press('ArrowDown')
+    await expect(search).toBeFocused()
+    await page.keyboard.press('Escape')
+    await expect(picker).toBeHidden()
+    await expect(trigger).toBeFocused()
+    await expect(tracker.entrySheet).toBeVisible()
+  })
+
   test('un importe largo se encoge hasta caber entero en el móvil, con su moneda', async ({
     page,
     tracker,
