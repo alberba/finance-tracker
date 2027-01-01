@@ -18,6 +18,7 @@ import {
 import NeonInvestmentAttention from './NeonInvestmentAttention.vue'
 import NeonInvestmentCardRows from './NeonInvestmentCardRows.vue'
 import NeonInvestmentCompactChart from './NeonInvestmentCompactChart.vue'
+import NeonInvestmentRecurring from './NeonInvestmentRecurring.vue'
 import {
   type Card,
   type CompactChart,
@@ -380,8 +381,15 @@ const BLEED = '-mx-gutter'
           <h2 id="investment-accounts-title" class="text-block-title m-0 font-extrabold">
             {{ groupingTitle(list.grouping) }}
           </h2>
-          <!-- The menu is not part of the drag: a press on it does not move the sheet. -->
-          <div @pointerdown.stop @pointerup.stop @pointermove.stop @pointercancel.stop>
+          <!-- These are not part of the drag: a press on them does not move the sheet. -->
+          <div
+            class="gap-item flex items-center"
+            @pointerdown.stop
+            @pointerup.stop
+            @pointermove.stop
+            @pointercancel.stop
+          >
+            <NeonInvestmentRecurring />
             <NeonChoiceMenu
               :text="menu.text"
               label="Agrupar por"

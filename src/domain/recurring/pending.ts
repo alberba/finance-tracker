@@ -16,6 +16,7 @@ import {
   getNextRuleDate,
   nextOccurrenceDate,
 } from './occurrences'
+import { changedFields } from '../../lib/changed-fields'
 import { addISODays } from '../reconciliation/dates'
 import { carriesDestination, isTrade, isTransfer } from '../transactions/movement-types'
 
@@ -124,6 +125,72 @@ export function advanceRecurringRule(
  */
 export function resumeRecurringRule(rule: RecurringRule, today: string): RecurringRule {
   return advanceRecurringRule({ ...rule, active: true }, addISODays(today, -1)).recurringRule
+}
+
+/** What the person decides when editing a rule; its type, its side and what it buys stay. */
+export interface RecurringRuleEdit {
+  description: string
+  amount: number
+  categoryId: string
+  accountId: string
+  destinationAccountId?: string
+  frequency: RecurringRule['frequency']
+  interval: number
+  nextOccurrenceDate: string
+}
+
+/** The fields an edit changes; `null` units and price are taken off the rule. */
+export type RecurringRuleChanges = Partial<
+  Omit<RecurringRule, 'id' | 'type' | 'units' | 'unitPrice'> & { units: null; unitPrice: null }
+>
+
+/**
+ * The fields of `rule` that `edit` changes, or null when it would leave it unusable. What it has
+ * already generated stays as it is, so the next date comes after the last one. A new date or
+ * frequency counts from that date: the day of the month is the one of `startDate`.
+ */
+export function recurringRuleChanges(
+  rule: RecurringRule,
+  edit: RecurringRuleEdit,
+): RecurringRuleChanges | null {
+  const { nextOccurrenceDate: next } = edit
+  const wanted = {
+    ...edit,
+    description: edit.description.trim(),
+    interval: Math.max(1, Math.floor(edit.interval || 1)),
+    destinationAccountId: carriesDestination(rule.type) ? edit.destinationAccountId : undefined,
+  }
+  if (
+    !wanted.description ||
+    !(wanted.amount > 0) ||
+    !wanted.categoryId ||
+    !wanted.accountId ||
+    !next ||
+    (rule.lastExecutionDate && next <= rule.lastExecutionDate) ||
+    !isValidSaving({ ...wanted, type: rule.type }) ||
+    (isTrade(rule.type) && !wanted.destinationAccountId)
+  ) {
+    return null
+  }
+  const { patch } = changedFields({ ...wanted }, { ...rule })
+  const changes: RecurringRuleChanges = patch
+  if ('nextOccurrenceDate' in changes || 'frequency' in changes) changes.startDate = next
+  if (rule.endDate && next > rule.endDate) changes.endDate = null
+  if ('amount' in changes && (rule.units !== undefined || rule.unitPrice !== undefined)) {
+    // They gave the amount it had: a purchase by amount gets them when it is confirmed.
+    changes.units = null
+    changes.unitPrice = null
+  }
+  return changes
+}
+
+/** `rule` with the fields an edit changed. */
+export function withRuleChanges(rule: RecurringRule, changes: RecurringRuleChanges): RecurringRule {
+  const { units, unitPrice, ...rest } = changes
+  const edited = { ...rule, ...rest }
+  if (units === null) delete edited.units
+  if (unitPrice === null) delete edited.unitPrice
+  return edited
 }
 
 export function generatePendingMovements(

@@ -309,6 +309,8 @@ export interface InvestmentRuleRow {
   next: string
   amount: string
   active: boolean
+  /** Saved before a purchase needed its investment account: it does nothing until it has one. */
+  incomplete: boolean
 }
 
 /** The recurring purchases, listed apart from the rules that generate pending movements. */
@@ -333,7 +335,19 @@ export function investmentRulesTable(
             : 'En pausa',
       amount: formatMoney(rule.amount, currency),
       active: rule.active,
+      incomplete: !rule.destinationAccountId,
     }))
+}
+
+/** What the active purchases add up to in a month, and when the next one is. */
+export function investmentRulesSummary(rules: readonly RecurringRule[], currency: string): string {
+  const active = rules.filter((rule) => isTrade(rule.type) && rule.active)
+  if (!active.length) return 'Ninguna activa'
+  const month = active.reduce((sum, rule) => sum + ruleMonthlyEquivalent(rule), 0)
+  const next = active.flatMap((rule) => rule.nextOccurrenceDate ?? []).sort()[0]
+  return [`≈ ${formatMoney(month, currency)} al mes`, next && `próxima el ${formatShortDate(next)}`]
+    .filter(Boolean)
+    .join(' · ')
 }
 
 export interface OccurrenceHistoryRow {

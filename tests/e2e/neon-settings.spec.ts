@@ -360,10 +360,7 @@ test.describe('Configuración', () => {
     await expect(tracker.syncStatus).toContainText('(1 pendiente)')
   })
 
-  test('crea una regla recurrente, la pausa y la elimina desde su historial', async ({
-    page,
-    tracker,
-  }) => {
+  test('crea una regla recurrente, la pausa, la edita y la elimina', async ({ page, tracker }) => {
     await tracker.openSettings()
     const created = expectSyncCommand(
       page,
@@ -386,15 +383,24 @@ test.describe('Configuración', () => {
     await tracker.openSettings()
     await expect(rule).toContainText('En pausa')
 
-    await rule.getByRole('button', { name: 'Ver Alquiler' }).click()
-    const history = page.getByRole('dialog', { name: 'Historial de la regla' })
-    await history.getByRole('button', { name: 'Eliminar regla' }).click()
+    await rule.getByRole('button', { name: 'Editar Alquiler' }).click()
+    const panel = page.getByRole('dialog', { name: 'Alquiler', exact: true })
+    await panel.getByLabel('Importe').fill('850')
+    await panel.getByRole('button', { name: 'Guardar' }).click()
+    await expect(panel).toBeHidden()
+    await expect(rule.locator('[data-settings-rule-amount]')).toContainText('850,00')
+    await tracker.waitForSync()
+    await tracker.reload()
+    await expect(rule.locator('[data-settings-rule-amount]')).toContainText('850,00')
+
+    await rule.getByRole('button', { name: 'Editar Alquiler' }).click()
+    await panel.getByRole('button', { name: 'Eliminar regla' }).click()
     const confirm = page.getByRole('alertdialog', { name: '¿Eliminar la regla Alquiler?' })
     await confirm.getByRole('button', { name: 'Cancelar' }).click()
-    await expect(history).toBeVisible()
-    await history.getByRole('button', { name: 'Eliminar regla' }).click()
+    await expect(panel).toBeVisible()
+    await panel.getByRole('button', { name: 'Eliminar regla' }).click()
     await confirm.getByRole('button', { name: 'Eliminar regla' }).click()
-    await expect(history).toBeHidden()
+    await expect(panel).toBeHidden()
     await expect(rule).toHaveCount(0)
   })
 
@@ -427,9 +433,9 @@ test.describe('Configuración', () => {
     await tracker.reload()
     await expect(plan).toContainText('En pausa')
 
-    await plan.getByRole('button', { name: 'Historial de la regla Plan mensual' }).click()
-    const history = page.getByRole('dialog', { name: 'Historial de la regla' })
-    await history.getByRole('button', { name: 'Eliminar regla' }).click()
+    await plan.getByRole('button', { name: 'Editar Plan mensual' }).click()
+    const panel = page.getByRole('dialog', { name: 'Plan mensual' })
+    await panel.getByRole('button', { name: 'Eliminar regla' }).click()
     await page.getByRole('alertdialog').getByRole('button', { name: 'Eliminar regla' }).click()
     await expect(plan).toHaveCount(0)
   })

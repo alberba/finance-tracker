@@ -10,9 +10,13 @@ import {
   confirmFieldsFromPending,
   generatePendingMovements,
   isValidSaving,
+  recurringRuleChanges,
+  withRuleChanges,
   resolvePendingEdit,
   resumeRecurringRule,
   type PendingMovementEdit,
+  type RecurringRuleChanges,
+  type RecurringRuleEdit,
 } from '../domain/recurring/pending'
 import { carriesDestination, isTrade } from '../domain/transactions/movement-types'
 import { Unattended } from '../lib/client/unattended'
@@ -91,20 +95,31 @@ export const useRecurringStore = defineStore('recurring', () => {
     return { calendar: result.recurringRules[0] ?? rule, generated: result }
   }
 
+  /** What a rule just written has already due, and its calendar after that if it moves. */
+  function generateNew(rule: RecurringRule): [PendingMovement[], RecurringRule | null] {
+    const { calendar, generated } = generateFor(rule, pendingMovements.value, resolveToday())
+    const before = new Set(pendingMovements.value.map((item) => item.id))
+    return [
+      generated.pendingMovements.filter((item) => !before.has(item.id)),
+      calendarChanged(rule, calendar) ? calendar : null,
+    ]
+  }
+
   /**
    * Acceptance reports "guardada" only once the rule, its occurrences and the
    * calendar advance are reconstructible from local storage; the module owns
    * that order and the retries. No remote acknowledgement is awaited.
    */
   async function persistRuleWrite(
-    action: 'create' | 'update',
+    action: 'create' | 'edit',
     rule: RecurringRule,
     pendings: readonly PendingMovement[],
     calendar: RecurringRule | null,
     message: string,
+    changes?: RecurringRuleChanges,
   ): Promise<boolean> {
     const outcome = await syncStore.runIntention(
-      saveRecurringRule({ action, rule, pendings, calendar }),
+      saveRecurringRule({ action, rule, pendings, calendar, changes }),
       {
         accepted: false,
         ruleId: rule.id,
@@ -228,16 +243,22 @@ export const useRecurringStore = defineStore('recurring', () => {
       lastExecutionDate: null,
       nextOccurrenceDate: input.startDate,
     }
-    const { calendar, generated } = generateFor(rule, pendingMovements.value, resolveToday())
-    const beforePendingIds = new Set(pendingMovements.value.map((item) => item.id))
-    const pendings = generated.pendingMovements.filter((item) => !beforePendingIds.has(item.id))
-    return persistRuleWrite(
-      'create',
-      rule,
-      pendings,
-      calendarChanged(rule, calendar) ? calendar : null,
-      'Regla recurrente guardada.',
-    )
+    return persistRuleWrite('create', rule, ...generateNew(rule), 'Regla recurrente guardada.')
+  }
+
+  /** Changes a rule from its next date on: what it has already generated stays as it is. */
+  async function editRule(id: string, edit: RecurringRuleEdit): Promise<boolean> {
+    const current = rules.value.find((rule) => rule.id === id)
+    const changes =
+      current &&
+      recurringRuleChanges(current, {
+        ...edit,
+        amount: financialStateStore.roundAmount(edit.amount),
+      })
+    if (!changes) return false
+    if (Object.keys(changes).length === 0) return true
+    const rule = withRuleChanges(current, changes)
+    return persistRuleWrite('edit', rule, ...generateNew(rule), 'Cambios guardados.', changes)
   }
 
   /** Pausing or resuming only changes the rule; what fell due in the pause is not generated. */
@@ -393,6 +414,7 @@ export const useRecurringStore = defineStore('recurring', () => {
     pendingCount,
     refreshPending,
     addRule,
+    editRule,
     toggleRule,
     removeRule,
     confirmPending,

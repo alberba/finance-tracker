@@ -190,6 +190,14 @@ símbolo normalizado y, en Movimientos manuales, misma fecha y divisa:
 - sin candidatos se **crea** un Movimiento importado;
 - un registro incompatible se guarda como tal, sin Movimiento ni vínculo.
 
+Una compra puede importarse antes de que exista su vencimiento: la regla se escribió después, o el día aún no
+había empezado en UTC. Tras cada sync, `fulfilOccurrencesWithImports` busca esas compras para las ocurrencias
+abiertas, con los mismos criterios, y cumple la ocurrencia con el Movimiento que ya estaba; este toma la
+categoría, el mes y la descripción del plan donde la persona no puso nada. La del mismo día se enlaza al momento. La
+de otro día podría ser una compra suelta con la del plan aún por llegar: espera a que pase la ventana y tiene que
+ser la única. Con duda, la ocurrencia sigue en «Por confirmar». Un registro para el que la persona eligió crear un
+Movimiento teniendo una ocurrencia propuesta queda con confianza `explicit` y no se vuelve a ofrecer.
+
 En el orden contrario (la operación ya importada y la persona la apunta después), el alta avisa antes
 de guardar con los mismos criterios (`importedTwin`, `src/domain/reconciliation/imported-twin.ts`) y
 deja elegir. Lo apuntado sin conexión, o antes de que lo importado llegue a ese dispositivo, se guarda
