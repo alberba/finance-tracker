@@ -164,7 +164,7 @@ test.describe('Mini modal de alta', () => {
     const sent = page.waitForRequest('**/api/stockevents/transactions')
     await tracker.entrySaveButton.click()
     expect((await sent).postDataJSON().transaction).toMatchObject({
-      symbol: 'VWCE',
+      symbol: 'VWCE.XETRA',
       change: 2,
       toCash: true,
     })

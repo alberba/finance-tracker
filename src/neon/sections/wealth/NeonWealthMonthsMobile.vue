@@ -5,6 +5,7 @@ import { computed, ref } from 'vue'
 import { useMoneyFormatter } from '../../../composables/useMoneyFormatter'
 import { snapshotKey } from '../../../domain/wealth/view-model'
 import { formatNumber } from '../../../lib/format'
+import { readSum } from '../../../lib/sum-input'
 import type { AccountKind } from '../../../scripts/types'
 import NeonButton from '../../ui/NeonButton.vue'
 import NeonFigureSheet from '../../ui/NeonFigureSheet.vue'
@@ -82,6 +83,7 @@ const steps = computed(() =>
       placeholder: row.placeholder,
       invalid: field?.invalid,
       signed: row.kind === 'cash',
+      sums: true,
       describedBy: 'wealth-close-hint',
     }
   }),
@@ -114,6 +116,8 @@ function write(key: string, text: string): void {
 function hintOf(key: string): string {
   const row = rowOf(key)
   const field = row && edit.field(row.kind, row.id)
+  const sum = readSum(field?.text ?? '')
+  if (sum) return sum.problem ?? `= ${formatMoney(sum.value)}`
   if (field?.invalid) return 'Escribe un número.'
   return row && field?.parsed === null ? `Vacío, se queda el calculado: ${row.placeholder}.` : ''
 }
@@ -310,7 +314,13 @@ function open(entry: MonthEntry): void {
           <p
             id="wealth-close-hint"
             class="text-meta"
-            :class="step.invalid ? 'text-loss font-bold' : 'text-muted'"
+            :class="
+              step.invalid
+                ? 'text-loss font-bold'
+                : readSum(step.text)
+                  ? 'text-text font-bold'
+                  : 'text-muted'
+            "
             role="status"
           >
             {{ hintOf(step.key) }}

@@ -1,30 +1,52 @@
 <script setup lang="ts">
 import { useMoneyFormatter } from '../../../composables/useMoneyFormatter'
+import { useMovementDetailRequest } from '../../../composables/useMovementDetailRequest'
+import { useSectionNavigation } from '../../../composables/useSectionNavigation'
 import { computed, reactive, ref, watch } from 'vue'
 
 import { instrumentOptions } from '../../../domain/investment/instrument-labels'
+import { addISODays } from '../../../domain/reconciliation/dates'
 import { latestFirst } from '../../../domain/transactions/order'
 import { hasCashDestination, isTrade } from '../../../domain/transactions/movement-types'
-import type { RecurringFrequency } from '../../../scripts/types'
+import { keepUntouched } from '../../../lib/changed-fields'
+import type { RecurringFrequency, RecurringRule } from '../../../scripts/types'
 import { todayISO } from '../../../scripts/utils'
 import { useFinancialStateStore } from '../../../stores/financial-state'
 import { useMovementsStore } from '../../../stores/movements'
 import { useRecurringStore } from '../../../stores/recurring'
+import { decimalField } from '../../entry/use-operation-money'
 import NeonButton from '../../ui/NeonButton.vue'
+import NeonConfirmDialog from '../../ui/NeonConfirmDialog.vue'
 import NeonDetailPanel from '../../ui/NeonDetailPanel.vue'
+import { ruleDeletion, type PendingDeletion } from './deletion'
 import { useFormDraft } from './form-draft'
-import { parseAmount } from './view-model'
+import NeonRuleOccurrences from './NeonRuleOccurrences.vue'
+import { parseAmount, ruleHistoryView } from './view-model'
 
 // «Nueva regla»: the income, expense or saving that repeats, and every date it
 // falls due becomes a pending movement in Movimientos. An investment is a
 // purchase by amount: its units are typed when it is confirmed.
+//
+// With `ruleId` it edits that rule, from its next date on, and under the form
+// is what it has generated. Its type and what it buys stay: another purchase is
+// another rule. It is removed here too.
 type RuleType = 'income' | 'expense' | 'saving' | 'investment'
 
+const props = defineProps<{
+  /** The rule to edit; without it, a new one. */
+  ruleId?: string | null
+  /** A new rule of this type, without asking. */
+  fixedType?: RuleType
+}>()
 const open = defineModel<boolean>('open', { required: true })
+/** `left`: it went to a movement in Movimientos, so whatever opened this closes too. */
+const emit = defineEmits<{ left: [] }>()
 
 const financialStateStore = useFinancialStateStore()
 const movementsStore = useMovementsStore()
 const recurringStore = useRecurringStore()
+const { request: requestMovementDetail } = useMovementDetailRequest()
+const { navigateTo } = useSectionNavigation()
 
 const FORM_ID = 'neon-rule-form'
 const TYPES: ReadonlyArray<{ value: RuleType; label: string }> = [
@@ -66,9 +88,36 @@ const destinations = computed(() =>
 const needsDestination = computed(() => hasCashDestination(form.type) || isPurchase.value)
 const instruments = computed(() => instrumentOptions(financialStateStore.state.instruments))
 
+const rule = computed(() =>
+  props.ruleId ? recurringStore.rules.find(({ id }) => id === props.ruleId) : undefined,
+)
+
+function formOf(saved: RecurringRule): typeof form {
+  return {
+    type: saved.type as RuleType,
+    description: saved.description,
+    categoryId: saved.categoryId ?? '',
+    accountId: saved.accountId,
+    destinationAccountId: saved.destinationAccountId ?? '',
+    instrumentId: saved.instrumentId ?? '',
+    amount: decimalField(saved.amount),
+    frequency: saved.frequency,
+    interval: String(saved.interval || 1),
+    startDate: saved.nextOccurrenceDate ?? '',
+  }
+}
+
+/** In a rule already saved, what is missing is asked for, not guessed. */
 function settle(): void {
   // A rule on an account that no longer exists would be refused after closing the panel.
   if (!accounts.value.some((account) => account.id === form.accountId)) form.accountId = ''
+  if (props.ruleId) {
+    if (!categories.value.some(({ id }) => id === form.categoryId)) form.categoryId = ''
+    if (!destinations.value.some(({ id }) => id === form.destinationAccountId)) {
+      form.destinationAccountId = ''
+    }
+    return
+  }
   if (!categories.value.some((category) => category.id === form.categoryId)) {
     form.categoryId = categories.value[0]?.id ?? ''
   }
@@ -104,13 +153,16 @@ watch([() => form.type, () => form.accountId, categories, destinations, instrume
 
 const draft = useFormDraft(() => (open.value ? form : null))
 const { recovered } = draft
+/** The rule as the form last took it. */
+let opened: typeof form | null = null
 
 watch(
   open,
   (isOpen) => {
     if (!isOpen) return
-    const fresh: typeof form = {
-      type: 'expense',
+    opened = rule.value ? formOf(rule.value) : null
+    const fresh: typeof form = opened ?? {
+      type: props.fixedType ?? 'expense',
       description: '',
       categoryId: '',
       accountId: accounts.value[0]?.id ?? '',
@@ -121,18 +173,34 @@ watch(
       interval: '1',
       startDate: todayISO(),
     }
-    Object.assign(form, draft.open('rule', fresh))
+    Object.assign(form, draft.open(`rule:${props.ruleId ?? props.fixedType ?? ''}`, { ...fresh }))
     settle()
   },
   { immediate: true },
 )
 
+// The rule also changes with the panel open: its calendar moves on, or another device edits it.
+// What was not typed over here follows it.
+watch(rule, (saved) => {
+  if (!open.value || !opened || !saved) return
+  const current = formOf(saved)
+  Object.assign(form, keepUntouched({ ...form }, opened, current))
+  opened = current
+  settle()
+})
+
 const amount = computed(() => financialStateStore.roundAmount(parseAmount(form.amount) ?? 0))
 const interval = computed(() => Math.max(1, Math.floor(Number(form.interval)) || 1))
+/** What it has already generated stays: the next date comes after the last one. */
+const minDate = computed(() => {
+  const last = rule.value?.lastExecutionDate
+  return last ? addISODays(last, 1) : undefined
+})
 const valid = computed(
   () =>
     Boolean(form.description.trim() && form.accountId && form.startDate) &&
-    Boolean(form.categoryId || !categories.value.length) &&
+    Boolean(form.categoryId || (!props.ruleId && !categories.value.length)) &&
+    (!minDate.value || form.startDate >= minDate.value) &&
     amount.value > 0 &&
     (!needsDestination.value || Boolean(form.destinationAccountId)) &&
     (!isPurchase.value || Boolean(form.instrumentId)),
@@ -144,7 +212,26 @@ const saving = ref(false)
 async function save(): Promise<void> {
   if (!valid.value || saving.value) return
   saving.value = true
-  const created = await recurringStore.addRule({
+  const saved = await (props.ruleId ? saveEdit(props.ruleId) : create())
+  saving.value = false
+  if (saved) open.value = false
+}
+
+function saveEdit(id: string): Promise<boolean> {
+  return recurringStore.editRule(id, {
+    description: form.description,
+    amount: amount.value,
+    categoryId: form.categoryId,
+    accountId: form.accountId,
+    destinationAccountId: needsDestination.value ? form.destinationAccountId : undefined,
+    frequency: form.frequency,
+    interval: interval.value,
+    nextOccurrenceDate: form.startDate,
+  })
+}
+
+function create(): Promise<boolean> {
+  return recurringStore.addRule({
     type: form.type,
     accountId: form.accountId,
     destinationAccountId: needsDestination.value ? form.destinationAccountId : undefined,
@@ -157,8 +244,47 @@ async function save(): Promise<void> {
     interval: interval.value,
     startDate: form.startDate,
   })
-  saving.value = false
-  if (created) open.value = false
+}
+
+const history = computed(() => {
+  const { state, currency } = financialStateStore
+  return rule.value
+    ? ruleHistoryView(
+        rule.value,
+        state.pendingMovements,
+        state.transactions,
+        state.accounts,
+        state.categories,
+        currency || 'EUR',
+      ).occurrences
+    : []
+})
+const instrumentLabel = computed(
+  () => instruments.value.find(({ value }) => value === form.instrumentId)?.label,
+)
+
+function openMovement(transactionId: string): void {
+  open.value = false
+  emit('left')
+  requestMovementDetail(transactionId)
+  navigateTo('transactions')
+}
+
+// The panel stays open under the question: cancelling goes back to it.
+const deletion = ref<PendingDeletion | null>(null)
+const asking = ref(false)
+function askDelete(): void {
+  if (!rule.value) return
+  const { id, description } = rule.value
+  deletion.value = ruleDeletion(description, () => {
+    void recurringStore.removeRule(id)
+    open.value = false
+  })
+  asking.value = true
+}
+function confirmDelete(): void {
+  asking.value = false
+  deletion.value?.run?.()
 }
 
 const fieldClass =
@@ -169,8 +295,13 @@ const labelClass = 'text-muted grid min-w-0 gap-item text-[13px] font-bold'
 <template>
   <NeonDetailPanel
     v-model:open="open"
-    title="Nueva regla"
-    kicker="Regla recurrente"
+    :title="
+      rule?.description ??
+      (fixedType && isTrade(fixedType) ? 'Nueva compra recurrente' : 'Nueva regla')
+    "
+    :kicker="
+      instrumentLabel && rule ? `Compra recurrente · ${instrumentLabel}` : 'Regla recurrente'
+    "
     :typed="recovered"
   >
     <form
@@ -180,6 +311,7 @@ const labelClass = 'text-muted grid min-w-0 gap-item text-[13px] font-bold'
       @submit.prevent="save"
     >
       <div
+        v-if="!ruleId && !fixedType"
         class="rounded-pill bg-panel2 gap-bond p-bond flex"
         role="group"
         aria-label="Tipo de regla"
@@ -208,7 +340,7 @@ const labelClass = 'text-muted grid min-w-0 gap-item text-[13px] font-bold'
         />
       </label>
 
-      <label v-if="isPurchase" :class="labelClass">
+      <label v-if="isPurchase && !ruleId" :class="labelClass">
         Qué compras
         <select
           v-model="form.instrumentId"
@@ -250,7 +382,8 @@ const labelClass = 'text-muted grid min-w-0 gap-item text-[13px] font-bold'
       <label :class="labelClass">
         Categoría
         <select v-model="form.categoryId" name="category" :class="fieldClass">
-          <option v-if="!categories.length" value="">
+          <option v-if="ruleId && !form.categoryId" value="">Elige una categoría</option>
+          <option v-else-if="!categories.length" value="">
             {{
               form.description.trim()
                 ? `Una nueva: «${form.description.trim()}»`
@@ -266,6 +399,7 @@ const labelClass = 'text-muted grid min-w-0 gap-item text-[13px] font-bold'
       <label :class="labelClass">
         {{ needsDestination ? 'Cuenta origen' : 'Cuenta' }}
         <select v-model="form.accountId" name="accountId" :class="fieldClass">
+          <option v-if="ruleId && !form.accountId" value="">Elige una cuenta</option>
           <option v-for="account in accounts" :key="account.id" :value="account.id">
             {{ account.name }}
           </option>
@@ -280,10 +414,17 @@ const labelClass = 'text-muted grid min-w-0 gap-item text-[13px] font-bold'
               isPurchase ? 'Necesitas una cuenta de inversión' : 'Necesitas otra cuenta de efectivo'
             }}
           </option>
+          <option v-else-if="!form.destinationAccountId" value="">Elige una cuenta</option>
           <option v-for="account in destinations" :key="account.id" :value="account.id">
             {{ account.name }}
           </option>
         </select>
+        <span
+          v-if="rule && isPurchase && !rule.destinationAccountId"
+          class="text-peach text-note font-bold"
+          data-rule-incomplete
+          >Sin ella, esta regla no se enlaza con lo que se importa.</span
+        >
       </label>
 
       <div class="gap-group grid grid-cols-2">
@@ -313,20 +454,51 @@ const labelClass = 'text-muted grid min-w-0 gap-item text-[13px] font-bold'
       </div>
 
       <label :class="labelClass">
-        Fecha inicial
-        <input v-model="form.startDate" name="startDate" type="date" :class="fieldClass" />
+        {{ ruleId ? 'Próxima fecha' : 'Fecha inicial' }}
+        <input
+          v-model="form.startDate"
+          name="startDate"
+          type="date"
+          :min="minDate"
+          :class="fieldClass"
+        />
       </label>
 
-      <p v-if="isPurchase" class="text-muted text-note" data-rule-purchase-note>
+      <p v-if="ruleId" class="text-muted text-note">
+        Los cambios valen desde la próxima fecha. Lo que ya está en «Por confirmar» no cambia.
+      </p>
+      <p v-else-if="isPurchase" class="text-muted text-note" data-rule-purchase-note>
         El día de la compra saldrá en «Por confirmar»: solo tendrás que escribir los títulos.
       </p>
     </form>
 
+    <section v-if="history.length" class="gap-item grid" aria-labelledby="neon-rule-history">
+      <h3
+        id="neon-rule-history"
+        class="text-label tracking-label text-muted font-extrabold uppercase"
+      >
+        Historial
+      </h3>
+      <NeonRuleOccurrences :occurrences="history" @open-movement="openMovement" />
+    </section>
+
     <template #footer>
-      <NeonButton @click="open = false">Cancelar</NeonButton>
+      <NeonButton v-if="ruleId" danger class="me-auto" @click="askDelete">
+        Eliminar regla
+      </NeonButton>
+      <NeonButton v-else @click="open = false">Cancelar</NeonButton>
       <NeonButton variant="primary" type="submit" :form="FORM_ID" :disabled="!valid || saving">
-        Crear regla
+        {{ ruleId ? 'Guardar' : 'Crear regla' }}
       </NeonButton>
     </template>
   </NeonDetailPanel>
+  <NeonConfirmDialog
+    v-if="deletion"
+    v-model:open="asking"
+    :title="deletion.title"
+    :confirm-label="deletion.confirmLabel"
+    @confirm="confirmDelete"
+  >
+    {{ deletion.message }}
+  </NeonConfirmDialog>
 </template>

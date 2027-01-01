@@ -248,7 +248,7 @@ export async function syncTestHeaders(
 }
 
 /**
- * Turns Stock Events on, sending VWCE to a list. Never the real service: the page is told there is
+ * Turns Stock Events on, sending VWCE to a list as VWCE.XETRA. Never the real service: the page is told there is
  * a key, and there is none.
  */
 export async function connectStockEvents(page: Page, email: string): Promise<void> {
@@ -270,7 +270,7 @@ export async function connectStockEvents(page: Page, email: string): Promise<voi
           entityType: 'stockeventsMapping',
           data: {
             id: randomUUID(),
-            stockeventsSymbol: 'VWCE',
+            stockeventsSymbol: 'VWCE.XETRA',
             sync: true,
             watchlistId: 'lista',
             hidden: false,
