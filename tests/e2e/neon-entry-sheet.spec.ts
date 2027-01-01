@@ -445,6 +445,16 @@ test.describe('Nómina cobrada a final de año', () => {
       .last()
       .click()
     await tracker.selectEntryAccountingMonth('Enero 2027')
+    // The options change places with the date: the chosen month stays chosen.
+    const month = tracker.entrySheet.getByRole('combobox', { name: 'Cuenta en el mes' })
+    for (const [date, chosen] of [
+      ['10/06/2026', 'Enero'],
+      ['28/12/2026', 'Enero 2027'],
+    ]) {
+      await tracker.entryDate.fill(date)
+      await tracker.entryDate.press('Enter')
+      await expect(month.locator('option:checked')).toHaveText(chosen)
+    }
     const saved = expectSyncCommand(
       page,
       (command) => command.action === 'create' && command.entityType === 'transaction',

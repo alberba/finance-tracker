@@ -657,7 +657,7 @@ describe('NeonEntrySheet: mes contable visible y en todos los flujos (#573)', ()
     expect(transactions()[0]).toMatchObject({ date: '2026-08-28', month: 9 })
   })
 
-  it('el mes que cae en otro año que la fecha lo dice, y cambia con ella', async () => {
+  it('los meses van por orden desde el más antiguo, con su año si no es el de la fecha', async () => {
     const wrapper = await openSheet()
     const labels = () =>
       accountingMonthSelect(wrapper)!
@@ -667,11 +667,37 @@ describe('NeonEntrySheet: mes contable visible y en todos los flujos (#573)', ()
 
     await date.setValue('28/12/2026')
     await date.trigger('change')
-    expect(labels()).toMatchObject({ 0: 'Enero 2027', 5: 'Junio', 11: 'Diciembre' })
+    expect(labels()).toEqual([
+      'Junio',
+      'Julio',
+      'Agosto',
+      'Septiembre',
+      'Octubre',
+      'Noviembre',
+      'Diciembre',
+      'Enero 2027',
+      'Febrero 2027',
+      'Marzo 2027',
+      'Abril 2027',
+      'Mayo 2027',
+    ])
 
     await date.setValue('02/01/2026')
     await date.trigger('change')
-    expect(labels()).toMatchObject({ 0: 'Enero', 6: 'Julio', 11: 'Diciembre 2025' })
+    expect(labels()).toEqual([
+      'Agosto 2025',
+      'Septiembre 2025',
+      'Octubre 2025',
+      'Noviembre 2025',
+      'Diciembre 2025',
+      'Enero',
+      'Febrero',
+      'Marzo',
+      'Abril',
+      'Mayo',
+      'Junio',
+      'Julio',
+    ])
   })
 
   it('el alta de inversión guarda un mes contable distinto del de la fecha', async () => {

@@ -26,9 +26,13 @@ export function accountingMonthLabel(date: string, month: Month): string {
   return year === null ? formatMonthName(month) : formatMonthYear(month, year)
 }
 
-/** The twelve months a movement of that date can count in («Cuenta en el mes»). */
+/** The twelve months a movement of that date can count in, oldest first («Cuenta en el mes»). */
 export function accountingMonthOptions(date: string): { value: Month; label: string }[] {
-  return ALL_MONTHS.map((month) => ({ value: month, label: accountingMonthLabel(date, month) }))
+  const yearOf = (month: Month) => accountingYear({ date, month }) ?? 0
+  return ALL_MONTHS.toSorted((a, b) => yearOf(a) - yearOf(b) || a - b).map((month) => ({
+    value: month,
+    label: accountingMonthLabel(date, month),
+  }))
 }
 
 /**
