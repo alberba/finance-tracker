@@ -313,3 +313,49 @@ export function matchProviderOperation(
   }
   return { kind: 'review', reason: RECONCILIATION_REASONS.ambiguous, proposals }
 }
+
+/** A Movement a provider brought that fulfils no occurrence, with its external record. */
+export interface ImportedMovement {
+  transactionId: string
+  operation: MatchProviderOperation
+}
+
+/**
+ * The open occurrences that an already imported Movement fulfils: it arrived before they existed,
+ * so nothing was there to match it with. Only one executed on the due date is taken at once. One of
+ * another day could be an extra purchase with the planned one still to come: it waits until the
+ * occurrence's window is over, and has to be the only one in it.
+ */
+export function importedForOccurrences(
+  imports: readonly ImportedMovement[],
+  occurrences: readonly RecurringOccurrenceCandidate[],
+  today: string,
+  policy: ReconciliationPolicy = DEFAULT_RECONCILIATION_POLICY,
+): { occurrenceId: string; transactionId: string }[] {
+  const openDays = occurrences
+    .filter((row) => row.status === 'pending' && isTrade(row.type) && isValidISODate(row.dueDate))
+    .map((row) => isoDayNumber(row.dueDate))
+  const byOccurrence = new Map<string, { transactionId: string; distanceDays: number }[]>()
+  const dueDates = new Map<string, string>()
+  for (const { transactionId, operation } of imports) {
+    const date = localDateOfOperation(operation)
+    if (!date) continue
+    const day = isoDayNumber(date)
+    if (!openDays.some((due) => Math.abs(due - day) <= policy.occurrenceWindowDays)) continue
+    const match = matchProviderOperation({ operation, occurrences, manualMovements: [] }, policy)
+    if (match.kind !== 'link_occurrence' || match.proposal.transactionId) continue
+    const { occurrenceId, dueDate, distanceDays } = match.proposal
+    dueDates.set(occurrenceId, dueDate)
+    const found = byOccurrence.get(occurrenceId) ?? []
+    byOccurrence.set(occurrenceId, [...found, { transactionId, distanceDays }])
+  }
+  return [...byOccurrence].flatMap(([occurrenceId, found]) => {
+    const sameDay = found.filter(({ distanceDays }) => distanceDays === 0)
+    const over =
+      isoDayNumber(today) - isoDayNumber(dueDates.get(occurrenceId)!) > policy.occurrenceWindowDays
+    const candidates = sameDay.length > 0 ? sameDay : over ? found : []
+    return candidates.length === 1
+      ? [{ occurrenceId, transactionId: candidates[0].transactionId }]
+      : []
+  })
+}
