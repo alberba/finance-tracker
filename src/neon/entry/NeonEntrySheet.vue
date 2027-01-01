@@ -23,6 +23,8 @@ import NeonChoiceMenu from '../ui/NeonChoiceMenu.vue'
 import { createBackdropDismiss } from '../ui/dialog-backdrop'
 import { useDiscardGuard } from '../ui/discard-guard'
 import NeonKeypad from '../ui/NeonKeypad.vue'
+import NeonOperatorKeys from '../ui/NeonOperatorKeys.vue'
+import { OPERATOR_KEYS } from '../../lib/sum-input'
 import { PAD_KEYS } from '../ui/keypad'
 import NeonDiscardDialog from '../ui/NeonDiscardDialog.vue'
 import { FLICK_WINDOW_MS, releaseVelocity, shouldCloseSheet, TAP_SLOP } from '../ui/sheet-drag'
@@ -109,8 +111,6 @@ const {
   editing,
   SAVE_LABEL,
   amountShown,
-  CALC_OPS,
-  KEY_OPS,
   calcTerms,
   calcShown,
   calcResultShown,
@@ -208,7 +208,7 @@ function onPadKey(event: KeyboardEvent): void {
     settleCalc()
     return
   }
-  const op = KEY_OPS[event.key]
+  const op = OPERATOR_KEYS[event.key]
   if (op) {
     event.preventDefault()
     operate(op)
@@ -228,7 +228,7 @@ function onAmountKey(event: KeyboardEvent): void {
     settleCalc()
     return
   }
-  const op = KEY_OPS[event.key]
+  const op = OPERATOR_KEYS[event.key]
   if (op || (event.key === 'Backspace' && !form.amount && calcTerms.value.length)) {
     event.preventDefault()
     if (op) operate(op)
@@ -1263,32 +1263,13 @@ const labelClass = ENTRY_LABEL_CLASS
           ref="dock"
           class="bg-panel gap-bond px-sibling pbs-bond sticky inset-be-0 z-1 mx-[calc(var(--entry-gutter)*-1)] grid pbe-[max(var(--spacing-sibling),env(safe-area-inset-bottom,0px))] [@container(height<400px)]:contents"
         >
-          <div
-            class="gap-item pbe-bond grid grid-cols-5"
-            role="group"
-            aria-label="Operaciones"
+          <NeonOperatorKeys
+            class="pbe-bond"
+            :active="form.amount ? undefined : calcTerms.at(-1)?.op"
             @click="showAmount"
-          >
-            <button
-              v-for="{ op, label } in CALC_OPS"
-              :key="op"
-              type="button"
-              class="bg-panel2 text-soft font-display active:bg-ctrl-line outline-accent rounded-pill grid min-h-11 place-items-center text-[20px] font-medium focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:transition-[background-color,scale] motion-safe:duration-140 motion-safe:ease-out motion-safe:active:scale-[0.97]"
-              :class="calcTerms.at(-1)?.op === op && !form.amount && 'bg-sel-bg! text-sel-text!'"
-              :aria-label="label"
-              @click="operate(op)"
-            >
-              {{ op }}
-            </button>
-            <button
-              type="button"
-              class="bg-panel2 text-soft font-display active:bg-ctrl-line outline-accent rounded-pill grid min-h-11 place-items-center text-[20px] font-medium focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:transition-[background-color,scale] motion-safe:duration-140 motion-safe:ease-out motion-safe:active:scale-[0.97]"
-              aria-label="Resolver"
-              @click="settleCalc"
-            >
-              =
-            </button>
-          </div>
+            @operate="operate"
+            @settle="settleCalc"
+          />
           <NeonKeypad label="Teclado del importe" @click="showAmount" @press="press" />
           <div
             ref="dockSave"

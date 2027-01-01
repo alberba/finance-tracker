@@ -18,6 +18,7 @@ import {
   parseUnitPrice,
   withoutCurrency,
 } from '../../lib/number'
+import type { Operator } from '../../lib/sum-input'
 import { categoryNameOf } from '../../lib/categories'
 import { computeInvestmentMovement } from '../../scripts/investment-movements'
 import type { InvestmentSide, PendingMovement, TransactionType } from '../../scripts/types'
@@ -125,21 +126,7 @@ export function useEntryForm(hooks: EntryFormHooks) {
   // time: the figure before it waits here (at most one), and the figure being
   // typed is `form.amount`. A second operator first settles the pending one
   // («36 × 4», then «+», gives «144 +»).
-  type CalcOp = '+' | '−' | '×' | '÷'
-  const CALC_OPS = [
-    { op: '+', label: 'Sumar' },
-    { op: '−', label: 'Restar' },
-    { op: '×', label: 'Multiplicar' },
-    { op: '÷', label: 'Dividir' },
-  ] as const satisfies ReadonlyArray<{ op: CalcOp; label: string }>
-  const KEY_OPS: Partial<Record<string, CalcOp>> = {
-    '+': '+',
-    '-': '−',
-    '*': '×',
-    x: '×',
-    '/': '÷',
-  }
-  const calcTerms = ref<Array<{ amount: string; op: CalcOp }>>([])
+  const calcTerms = ref<Array<{ amount: string; op: Operator }>>([])
   const calcShown = computed(() =>
     calcTerms.value.map((term) => `${grouped(term.amount)} ${term.op}`).join(' '),
   )
@@ -171,7 +158,7 @@ export function useEntryForm(hooks: EntryFormHooks) {
     return roundMoney(value, currency.value).toFixed(2).replace('.', ',').replace(/,00$/, '')
   }
 
-  function operate(op: CalcOp): void {
+  function operate(op: Operator): void {
     const pendingTerm = calcTerms.value[0]
     if (!form.amount) {
       if (pendingTerm) pendingTerm.op = op
@@ -589,8 +576,6 @@ export function useEntryForm(hooks: EntryFormHooks) {
     editing,
     SAVE_LABEL,
     amountShown,
-    CALC_OPS,
-    KEY_OPS,
     calcTerms,
     calcShown,
     calcResultShown,

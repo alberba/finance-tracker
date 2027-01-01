@@ -43,7 +43,9 @@ test.describe('con inversiones que cotizan', () => {
     await balance('Plan', '1.250.000,00').click()
     // It comes selected: the first key replaces it.
     await expect(plan.getByRole('textbox')).toBeFocused()
-    for (const key of '1050') await plan.getByRole('button', { name: key, exact: true }).click()
+    for (const key of ['9', '0', '0', 'Sumar', '2', '0', '0', 'Restar', '5', '0'])
+      await plan.getByRole('button', { name: key, exact: true }).click()
+    await expect(plan.getByRole('status')).toHaveText('= 1.050,00 €')
     await plan.getByRole('button', { name: 'Cerrar' }).click()
     await section(page).getByRole('button', { name: 'Cerrar marzo' }).click()
 

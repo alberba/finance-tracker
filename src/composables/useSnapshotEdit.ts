@@ -209,6 +209,16 @@ export function useSnapshotEdit({ groups, context, proposals, draft, commit }: O
     keepDraft()
   }
 
+  /** Takes back what was written in a field: it follows what is stored or proposed again. */
+  function reset(kind: AccountKind, id: string): void {
+    const key = snapshotKey(kind, id)
+    texts[key] = stored.value[key] ?? ''
+    typed.delete(key)
+    savedWhen.delete(key)
+    restored.delete(key)
+    keepDraft()
+  }
+
   /** Saves the edit; refuses while a field is invalid. */
   function save(): boolean {
     if (!valid.value) return false
@@ -223,5 +233,5 @@ export function useSnapshotEdit({ groups, context, proposals, draft, commit }: O
     return true
   }
 
-  return { field, set, totals, changes, valid, save, discard }
+  return { field, set, reset, totals, changes, valid, save, discard }
 }

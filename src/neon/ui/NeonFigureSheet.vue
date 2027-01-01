@@ -80,6 +80,7 @@ async function advance(): Promise<void> {
         :currency="step.currency"
         :decimals="step.decimals"
         :signed="step.signed"
+        :sums="step.sums"
         :invalid="step.invalid"
         :described-by="step.describedBy"
         @input="emit('input', step.key, $event)"
