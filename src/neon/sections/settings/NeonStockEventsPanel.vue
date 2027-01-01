@@ -74,7 +74,11 @@ const FIELD =
         <span class="text-text font-mono">{{ store.maskedApiKey }}</span>
       </p>
       <div class="gap-sibling flex flex-wrap">
-        <NeonButton variant="primary" type="submit" :disabled="store.isSavingCredential">
+        <NeonButton
+          variant="primary"
+          type="submit"
+          :disabled="store.isSavingCredential || !apiKey.trim()"
+        >
           {{ store.isSavingCredential ? 'Guardando…' : 'Guardar API key' }}
         </NeonButton>
         <NeonButton
@@ -83,6 +87,14 @@ const FIELD =
           @click="store.loadWatchlists()"
         >
           {{ store.isLoadingWatchlists ? 'Cargando…' : 'Cargar listas' }}
+        </NeonButton>
+        <NeonButton
+          v-if="hasApiKey"
+          danger
+          :disabled="store.isSavingCredential"
+          @click="store.removeApiKey()"
+        >
+          Quitar API key
         </NeonButton>
       </div>
       <p v-if="!hasApiKey" class="text-muted text-meta">

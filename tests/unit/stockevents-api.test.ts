@@ -59,6 +59,17 @@ describe('guardar la credencial de Stock Events', () => {
   })
 })
 
+it('quitar la credencial es una petición aparte, sin clave', async () => {
+  const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(jsonResponse({ configured: false }))
+  vi.stubGlobal('fetch', fetchMock)
+
+  await expect(runClientHttp(stockeventsApi.removeStockEventsCredential())).resolves.toEqual({
+    configured: false,
+    maskedKey: '',
+  })
+  expect(fetchMock.mock.calls[0]?.[1]).toMatchObject({ method: 'DELETE' })
+})
+
 describe('crear una transacción en Stock Events', () => {
   it('postea la transacción y devuelve la creada', async () => {
     const created = { id: 'tx-1', watchlistId: 'wl-1', symbol: 'ACME' }

@@ -164,6 +164,7 @@ export const SYNC_COLLECTIONS = {
 export const NATURAL_KEYS: Partial<Record<SyncEntityType, readonly string[]>> = {
   budgetEntry: ['categoryId', 'year', 'month'],
   wealthSnapshot: ['year', 'month'],
+  stockeventsMapping: ['instrumentId'],
 }
 
 /**
@@ -410,6 +411,7 @@ const entityCreateFields = {
   },
   stockeventsMapping: {
     categoryId: optionalText,
+    instrumentId: optionalText,
     stockeventsSymbol: nonEmpty,
     sync: optionalBoolean,
     watchlistId: optionalText,
@@ -487,6 +489,7 @@ const updateFields = {
   },
   stockeventsMapping: {
     categoryId: optionalText,
+    instrumentId: optionalText,
     stockeventsSymbol: Schema.optional(nonEmpty),
     sync: optionalBoolean,
     watchlistId: optionalText,
@@ -1138,6 +1141,7 @@ const wealthSnapshotRowCodec = rowCodec(wealthSnapshotRow, wealthSnapshotDecoded
 const stockeventsMappingRow = Schema.Struct({
   id: nonEmpty,
   categoryId: Schema.optional(nullableString),
+  instrumentId: Schema.optional(nullableString),
   stockeventsSymbol: nonEmpty,
   sync: optionalFlag,
   watchlistId: Schema.optional(nullableString),
@@ -1147,6 +1151,7 @@ const stockeventsMappingRow = Schema.Struct({
 const stockeventsMappingDecoded = Schema.Struct({
   id: nonEmpty,
   categoryId: Schema.NullOr(Schema.String),
+  instrumentId: Schema.NullOr(Schema.String),
   stockeventsSymbol: Schema.String,
   sync: Schema.Boolean,
   watchlistId: Schema.NullOr(Schema.String),
@@ -1159,6 +1164,7 @@ const stockeventsMappingRowCodec = rowCodec(
   (row) => ({
     id: row.id,
     categoryId: cleanId(row.categoryId),
+    instrumentId: cleanId(row.instrumentId),
     stockeventsSymbol: row.stockeventsSymbol,
     sync: flagToBool(row.sync),
     watchlistId: row.watchlistId ?? null,

@@ -1,6 +1,7 @@
 import { makeState } from '../helpers/state'
 import { setActivePinia } from 'pinia'
 import { createTestPinia } from '../helpers/pinia'
+import { makeMapping } from '../helpers/stockevents'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { buildPortfolioValuation } from '../../src/domain/investment/valuation'
@@ -191,15 +192,7 @@ describe('reglas recurrentes y pendientes', () => {
           stockEvents: {
             enabled: true,
             apiKey: 'se_live_key',
-            symbolMappings: [
-              {
-                symbol: 'PPFB.XETRA',
-                sync: true,
-                watchlistId: 'wl-1',
-                targetSymbol: 'PPFB.XETRA',
-                hidden: false,
-              },
-            ],
+            symbolMappings: [makeMapping('PPFB.XETRA')],
           },
         }),
       )

@@ -6,16 +6,19 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 vi.mock('../../src/services/stockevents-api', () => ({
   fetchStockEventsCredentialStatus: vi.fn(),
   saveStockEventsCredential: vi.fn(),
+  removeStockEventsCredential: vi.fn(),
   createStockEventsTransaction: vi.fn(),
   checkStockEventsSymbols: vi.fn(),
 }))
 
 import { makeState } from '../helpers/state'
+import { makeMapping } from '../helpers/stockevents'
 import type { Transaction } from '../../src/scripts/types'
 import {
   createStockEventsTransaction,
   checkStockEventsSymbols,
   fetchStockEventsCredentialStatus,
+  removeStockEventsCredential,
   saveStockEventsCredential,
 } from '../../src/services/stockevents-api'
 import { ApiClientError } from '../../src/lib/client/api-error'
@@ -69,9 +72,7 @@ function seedState(transactions: Transaction[], tradesToCash = false): void {
         enabled: true,
         apiKey: '',
         tradesToCash,
-        symbolMappings: [
-          { symbol: 'ETH', sync: true, watchlistId: 'wl-1', targetSymbol: '', hidden: false },
-        ],
+        symbolMappings: [makeMapping('ETH', { targetSymbol: '' })],
       },
     }),
   )
@@ -215,15 +216,7 @@ describe('mapeo guardado con sufijo (BTC.CRYPTO)', () => {
           active: true,
         },
       ]
-      draft.stockEvents.symbolMappings = [
-        {
-          symbol: 'BTC.CRYPTO',
-          sync: true,
-          watchlistId: 'wl-1',
-          targetSymbol: 'BTC.CRYPTO',
-          hidden: false,
-        },
-      ]
+      draft.stockEvents.symbolMappings = [makeMapping('BTC.CRYPTO')]
     })
   })
 
@@ -388,4 +381,35 @@ describe('la clave guardada de Stock Events', () => {
     await asked
     expect(store.maskedApiKey).toBe('se_live_••••77b0')
   })
+
+  it('guardar el campo vacío no la toca; quitarla es otra acción', async () => {
+    const store = useStockEventsStore()
+    await store.initializeCredential()
+
+    await store.saveApiKey('   ')
+    expect(store.maskedApiKey).toBe(ana.maskedKey)
+    expect(saveStockEventsCredential).not.toHaveBeenCalled()
+
+    vi.mocked(removeStockEventsCredential).mockReturnValueOnce(
+      Effect.succeed({ configured: false, maskedKey: '' }),
+    )
+    await store.removeApiKey()
+    expect(store.credentialConfigured).toBe(false)
+    expect(store.maskedApiKey).toBe('')
+    expect(toastText()).toBe('API key de Stock Events eliminada.')
+  })
+})
+
+it('un valor con el mismo símbolo que una cripto se envía con su propio ticker', async () => {
+  const coin = { id: 'moneda', type: 'crypto', symbol: 'BTC', market: 'cripto' } as const
+  const share = { id: 'valor', type: 'stock', symbol: 'BTC', market: '' } as const
+  seedState([])
+  useFinancialStateStore().commitState((draft) => {
+    draft.instruments = [coin, share].map((item) => ({ ...item, currency: 'USD', active: true }))
+    draft.stockEvents.symbolMappings = [makeMapping('BTC', { instrumentId: 'valor' })]
+  })
+
+  await useStockEventsStore().syncMovement({ ...btcBuy, instrumentId: 'valor' })
+
+  expect(vi.mocked(createStockEventsTransaction).mock.calls[0]?.[0].symbol).toBe('BTC')
 })
