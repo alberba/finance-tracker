@@ -7,13 +7,7 @@ import { useMoneyFormatter } from '../../composables/useMoneyFormatter'
 import type { InvestmentSide } from '../../scripts/types'
 import { useUiStore } from '../../stores/ui'
 import { categoryIcon } from '../ui/category-icons'
-import {
-  ACCOUNT_ICON,
-  ENTRY_FIELD_CLASS,
-  ENTRY_LABEL_CLASS,
-  ENTRY_TYPES,
-  MONTH_OPTIONS,
-} from './entry-types'
+import { ACCOUNT_ICON, ENTRY_FIELD_CLASS, ENTRY_LABEL_CLASS, ENTRY_TYPES } from './entry-types'
 import { useEntryForm } from './use-entry-form'
 import NeonEntryDatePicker from './NeonEntryDatePicker.vue'
 import NeonEntryInvestment from './NeonEntryInvestment.vue'
@@ -940,7 +934,6 @@ const labelClass = ENTRY_LABEL_CLASS
                 v-model:accounting-month="form.month"
                 chip
                 :text="dateChipText"
-                :months="MONTH_OPTIONS"
                 :model-value="form.date"
                 @update:model-value="pickDate"
               />
@@ -1106,7 +1099,6 @@ const labelClass = ENTRY_LABEL_CLASS
           <NeonEntryDatePicker
             ref="datePicker"
             v-model:accounting-month="form.month"
-            :months="MONTH_OPTIONS"
             :model-value="form.date"
             class="col-span-full"
             @update:model-value="pickDate"
@@ -1147,7 +1139,6 @@ const labelClass = ENTRY_LABEL_CLASS
             ref="datePicker"
             v-model:accounting-month="form.month"
             :text="dateSummary"
-            :months="MONTH_OPTIONS"
             :model-value="form.date"
             @update:model-value="pickDate"
           />

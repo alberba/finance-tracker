@@ -334,6 +334,18 @@ describe('NeonMovementDetail: procedencia y edición local (#664)', () => {
     return wrapper
   }
 
+  it('el mes de un movimiento importado dice su año si no es el de la fecha', async () => {
+    const wrapper = mountRead({ ...seedProviderMovement(), date: '2026-12-28', month: 12 })
+    const edit = wrapper.findAll('button').find((button) => button.text() === 'Editar')
+    await edit!.trigger('click')
+
+    const options = accountingMonthSelect(wrapper)!.findAll('option')
+    expect(options.map((option) => option.text())).toMatchObject({
+      0: 'Enero 2027',
+      11: 'Diciembre',
+    })
+  })
+
   it('keeps financial fields locked while description, category, declared and month remain editable', async () => {
     const movement = seedProviderMovement()
     const wrapper = mountRead(movement)

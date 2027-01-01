@@ -15,7 +15,11 @@ import type { InvestmentSide, Transaction } from '../../../scripts/types'
 import { useFinancialStateStore } from '../../../stores/financial-state'
 import { useMovementsStore } from '../../../stores/movements'
 import { useStockEventsStore } from '../../../stores/stockevents'
-import { keepUntouchedDated, MONTH_OPTIONS, nextAccountingMonth } from '../../entry/entry-types'
+import {
+  accountingMonthOptions,
+  keepUntouchedDated,
+  nextAccountingMonth,
+} from '../../entry/entry-types'
 import NeonEntryDatePicker from '../../entry/NeonEntryDatePicker.vue'
 import NeonEntryPicker from '../../entry/NeonEntryPicker.vue'
 import NeonOperationDetails from '../../entry/NeonOperationDetails.vue'
@@ -536,7 +540,6 @@ const labelClass = 'text-muted grid min-w-0 gap-item text-[13px] font-bold'
           <NeonEntryDatePicker
             ref="datePicker"
             v-model:accounting-month="form.month"
-            :months="MONTH_OPTIONS"
             :model-value="form.date"
             @update:model-value="pickDate"
           />
@@ -578,14 +581,17 @@ const labelClass = 'text-muted grid min-w-0 gap-item text-[13px] font-bold'
           v-if="!locked && !isTradeMovement"
           ref="datePicker"
           v-model:accounting-month="form.month"
-          :months="MONTH_OPTIONS"
           :model-value="form.date"
           @update:model-value="pickDate"
         />
         <label v-else-if="locked" :class="labelClass">
           Cuenta en el mes
           <select v-model="form.month" name="month" :class="fieldClass">
-            <option v-for="option in MONTH_OPTIONS" :key="option.value" :value="option.value">
+            <option
+              v-for="option in accountingMonthOptions(form.date)"
+              :key="option.value"
+              :value="option.value"
+            >
               {{ option.label }}
             </option>
           </select>

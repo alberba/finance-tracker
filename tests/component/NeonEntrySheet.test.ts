@@ -657,6 +657,23 @@ describe('NeonEntrySheet: mes contable visible y en todos los flujos (#573)', ()
     expect(transactions()[0]).toMatchObject({ date: '2026-08-28', month: 9 })
   })
 
+  it('el mes que cae en otro año que la fecha lo dice, y cambia con ella', async () => {
+    const wrapper = await openSheet()
+    const labels = () =>
+      accountingMonthSelect(wrapper)!
+        .findAll('option')
+        .map((option) => option.text())
+    const date = wrapper.get('input[placeholder="DD/MM/AAAA"]')
+
+    await date.setValue('28/12/2026')
+    await date.trigger('change')
+    expect(labels()).toMatchObject({ 0: 'Enero 2027', 5: 'Junio', 11: 'Diciembre' })
+
+    await date.setValue('02/01/2026')
+    await date.trigger('change')
+    expect(labels()).toMatchObject({ 0: 'Enero', 6: 'Julio', 11: 'Diciembre 2025' })
+  })
+
   it('el alta de inversión guarda un mes contable distinto del de la fecha', async () => {
     useFinancialStateStore().commitState((draft) => {
       draft.accounts = [
