@@ -14,6 +14,29 @@ import {
 /** The suffix Stock Events gives every coin (BTC.CRYPTO). */
 export const CRYPTO_SUFFIX = 'CRYPTO'
 
+/** A mapping as the database or the bootstrap hold it, with its flags already read. */
+export function storedMapping(row: {
+  id: string
+  version?: number
+  instrumentId: string | null
+  stockeventsSymbol: string
+  sync: boolean
+  watchlistId?: string | null
+  hidden: boolean
+}): StockEventsSymbolMapping {
+  const ticker = row.stockeventsSymbol.toUpperCase()
+  return {
+    id: row.id,
+    ...(row.version !== undefined ? { version: row.version } : {}),
+    instrumentId: row.instrumentId,
+    symbol: ticker,
+    sync: row.sync,
+    watchlistId: row.watchlistId ?? '',
+    targetSymbol: ticker,
+    hidden: row.hidden,
+  }
+}
+
 type MatchedInstrument = Pick<Instrument, 'id' | 'symbol' | 'market' | 'type'>
 type NamedInstrument = Pick<Transaction, 'symbol' | 'instrumentId'>
 

@@ -10,6 +10,8 @@ vi.mock('../../src/services/stockevents-api', () => ({
   createStockEventsTransaction: vi.fn(),
   checkStockEventsSymbols: vi.fn(),
   fetchStockEventsWatchlists: vi.fn(),
+  fetchUndelivered: vi.fn(),
+  retryUndelivered: vi.fn(),
 }))
 
 import { makeState } from '../helpers/state'
@@ -19,6 +21,7 @@ import {
   createStockEventsTransaction,
   fetchStockEventsCredentialStatus,
   fetchStockEventsWatchlists,
+  fetchUndelivered,
   removeStockEventsCredential,
   saveStockEventsCredential,
 } from '../../src/services/stockevents-api'
@@ -98,6 +101,7 @@ beforeEach(() => {
     }),
   )
   vi.mocked(fetchStockEventsWatchlists).mockReturnValue(Effect.succeed([]))
+  vi.mocked(fetchUndelivered).mockReturnValue(Effect.succeed(0))
 })
 
 afterEach(() => {
@@ -230,9 +234,9 @@ describe('mapeo guardado con sufijo (BTC.CRYPTO)', () => {
 
     expect(saved).toBe(true)
     await vi.waitFor(() =>
-      expect(vi.mocked(createStockEventsTransaction).mock.calls).toMatchObject([
-        [{ symbol: 'BTC.CRYPTO', watchlistId: 'wl-1', change: 0.01 }],
-      ]),
+      expect(
+        vi.mocked(createStockEventsTransaction).mock.calls.map(([sent]) => sent),
+      ).toMatchObject([{ symbol: 'BTC.CRYPTO', watchlistId: 'wl-1', change: 0.01 }]),
     )
   })
 

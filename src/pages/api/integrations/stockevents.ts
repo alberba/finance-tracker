@@ -1,7 +1,10 @@
 import type { APIRoute } from 'astro'
 
 import { getDb } from '../../../db/client'
-import { integrationCredentialsRepository } from '../../../db/repositories'
+import {
+  integrationCredentialsRepository,
+  stockeventsDeliveriesRepository,
+} from '../../../db/repositories'
 import { jsonResponse, requirePrincipal, withApiErrorHandling } from '../../../lib/server/api-auth'
 import { getRuntimeEnv } from '../../../lib/server/runtime-env'
 import { runServer } from '../../../lib/server/runtime'
@@ -85,6 +88,8 @@ export const PUT: APIRoute = async ({ request, locals }) =>
         ),
       )
     }
+    // What the previous key could not send waits for this one: the next pass takes it.
+    await runServer(db, stockeventsDeliveriesRepository.retry(userId, Date.now(), 'key-rejected'))
     return jsonResponse({ configured: true, maskedKey: maskApiKey(apiKey) }, 200)
   })
 

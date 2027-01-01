@@ -337,6 +337,8 @@ export interface StockEventsSettings {
   apiKey: string
   /** Buys/sells synced to Stock Events move the watchlist cash (`toCash`). */
   tradesToCash?: boolean
+  /** The server also sends the trades it imports from a provider. */
+  importedTrades?: boolean
   symbolMappings: StockEventsSymbolMapping[]
   cashMappings?: StockEventsCashMapping[]
   cashSyncEntries?: StockEventsCashSyncEntry[]

@@ -516,6 +516,7 @@ export async function restoreBackup(
       theme: typeof settingsRow.theme === 'string' ? settingsRow.theme : undefined,
       stockeventsEnabled: optionalFlag(settingsRow.stockeventsEnabled),
       stockeventsTradesToCash: optionalFlag(settingsRow.stockeventsTradesToCash),
+      stockeventsImportedTrades: optionalFlag(settingsRow.stockeventsImportedTrades),
     }
     if (existing) {
       await runServer(tx, userSettingsRepository.update(userId, patch))
@@ -526,6 +527,9 @@ export async function restoreBackup(
   } else if (replace) {
     await runServer(tx, userSettingsRepository.create(userId, onboarding))
   }
+
+  // What came back was executed before now: none of it is to be sent to Stock Events.
+  await runServer(tx, userSettingsRepository.restartImportedTrades(userId))
 
   for (const [table, version] of pastVersions) {
     await runServer(tx, rowIdentityRepository.setVersion(userId, table, version))

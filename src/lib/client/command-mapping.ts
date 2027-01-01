@@ -425,6 +425,7 @@ export function syncSettingsUpdate(patch: {
   tourMobileSeen?: boolean
   stockeventsEnabled?: boolean
   stockeventsTradesToCash?: boolean
+  stockeventsImportedTrades?: boolean
   stockeventsCashMappings?: Array<{ accountId: string | null; watchlistId: string }>
 }): Effect.Effect<boolean, IntentionError, ClientRuntimeServices> {
   const syncStore = useSyncStore()

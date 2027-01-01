@@ -52,6 +52,26 @@ describe('/api/integrations/stockevents', () => {
 
   afterEach(() => testDb.close())
 
+  it('una clave nueva vuelve a poner en cola lo que rechazó la anterior, y solo lo suyo', async () => {
+    const { PUT } = await import('../../../../src/pages/api/integrations/stockevents')
+    const insert = testDb.sqlite.prepare(
+      `INSERT INTO stockevents_deliveries (id, user_id, transaction_id, idempotency_key, status, last_error, attempts, next_attempt_at, created_at, updated_at)
+       VALUES (?, ?, ?, 'k', 'failed', ?, 1, 0, '', '')`,
+    )
+    insert.run('clave', owner.userId, 'm1', 'key-rejected')
+    insert.run('contenido', owner.userId, 'm2', 'rejected')
+    insert.run('ajena', otherUser.userId, 'm1', 'key-rejected')
+
+    await PUT({ request: request('PUT', 'clave-nueva'), locals: locals(owner) } as never)
+
+    expect(
+      testDb.sqlite
+        .prepare("SELECT id FROM stockevents_deliveries WHERE status = 'pending'")
+        .pluck()
+        .all(),
+    ).toEqual(['clave'])
+  })
+
   it('requires an authenticated principal', async () => {
     const { GET } = await import('../../../../src/pages/api/integrations/stockevents')
     const response = await GET({ locals: locals() } as never)

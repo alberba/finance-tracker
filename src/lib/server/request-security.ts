@@ -71,3 +71,16 @@ export function requiresAuthentication(request: Request): boolean {
   const mode = request.headers.get('sec-fetch-mode') ?? ''
   return accept.includes('text/html') || mode === 'navigate'
 }
+
+/** A test identity: what it asks of a provider never reaches the real one. */
+export function isTestIdentity(
+  request: Request,
+  principal: { provider: string },
+  env: RuntimeEnv,
+): boolean {
+  return (
+    principal.provider === 'e2e-test-header' &&
+    env.TEST_AUTH_ENABLED === 'true' &&
+    isLocalTestRequest(request, env)
+  )
+}

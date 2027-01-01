@@ -30,8 +30,24 @@ export function resolveStockEventsSymbol(
   return target || local
 }
 
+/** What of a movement Stock Events is told. */
+export type SentMovement = Pick<
+  Transaction,
+  | 'type'
+  | 'date'
+  | 'time'
+  | 'symbol'
+  | 'side'
+  | 'units'
+  | 'unitPrice'
+  | 'fee'
+  | 'movementCurrency'
+  | 'exchange'
+> &
+  Partial<Transaction>
+
 export function buildStockEventsTransactionPayload(
-  tx: Transaction,
+  tx: SentMovement,
   watchlistId: string,
   baseCurrency: string,
   targetSymbol = '',

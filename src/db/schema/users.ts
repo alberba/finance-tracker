@@ -60,6 +60,10 @@ export const userSettings = sqliteTable(
     investmentGrouping: text('investment_grouping').$type<InvestmentGrouping>(),
     stockeventsEnabled: integer('stockevents_enabled').notNull().default(0),
     stockeventsTradesToCash: integer('stockevents_trades_to_cash').notNull().default(0),
+    /** The server also sends the trades it imports from a provider. */
+    stockeventsImportedTrades: integer('stockevents_imported_trades').notNull().default(0),
+    /** When that was last turned on: what was executed before is not sent. Set by the server. */
+    stockeventsImportedSince: text('stockevents_imported_since'),
     onboardingPresented: integer('onboarding_presented').notNull().default(0),
     onboardingDismissed: integer('onboarding_dismissed').notNull().default(0),
     onboardingCompleted: integer('onboarding_completed').notNull().default(0),

@@ -16,6 +16,7 @@ import {
   resolveReconciliationReview,
 } from '../../../lib/server/reconciliation/service'
 import { runServer } from '../../../lib/server/runtime'
+import { deliverInBackground } from '../../../lib/server/stockevents-background'
 
 const decisionSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('create') }).strict(),
@@ -118,6 +119,7 @@ export const POST: APIRoute = async ({ locals, request }) =>
         getDb(),
         resolveReconciliationReview(principal.userId, operationId, decision),
       )
+      if (result.outcome === 'created') deliverInBackground(request, locals)
       const outcome: ReconciliationResolutionResult['outcome'] =
         result.outcome === 'created' ||
         result.outcome === 'linked' ||
