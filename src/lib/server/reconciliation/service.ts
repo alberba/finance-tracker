@@ -1759,9 +1759,11 @@ function fulfilWithImport(
       occurrenceId,
       transactionId,
       transactionPatch: {
-        description: mergedDescription(movement, occurrence, symbol ?? '').kept,
-        categoryId: movement.categoryId ?? occurrence.categoryId,
-        accountingMonth: movement.accountingMonth ?? occurrence.accountingMonth,
+        // What the person has just changed wins over what the movement had.
+        description: plan.description ?? mergedDescription(movement, occurrence, symbol ?? '').kept,
+        categoryId: plan.categoryId ?? movement.categoryId ?? occurrence.categoryId,
+        accountingMonth:
+          plan.accountingMonth ?? movement.accountingMonth ?? occurrence.accountingMonth,
       },
       // One saved before investments required their destination account has none.
       occurrencePatch: {

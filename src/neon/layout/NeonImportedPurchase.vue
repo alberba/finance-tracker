@@ -7,7 +7,7 @@ import NeonButton from '../ui/NeonButton.vue'
 import NeonConfirmDialog from '../ui/NeonConfirmDialog.vue'
 import { importedTitle, usePendingPurchasesStore } from './pending-purchases'
 
-// «Bitvavo ya trajo esta compra»: asked before confirming a recurring purchase,
+// «… ya trajo esta compra», with the provider's name: asked before confirming a recurring purchase,
 // from the Dashboard card, its panel or the entry sheet. Mounted once, in the
 // frame; whoever confirms waits for the answer.
 const purchases = usePendingPurchasesStore()

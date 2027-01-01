@@ -205,7 +205,7 @@ ventana, nunca una combinación suelta. Cuadran los títulos tecleados (diferenc
 tecleado, con comisión o sin ella (2 céntimos por parte, que se redondea por separado). «Es la misma»
 (`fulfilOccurrenceWithParts`) no crea nada: cumple la ocurrencia con la parte mayor, igual que el sync, y deja las demás
 con confianza `explicit` para que no se ofrezcan a otra. Necesita conexión. «Apuntar igualmente» crea el movimiento con
-`notImported`. Apuntado sin conexión, si el sync enlaza antes la ocurrencia, al volver la red manda lo enlazado.
+`notImported`; en una regla solo con importe pide antes los títulos, que «Es la misma» no necesita, y no vuelve a preguntar. Apuntado sin conexión, si el sync enlaza antes la ocurrencia, al volver la red manda lo enlazado.
 
 En el orden contrario (la operación ya importada y la persona la apunta después), el alta avisa antes
 de guardar con los mismos criterios (`importedTwin`, `src/domain/reconciliation/imported-twin.ts`) y

@@ -1415,6 +1415,37 @@ describe('reconciliation service (#662)', () => {
     ).rejects.toThrow('ya no coincide')
   })
 
+  it('what is changed while confirming wins over what the imported Movement had', async () => {
+    const scenario = await setup()
+    const { movement } = await scenario.reconcile()
+    await runWithDb(
+      testDb.db,
+      transactionsRepository.update(
+        scenario.user.id,
+        movement!.id,
+        { categoryId: scenario.category.id, description: 'Escrita antes' },
+        movement!.version,
+      ),
+    )
+    const occurrence = await scenario.createOccurrence((await scenario.createRule()).id)
+    const chosen = await seedCategory(testDb.db, scenario.user.id, {
+      name: 'Jubilación',
+      kind: 'investment',
+    })
+
+    await runWithDb(
+      testDb.db,
+      fulfilOccurrenceWithParts(scenario.user.id, occurrence.id, [movement!.id], {
+        categoryId: chosen.id,
+        description: 'Aportación',
+      }),
+    )
+
+    expect(await scenario.movements()).toMatchObject([
+      { categoryId: chosen.id, description: 'Aportación' },
+    ])
+  })
+
   it('does not fulfil an occurrence with a purchase another one took meanwhile', async () => {
     const scenario = await setup()
     const { movement } = await scenario.reconcile()

@@ -573,7 +573,10 @@ export function useEntryForm(hooks: EntryFormHooks) {
       fee: parseMoneyInput(edited.fee) || 0,
       time: edited.time,
     }
-    const answer = refusedField() ? 'none' : await purchases.askImported(current, edit)
+    // What was imported already says its units and its price.
+    const missing = refusedField()?.[0]
+    const askable = !missing || missing === 'units' || missing === 'unitPrice'
+    const answer = askable ? await purchases.askImported(current, edit) : 'none'
     if (!answer) return false
     if (answer === 'same') return true
     const outcome = await recurringStore.confirmPending(opened.id, edit, {

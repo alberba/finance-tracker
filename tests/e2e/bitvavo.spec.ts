@@ -749,7 +749,7 @@ test('asks before saving by hand a purchase Bitvavo already brought', async ({ b
   }
 })
 
-/** A purchase Bitvavo executed in two parts, already imported, and the rule that plans it whole. */
+/** A purchase Bitvavo executed in two parts, already imported, and the rule that plans its amount, without units. */
 async function importedInParts(context: BrowserContext, email: string) {
   const parts = [purchase, { ...purchase, transactionId: 'example-part-2' }]
   await context.setExtraHTTPHeaders({
@@ -766,7 +766,8 @@ async function importedInParts(context: BrowserContext, email: string) {
   await bitvavo.confirm()
   await createRecurringRule(context.request, headers, ids, ids.ruleId, 'Compra semanal BTC', {
     amount: 13.7,
-    units: 0.0001775657,
+    units: undefined,
+    unitPrice: undefined,
     fee: 0.04,
   })
   const state = async () =>
@@ -829,11 +830,15 @@ test('writes on a phone a purchase Bitvavo already brought when it is another on
     await tracker.goto()
     await tracker.pendingTrigger.click()
     await tracker.pendingItems.getByRole('button', { name: /^Revisar/ }).click()
-    await tracker
-      .pendingReview('Compra semanal BTC')
-      .getByRole('button', { name: 'Confirmar', exact: true })
-      .click()
+    const review = tracker.pendingReview('Compra semanal BTC')
+    await review.getByRole('button', { name: 'Confirmar', exact: true }).click()
     await tracker.importedQuestion.getByRole('button', { name: 'Apuntar igualmente' }).click()
+    // It asks for what it lacks, and not again whether it is the same one.
+    const units = review.getByRole('textbox', { name: 'Títulos de Compra semanal BTC' })
+    await expect(units).toBeFocused()
+    expect((await state()).transactions).toHaveLength(2)
+    await units.fill('0,0001775657')
+    await review.getByRole('button', { name: 'Confirmar', exact: true }).click()
     await expect.poll(async () => (await state()).transactions.length).toBe(3)
 
     const synced = await context.request.post('/api/integrations/bitvavo', {

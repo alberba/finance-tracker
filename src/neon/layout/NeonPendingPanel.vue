@@ -112,13 +112,12 @@ function settled(item: PendingMovement): PendingMovement {
 /** After a purchase, the next one without its units: they are copied from the broker in a row. */
 function nextAfter(item: PendingMovement): PendingMovement | null {
   if (!isRecurringPurchase(item)) return null
-  const waiting = (other: PendingMovement) =>
-    other.id !== item.id && isRecurringPurchase(other) && !purchases.canConfirm(other)
+  const waiting = (other: PendingMovement) => other.id !== item.id && !purchases.isComplete(other)
   return pending.value.find(waiting) ?? null
 }
 
-async function save(id: string, apart = false): Promise<void> {
-  if (await purchases.confirm(id, { apart })) confirmed.value = new Set([...confirmed.value, id])
+async function save(id: string): Promise<void> {
+  if (await purchases.confirm(id)) confirmed.value = new Set([...confirmed.value, id])
 }
 
 async function confirm(): Promise<void> {
@@ -127,8 +126,10 @@ async function confirm(): Promise<void> {
   const closing = settled(item)
   const answer = await purchases.askImported(item)
   if (!answer || review.value?.id !== item.id) return
+  // It is another one, still without its units.
+  if (answer === 'apart' && !purchases.isComplete(item)) return focusView()
   // With what was imported it is already confirmed.
-  const write = () => (answer === 'same' ? undefined : void save(item.id, answer === 'apart'))
+  const write = () => (answer === 'same' ? undefined : void save(item.id))
   done.value = new Set([item.id])
   await holdDone()
   // Nothing else to confirm: the panel has done its job.
@@ -154,7 +155,7 @@ async function confirmRows(ids: string[], hold?: number): Promise<void> {
     leaving.value = pending.value.map(settled)
     open.value = false
   }
-  await Promise.all(ids.map((id) => save(id)))
+  await Promise.all(ids.map(save))
   // The rows left as they were: one that could not be saved comes back.
   if (open.value) done.value = new Set([...done.value].filter((id) => !ids.includes(id)))
 }

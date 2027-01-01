@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { computed, ref, shallowRef } from 'vue'
+import { computed, nextTick, ref, shallowRef } from 'vue'
 
 import { useToast } from '../../composables/useToast'
 
@@ -43,7 +43,7 @@ interface ImportedQuestion {
   answer: (answer: ImportedAnswer) => void
 }
 
-/** «Bitvavo ya trajo esta compra en 2 partes». */
+/** «… ya trajo esta compra en 2 partes», with the name of the provider. */
 export function importedTitle(imported: readonly Transaction[]): string {
   const [first] = imported
   const trade = first?.side === 'sell' ? 'venta' : 'compra'
@@ -61,6 +61,8 @@ export const usePendingPurchasesStore = defineStore('neon-pending-purchases', ()
   const recurringStore = useRecurringStore()
   const { showToast } = useToast()
   const typed = ref<Record<string, string>>({})
+  /** The ones said to be another purchase than what was imported: they are not asked about again. */
+  const apart = ref<ReadonlySet<string>>(new Set())
   /** The purchase being asked about, for the one dialog of the app. */
   const question = shallowRef<ImportedQuestion | null>(null)
 
@@ -113,12 +115,15 @@ export const usePendingPurchasesStore = defineStore('neon-pending-purchases', ()
   const editOf = (item: PendingMovement) =>
     (isRecurringPurchase(item) ? read(item).edit : null) ?? undefined
 
+  const importedFor = (item: PendingMovement, edit: Partial<PendingMovementEdit> | undefined) =>
+    apart.value.has(item.id) ? null : recurringStore.importedPurchaseOf(item, edit)
+
   /** The pendings a provider already brought, by id. */
   const imported = computed(
     () =>
       new Map(
         recurringStore.openPendingMovements.flatMap((item) => {
-          const found = recurringStore.importedPurchaseOf(item, editOf(item))
+          const found = importedFor(item, editOf(item))
           return found ? [[item.id, found] as const] : []
         }),
       ),
@@ -146,8 +151,12 @@ export const usePendingPurchasesStore = defineStore('neon-pending-purchases', ()
     return day === item.occurrenceDate ? '' : `Se apunta el lunes, ${formatDayMonth(day)}.`
   }
 
-  const canConfirm = (item: PendingMovement) =>
+  /** Whether it says all it is written with. */
+  const isComplete = (item: PendingMovement) =>
     !isRecurringPurchase(item) || read(item).edit !== null
+
+  /** One already imported needs no units: it may be confirmed with what was brought. */
+  const canConfirm = (item: PendingMovement) => isComplete(item) || imported.value.has(item.id)
 
   /**
    * What «Confirmar todo» takes: not a purchase without its units, nor one that looks mistyped or
@@ -156,18 +165,22 @@ export const usePendingPurchasesStore = defineStore('neon-pending-purchases', ()
   const ready = computed(() =>
     recurringStore.openPendingMovements.filter(
       (item) =>
-        canConfirm(item) &&
+        isComplete(item) &&
         !imported.value.has(item.id) &&
         !(isRecurringPurchase(item) && read(item).unlike),
     ),
   )
 
-  /** Asks whether what a provider brought is the pending about to be confirmed, if it did. */
+  /**
+   * Asks whether what a provider brought is the pending about to be confirmed, if it did. Resolves
+   * once the dialog has closed and given the focus back, so whoever asked can move it.
+   */
   function askImported(
     pending: PendingMovement,
     edit: Partial<PendingMovementEdit> | undefined = editOf(pending),
   ): Promise<ImportedAnswer> {
-    const found = recurringStore.importedPurchaseOf(pending, edit)
+    if (apart.value.has(pending.id)) return Promise.resolve('apart')
+    const found = importedFor(pending, edit)
     if (!found) return Promise.resolve('none')
     question.value?.answer(null)
     return new Promise((resolve) => {
@@ -178,7 +191,10 @@ export const usePendingPurchasesStore = defineStore('neon-pending-purchases', ()
         answer: (answer) => {
           question.value = null
           if (answer === 'same') delete typed.value[pending.id]
-          resolve(answer)
+          if (answer === 'apart') apart.value = new Set([...apart.value, pending.id])
+          void nextTick()
+            .then(() => nextTick())
+            .then(() => resolve(answer))
         },
       }
     })
@@ -193,12 +209,13 @@ export const usePendingPurchasesStore = defineStore('neon-pending-purchases', ()
   }
 
   /** Resolves to whether it is saved on this device. */
-  async function confirm(id: string, options?: { apart: boolean }): Promise<boolean> {
+  async function confirm(id: string): Promise<boolean> {
     const item = recurringStore.openPendingMovements.find((candidate) => candidate.id === id)
-    if (!item || !canConfirm(item)) return false
+    if (!item || !isComplete(item)) return false
+    const options = { apart: apart.value.has(id) }
     const { accepted } = await recurringStore.confirmPending(id, editOf(item), options)
     if (accepted) delete typed.value[id]
-    else if (options?.apart) showToast('No se ha apuntado: completa la compra con «Editar».')
+    else if (options.apart) showToast('No se ha apuntado: completa la compra con «Editar».')
     return accepted
   }
 
@@ -208,6 +225,7 @@ export const usePendingPurchasesStore = defineStore('neon-pending-purchases', ()
     read,
     dayOf,
     hintOf,
+    isComplete,
     canConfirm,
     ready,
     leftOut,
