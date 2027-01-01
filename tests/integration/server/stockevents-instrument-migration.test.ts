@@ -49,6 +49,13 @@ const CASES: Record<
     ],
     tickers: { 'XDWH.XETRA': 'xetra', 'XDWH.LSE': null },
   },
+  'un solo ticker para el símbolo en dos mercados: es del suyo': {
+    owned: [
+      ['msci-xetra', 'EUNL', 'XETRA', 'etf'],
+      ['msci-otro', 'EUNL', '', 'etf'],
+    ],
+    tickers: { 'EUNL.XETRA': 'msci-xetra' },
+  },
   'un ticker exacto para dos instrumentos': {
     owned: [
       ['iqqi-xetra', 'IQQI', 'XETRA', 'etf'],
