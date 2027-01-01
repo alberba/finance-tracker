@@ -247,7 +247,7 @@ it('una compra guardada sin cuenta de inversión la pide, y se edita sin sus tí
   expect(rule.units).toBeUndefined()
 })
 
-it('la próxima fecha no puede repetir un vencimiento ya generado', async () => {
+function saveRent(): void {
   useFinancialStateStore().commitState((draft) => {
     draft.recurringRules = [
       {
@@ -267,8 +267,27 @@ it('la próxima fecha no puede repetir un vencimiento ya generado', async () => 
       },
     ]
   })
+}
+
+it('la próxima fecha no puede repetir un vencimiento ya generado', async () => {
+  saveRent()
   const { button, field } = openPanel({ ruleId: 'alquiler' })
   expect(button('Guardar').element.disabled).toBe(false)
   await field('startDate').setValue('2099-01-01')
   expect(button('Guardar').element.disabled).toBe(true)
+})
+
+it('si la regla avanza con el panel abierto, su próxima fecha la sigue y lo escrito se queda', async () => {
+  saveRent()
+  const { button, field } = openPanel({ ruleId: 'alquiler' })
+  await field('amount').setValue('850')
+  useFinancialStateStore().commitState((draft) => {
+    draft.recurringRules[0].lastExecutionDate = '2099-02-01'
+    draft.recurringRules[0].nextOccurrenceDate = '2099-03-01'
+  })
+  await flushPromises()
+
+  expect(field('startDate').element.value).toBe('2099-03-01')
+  expect(field('amount').element.value).toBe('850')
+  expect(button('Guardar').element.disabled).toBe(false)
 })

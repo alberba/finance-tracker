@@ -153,7 +153,7 @@ watch([() => form.type, () => form.accountId, categories, destinations, instrume
 
 const draft = useFormDraft(() => (open.value ? form : null))
 const { recovered } = draft
-/** The rule as the form opened with it. */
+/** The rule as the form last took it. */
 let opened: typeof form | null = null
 
 watch(
@@ -178,6 +178,16 @@ watch(
   },
   { immediate: true },
 )
+
+// The rule also changes with the panel open: its calendar moves on, or another device edits it.
+// What was not typed over here follows it.
+watch(rule, (saved) => {
+  if (!open.value || !opened || !saved) return
+  const current = formOf(saved)
+  Object.assign(form, keepUntouched({ ...form }, opened, current))
+  opened = current
+  settle()
+})
 
 const amount = computed(() => financialStateStore.roundAmount(parseAmount(form.amount) ?? 0))
 const interval = computed(() => Math.max(1, Math.floor(Number(form.interval)) || 1))
@@ -208,9 +218,6 @@ async function save(): Promise<void> {
 }
 
 function saveEdit(id: string): Promise<boolean> {
-  // What another device changed meanwhile stays, unless it was typed over here.
-  if (opened && rule.value)
-    Object.assign(form, keepUntouched({ ...form }, opened, formOf(rule.value)))
   return recurringStore.editRule(id, {
     description: form.description,
     amount: amount.value,
