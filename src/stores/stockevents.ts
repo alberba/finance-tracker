@@ -460,7 +460,6 @@ export const useStockEventsStore = defineStore('stockEvents', () => {
       : publication
     const ids = unused ? [unused.id, id] : [id]
     return confirmSaved(syncStore.publishShown('symbolMappings', ids, inOrder, false), {
-      saved: 'Stock Events actualizado.',
       failed: 'No se pudo guardar. Inténtalo de nuevo.',
     })
   }
