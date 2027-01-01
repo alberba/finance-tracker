@@ -17,6 +17,7 @@ import {
   fetchStockEventsCredentialStatus,
 } from '../../src/services/stockevents-api'
 import { ApiClientError } from '../../src/lib/client/api-error'
+import { useInvestmentStore } from '../../src/stores/investment'
 import { useFinancialStateStore } from '../../src/stores/financial-state'
 import { useMovementsStore } from '../../src/stores/movements'
 import { useStockEventsStore } from '../../src/stores/stockevents'
@@ -192,6 +193,79 @@ describe('stockEvents syncMovement — éxito y fallo', () => {
 
     expect(result).toBe('failed')
     expect(toastText()).toBe('Stock Events: límite alcanzado')
+  })
+})
+
+describe('mapeo guardado con sufijo (BTC.CRYPTO)', () => {
+  beforeEach(() => {
+    seedState([])
+    useFinancialStateStore().commitState((draft) => {
+      draft.accounts.push({ id: 'wallet', kind: 'investment', name: 'Cripto', openingBalance: 0 })
+      draft.instruments = [
+        {
+          id: 'btc',
+          type: 'crypto',
+          symbol: 'BTC',
+          market: 'cripto',
+          currency: 'EUR',
+          active: true,
+        },
+      ]
+      draft.stockEvents.symbolMappings = [
+        {
+          symbol: 'BTC.CRYPTO',
+          sync: true,
+          watchlistId: 'wl-1',
+          targetSymbol: 'BTC.CRYPTO',
+          hidden: false,
+        },
+      ]
+    })
+  })
+
+  it('dar de alta una compra de BTC la envía a BTC.CRYPTO', async () => {
+    vi.spyOn(useSyncStore(), 'queueShown').mockResolvedValue(true)
+
+    const saved = await useInvestmentStore().addMovement({
+      date: '2026-07-15',
+      time: '10:30',
+      side: 'buy',
+      symbol: 'BTC',
+      categoryId: 'Crypto',
+      unitPrice: '50000',
+      units: '0.01',
+      fee: '0',
+      currency: 'EUR',
+      exchangeRate: '',
+      declared: false,
+      accountId: 'broker',
+      destinationAccountId: 'wallet',
+    })
+
+    expect(saved).toBe(true)
+    await vi.waitFor(() =>
+      expect(vi.mocked(createStockEventsTransaction).mock.calls).toMatchObject([
+        [{ symbol: 'BTC.CRYPTO', watchlistId: 'wl-1', change: 0.01 }],
+      ]),
+    )
+  })
+
+  it('Configuración lo cuenta como sincronizado y comprueba ese ticker', async () => {
+    vi.mocked(checkStockEventsSymbols).mockReturnValue(
+      Effect.succeed([{ symbol: 'BTC.CRYPTO', watchlistId: 'wl-1', status: 'in-watchlist' }]),
+    )
+    const store = useStockEventsStore()
+    await store.initializeCredential()
+    expect(store.canSyncSymbol('BTC')).toBe(true)
+
+    await store.checkSymbols()
+
+    expect(checkStockEventsSymbols).toHaveBeenCalledWith([
+      { symbol: 'BTC.CRYPTO', watchlistId: 'wl-1' },
+    ])
+    expect(store.symbolRows).toMatchObject([
+      { symbol: 'BTC', sync: true, checkResult: { status: 'in-watchlist' } },
+    ])
   })
 })
 

@@ -1,10 +1,7 @@
-import type {
-  StockEventsSettings,
-  StockEventsSymbolMapping,
-  Transaction,
-} from '../../scripts/types'
+import type { Instrument, StockEventsSettings, Transaction } from '../../scripts/types'
 import { priceCurrencyOf } from '../investment/operation-exchange'
 import { isTrade } from '../transactions/movement-types'
+import { findSyncedMapping } from './symbol-mapping'
 
 export interface StockEventsTransactionPayload {
   watchlistId: string
@@ -18,18 +15,6 @@ export interface StockEventsTransactionPayload {
   notes?: string
   toCash?: boolean
   type: 'buy' | 'sell' | 'DEFAULT'
-}
-
-export function findSyncedMapping(
-  settings: StockEventsSettings,
-  symbol: string | undefined,
-): StockEventsSymbolMapping | null {
-  if (!settings.enabled || !symbol) {
-    return null
-  }
-  const normalized = symbol.trim().toUpperCase()
-  const mapping = settings.symbolMappings.find((item) => item.symbol === normalized)
-  return mapping && mapping.sync && mapping.watchlistId ? mapping : null
 }
 
 export function resolveStockEventsSymbol(
@@ -87,13 +72,23 @@ export interface MovementChange {
 /** Whether Stock Events may hold the movement and the change touches something it keeps. */
 export function changesWhatStockEventsKeeps(
   settings: StockEventsSettings,
+  instruments: readonly Instrument[],
   { before, after }: MovementChange,
   baseCurrency: string,
 ): boolean {
-  const mapping = findSyncedMapping(settings, before.symbol)
-  if (!mapping) return false
-  const payload = (movement: Transaction) =>
-    buildStockEventsTransactionPayload(movement, mapping.watchlistId, baseCurrency)
+  // Each with its own mapping: the same symbol in another market is another ticker.
+  const payload = (movement: Transaction) => {
+    const mapping = findSyncedMapping(settings, instruments, movement)
+    return (
+      mapping &&
+      buildStockEventsTransactionPayload(
+        movement,
+        mapping.watchlistId,
+        baseCurrency,
+        mapping.targetSymbol,
+      )
+    )
+  }
   const sent = payload(before)
   if (!sent) return false
   const current = after && payload(after)
