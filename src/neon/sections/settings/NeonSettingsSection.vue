@@ -232,7 +232,7 @@ function confirmDeletion(): void {
         <NeonAssetsBlock :table="assetRows" @ask="ask" />
         <NeonLiabilitiesBlock :table="liabilities" @ask="ask" />
         <NeonCategoriesBlock @ask="ask" />
-        <NeonRulesBlock :table="rules" @ask="ask" />
+        <NeonRulesBlock :table="rules" />
         <NeonPreferencesBlock />
         <NeonSecurityBlock v-if="!demo" />
         <NeonConnectionsBlock />
