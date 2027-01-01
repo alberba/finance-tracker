@@ -44,13 +44,22 @@ export const fetchStockEventsCredentialStatus = (): Effect.Effect<
 export const saveStockEventsCredential = (
   apiKey: string,
 ): Effect.Effect<StockEventsCredentialStatus, ApiClientError, ClientHttp> => {
-  const normalized = apiKey.trim()
   return requestApiJson<Partial<StockEventsCredentialStatus>>('/api/integrations/stockevents', {
-    method: normalized ? 'PUT' : 'DELETE',
-    ...(normalized ? { body: { apiKey: normalized } } : {}),
+    method: 'PUT',
+    body: { apiKey: apiKey.trim() },
     fallbackMessage: 'No se pudo guardar la credencial de Stock Events',
   }).pipe(Effect.map(credentialStatus))
 }
+
+export const removeStockEventsCredential = (): Effect.Effect<
+  StockEventsCredentialStatus,
+  ApiClientError,
+  ClientHttp
+> =>
+  requestApiJson<Partial<StockEventsCredentialStatus>>('/api/integrations/stockevents', {
+    method: 'DELETE',
+    fallbackMessage: 'No se pudo quitar la credencial de Stock Events',
+  }).pipe(Effect.map(credentialStatus))
 
 export const fetchStockEventsWatchlists = (): Effect.Effect<
   StockEventsWatchlist[],

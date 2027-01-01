@@ -1,4 +1,5 @@
 import { observeReportOutcome } from '../lib/client/report-observations'
+import { Effect } from 'effect'
 import { defineStore } from 'pinia'
 import { computed, shallowRef, watch } from 'vue'
 
@@ -9,24 +10,37 @@ import {
   resolveStockEventsSymbol,
   type MovementChange,
 } from '../domain/stockevents/transaction-payload'
-import { findMapping, findSyncedMapping } from '../domain/stockevents/symbol-mapping'
+import {
+  findMapping,
+  findSyncedMapping,
+  isCoin,
+  tickerHolder,
+} from '../domain/stockevents/symbol-mapping'
+import { proposeTicker } from '../domain/stockevents/proposed-ticker'
 import { runClientHttp } from '../lib/client/runtime'
 import {
   checkStockEventsSymbols,
   createStockEventsTransaction,
   fetchStockEventsCredentialStatus,
   fetchStockEventsWatchlists,
+  removeStockEventsCredential,
   saveStockEventsCredential,
   type StockEventsCredentialStatus,
   type StockEventsWatchlist,
   type SymbolCheckResult,
 } from '../services/stockevents-api'
 import { isDemoMode } from '../scripts/demo-mode'
-import type { Transaction } from '../scripts/types'
+import type { Instrument, StockEventsSymbolMapping, Transaction } from '../scripts/types'
 import { baseCurrencyOf } from '../domain/investment/exchange-rates'
 import { isTrade } from '../domain/transactions/movement-types'
 import { categoryNameOf } from '../lib/categories'
 import { syncSettingsUpdate } from '../lib/client/command-mapping'
+import { newId } from '../lib/client/ids'
+import {
+  publishMappingCreate,
+  publishMappingRemove,
+  publishMappingUpdate,
+} from '../lib/client/stockevents-mapping-write'
 import { confirmSaved } from './confirm-saved'
 import { useFinancialStateStore } from './financial-state'
 import { useSyncStore } from './sync'
@@ -52,6 +66,16 @@ export interface StockEventsSyncOptions {
  * Stock Events rejected the request.
  */
 export type StockEventsSyncResult = 'synced' | 'skipped' | 'failed'
+
+/** Where an asset is sent. */
+export interface StockEventsAssetConfig {
+  /** Null when it is not sent. */
+  watchlistId: string | null
+  ticker: string
+}
+
+/** `message` says why not, to show by the field; without it, a toast has already said it. */
+export type StockEventsOutcome = { ok: true } | { ok: false; message?: string }
 
 export const useStockEventsStore = defineStore('stockEvents', () => {
   const financialStateStore = useFinancialStateStore()
@@ -190,13 +214,25 @@ export const useStockEventsStore = defineStore('stockEvents', () => {
     return credentialInitialization
   }
 
+  /** Saves a new key; a blank one changes nothing. */
   async function saveApiKey(value: string): Promise<void> {
+    if (value.trim()) await writeCredential(saveStockEventsCredential(value))
+  }
+
+  async function removeApiKey(): Promise<void> {
+    await writeCredential(removeStockEventsCredential())
+    if (!credentialConfigured.value) watchlists.value = []
+  }
+
+  async function writeCredential(
+    write: ReturnType<typeof saveStockEventsCredential>,
+  ): Promise<void> {
     if (isSavingCredential.value) return
     isSavingCredential.value = true
     connectionError.value = ''
     const session = credentialSession
     try {
-      const status = await runClientHttp(saveStockEventsCredential(value))
+      const status = await runClientHttp(write)
       if (session !== credentialSession) return
       showCredential(status)
       financialStateStore.commitState((draft) => {
@@ -304,6 +340,136 @@ export const useStockEventsStore = defineStore('stockEvents', () => {
     }
   }
 
+  function instrumentById(id: string | undefined): Instrument | undefined {
+    return financialStateStore.state.instruments.find((instrument) => instrument.id === id)
+  }
+
+  function mappingOf({ id, symbol }: Instrument): StockEventsSymbolMapping | null {
+    const { instruments } = financialStateStore.state
+    return findMapping(settings.value.symbolMappings, instruments, { symbol, instrumentId: id })
+  }
+
+  /** What an asset has saved; without anything, it is not sent and its ticker is a proposal. */
+  function assetConfig(instrumentId: string): StockEventsAssetConfig | null {
+    const instrument = instrumentById(instrumentId)
+    if (!instrument) return null
+    const mapping = mappingOf(instrument)
+    return {
+      watchlistId: (mapping?.sync && mapping.watchlistId) || null,
+      ticker: mapping
+        ? resolveStockEventsSymbol(instrument.symbol, mapping.targetSymbol, isCoin(instrument))
+        : proposeTicker(instrument),
+    }
+  }
+
+  /** Asks Stock Events whether it knows a ticker in a list. Nothing of the answer is kept. */
+  async function checkTicker(ticker: string, watchlistId: string): Promise<StockEventsOutcome> {
+    const symbol = ticker.trim().toUpperCase()
+    try {
+      const [result] = await runClientHttp(checkStockEventsSymbols([{ symbol, watchlistId }]))
+      if (result?.status === 'in-watchlist' || result?.status === 'detected') return { ok: true }
+      if (result?.status === 'not-detected') {
+        return { ok: false, message: `Stock Events no reconoce el ticker ${symbol}.` }
+      }
+      return { ok: false, message: notChecked(result?.message) }
+    } catch (error) {
+      return { ok: false, message: notChecked(error instanceof Error ? error.message : '') }
+    }
+  }
+
+  function notChecked(reason = ''): string {
+    const why = reason.trim().replace(/\.$/, '')
+    return `No se ha podido comprobar el ticker${why && `: ${why}`}. No se ha guardado.`
+  }
+
+  function tickerTaken(instrumentId: string, ticker: string): string | null {
+    const { instruments } = financialStateStore.state
+    const { usedBy } =
+      tickerHolder(settings.value.symbolMappings, instruments, ticker, instrumentId) ?? {}
+    // The same mapping can serve both while it names none: then this asset takes it.
+    const own = instrumentById(instrumentId)
+    if (!usedBy || (own && mappingOf(own)?.symbol === ticker)) return null
+    const market = usedBy.market ? ` (${usedBy.market})` : ''
+    return `El ticker ${ticker} ya lo usa ${usedBy.symbol}${market}. Cámbialo allí primero.`
+  }
+
+  /**
+   * Saves the list and ticker of an asset, in its mapping or in a new one. A new ticker or list is
+   * asked to Stock Events first, and is not saved unless it knows it. Without a list it is not
+   * sent and keeps its ticker, which is checked when it is given one.
+   */
+  async function saveAssetConfig({
+    instrumentId,
+    watchlistId,
+    ticker,
+  }: StockEventsAssetConfig & { instrumentId: string }): Promise<StockEventsOutcome> {
+    const instrument = instrumentById(instrumentId)
+    if (!instrument) return { ok: false, message: 'Ese activo ya no existe.' }
+    if (!ticker.trim()) return { ok: false, message: 'Escribe el ticker de Stock Events.' }
+    const target = resolveStockEventsSymbol(instrument.symbol, ticker, isCoin(instrument))
+    const taken = tickerTaken(instrumentId, target)
+    if (taken) return { ok: false, message: taken }
+
+    const saved = assetConfig(instrumentId)
+    if (watchlistId && (saved?.watchlistId !== watchlistId || saved.ticker !== target)) {
+      const session = credentialSession
+      const checked = await checkTicker(target, watchlistId)
+      if (session !== credentialSession) return { ok: false }
+      if (!checked.ok) return checked
+      // Another device's changes may have arrived meanwhile.
+      if (!instrumentById(instrumentId)) return { ok: false, message: 'Ese activo ya no existe.' }
+      const takenMeanwhile = tickerTaken(instrumentId, target)
+      if (takenMeanwhile) return { ok: false, message: takenMeanwhile }
+    }
+    return { ok: await writeMapping(instrumentId, watchlistId, target) }
+  }
+
+  /** Shows the mapping of an asset as configured and queues it. */
+  async function writeMapping(
+    instrumentId: string,
+    watchlistId: string | null,
+    ticker: string,
+  ): Promise<boolean> {
+    const { instruments } = financialStateStore.state
+    const instrument = instrumentById(instrumentId)
+    const own = instrument ? mappingOf(instrument) : null
+    const holderOf = (symbol: string) =>
+      tickerHolder(settings.value.symbolMappings, instruments, symbol, instrumentId)
+    const holder = holderOf(ticker)
+    // One that also serves another asset stays as that one's when this takes another ticker.
+    const shared = own && own.symbol !== ticker && holderOf(own.symbol)?.usedBy
+    // A mapping no asset uses may hold the ticker: it is taken over, or makes room for this one's.
+    const known = (shared ? null : own) ?? holder?.mapping
+    const unused = holder && holder.mapping !== known ? holder.mapping : undefined
+    const id = known?.id ?? newId()
+    const config = {
+      instrumentId,
+      symbol: ticker,
+      targetSymbol: ticker,
+      sync: watchlistId !== null,
+      watchlistId: watchlistId ?? '',
+    }
+    financialStateStore.commitState((draft) => {
+      const { stockEvents } = draft
+      const mappings = stockEvents.symbolMappings.filter((item) => item.id !== unused?.id)
+      stockEvents.symbolMappings = known
+        ? mappings.map((item) => (item.id === id ? { ...item, ...config } : item))
+        : [...mappings, { id, hidden: false, ...config }]
+    })
+    const publication = known ? publishMappingUpdate(known) : publishMappingCreate(id)
+    // First the one that leaves: the server refuses a ticker two mappings hold.
+    const inOrder = unused
+      ? Effect.flatMap(publishMappingRemove(unused), (removed) =>
+          removed ? publication : Effect.succeed(false),
+        )
+      : publication
+    const ids = unused ? [unused.id, id] : [id]
+    return confirmSaved(syncStore.publishShown('symbolMappings', ids, inOrder, false), {
+      saved: 'Stock Events actualizado.',
+      failed: 'No se pudo guardar. Inténtalo de nuevo.',
+    })
+  }
+
   /**
    * Fire-and-forget sync of a freshly created investment movement. Never
    * blocks the local save: the result is returned to the caller (so a manual
@@ -321,6 +487,7 @@ export const useStockEventsStore = defineStore('stockEvents', () => {
     const symbol = (tx.symbol || '').trim().toUpperCase()
     const symbolLabel = symbol || 'ese símbolo'
     const mapping = syncedMappingOf(tx)
+    const instrument = instrumentById(tx.instrumentId)
     // What is not sent is only told to who has a key, which may not have been asked yet.
     if (!mapping && settings.value.enabled) await initializeCredential()
     if (!mapping) {
@@ -338,7 +505,9 @@ export const useStockEventsStore = defineStore('stockEvents', () => {
       baseCurrencyOf(financialStateStore.state),
       mapping.targetSymbol,
       options.toCash ?? settings.value.tradesToCash === true,
-      symbolRows.value.some((row) => row.symbol === symbol && row.isCrypto),
+      instrument
+        ? isCoin(instrument)
+        : symbolRows.value.some((row) => row.symbol === symbol && row.isCrypto),
     )
     if (!payload) {
       await initializeCredential()
@@ -402,10 +571,14 @@ export const useStockEventsStore = defineStore('stockEvents', () => {
     canSyncSymbol,
     initializeCredential,
     saveApiKey,
+    removeApiKey,
     setEnabled,
     setTradesToCash,
     loadWatchlists,
     checkSymbols,
+    assetConfig,
+    checkTicker,
+    saveAssetConfig,
     syncMovement,
     prepareReminder,
     withReminder,

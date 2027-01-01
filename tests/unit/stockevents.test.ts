@@ -15,6 +15,7 @@ import {
 import { Http } from '../../src/lib/server/http'
 import type { Instrument, StockEventsSettings, Transaction } from '../../src/scripts/types'
 import { stalledFetch } from '../helpers/stalled-fetch'
+import { makeMapping } from '../helpers/stockevents'
 
 const buyMovement: Transaction = {
   id: 'tx-1',
@@ -125,9 +126,9 @@ describe('resolución del mapeo de símbolos', () => {
     enabled: true,
     apiKey: 'se_live_x',
     symbolMappings: [
-      { symbol: 'VWCE', sync: true, watchlistId: 'wl-1', targetSymbol: '', hidden: false },
-      { symbol: 'BTC', sync: false, watchlistId: 'wl-1', targetSymbol: '', hidden: false },
-      { symbol: 'MSFT', sync: true, watchlistId: '', targetSymbol: '', hidden: false },
+      makeMapping('VWCE'),
+      makeMapping('BTC', { sync: false }),
+      makeMapping('MSFT', { watchlistId: '' }),
     ],
   }
 
@@ -155,13 +156,10 @@ describe('mapeos guardados con el sufijo que los instrumentos ya no llevan', () 
   const settingsWith = (tickers: string[], off: string[] = []): StockEventsSettings => ({
     enabled: true,
     apiKey: '',
-    symbolMappings: [...tickers, ...off].map((ticker) => ({
-      symbol: ticker,
-      targetSymbol: ticker,
-      sync: !off.includes(ticker),
-      watchlistId: off.includes(ticker) ? '' : 'wl-1',
-      hidden: false,
-    })),
+    symbolMappings: [
+      ...tickers.map((ticker) => makeMapping(ticker)),
+      ...off.map((ticker) => makeMapping(ticker, { sync: false, watchlistId: '' })),
+    ],
   })
   const tickerOf = (
     settings: StockEventsSettings,
@@ -252,6 +250,28 @@ describe('mapeos guardados con el sufijo que los instrumentos ya no llevan', () 
   it('un mapeo que es el símbolo exacto de otro instrumento no se presta', () => {
     const instruments = [instrument('AGED'), instrument('AGED.MI')]
     expect(tickerOf(settingsWith(['AGED.MI']), instruments)).toBeUndefined()
+  })
+
+  it('un mapeo que nombra su activo solo sirve para él', () => {
+    const named = (ticker: string, instrumentId: string) => makeMapping(ticker, { instrumentId })
+    const gold = instrument('PPFB', '', 'oro')
+    const other = instrument('XDWH', '', 'otro')
+    const connected = (symbolMappings: StockEventsSettings['symbolMappings']) => ({
+      enabled: true,
+      apiKey: '',
+      symbolMappings,
+    })
+
+    // Its ticker says PPFB, and still it is the other one's.
+    for (const ticker of ['PPFB', 'PPFB.XETRA']) {
+      const settings = connected([named(ticker, 'otro')])
+      expect(tickerOf(settings, [gold, other], gold)).toBeUndefined()
+      expect(tickerOf(settings, [gold, other], other)).toBe(ticker)
+    }
+    // It goes before one with the exact symbol, also for who only knows the symbol.
+    const both = connected([makeMapping('PPFB'), named('XAU.LSE', 'oro')])
+    expect(tickerOf(both, [gold])).toBe('XAU.LSE')
+    expect(findSyncedMapping(both, [gold], { symbol: 'PPFB' })?.targetSymbol).toBe('XAU.LSE')
   })
 
   it('recuerda el cambio si la operación pasa al mismo símbolo en otro mercado', () => {

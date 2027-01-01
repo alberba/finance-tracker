@@ -506,7 +506,7 @@ test.describe('Configuración', () => {
     await expect(section(page).getByRole('heading', { name: 'Activos', level: 2 })).toBeFocused()
   })
 
-  test('la API key de Stock Events se reconoce por su final, también al recargar y al sustituirla', async ({
+  test('la API key de Stock Events se reconoce por su final, también al recargar y al sustituirla, y se puede quitar', async ({
     page,
     tracker,
   }) => {
@@ -536,6 +536,16 @@ test.describe('Configuración', () => {
     await expect(panel.getByText('se_live_••••3f9a', { exact: true })).toBeVisible()
     await save('se_live_inventada00001111222277b0')
     await expect(panel.getByText('se_live_••••77b0', { exact: true })).toBeVisible()
+
+    // Only the explicit action removes it.
+    await panel.getByLabel('API key').press('Enter')
+    await expect(panel.getByText('se_live_••••77b0', { exact: true })).toBeVisible()
+    await panel.getByRole('button', { name: 'Quitar API key' }).click()
+    await expect(panel.getByText('Clave guardada')).toBeHidden()
+    await tracker.reload()
+    await open()
+    await expect(panel.getByLabel('API key')).toBeVisible()
+    await expect(panel.getByText('Clave guardada')).toBeHidden()
   })
 
   test('«Nueva categoría» la crea en el grupo elegido', async ({ page, tracker }) => {

@@ -172,8 +172,11 @@ type ShownCollection =
   | 'goals'
   | 'instruments'
   | 'subscriptions'
+  | 'symbolMappings'
   | 'transactions'
   | 'wealthSnapshots'
+/** The collections of the State, with the Stock Events mappings it keeps nested. */
+type ShownState = State & Pick<State['stockEvents'], 'symbolMappings'>
 type ShownRows = {
   collection: ShownCollection
   /** Row ids; for a budget cell or a month's balances, its natural key. */
@@ -184,7 +187,15 @@ type ShownRows = {
   unsaved: Promise<ReadonlySet<string>>
 }
 
-function shownRowId(row: State[ShownCollection][number]): string {
+function shownRowsOf<K extends ShownCollection>(state: State, collection: K): ShownState[K] {
+  return (
+    collection === 'symbolMappings'
+      ? state.stockEvents.symbolMappings
+      : state[collection as Exclude<ShownCollection, 'symbolMappings'>]
+  ) as ShownState[K]
+}
+
+function shownRowId(row: ShownState[ShownCollection][number]): string {
   if ('balances' in row) return snapshotMonthKey(row.year, row.month)
   return 'categoryId' in row && 'year' in row
     ? budgetCellKey(row.categoryId, row.year, row.month)
@@ -202,18 +213,27 @@ function keepShown<K extends ShownCollection>(
   ids: ReadonlySet<string>,
 ): void {
   const kept = new Map(
-    (shown[collection] as Array<State[K][number]>)
+    (shownRowsOf(shown, collection) as Array<ShownState[K][number]>)
       .filter((row) => ids.has(shownRowId(row)))
       .map((row) => [shownRowId(row), row]),
   )
-  const rows = (next[collection] as Array<State[K][number]>).flatMap((row) => {
+  const rows = (shownRowsOf(next, collection) as Array<ShownState[K][number]>).flatMap((row) => {
     const id = shownRowId(row)
     if (!ids.has(id)) return [row]
     const live = kept.get(id)
     kept.delete(id)
     return live ? [live] : []
   })
-  next[collection] = [...rows, ...kept.values()] as State[K]
+  const merged = [...rows, ...kept.values()]
+  if (collection === 'symbolMappings') {
+    // Its parent may be the live State's own object (`queueShownSettings`).
+    next.stockEvents = {
+      ...next.stockEvents,
+      symbolMappings: merged as ShownState['symbolMappings'],
+    }
+  } else {
+    Object.assign(next, { [collection]: merged })
+  }
   if (collection === 'transactions') next.transactions.sort(oldestFirst)
 }
 
