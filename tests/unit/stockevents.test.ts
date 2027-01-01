@@ -265,7 +265,7 @@ describe('creación de transacciones en Stock Events', () => {
 })
 
 it.each([
-  ['la forma esperada', 'se_live_0a1b2c3d4e5f3f9a', 'se_live_••••3f9a'],
+  ['la forma esperada', 'se_live_inventada0000111122223f9a', 'se_live_••••3f9a'],
   ['la forma esperada pero corta', 'se_live_abcdefgh', 'se_live_••••gh'],
   ['solo el prefijo', 'se_live_', 'se_live_••••'],
   ['otra forma', 'clave-de-otro-sitio', '••••itio'],
