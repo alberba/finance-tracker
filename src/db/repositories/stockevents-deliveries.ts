@@ -58,6 +58,30 @@ async function findSql(
   return row
 }
 
+async function findByOccurrenceSql(
+  db: Db,
+  userId: string,
+  occurrenceId: string,
+): Promise<StockeventsDeliveryRow | undefined> {
+  const [row] = await db
+    .select()
+    .from(deliveries)
+    .where(and(eq(deliveries.userId, userId), eq(deliveries.occurrenceId, occurrenceId)))
+  return row
+}
+
+async function setOccurrenceSql(
+  db: Db,
+  userId: string,
+  transactionId: string,
+  occurrenceId: string,
+): Promise<void> {
+  await db
+    .update(deliveries)
+    .set({ occurrenceId, updatedAt: nowIso() })
+    .where(and(eq(deliveries.userId, userId), eq(deliveries.transactionId, transactionId)))
+}
+
 /** The occurrence ended up in another movement than the one it was sent for. */
 async function relinkOccurrenceSql(
   db: Db,
@@ -204,6 +228,8 @@ async function retrySql(
 
 export const reserve = lift(reserveSql)
 export const find = lift(findSql)
+export const findByOccurrence = lift(findByOccurrenceSql)
+export const setOccurrence = lift(setOccurrenceSql)
 export const relink = lift(relinkSql)
 export const relinkOccurrence = lift(relinkOccurrenceSql)
 export const remove = lift(removeSql)

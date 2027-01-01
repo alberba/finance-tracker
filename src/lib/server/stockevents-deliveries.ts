@@ -156,6 +156,20 @@ export function mergeDeliveries(
   })
 }
 
+/** A movement already imported turns out to fulfil an occurrence, which the browser may have sent. */
+export function fulfilDelivery(
+  userId: string,
+  { transactionId, occurrenceId }: { transactionId: string; occurrenceId: string },
+): Effect.Effect<void, DatabaseError, Database> {
+  return Effect.gen(function* () {
+    const sent = yield* deliveries.findByOccurrence(userId, occurrenceId)
+    if (sent && sent.transactionId !== transactionId) {
+      yield* mergeDeliveries(userId, { removed: sent.transactionId, kept: transactionId })
+    }
+    yield* deliveries.setOccurrence(userId, transactionId, occurrenceId)
+  })
+}
+
 /** 409 is the same key still being dealt with. */
 const isTemporary = (status: number): boolean =>
   status >= 500 || [408, 409, 425, 429].includes(status)

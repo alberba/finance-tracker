@@ -1,7 +1,8 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 
 import * as accounts from '../../../src/db/repositories/accounts'
 import * as credentials from '../../../src/db/repositories/integration-credentials'
+import * as integrations from '../../../src/db/repositories/integrations'
 import * as market from '../../../src/db/repositories/market'
 import * as pendingMovements from '../../../src/db/repositories/pending-movements'
 import * as recurringRules from '../../../src/db/repositories/recurring-rules'
@@ -19,6 +20,10 @@ import {
   previewIntegration,
   syncIntegration,
 } from '../../../src/lib/server/integrations/engine'
+import {
+  AUTOMATIC_SYNC_FIRST_DELAY_MS,
+  startAutomaticSync,
+} from '../../../src/lib/server/integrations/automatic-sync'
 import { registerProviderAdapter } from '../../../src/lib/server/integrations/registry'
 import {
   listPendingReconciliationReviews,
@@ -235,6 +240,11 @@ describe('envío a Stock Events de lo que importa el servidor', () => {
     const owner = await person(undefined, options)
     wait(10 * MINUTE)
     await firstImport(owner, [trade('ext-1')])
+    // Given a list, or turned on, before the next pass: what was already imported stays out.
+    const [mapping] = await db(symbolMappings.listByUser(owner.userId))
+    await db(
+      symbolMappings.update(owner.userId, mapping.id, { sync: true, watchlistId: 'lista-nueva' }),
+    )
     await deliver()
 
     expect(stockEvents.posts).toEqual([])
@@ -260,21 +270,31 @@ describe('envío a Stock Events de lo que importa el servidor', () => {
     expect(sent()).toHaveLength(1)
   })
 
-  it('restaurar una copia no envía nada de lo que trae ni lo que se reimporta después', async () => {
-    const owner = await person()
-    await firstImport(owner, [])
-    const copy = JSON.parse(JSON.stringify(await readBackup(testDb.db, owner.userId)))
-    wait(10 * MINUTE)
-    await sync(owner, [trade('ext-1')])
-    await runInTransaction(testDb.db, (tx) =>
-      restoreBackup(tx, owner.userId, copy, { replace: true }),
-    )
-    await sync(owner, [trade('ext-1')])
-    await deliver()
+  it.each([
+    { mode: 'reemplazando', replace: true },
+    { mode: 'añadiendo', replace: false },
+  ])(
+    'restaurar una copia $mode no envía lo que trae ni lo que se reimporta',
+    async ({ replace }) => {
+      const owner = await person()
+      await firstImport(owner, [])
+      const copy = JSON.parse(JSON.stringify(await readBackup(testDb.db, owner.userId)))
+      wait(10 * MINUTE)
+      await sync(owner, [trade('ext-1')])
+      // Two assets cannot share a ticker: when adding, the copy's mapping takes the place of this one.
+      testDb.sqlite
+        .prepare('DELETE FROM stockevents_symbol_mappings WHERE user_id = ?')
+        .run(owner.userId)
+      await runInTransaction(testDb.db, (tx) => restoreBackup(tx, owner.userId, copy, { replace }))
+      const restored = (await db(integrations.listConnectionsByUser(owner.userId))).at(-1)!
+      const before = (await movements(owner.userId)).length
+      await sync({ ...owner, connectionId: restored.id }, [trade('ext-1')])
+      await deliver()
 
-    expect(await movements(owner.userId)).toHaveLength(1)
-    expect(stockEvents.posts).toEqual([])
-  })
+      expect(await movements(owner.userId)).toHaveLength(before + 1)
+      expect(stockEvents.posts).toEqual([])
+    },
+  )
 
   it('lo de una persona va con su clave y su lista, y el fallo de otra no lo detiene', async () => {
     const owner = await withImportedTrade()
@@ -324,6 +344,10 @@ describe('una sola vez por compra', () => {
 
   it('dos procesos a la vez, o «Reintentar» mientras se envía, no la envían dos veces', async () => {
     const owner = await withImportedTrade()
+    stockEvents.status = 503
+    await deliver()
+    wait(RETRY_DELAYS_MS[0])
+    stockEvents.status = 201
     stockEvents.onPost = async () => {
       stockEvents.onPost = async () => {}
       await deliver()
@@ -331,13 +355,11 @@ describe('una sola vez por compra', () => {
     }
     await deliver()
 
-    expect(stockEvents.posts).toHaveLength(1)
+    expect(stockEvents.posts).toHaveLength(2)
   })
 
   describe('con una compra recurrente', () => {
-    async function withOccurrence() {
-      const owner = await person()
-      await firstImport(owner, [])
+    async function occurrenceOf(owner: Person) {
       const { cash, investment, instrumentId, userId } = owner
       const template = {
         accountId: cash.id,
@@ -368,8 +390,14 @@ describe('una sola vez por compra', () => {
           status: 'pending',
         }),
       )
+      return occurrence.id
+    }
+    async function withOccurrence() {
+      const owner = await person()
+      await firstImport(owner, [])
+      const occurrenceId = await occurrenceOf(owner)
       wait(10 * MINUTE)
-      return { ...owner, occurrenceId: occurrence.id }
+      return { ...owner, occurrenceId }
     }
     const payload = {
       watchlistId: 'lista-owner@example.com',
@@ -405,6 +433,22 @@ describe('una sola vez por compra', () => {
         sendRecordedTrade(owner.userId, 'key', payload, {
           transactionId: 'del-navegador',
           occurrenceId: owner.occurrenceId,
+        }),
+      )
+
+      expect(again).toBeNull()
+      expect(stockEvents.posts).toHaveLength(1)
+    })
+
+    it('la importada antes de existir su vencimiento no se envía otra vez al confirmarlo en el navegador', async () => {
+      const owner = await withImportedTrade()
+      await deliver()
+      const occurrenceId = await occurrenceOf(owner)
+      await sync(owner, [trade('ext-1')])
+      const again = await run(
+        sendRecordedTrade(owner.userId, 'key', payload, {
+          transactionId: 'del-navegador',
+          occurrenceId,
         }),
       )
 
@@ -465,25 +509,46 @@ describe('una sola vez por compra', () => {
     },
   )
 
-  it('decir que la importada es la que envió el navegador retira el envío que faltaba', async () => {
+  it.each([
+    { manual: 'ya enviada', sentByHand: true, posts: 0 },
+    { manual: 'sin enviar', sentByHand: false, posts: 1 },
+  ])('«Es la misma» con una a mano $manual deja $posts envíos', async ({ sentByHand, posts }) => {
     const owner = await withImportedTrade()
     const manual = await db(transactions.create(owner.userId, byHand(owner)))
-    testDb.sqlite
-      .prepare(
-        `INSERT INTO stockevents_deliveries (id, user_id, transaction_id, idempotency_key, status, attempts, next_attempt_at, created_at, updated_at)
+    if (sentByHand) {
+      testDb.sqlite
+        .prepare(
+          `INSERT INTO stockevents_deliveries (id, user_id, transaction_id, idempotency_key, status, attempts, next_attempt_at, created_at, updated_at)
          VALUES ('manual', ?, ?, 'k', 'sent', 1, 0, '', '')`,
-      )
-      .run(owner.userId, manual.id)
+        )
+        .run(owner.userId, manual.id)
+    }
     const operationId = testDb.sqlite.prepare('SELECT id FROM provider_operations').pluck().get()
     await db(mergeImportedTwin(owner.userId, String(operationId), manual.id))
     await deliver()
 
-    expect(stockEvents.posts).toEqual([])
+    expect(stockEvents.posts).toHaveLength(posts)
     expect(await left(owner.userId)).toBe(0)
   })
 })
 
 describe('cuando Stock Events falla', () => {
+  it('la pasada automática del servidor envía lo que quedó pendiente antes de reiniciarse', async () => {
+    const owner = await withImportedTrade()
+    vi.useFakeTimers({ now: Date.now() })
+    vi.stubGlobal('fetch', stockEvents.request)
+    const stop = startAutomaticSync({ env, dev: false, db: () => testDb.db })
+    onTestFinished(() => {
+      stop()
+      vi.unstubAllGlobals()
+    })
+    vi.advanceTimersByTime(AUTOMATIC_SYNC_FIRST_DELAY_MS)
+    vi.useRealTimers()
+
+    await vi.waitFor(() => expect(sent()).toHaveLength(1))
+    expect(await left(owner.userId)).toBe(0)
+  })
+
   it('espera cada vez más, acaba en fallido y «Reintentar» lo envía', async () => {
     const owner = await withImportedTrade()
     stockEvents.status = 503

@@ -68,6 +68,11 @@ export class StockEventsPage {
     await expect(this.status).toContainText('Conectado.')
   }
 
+  /** The switch of Opciones that sends what the server imports by itself. */
+  get importedTrades(): Locator {
+    return this.root.getByRole('switch', { name: /^También las que entran solas/ })
+  }
+
   asset(symbol: string): Locator {
     return this.root.locator('[data-stockevents-asset]').filter({ hasText: symbol })
   }

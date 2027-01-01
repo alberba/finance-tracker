@@ -76,7 +76,7 @@ import { toCanonicalDecimal, toMinorUnits, toUnitPriceDecimal } from '../../mone
 import { recordReadOnlyChanges, type ReadOnlyChangeInput } from '../sync/read-only-changes'
 import { recordSyncChange } from '../sync/record-change'
 import { resolveOccurrenceWithinTransaction } from '../recurring/resolve-occurrence'
-import { mergeDeliveries, queueImportedTrade } from '../stockevents-deliveries'
+import { fulfilDelivery, mergeDeliveries, queueImportedTrade } from '../stockevents-deliveries'
 
 export interface ReconcileProviderOperationInput {
   connectionId: string
@@ -1768,6 +1768,7 @@ function fulfilWithImport(
       },
     })
     if (resolved.status !== 'applied') return
+    yield* fulfilDelivery(userId, { transactionId, occurrenceId })
     const relinked = yield* integrationsRepository.relinkMovement(
       userId,
       link.id,
