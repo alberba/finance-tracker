@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createTestDb, type TestDatabase } from './setup'
 import * as users from '../../../src/db/repositories/users'
 import * as accounts from '../../../src/db/repositories/accounts'
@@ -36,11 +36,16 @@ let testDb: TestDatabase
 let fake: FakeProviderController
 
 beforeEach(() => {
+  // Las reglas anuales de marzo de 2026 tienen un solo vencimiento hasta hoy.
+  vi.setSystemTime('2026-12-31T12:00:00Z')
   testDb = createTestDb()
   fake = createFakeProviderAdapter()
   registerProviderAdapter(fake.adapter)
 })
-afterEach(() => testDb.close())
+afterEach(() => {
+  vi.useRealTimers()
+  testDb.close()
+})
 
 const db = <A, E>(effect: Parameters<typeof runWithDb<A, E>>[1]) => runWithDb(testDb.db, effect)
 const run = <A, E>(effect: Parameters<typeof runServer<A, E>>[1]) => runServer(testDb.db, effect)
@@ -468,6 +473,56 @@ describe('flujo completo con el adaptador falso (#665)', () => {
       nextRunDate: '2026-03-01',
       lastExecutionDate: null,
     })
+  })
+
+  it('cumple con la compra ya importada el vencimiento que aparece después, sin duplicarla', async () => {
+    const { user, cash, investment, category, instrument } = await seed()
+    const connection = await run(
+      configureIntegration(
+        user.id,
+        { provider: FAKE_PROVIDER_ID, accountId: cash.id, settings, credentialSecret: secret },
+        env,
+      ),
+    )
+    fake.state.records = [compatible('fake-early', '2026-03-02T10:00:00.000Z')]
+    const preview = await run(previewIntegration(user.id, connection.id, env))
+    await run(confirmIntegrationPreview(user.id, preview.id, []))
+    const [imported] = await movements(user.id)
+    await db(
+      recurringRules.create(user.id, {
+        name: 'Plan ACME',
+        type: 'investment',
+        accountId: cash.id,
+        destinationAccountId: investment.id,
+        categoryId: category.id,
+        amount: 100,
+        currency: 'EUR',
+        frequency: 'yearly',
+        startDate: '2026-03-01',
+        nextRunDate: '2026-03-01',
+        instrumentId: instrument.id,
+        side: 'buy',
+      }),
+    )
+    await run(syncIntegration(user.id, connection.id, env))
+
+    expect(await movements(user.id)).toMatchObject([
+      { id: imported.id, description: 'Plan ACME', categoryId: category.id, amount: 100.25 },
+    ])
+    expect(await occurrences(user.id)).toMatchObject([
+      { status: 'confirmed', transactionId: imported.id },
+    ])
+    expect(await links(user.id)).toMatchObject([
+      { transactionId: imported.id, reason: 'Ocurrencia recurrente', confidence: 'high' },
+    ])
+    const settled = await businessChanges(user.id)
+    expect(countChangeTypes(settled)).toMatchObject({
+      'transaction:update': 1,
+      'pendingMovement:update': 1,
+      'movementLink:update': 1,
+    })
+    await run(syncIntegration(user.id, connection.id, env))
+    expect(await businessChanges(user.id)).toEqual(settled)
   })
 
   it('respeta el lease, no avanza el cursor ante un fallo y reintenta de forma idempotente', async () => {

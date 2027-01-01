@@ -482,6 +482,80 @@ describe('regla recurrente durable (#493)', () => {
     expect(await trip.pending()).toEqual([])
   })
 
+  describe('editar una regla ya sincronizada', () => {
+    const edit = (
+      changes: Partial<Parameters<ReturnType<typeof useRecurringStore>['editRule']>[1]>,
+    ) => {
+      const [rule] = useRecurringStore().rules
+      return useRecurringStore().editRule(rule.id, {
+        description: rule.description,
+        amount: rule.amount,
+        categoryId: rule.categoryId!,
+        accountId: rule.accountId,
+        frequency: rule.frequency,
+        interval: rule.interval,
+        nextOccurrenceDate: rule.nextOccurrenceDate!,
+        ...changes,
+      })
+    }
+
+    beforeEach(async () => {
+      await useRecurringStore().addRule({
+        type: 'expense',
+        accountId: seeded.accountId,
+        categoryId: seeded.viviendaId,
+        description: 'Alquiler',
+        amount: 900,
+        frequency: 'monthly',
+        interval: 1,
+        startDate: '2026-03-01',
+      })
+      await trip.reload()
+    })
+
+    it('sin conexión sobrevive a recargar y llega al servidor sin tocar lo ya generado', async () => {
+      trip.setOffline(true)
+      expect(await edit({ amount: 950, nextOccurrenceDate: '2026-04-05' })).toBe(true)
+      const edited = { amount: 950, startDate: '2026-04-05', nextOccurrenceDate: '2026-04-05' }
+      expect((await trip.reloadOffline()).recurringRules).toMatchObject([edited])
+
+      trip.setOffline(false)
+      const synced = await trip.reload()
+      expect(synced.recurringRules).toMatchObject([edited])
+      expect(synced.pendingMovements).toMatchObject([{ occurrenceDate: '2026-03-01', amount: 900 }])
+      expect(await trip.pending()).toEqual([])
+    })
+
+    it('una edición hecha mientras se envía la anterior es la que queda, aunque otro dispositivo cambie la regla', async () => {
+      const [rule] = useRecurringStore().rules
+      await trip.asOtherDevice([
+        {
+          commandId: 'other-device-name',
+          action: 'update',
+          entityType: 'recurringRule',
+          entityId: rule.id,
+          baseVersion: rule.version,
+          patch: { name: 'Alquiler del piso' },
+        },
+      ])
+      const sending = trip.holdSync()
+      await edit({ amount: 950 })
+      void trip.syncStore.syncNow()
+      await sending.entered
+      await edit({ amount: 1000 })
+      sending.release()
+
+      await vi.waitFor(async () => {
+        await trip.syncStore.syncNow()
+        expect(await trip.pending()).toEqual([])
+      })
+      const synced = await trip.reload()
+      expect(synced.recurringRules).toMatchObject([
+        { amount: 1000, description: 'Alquiler del piso' },
+      ])
+    })
+  })
+
   it('dos pestañas refrescan la misma regla con una sola ocurrencia y categoría', async () => {
     expect(
       await useRecurringStore().addRule({

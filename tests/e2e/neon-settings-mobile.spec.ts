@@ -90,8 +90,8 @@ test('la regla se lee entera en su fila y se elimina desde su detalle', async ({
     .poll(() => name.evaluate((element) => element.scrollWidth <= element.clientWidth))
     .toBe(true)
 
-  await row.getByRole('button', { name: 'Ver Nómina mensual' }).click()
-  const detail = page.getByRole('dialog', { name: 'Historial de la regla' })
+  await row.getByRole('button', { name: 'Editar Nómina mensual' }).click()
+  const detail = page.getByRole('dialog', { name: 'Nómina mensual' })
   await detail.getByRole('button', { name: 'Eliminar regla' }).click()
   await page.getByRole('alertdialog').getByRole('button', { name: 'Eliminar regla' }).click()
   await expect(detail).toBeHidden()
