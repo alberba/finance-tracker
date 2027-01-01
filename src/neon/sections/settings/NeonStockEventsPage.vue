@@ -114,38 +114,38 @@ const SIDE_ROW = mobile ? 'border-line border-t first:border-t-0' : 'border-line
     <div v-else class="gap-card @container/stock-events grid min-w-0">
       <div
         :role="status.action ? 'alert' : 'status'"
-        class="text-soft gap-x-group gap-y-sibling flex flex-wrap items-center text-[16px]"
+        class="text-soft gap-sibling frame:items-center flex items-start text-[16px]"
         data-stockevents-status
       >
-        <p class="gap-sibling frame:items-center flex min-w-0 items-start">
-          <svg
-            v-if="status.action"
-            class="text-loss size-[22px] shrink-0"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-          >
-            <path d="M12 4 2.5 20h19zM12 10v4M12 17h.01" />
-          </svg>
-          <span>
+        <svg
+          v-if="status.action"
+          class="text-loss size-[22px] shrink-0"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <path d="M12 4 2.5 20h19zM12 10v4M12 17h.01" />
+        </svg>
+        <div class="gap-x-group gap-y-sibling flex min-w-0 flex-wrap items-center">
+          <p>
             <strong v-if="status.lead" class="text-text font-extrabold">{{ status.lead }}</strong>
             {{ status.text }}
-          </span>
-        </p>
-        <NeonButton v-if="status.action === 'retry'" variant="primary" @click="retry">
-          {{ retrying ? 'Reintentando…' : 'Reintentar' }}
-        </NeonButton>
-        <NeonButton
-          v-else-if="status.action === 'change-key'"
-          variant="primary"
-          @click="keyBlock?.change()"
-        >
-          Cambiar la clave
-        </NeonButton>
+          </p>
+          <NeonButton v-if="status.action === 'retry'" variant="primary" @click="retry">
+            {{ retrying ? 'Reintentando…' : 'Reintentar' }}
+          </NeonButton>
+          <NeonButton
+            v-else-if="status.action === 'change-key'"
+            variant="primary"
+            @click="keyBlock?.change()"
+          >
+            Cambiar la clave
+          </NeonButton>
+        </div>
       </div>
 
       <!-- The popover of a row is placed in this box. -->

@@ -14,7 +14,11 @@ import { PRESS } from './table-styles'
 // has to know the ticker: one it refuses stays written here, with why, and the
 // asset keeps what it had. Escape drops what is being written; closing any
 // other way saves it.
-const props = defineProps<{ asset: StockEventsAssetRow }>()
+const props = defineProps<{
+  asset: StockEventsAssetRow
+  /** Its popover or sheet is open: a sheet on its way out no longer shows an error. */
+  open: boolean
+}>()
 
 const store = useStockEventsStore()
 const { showToast } = useToast()
@@ -73,10 +77,9 @@ async function save(): Promise<void> {
   saving = false
   checking.value = false
   refused = outcome.ok ? '' : sent
-  if (again) {
-    again = false
-    return save()
-  }
+  const changed = again && JSON.stringify(draft(saved)) !== sent
+  again = false
+  if (changed) return save()
   if (outcome.ok) {
     const stored = store.assetConfig(props.asset.id)?.ticker ?? typed.value
     // Something may be half written since.
@@ -86,7 +89,7 @@ async function save(): Promise<void> {
     }
   } else if (!outcome.message) {
     list.value = store.assetConfig(props.asset.id)?.watchlistId ?? null
-  } else if (closed) {
+  } else if (closed || !props.open) {
     showToast(outcome.message)
   } else {
     fieldError.mark('ticker', outcome.message)
@@ -115,12 +118,14 @@ onBeforeUnmount(() => {
   void save()
 })
 
-defineExpose({
-  focusChosen: () =>
-    root.value
-      ?.querySelector<HTMLElement>('[aria-pressed="true"], [aria-pressed]')
-      ?.focus({ preventScroll: true }),
-})
+function focusChosen(): void {
+  const chosen =
+    root.value?.querySelector<HTMLElement>('[aria-pressed="true"]') ??
+    root.value?.querySelector<HTMLElement>('[aria-pressed]')
+  chosen?.focus({ preventScroll: true })
+}
+
+defineExpose({ focusChosen })
 </script>
 
 <template>
@@ -180,7 +185,11 @@ defineExpose({
       >
         Usar {{ asset.proposal }}
       </button>
-      <p role="status" class="text-soft text-note gap-item flex min-h-6 items-center">
+      <p
+        role="status"
+        class="text-soft text-note gap-item flex items-center"
+        :class="!fieldError.error.value && 'min-h-6'"
+      >
         <template v-if="checking">Comprobando…</template>
         <template v-else-if="known && known === typed">
           <svg

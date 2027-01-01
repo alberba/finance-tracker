@@ -114,7 +114,7 @@ const COLUMNS =
     rows="[data-stockevents-asset]"
     @opened="form?.focusChosen()"
   >
-    <NeonStockEventsAssetForm :key="asset.id" ref="form" :asset="asset" />
+    <NeonStockEventsAssetForm :key="asset.id" ref="form" :asset="asset" :open="open" />
   </NeonRowPopover>
   <NeonDetailPanel
     v-else-if="asset"
@@ -123,6 +123,6 @@ const COLUMNS =
     :kicker="asset.meta"
     @closed="openId = null"
   >
-    <NeonStockEventsAssetForm :asset="asset" />
+    <NeonStockEventsAssetForm :asset="asset" :open="open" />
   </NeonDetailPanel>
 </template>
