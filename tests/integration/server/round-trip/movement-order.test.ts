@@ -104,3 +104,15 @@ it('no saltan mientras la cola se envía a trozos ni al deshacer un borrado', as
   await trip.reload()
   expect(listed()).toEqual(restored)
 })
+
+it('los apuntados sin conexión conservan su orden aunque el servidor los guarde en el mismo milisegundo', async () => {
+  trip.setOffline(true)
+  const names = ['uno', 'dos', 'tres', 'cuatro', 'cinco', 'seis', 'siete']
+  for (const name of names) await write(name)
+
+  // The clock stands still from here on: the server creates them all at the same instant.
+  trip.setOffline(false)
+  await trip.reload()
+  await trip.reboot()
+  expect(listed()).toEqual(names.toReversed())
+})
