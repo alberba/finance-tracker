@@ -5,8 +5,11 @@ import { breakLocalWrites, expectSyncCommand } from './pages/sync'
 import { splitFundInstrument } from './seed-sync'
 
 /**
- * Configuración (#443), desktop. The seed brings its accounts, so the journeys edit those.
+ * Configuración (#443), desktop. The seed brings its accounts, so the journeys edit those. The clock
+ * sits in March 2026, the newest month of the seed: Movimientos opens on the current year.
  */
+test.use({ fixedTime: '2026-03-20T12:00:00Z' })
+
 const section = (page: Page) => page.locator('#settings')
 
 test.describe('Configuración', () => {

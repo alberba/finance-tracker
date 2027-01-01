@@ -7,8 +7,11 @@ import { editScenarioState, readScenarioState, syncTestHeaders } from './seed-sy
 
 /**
  * Datos (#446), desktop. The seed has accounts and movements; each test adds one movement of
- * its own so the file it exports carries something recognizable.
+ * its own so the file it exports carries something recognizable. The clock sits in March 2026, the
+ * newest month of the seed: Movimientos opens on the current year.
  */
+test.use({ fixedTime: '2026-03-20T12:00:00Z' })
+
 const section = (page: Page) => page.locator('#data')
 const MOVEMENT = 'e2e-copia'
 
