@@ -54,6 +54,35 @@ async function serveLateQuotes(
 }
 
 test.describe('Inversión', () => {
+  test('crea una compra recurrente desde su botón y la edita', async ({ page, tracker }) => {
+    await tracker.openInvestment()
+    await tracker.investmentSection.getByRole('button', { name: 'Recurrentes' }).click()
+    const list = page.getByRole('dialog', { name: 'Compras recurrentes', exact: true })
+    await list.getByRole('button', { name: 'Nueva compra recurrente' }).click()
+    const form = page.getByRole('dialog', { name: 'Nueva compra recurrente' })
+    await form.getByLabel('Descripción').fill('Plan mensual')
+    await form.getByLabel('Importe').fill('55')
+    await form.getByRole('button', { name: 'Crear regla' }).click()
+    await expect(form).toBeHidden()
+
+    await list.getByRole('button', { name: 'Editar Plan mensual' }).click()
+    const panel = page.getByRole('dialog', { name: 'Plan mensual' })
+    await panel.getByLabel('Importe').fill('75')
+    const edited = expectSyncCommand(
+      page,
+      (command) =>
+        command.action === 'update' &&
+        command.entityType === 'recurringRule' &&
+        command.patch.amount === 75,
+    )
+    await panel.getByRole('button', { name: 'Guardar' }).click()
+    await edited
+    await expect(panel).toBeHidden()
+    await expect(list.getByRole('listitem').filter({ hasText: 'Plan mensual' })).toContainText(
+      '75,00',
+    )
+  })
+
   test(
     'cambia la rentabilidad de importe a porcentaje y vuelve',
     { tag: '@smoke' },

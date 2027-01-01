@@ -40,7 +40,11 @@ import { Effect } from 'effect'
 
 import type { PendingMovement, RecurringRule, TransactionType } from '../../scripts/types'
 import { carriesDestination, isTrade } from '../../domain/transactions/movement-types'
-import { distinctAccountingMonth } from '../../domain/recurring/pending'
+import {
+  distinctAccountingMonth,
+  withRuleChanges,
+  type RecurringRuleChanges,
+} from '../../domain/recurring/pending'
 import { useFinancialStateStore } from '../../stores/financial-state'
 import { useSyncStore } from '../../stores/sync'
 import { awaitQueuedCreate, syncUpdate, type IntentionError } from './command-mapping'
@@ -79,7 +83,8 @@ const CALENDAR_STEP = 'calendar'
 
 const INTENT_PREFIX = 'recurringRuleWrite:'
 
-type RecurringRuleWriteAction = 'create' | 'update' | 'remove' | 'refresh'
+/** `update` pauses or resumes; `edit` changes what the person wrote in the rule. */
+type RecurringRuleWriteAction = 'create' | 'update' | 'edit' | 'remove' | 'refresh'
 
 /**
  * The user's already-decided recurring change. Nothing here validates money,
@@ -97,6 +102,8 @@ interface RecurringRuleWriteRequest {
    * are the last durable step.
    */
   calendar: RecurringRule | null
+  /** Of an `edit`: only these fields travel, so what another device changed in the rest stays. */
+  changes?: RecurringRuleChanges
 }
 
 export interface RecurringRuleWriteOutcome {
@@ -136,6 +143,7 @@ interface StoredRuleWrite {
   rule: RecurringRule
   pendings: PendingMovement[]
   calendar: RecurringRule | null
+  changes?: RecurringRuleChanges
   currency: string
 }
 
@@ -714,6 +722,12 @@ function publishRuleStep(
     }
     const target = yield* resolveRuleTarget(stored.rule.id, stored.rule.version)
     if (!target) return (yield* discardIfRuleGone(intentId, stored)) ? 'completed' : 'blocked'
+    const fields = withoutLaterFields(intentId, stored, yield* useSyncStore().listIntentsEffect())
+    const patch = yield* rulePatch(fields, stored.currency)
+    if (Object.keys(patch).length === 0) {
+      yield* useSyncStore().completeIntentStepEffect(intentId, RULE_STEP)
+      return 'completed'
+    }
     return yield* publishCommands(intentId, [
       {
         step: RULE_STEP,
@@ -722,7 +736,7 @@ function publishRuleStep(
           entityType: 'recurringRule',
           entityId: target.entityId,
           baseVersion: target.version,
-          patch: togglePatch(stored.rule),
+          patch,
         },
       },
     ])
@@ -968,12 +982,12 @@ function buildRuleStepCommand(
       entityType: 'recurringRule',
       entityId: target.entityId,
       baseVersion: target.version,
-      patch: togglePatch(request.rule),
+      patch: yield* rulePatch(writtenFields(request), currency),
     }
   })
 }
 
-/** Pausing and resuming are the only `update` writes; a failed or discarded one does not count. */
+/** A pause or a resume; a failed or discarded one does not count. */
 const isLiveToggle = ({ intent }: DurableIntentView): boolean =>
   intent.kind === RECURRING_RULE_WRITE_KIND &&
   intent.payload.action === 'update' &&
@@ -1010,14 +1024,59 @@ function toggledFields(
   }
 }
 
-/** `toggledFields` as the server names them. */
-function togglePatch(rule: RecurringRule) {
-  if (!rule.active) return { status: 'paused' as const }
-  return {
-    status: 'active' as const,
-    lastExecutionDate: rule.lastExecutionDate,
-    nextRunDate: rule.nextOccurrenceDate,
-  }
+/** What a toggle or an edit writes in its rule. */
+function writtenFields(
+  write: Pick<StoredRuleWrite, 'action' | 'rule' | 'changes'>,
+): RecurringRuleChanges {
+  return write.action === 'edit' ? (write.changes ?? {}) : toggledFields(write.rule)
+}
+
+/**
+ * What is left to send of a toggle or an edit. A conflict puts it back behind later ones of its
+ * rule, already sent: what those also wrote stands.
+ */
+function withoutLaterFields(
+  intentId: string,
+  stored: StoredRuleWrite,
+  views: readonly DurableIntentView[],
+): RecurringRuleChanges {
+  const own = views.find((view) => view.intent.id === intentId)
+  const later = new Set(
+    views.flatMap(({ intent }) => {
+      if (!own || intent.kind !== RECURRING_RULE_WRITE_KIND) return []
+      if (intent.payload.ruleId !== stored.rule.id || intent.createdAt <= own.intent.createdAt) {
+        return []
+      }
+      if (intent.failure || intent.discardRequested) return []
+      const write = decodeRequest(intent.payload)
+      return write && (write.action === 'edit' || write.action === 'update')
+        ? Object.keys(writtenFields(write))
+        : []
+    }),
+  )
+  return Object.fromEntries(
+    Object.entries(writtenFields(stored)).filter(([field]) => !later.has(field)),
+  )
+}
+
+/** The fields of a rule as the server names them, once what they refer to is queued. */
+function rulePatch(
+  fields: RecurringRuleChanges,
+  currency: string,
+): Effect.Effect<Record<string, unknown>, IntentionError, ClientRuntimeServices> {
+  return Effect.gen(function* () {
+    const { active, description, nextOccurrenceDate, ...rest } = fields
+    if (rest.accountId) yield* awaitQueuedCreate('account', rest.accountId)
+    if (rest.destinationAccountId) yield* awaitQueuedCreate('account', rest.destinationAccountId)
+    if (rest.categoryId) yield* awaitQueuedCreate('category', rest.categoryId)
+    return {
+      ...rest,
+      ...(rest.amount === undefined ? {} : { currency }),
+      ...(description === undefined ? {} : { name: description }),
+      ...(nextOccurrenceDate === undefined ? {} : { nextRunDate: nextOccurrenceDate }),
+      ...(active === undefined ? {} : { status: active ? 'active' : 'paused' }),
+    }
+  })
 }
 
 function buildRuleData(
@@ -1115,16 +1174,25 @@ function resolveDestination(template: {
 
 // -- projection ----------------------------------------------------------------
 
+/** Puts what a write says of its rule in place of `existing`, and returns it. */
+function writeInto(
+  rules: RecurringRule[],
+  existing: RecurringRule,
+  write: Pick<StoredRuleWrite, 'action' | 'rule' | 'changes'>,
+): RecurringRule {
+  const written =
+    write.action === 'create'
+      ? { ...existing, ...write.rule }
+      : withRuleChanges(existing, writtenFields(write))
+  rules[rules.indexOf(existing)] = written
+  return written
+}
+
 function projectWrite(request: RecurringRuleWriteRequest): void {
   useFinancialStateStore().commitState((draft) => {
     const existing = draft.recurringRules.find((rule) => rule.id === request.rule.id)
     if (existing) {
-      if (request.action !== 'refresh') {
-        Object.assign(
-          existing,
-          request.action === 'update' ? toggledFields(request.rule) : request.rule,
-        )
-      }
+      if (request.action !== 'refresh') writeInto(draft.recurringRules, existing, request)
     } else if (request.action === 'create') {
       draft.recurringRules.push({ ...request.rule })
     }
@@ -1152,17 +1220,18 @@ function projectFromIntent(
       // A queued/confirmed rule command already carries this state (the read
       // model overlay applied it); a still-pending step exists only in the
       // intent, which is the reconstructible record of the accepted edit.
-      // A toggle is always put back: an earlier write projected before it has just undone it.
+      // A toggle or an edit is always put back: an earlier write projected before it has just
+      // undone it.
       if (
         existing &&
         stored.action !== 'refresh' &&
-        (stored.action === 'update' || !(ruleStep && isDurableStep(ruleStep)))
+        (stored.action !== 'create' || !(ruleStep && isDurableStep(ruleStep)))
       ) {
         // The edit is the user's; the version is the server's, and never goes back.
-        const edit = stored.action === 'update' ? toggledFields(stored.rule) : stored.rule
-        Object.assign(existing, edit, {
-          version: latestRuleVersion(stored.rule.id, stored.rule.version),
-        })
+        writeInto(draft.recurringRules, existing, stored).version = latestRuleVersion(
+          stored.rule.id,
+          stored.rule.version,
+        )
       }
       // A confirmed occurrence is the read model's from then on, which also knows if it was
       // removed with its rule; a cancelled one no longer exists.
@@ -1171,9 +1240,10 @@ function projectFromIntent(
         if (state !== 'confirmed' && state !== 'cancelled') addPending(draft, pending)
       }
       const calendar = calendarStep && isDurableStep(calendarStep) ? stored.calendar : null
-      if (calendar && existing) {
-        existing.lastExecutionDate = calendar.lastExecutionDate
-        existing.nextOccurrenceDate = calendar.nextOccurrenceDate
+      const current = draft.recurringRules.find((rule) => rule.id === stored.rule.id)
+      if (calendar && current) {
+        current.lastExecutionDate = calendar.lastExecutionDate
+        current.nextOccurrenceDate = calendar.nextOccurrenceDate
       }
     })
   })
@@ -1253,6 +1323,7 @@ function encodeRequest(request: RecurringRuleWriteRequest, currency: string): In
     rule: request.rule,
     pendings: [...request.pendings],
     calendar: request.calendar,
+    ...(request.changes ? { changes: request.changes } : {}),
     currency,
   }
   return {
@@ -1276,6 +1347,7 @@ function decodeRequest(payload: IntentPayload): StoredRuleWrite | null {
       rule: parsed.rule,
       pendings,
       calendar: isRule(parsed.calendar) ? parsed.calendar : null,
+      ...(parsed.changes ? { changes: parsed.changes } : {}),
       currency: typeof parsed.currency === 'string' && parsed.currency ? parsed.currency : 'EUR',
     }
   } catch {
@@ -1284,7 +1356,7 @@ function decodeRequest(payload: IntentPayload): StoredRuleWrite | null {
 }
 
 function isAction(value: string): value is RecurringRuleWriteAction {
-  return value === 'create' || value === 'update' || value === 'remove' || value === 'refresh'
+  return ['create', 'update', 'edit', 'remove', 'refresh'].includes(value)
 }
 
 function isRule(value: unknown): value is RecurringRule {
