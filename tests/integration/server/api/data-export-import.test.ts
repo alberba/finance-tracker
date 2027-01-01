@@ -568,7 +568,7 @@ describe('GET /api/data/export + POST /api/data/import', () => {
 
   describe('cada campo del bootstrap vuelve de la copia', () => {
     /** Written again by the restore, whose rows go past every version there was. */
-    const RENEWED = new Set(['version', 'updatedAt'])
+    const RENEWED = new Set(['version', 'updatedAt', 'stockeventsImportedSince'])
     /** Only a goal's enters a figure; the movements are created again in the same order. */
     const keepsCreatedAt = (path: string) => path === 'goals'
 
@@ -648,6 +648,7 @@ describe('GET /api/data/export + POST /api/data/import', () => {
       sqlite.exec(`
         UPDATE goals SET created_at = '2026-01-02T10:00:00.000Z';
         UPDATE user_settings SET investment_grouping = 'type', stockevents_trades_to_cash = 1,
+          stockevents_imported_trades = 1, stockevents_imported_since = '2026-01-02T10:00:00.000Z',
           tour_desktop_seen = 1, tour_mobile_seen = 1;
         UPDATE accounts SET is_manual_close = 1 WHERE name = 'Broker';
         UPDATE subscriptions SET frequency = 'yearly';

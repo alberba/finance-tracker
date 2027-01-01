@@ -7,6 +7,7 @@
  */
 
 import { Data, Effect } from 'effect'
+import type { StockEventsTransactionPayload } from '../../domain/stockevents/transaction-payload'
 import { Http } from './http'
 
 const STOCK_EVENTS_BASE_URL = 'https://stockevents.app/api/v1'
@@ -28,20 +29,6 @@ export interface StockEventsWatchlist {
   id: string
   name: string
   currency?: string
-}
-
-export interface StockEventsTransactionPayload {
-  watchlistId: string
-  symbol: string
-  date: string
-  change: number
-  price: number
-  priceCurrency: string
-  feesAmount?: number
-  feesCurrency?: string
-  notes?: string
-  toCash?: boolean
-  type: string
 }
 
 export interface StockEventsCreatedTransaction {
@@ -67,6 +54,8 @@ export interface SymbolCheckResult {
 export class StockEventsApiError extends Data.TaggedError('StockEventsApiError')<{
   message: string
   status: number
+  /** What tells apart two failures of the same status. */
+  code?: string
 }> {}
 
 interface StockEventsResponseBody {
@@ -77,7 +66,7 @@ interface StockEventsResponseBody {
 function stockEventsFetch(
   apiKey: string,
   path: string,
-  init: { method?: string; body?: unknown } = {},
+  init: { method?: string; body?: unknown; idempotencyKey?: string } = {},
 ): Effect.Effect<unknown, StockEventsApiError, Http> {
   return Effect.gen(function* () {
     const http = yield* Http
@@ -89,6 +78,7 @@ function stockEventsFetch(
             Authorization: `Bearer ${apiKey}`,
             Accept: 'application/json',
             ...(init.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+            ...(init.idempotencyKey ? { 'Idempotency-Key': init.idempotencyKey } : {}),
           },
           ...(init.body !== undefined ? { body: JSON.stringify(init.body) } : {}),
           signal,
@@ -111,6 +101,7 @@ function stockEventsFetch(
       return yield* new StockEventsApiError({
         message: describeApiError(response.status, body?.error),
         status: response.status,
+        code: body?.error?.code,
       })
     }
     return body?.data ?? null
@@ -261,11 +252,14 @@ export function checkStockEventsSymbols(
 /**
  * Ensures the symbol belongs to the target watchlist and then registers the
  * transaction. Stock Events keeps holdings per watchlist symbol, so the add
- * step is required for symbols that were never synced before.
+ * step is required for symbols that were never synced before. Stock Events keeps
+ * each `idempotencyKey` for good: repeated with the same body it answers with what
+ * it created, and with another one it fails with `idempotency_key_conflict`.
  */
 export function createStockEventsTransaction(
   apiKey: string,
   payload: StockEventsTransactionPayload,
+  idempotencyKey?: string,
 ): Effect.Effect<StockEventsCreatedTransaction, StockEventsApiError, Http> {
   return Effect.gen(function* () {
     const symbol = payload.symbol.trim().toUpperCase()
@@ -278,6 +272,7 @@ export function createStockEventsTransaction(
     const data = yield* stockEventsFetch(apiKey, '/transactions', {
       method: 'POST',
       body: { ...payload, symbol },
+      idempotencyKey,
     })
     const raw = (data || {}) as Record<string, unknown>
     return {

@@ -72,8 +72,8 @@ contienen nombres ni tipos de proveedores concretos; las pruebas de frontera
   incompatible conserva solo identidad, instante si se conoce y motivo.
 - Un **Vínculo de procedencia** (`movement_links`) es uno a uno: `transaction_id` y
   `provider_operation_id` son únicos. Guarda proveedor, conexión, motivo, confianza e instante de
-  enlace. El rol de todos los flujos actuales es `origin`; la base admite `mirror` para el futuro
-  Stock Events, pero no hay todavía flujo que lo use.
+  enlace. El rol de todos los flujos actuales es `origin`; la base admite `mirror`, sin flujo que lo
+  use: lo enviado a Stock Events va en [su propia tabla](#envío-a-stock-events).
 - Una **Ocurrencia recurrente** tiene id propio y clave natural única
   `(user_id, recurring_rule_id, due_date)`. Crear una ocurrencia ya existente devuelve la canónica
   sin insertar otra; un Movimiento tiene como máximo una ocurrencia (`transaction_id` único). Una
@@ -286,6 +286,46 @@ El motor y la conciliación escriben las entidades de solo lectura y los cambios
 Movimiento/ocurrencia con la versión final en la misma transacción. Los clientes aplican los
 cambios de solo lectura con los validadores de `command-schemas.ts` y los conservan en el modelo de
 lectura; el cliente no los edita. Ver [sync](sync.md) para el camino general de una entidad.
+
+## Envío a Stock Events
+
+Stock Events es un destino, no un proveedor: no importa nada. Recibe las compras y ventas por dos
+caminos que comparten una cola, `stockevents_deliveries`, y el código
+`src/lib/server/stockevents-deliveries.ts`:
+
+- **Lo que importa el servidor**, si la persona lo enciende (`stockeventsImportedTrades`). La
+  conciliación encola el movimiento que crea en su misma transacción, y solo si se ejecutó desde que se
+  encendió (`stockevents_imported_since`, que pone el servidor; cuenta la ejecución, no la importación),
+  hay clave, el envío general está activo y el activo tiene lista. Enlazar con un movimiento que ya
+  existía no crea nada, así que no encola; uno en revisión no encola hasta que se decide.
+- **Lo que la persona apunta o confirma**, que envía la petición del navegador en el momento.
+
+Después de un import o de una decisión de la bandeja se envía en segundo plano, y la pasada del sync
+automático vacía lo demás: reintentos y lo que dejó un reinicio. El movimiento, los ajustes y el mapeo se
+leen al enviar; si el movimiento ya no existe o ya no toca enviarlo, el envío se descarta.
+
+**Una vez por compra.** La fila es única por movimiento y por ocurrencia recurrente, así que confirmar en
+el navegador un vencimiento que el servidor ya cumplió no lo repite, ni al revés. Quien envía reserva la
+fila diez minutos; otro proceso solo la toma si esa reserva vence. Cada intento lleva la misma
+`Idempotency-Key` (`finance-tracker-<id del movimiento>`), guardada en la fila: un corte después de crearla
+allí se repite sin duplicar, porque Stock Events guarda las claves para siempre. Si el movimiento o su
+activo cambiaron entre medias responde `409 idempotency_key_conflict`: la compra ya está allí y cuenta
+como enviada, con los datos del primer intento. Si «Es la misma» une dos
+movimientos, se unen sus envíos.
+
+Una recurrente confirmada en el navegador se envía entera, y el proveedor puede traerla en partes: la
+primera se enlaza y las demás quedan en revisión. Al crear una de estas no se envía si cabe en lo que
+queda de lo enviado para esa ocurrencia (`gross_minor`, títulos por precio, sin comisión). Si no cabe, o
+si lo enviado fue solo la primera parte, se envía.
+
+**Fallos.** Red, 5xx, 408, 425, 429 y los demás 409 se reintentan a los 10 minutos, 1, 4 y 12 horas; después queda como
+fallido. Un 401 o 403 detiene todos los envíos de esa persona hasta que cambie la clave o pulse
+«Reintentar». Otro 4xx queda como fallido. La fila guarda el tipo de fallo y el estado HTTP, nunca la clave
+ni lo que contesta Stock Events.
+
+La cola no entra en la copia de seguridad: describe lo hecho en otro servicio. Restaurar la vacía y cuenta
+«desde que se encendió» a partir de ese momento, para no enviar lo que trae la copia ni lo que se reimporte
+después.
 
 ## Añadir un proveedor
 

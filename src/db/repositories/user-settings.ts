@@ -28,6 +28,7 @@ export interface CreateUserSettingsInput {
   tourMobileSeen?: boolean
   stockeventsEnabled?: boolean
   stockeventsTradesToCash?: boolean
+  stockeventsImportedTrades?: boolean
 }
 
 export interface UpdateUserSettingsInput {
@@ -44,6 +45,16 @@ export interface UpdateUserSettingsInput {
   tourMobileSeen?: boolean
   stockeventsEnabled?: boolean
   stockeventsTradesToCash?: boolean
+  stockeventsImportedTrades?: boolean
+}
+
+/** Turning it on again, from another device too, does not move when it was. */
+function importedSince(
+  { stockeventsImportedTrades: on }: UpdateUserSettingsInput,
+  existing?: UserSettingsRow,
+): string | null {
+  if (on === undefined) return existing?.stockeventsImportedSince ?? null
+  return on ? (existing?.stockeventsImportedSince ?? nowIso()) : null
 }
 
 async function getSql(db: Db, userId: string): Promise<UserSettingsRow | undefined> {
@@ -70,6 +81,7 @@ async function createSql(
       ...Object.fromEntries(
         SETTINGS_BOOLEAN_FIELDS.map((field) => [field, settingsFlagToStored(input[field]) ?? 0]),
       ),
+      stockeventsImportedSince: importedSince(input),
       createdAt: now,
       updatedAt: now,
     })
@@ -101,10 +113,12 @@ async function updateSql(
           : input.investmentGrouping,
       onboardingStep: input.onboardingStep ?? existing.onboardingStep,
       ...Object.fromEntries(
-        SETTINGS_BOOLEAN_FIELDS.map(
-          (field) => [field, settingsFlagToStored(input[field]) ?? existing[field]],
-        ),
+        SETTINGS_BOOLEAN_FIELDS.map((field) => [
+          field,
+          settingsFlagToStored(input[field]) ?? existing[field],
+        ]),
       ),
+      stockeventsImportedSince: importedSince(input, existing),
       updatedAt: nowIso(),
       version: existing.version + 1,
     })
@@ -122,3 +136,13 @@ async function updateSql(
 export const get = lift(getSql)
 export const create = lift(createSql)
 export const update = lift(updateSql)
+
+async function restartImportedTradesSql(db: Db, userId: string): Promise<void> {
+  await db
+    .update(userSettings)
+    .set({ stockeventsImportedSince: nowIso() })
+    .where(and(eq(userSettings.userId, userId), eq(userSettings.stockeventsImportedTrades, 1)))
+}
+
+/** If the imported trades are sent, counts them from now on. */
+export const restartImportedTrades = lift(restartImportedTradesSql)

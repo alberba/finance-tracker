@@ -76,6 +76,7 @@ import { toCanonicalDecimal, toMinorUnits, toUnitPriceDecimal } from '../../mone
 import { recordReadOnlyChanges, type ReadOnlyChangeInput } from '../sync/read-only-changes'
 import { recordSyncChange } from '../sync/record-change'
 import { resolveOccurrenceWithinTransaction } from '../recurring/resolve-occurrence'
+import { fulfilDelivery, mergeDeliveries, queueImportedTrade } from '../stockevents-deliveries'
 
 export interface ReconcileProviderOperationInput {
   connectionId: string
@@ -1473,15 +1474,32 @@ function reconcileInTransaction(
       reason: null,
     })
     let applied: AppliedLink
+    let declined: string[] = []
     if (action.kind === 'linkOccurrence') {
       applied = yield* applyOccurrenceLink(scope, operation, action.proposal, explicit)
     } else if (action.kind === 'linkMovement') {
       applied = yield* applyManualMovementLink(scope, operation, action.transactionId)
     } else {
       // Creating one with an occurrence proposed says that it is not the planned purchase.
-      const turnedDown =
-        explicit && evaluation.proposals.some(({ kind }) => kind === 'recurringOccurrence')
-      applied = yield* applyCreateMovement(scope, operation, turnedDown ? 'explicit' : 'high')
+      declined = evaluation.proposals.flatMap((proposal) =>
+        explicit && proposal.kind === 'recurringOccurrence' ? [proposal.occurrenceId] : [],
+      )
+      applied = yield* applyCreateMovement(
+        scope,
+        operation,
+        declined.length > 0 ? 'explicit' : 'high',
+      )
+    }
+    if (applied.outcome === 'created') {
+      yield* queueImportedTrade(
+        userId,
+        {
+          transactionId: applied.movement.id,
+          occurrenceId: applied.occurrence?.id ?? null,
+          executedAt: resolution.fields.executedAt,
+        },
+        declined,
+      )
     }
     if (explicit && action.kind !== 'linkMovement') {
       yield* markNotImported(scope, evaluation.proposals)
@@ -1760,6 +1778,7 @@ function fulfilWithImport(
       },
     })
     if (resolved.status !== 'applied') return
+    yield* fulfilDelivery(userId, { transactionId, occurrenceId })
     const relinked = yield* integrationsRepository.relinkMovement(
       userId,
       link.id,
@@ -1849,6 +1868,7 @@ export function mergeImportedTwin(
       const stored = yield* transactionsRepository.getTradeDetailByTransaction(userId, kept.id)
       if (row) yield* recordMovementChange(scope, 'update', row, stored ?? null)
     }
+    yield* mergeDeliveries(userId, { removed: removed.id, kept: kept.id })
     yield* transactionsRepository.remove(userId, removed.id)
     yield* recordSyncChange(userId, {
       entityType: 'transaction',

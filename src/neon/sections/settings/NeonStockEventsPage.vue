@@ -7,6 +7,7 @@ import { recoverFocus } from '../../../lib/client/focus'
 import { todayISO } from '../../../scripts/utils'
 import { useFinancialStateStore } from '../../../stores/financial-state'
 import { useStockEventsStore } from '../../../stores/stockevents'
+import { DATA_IMPORT_PROVIDERS } from '../../providers'
 import NeonButton from '../../ui/NeonButton.vue'
 import NeonSwitch from '../../ui/NeonSwitch.vue'
 import type { PendingDeletion } from './deletion'
@@ -54,10 +55,13 @@ const status = computed(() =>
     error: store.connectionError,
     ready: store.watchlistsLoaded,
     enabled: store.settings.enabled,
+    undelivered: store.undelivered,
     assets: assets.value,
     lists: { loaded: store.watchlistsLoaded, nameOf: store.watchlistName },
   }),
 )
+
+const importers = DATA_IMPORT_PROVIDERS.map(({ info }) => info.name).join(' o ')
 
 const OPTIONS = [
   {
@@ -66,6 +70,14 @@ const OPTIONS = [
     model: computed({
       get: () => store.settings.enabled,
       set: (value: boolean) => void store.setEnabled(value),
+    }),
+  },
+  {
+    title: `También las que entran solas desde ${importers}`,
+    note: 'Si no, solo las que apuntas o confirmas tú.',
+    model: computed({
+      get: () => store.settings.importedTrades === true,
+      set: (value: boolean) => void store.setImportedTrades(value),
     }),
   },
   {
@@ -88,10 +100,10 @@ async function keepFocus(): Promise<void> {
 watch(() => store.credentialConfigured, keepFocus)
 
 const retrying = ref(false)
-async function retry(): Promise<void> {
+async function retry(ask: () => Promise<void>): Promise<void> {
   if (retrying.value) return
   retrying.value = true
-  await store.loadConnection()
+  await ask()
   retrying.value = false
   await keepFocus()
 }
@@ -135,7 +147,13 @@ const SIDE_ROW = mobile ? 'border-line border-t first:border-t-0' : 'border-line
             <strong v-if="status.lead" class="text-text font-extrabold">{{ status.lead }}</strong>
             {{ status.text }}
           </p>
-          <NeonButton v-if="status.action === 'retry'" variant="primary" @click="retry">
+          <NeonButton
+            v-if="status.action === 'retry' || status.action === 'resend'"
+            variant="primary"
+            @click="
+              retry(status.action === 'retry' ? store.loadConnection : store.resendUndelivered)
+            "
+          >
             {{ retrying ? 'Reintentando…' : 'Reintentar' }}
           </NeonButton>
           <NeonButton

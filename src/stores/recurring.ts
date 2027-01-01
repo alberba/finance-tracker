@@ -351,7 +351,7 @@ export const useRecurringStore = defineStore('recurring', () => {
     // Only the movement that was actually accepted is reported to Stock
     // Events; a repeat reuses the stored one and never re-fires the side effect.
     if (outcome.accepted && outcome.transactionId === transaction.id) {
-      void stockEventsStore.syncMovement(transaction)
+      void stockEventsStore.syncMovement(transaction, { occurrenceId: id })
     }
     return outcome
   }

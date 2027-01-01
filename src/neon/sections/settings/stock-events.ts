@@ -28,7 +28,7 @@ export interface StockEventsStatus {
   lead: string
   text: string
   /** Something is wrong, and what solves it. */
-  action?: 'retry' | 'change-key'
+  action?: 'retry' | 'change-key' | 'resend'
 }
 
 /** The sentence under the title: how the connection is and what it sends. */
@@ -36,6 +36,7 @@ export function connectionStatus({
   error,
   ready,
   enabled,
+  undelivered,
   assets,
   lists,
 }: {
@@ -43,6 +44,8 @@ export function connectionStatus({
   /** The key and its lists have been asked for, and answered. */
   ready: boolean
   enabled: boolean
+  /** Trades that have not got there. */
+  undelivered: number
   assets: readonly Pick<StockEventsAssetRow, 'watchlistId'>[]
   lists: KnownLists
 }): StockEventsStatus {
@@ -62,6 +65,16 @@ export function connectionStatus({
   }
   if (!ready) return { lead: '', text: 'Conectando con Stock Events…' }
   if (!enabled) return { lead: 'En pausa.', text: 'No se envía ninguna compra ni venta.' }
+  if (undelivered) {
+    return {
+      lead:
+        undelivered === 1
+          ? '1\u00a0compra o venta no ha llegado a Stock Events.'
+          : `${undelivered}\u00a0compras o ventas no han llegado a Stock Events.`,
+      text: '',
+      action: 'resend',
+    }
+  }
   const sent = assets.filter(
     ({ watchlistId }) => watchlistId !== null && !lostList(watchlistId, lists),
   ).length

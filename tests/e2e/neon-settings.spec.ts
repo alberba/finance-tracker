@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test'
 import { test, expect } from './fixtures'
 import { StockEventsPage } from './pages/StockEventsPage'
+import { connectImports, cryptoBuy } from './provider-imports'
 import { FinanceTrackerPage } from './pages/FinanceTrackerPage'
 import { breakLocalWrites, expectSyncCommand } from './pages/sync'
 import { splitFundInstrument } from './seed-sync'
@@ -640,6 +641,43 @@ test.describe('Configuración', () => {
       await stockEvents.status.getByRole('button', { name: 'Reintentar' }).click()
       await expect(row).toContainText('Cartera')
       await expect(stockEvents.status).toContainText('Conectado.')
+    })
+
+    test('lo que el servidor importa se envía solo con su interruptor, y lo que no llega se reintenta', async ({
+      page,
+      context,
+      tracker,
+      testUserEmail,
+    }) => {
+      const identity = { 'X-Test-User-Email': testUserEmail }
+      const importTrades = await connectImports(context.request, testUserEmail)
+      await importTrades([cryptoBuy('historial', '2020-01-01T00:00:00.000Z')])
+
+      const stockEvents = new StockEventsPage(page)
+      await stockEvents.simulate(['BTC.CRYPTO'])
+      await tracker.reload()
+      await tracker.openSettings('Conexiones')
+      await stockEvents.openFromCard()
+      await stockEvents.connect()
+      await (await stockEvents.openAsset('BTC')).getByRole('button', { name: 'Cartera' }).click()
+      await expect(stockEvents.asset('BTC')).toContainText('Cartera')
+      await expect(stockEvents.importedTrades).not.toBeChecked()
+      await stockEvents.importedTrades.click()
+      await tracker.waitForSync()
+
+      // Stock Events is down for the server while it imports.
+      await importTrades([cryptoBuy('nueva', new Date().toISOString())])
+      await expect
+        .poll(async () => (await context.request.get('/api/stockevents/deliveries')).json())
+        .toEqual({ undelivered: 1 })
+      await tracker.reload()
+      await expect(stockEvents.importedTrades).toBeChecked()
+      await expect(stockEvents.status).toContainText('1 compra o venta no ha llegado')
+
+      await page.setExtraHTTPHeaders({ ...identity, 'X-Test-Stock-Events-Status': '201' })
+      await stockEvents.status.getByRole('button', { name: 'Reintentar' }).click()
+      await expect(stockEvents.status).toContainText('Conectado.')
+      await expect(stockEvents.title).toBeFocused()
     })
   })
 
