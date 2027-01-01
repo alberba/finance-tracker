@@ -6,10 +6,10 @@ import { useToast } from '../composables/useToast'
 import {
   buildStockEventsTransactionPayload,
   changesWhatStockEventsKeeps,
-  findSyncedMapping,
   resolveStockEventsSymbol,
   type MovementChange,
 } from '../domain/stockevents/transaction-payload'
+import { findMapping, findSyncedMapping } from '../domain/stockevents/symbol-mapping'
 import { runClientHttp } from '../lib/client/runtime'
 import {
   checkStockEventsSymbols,
@@ -99,8 +99,12 @@ export const useStockEventsStore = defineStore('stockEvents', () => {
   }
   const isConnected = computed(() => settings.value.enabled && credentialConfigured.value)
 
-  function canSyncSymbol(symbol: string): boolean {
-    return isConnected.value && Boolean(findSyncedMapping(settings.value, symbol))
+  function syncedMappingOf(named: Pick<Transaction, 'symbol' | 'instrumentId'>) {
+    return findSyncedMapping(settings.value, financialStateStore.state.instruments, named)
+  }
+
+  function canSyncSymbol(symbol: string, instrumentId?: string): boolean {
+    return isConnected.value && Boolean(syncedMappingOf({ symbol, instrumentId }))
   }
 
   const trackedSymbols = computed(() => {
@@ -114,10 +118,20 @@ export const useStockEventsStore = defineStore('stockEvents', () => {
     return Array.from(symbols).sort((a, b) => a.localeCompare(b))
   })
 
-  const symbolRows = computed<StockEventsSymbolRow[]>(() => {
-    const mappingsBySymbol = new Map(
-      settings.value.symbolMappings.map((mapping) => [mapping.symbol, mapping]),
+  /** The mappings of a symbol: one for each of its markets that has its own. */
+  function mappingsOf(symbol: string) {
+    const { instruments } = financialStateStore.state
+    const ids = instruments
+      .filter((instrument) => instrument.symbol.toUpperCase() === symbol)
+      .map((instrument) => instrument.id)
+    const found = (ids.length ? ids : [undefined]).flatMap(
+      (instrumentId) =>
+        findMapping(settings.value.symbolMappings, instruments, { symbol, instrumentId }) ?? [],
     )
+    return [...new Set(found)]
+  }
+
+  const symbolRows = computed<StockEventsSymbolRow[]>(() => {
     const cryptoSymbols = new Set([
       ...financialStateStore.state.instruments
         .filter((instrument) => instrument.type === 'crypto')
@@ -132,17 +146,17 @@ export const useStockEventsStore = defineStore('stockEvents', () => {
         )
         .map((tx) => (tx.symbol || '').toUpperCase()),
     ])
-    return trackedSymbols.value.map((symbol) => {
-      const mapping = mappingsBySymbol.get(symbol)
-      return {
+    return trackedSymbols.value.flatMap((symbol) => {
+      const mappings = mappingsOf(symbol)
+      return (mappings.length ? mappings : [undefined]).map((mapping) => ({
         symbol,
         sync: mapping?.sync === true,
         watchlistId: mapping?.watchlistId || '',
         targetSymbol: mapping?.targetSymbol || '',
         hidden: mapping?.hidden === true,
         isCrypto: cryptoSymbols.has(symbol),
-        checkResult: checkResults.value[symbol] || null,
-      }
+        checkResult: checkResults.value[mapping?.targetSymbol || symbol] || null,
+      }))
     })
   })
 
@@ -266,10 +280,13 @@ export const useStockEventsStore = defineStore('stockEvents', () => {
     connectionError.value = ''
     try {
       const results = await runClientHttp(checkStockEventsSymbols(checks))
-      // Results keep the request order, so index them back to the local symbol
-      // (the checked ticker may be a per-symbol override).
+      // Results keep the request order, so index them back to the row's own ticker
+      // (the checked one may carry the .CRYPTO it lacks).
       checkResults.value = Object.fromEntries(
-        results.map((result, index) => [rows[index]?.symbol || result.symbol, result]),
+        results.map((result, index) => [
+          rows[index]?.targetSymbol || rows[index]?.symbol || result.symbol,
+          result,
+        ]),
       )
       const failed = results.filter(
         (result) => result.status === 'not-detected' || result.status === 'error',
@@ -303,7 +320,7 @@ export const useStockEventsStore = defineStore('stockEvents', () => {
     if (isDemoMode()) return 'skipped'
     const symbol = (tx.symbol || '').trim().toUpperCase()
     const symbolLabel = symbol || 'ese símbolo'
-    const mapping = findSyncedMapping(settings.value, tx.symbol)
+    const mapping = syncedMappingOf(tx)
     // What is not sent is only told to who has a key, which may not have been asked yet.
     if (!mapping && settings.value.enabled) await initializeCredential()
     if (!mapping) {
@@ -360,10 +377,13 @@ export const useStockEventsStore = defineStore('stockEvents', () => {
    * recorded, so it only asks to do the same there.
    */
   function withReminder(done: string, changes: readonly MovementChange[]): string {
+    const { instruments } = financialStateStore.state
     const baseCurrency = baseCurrencyOf(financialStateStore.state)
     const reminds =
       isConnected.value &&
-      changes.some((change) => changesWhatStockEventsKeeps(settings.value, change, baseCurrency))
+      changes.some((change) =>
+        changesWhatStockEventsKeeps(settings.value, instruments, change, baseCurrency),
+      )
     return reminds ? `${done.replace(/\.$/, '')}. Hazlo también en Stock Events.` : done
   }
 

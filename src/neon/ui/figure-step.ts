@@ -13,6 +13,8 @@ export interface FigureStep<Key extends string = string> {
   currency?: string
   decimals?: number
   signed?: boolean
+  /** It can be written as a sum. */
+  sums?: boolean
   invalid?: boolean
   describedBy?: string
 }

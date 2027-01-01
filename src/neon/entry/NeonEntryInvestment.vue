@@ -128,12 +128,29 @@ const brokerCategoryName = computed(
     providerAccountRuleFor(financialStateStore.state.accounts, form.accountId)?.categoryName ??
     null,
 )
+
+/** The instrument it was opened on, or that its opening was saved with. */
+let named: { symbol?: string; instrumentId?: string } = props.preset ?? {}
+
+/** That instrument, while its symbol is still the one there. */
+function namedInstrumentId(): string | undefined {
+  const { symbol = '', instrumentId } = named
+  const same = form.symbol.trim().toUpperCase() === symbol.trim().toUpperCase()
+  return same ? instrumentId : undefined
+}
+
+/** The instrument the operation goes to; none while the symbol is new. */
+function chosenInstrumentId(): string | undefined {
+  return namedInstrumentId() ?? investmentStore.findInstrumentId(form.symbol)
+}
+
 // Whether there is a key is only known by asking: until then the switch is not offered, and
 // the operation goes with what Configuración says.
 if (stockEventsStore.settings.enabled) void stockEventsStore.initializeCredential()
 // An opening takes no money out: there is no cash to move in Stock Events.
 const movesCash = computed(
-  () => form.side !== 'opening' && stockEventsStore.canSyncSymbol(form.symbol),
+  () =>
+    form.side !== 'opening' && stockEventsStore.canSyncSymbol(form.symbol, chosenInstrumentId()),
 )
 /** What the switch says; without one, undefined leaves it to the saved setting. */
 function chosenToCash(): boolean | undefined {
@@ -253,16 +270,6 @@ const openingHint = computed(() => {
     : 'Los que ya tenías antes de empezar a apuntar'
 })
 
-/** The instrument it was opened on, or that its opening was saved with. */
-let named: { symbol?: string; instrumentId?: string } = props.preset ?? {}
-
-/** That instrument, while its symbol is still the one there. */
-function namedInstrumentId(): string | undefined {
-  const { symbol = '', instrumentId } = named
-  const same = form.symbol.trim().toUpperCase() === symbol.trim().toUpperCase()
-  return same ? instrumentId : undefined
-}
-
 const fieldError = useFieldError({
   symbol: () => form.symbol,
   units: () => form.units,
@@ -325,7 +332,7 @@ async function save(): Promise<boolean> {
   if (!(await add({ askIfImported, askIfShort }))) return false
   if (form.side !== 'opening' || !waitingSale) return true
   const { symbol } = form
-  named = { symbol, instrumentId: namedInstrumentId() ?? investmentStore.findInstrumentId(symbol) }
+  named = { symbol, instrumentId: chosenInstrumentId() }
   Object.assign(form, waitingSale.fields)
   money.load(waitingSale.exchange)
   waitingSale = null
@@ -409,7 +416,7 @@ function write(key: Figure, text: string): void {
 
 /** What there is to sell that day of the instrument, in the chosen account. */
 const held = computed(() => {
-  const instrumentId = namedInstrumentId() ?? investmentStore.findInstrumentId(form.symbol)
+  const instrumentId = chosenInstrumentId()
   if (!selling.value || !instrumentId) return 0
   const position = { accountId: form.investmentAccountId, instrumentId }
   return unitsHeldOn(financialStateStore.transactions, position, form.date)
