@@ -132,8 +132,8 @@ export const usePendingPurchasesStore = defineStore('neon-pending-purchases', ()
     const names = [...providers].map(providerDisplayName).join(' y ')
     const brought = providers.size > 1 ? 'trajeron' : 'trajo'
     return found.length === 1
-      ? `«Confirmar todo» no incluye 1 compra que ${names} ya ${brought}.`
-      : `«Confirmar todo» no incluye ${found.length} compras que ${names} ya ${brought}.`
+      ? `1 compra que ${names} ya ${brought} se confirma aparte.`
+      : `${found.length} compras que ${names} ya ${brought} se confirman aparte.`
   })
 
   /** What to check, or to know, before confirming it. */

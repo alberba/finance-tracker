@@ -796,7 +796,7 @@ test('confirms all but a purchase Bitvavo already brought, and that one with wha
     })
     await tracker.goto()
     const card = tracker.dashboardPendingCard
-    await expect(card).toContainText('«Confirmar todo» no incluye 1 compra que Bitvavo ya trajo.')
+    await expect(card).toContainText('1 compra que Bitvavo ya trajo se confirma aparte.')
     await card.getByRole('button', { name: 'Confirmar 1', exact: true }).click()
     await expect(tracker.pendingCardItems).toHaveCount(1)
 
