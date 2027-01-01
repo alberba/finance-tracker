@@ -65,7 +65,7 @@ describe('/api/integrations/stockevents', () => {
       locals: locals(owner),
     } as never)
     expect(saved.status).toBe(200)
-    expect(await saved.json()).toEqual({ configured: true })
+    expect(await saved.json()).toEqual({ configured: true, maskedKey: 'se_live_••••lue' })
 
     const raw = testDb.sqlite
       .prepare('SELECT ciphertext FROM integration_credentials WHERE user_id = ?')
@@ -73,7 +73,8 @@ describe('/api/integrations/stockevents', () => {
     expect(raw.ciphertext).not.toContain('se_live_private_value')
 
     const ownerStatus = await GET({ locals: locals(owner) } as never)
-    expect(await ownerStatus.json()).toEqual({ configured: true })
+    expect(ownerStatus.headers.get('Cache-Control')).toBe('no-store')
+    expect(await ownerStatus.json()).toEqual({ configured: true, maskedKey: 'se_live_••••lue' })
     const otherStatus = await GET({ locals: locals(otherUser) } as never)
     expect(await otherStatus.json()).toEqual({ configured: false })
   })

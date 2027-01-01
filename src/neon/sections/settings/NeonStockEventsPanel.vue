@@ -69,6 +69,10 @@ const FIELD =
           :class="FIELD"
         />
       </label>
+      <p v-if="store.maskedApiKey" class="text-muted text-meta">
+        Clave guardada:
+        <span class="text-text font-mono" data-stockevents-key>{{ store.maskedApiKey }}</span>
+      </p>
       <div class="gap-sibling flex flex-wrap">
         <NeonButton variant="primary" type="submit" :disabled="store.isSavingCredential">
           {{ store.isSavingCredential ? 'Guardando…' : 'Guardar API key' }}
