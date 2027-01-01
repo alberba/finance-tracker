@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { flipSign, typeKey } from '../../src/neon/ui/keypad'
+import { flipSign, typeKey, typeSumKey } from '../../src/neon/ui/keypad'
 
 /** Presses each key in turn, starting with the whole text selected, as the figure opens. */
 function press(text: string, keys: string[], decimals = 2): string {
@@ -26,6 +26,21 @@ describe('teclado de una cifra', () => {
 
   it('escribe donde está el cursor', () => {
     expect(typeKey('15', '2', { start: 1, end: 1, decimals: 2 })).toEqual({ text: '125', caret: 2 })
+  })
+
+  it('en una cuenta, cada cifra lleva su coma y borrar quita el operador entero', () => {
+    const type = (text: string, ...keys: string[]) =>
+      keys.reduce((typed, key) => {
+        const caret = typed.length
+        return typeSumKey(typed, key, { start: caret, end: caret, decimals: 2 }).text
+      }, text)
+    expect(type('1513,69 + ', '4', '5', ',', '5', '0', '9')).toBe('1513,69 + 45,50')
+    expect(type('1513,69 + 4', '⌫', '⌫')).toBe('1513,69')
+    expect(type('100 × -5', '⌫', '⌫')).toBe('100 × ')
+    expect(type('-5', '⌫', '⌫')).toBe('')
+    expect(typeSumKey('1513,69 + 200', '7', { start: 4, end: 7, decimals: 2 }).text).toBe(
+      '15137 + 200',
+    )
   })
 
   it('cambia de signo y vuelve', () => {
