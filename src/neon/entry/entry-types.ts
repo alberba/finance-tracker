@@ -1,4 +1,5 @@
-import { formatMonthName } from '../../lib/format'
+import { accountingYear } from '../../domain/transactions/registry'
+import { formatMonthName, formatMonthYear } from '../../lib/format'
 import { ALL_MONTHS, type Month } from '../../lib/month'
 import { keepUntouched } from '../../lib/changed-fields'
 import type { OpeningBefore } from '../../domain/investment/opening'
@@ -13,11 +14,26 @@ export const ENTRY_TYPES = movementTypeOptions({
   investment: 'Inversión',
 })
 
-/** The twelve months as picker options («Cuenta en el mes»). */
-export const MONTH_OPTIONS = ALL_MONTHS.map((month) => ({
-  value: month,
-  label: formatMonthName(month),
-}))
+/** The year that month counts in, or null when it is the date's own. */
+export function otherAccountingYear(date: string, month: Month): number | null {
+  const year = accountingYear({ date, month })
+  return year === Number(date.slice(0, 4)) ? null : year
+}
+
+/** «Diciembre», or «Enero 2027» when that month counts in another year than the date's. */
+export function accountingMonthLabel(date: string, month: Month): string {
+  const year = otherAccountingYear(date, month)
+  return year === null ? formatMonthName(month) : formatMonthYear(month, year)
+}
+
+/** The twelve months a movement of that date can count in, oldest first («Cuenta en el mes»). */
+export function accountingMonthOptions(date: string): { value: Month; label: string }[] {
+  const yearOf = (month: Month) => accountingYear({ date, month }) ?? 0
+  return ALL_MONTHS.toSorted((a, b) => yearOf(a) - yearOf(b) || a - b).map((month) => ({
+    value: month,
+    label: accountingMonthLabel(date, month),
+  }))
+}
 
 /**
  * The accounting month after a date change: it follows the new date only when

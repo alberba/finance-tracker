@@ -411,6 +411,77 @@ test.describe('Atajo de nuevo movimiento', () => {
   })
 })
 
+test.describe('Nómina cobrada a final de año', () => {
+  test.use({ fixedTime: '2026-12-28T12:00:00Z' })
+
+  test('la que se apunta en «Enero 2027» cuenta allí y no en diciembre', async ({
+    page,
+    tracker,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    const entered = (amount: string) =>
+      tracker.dashboardSection
+        .locator('[data-dashboard-month]')
+        .getByText(`de los ${amount} que han entrado`)
+    const budgetedIncome = async () => {
+      await tracker.openBudget()
+      await tracker.budgetSection.getByRole('button', { name: 'Ver el año' }).click()
+      await tracker.budgetSection.getByRole('tab', { name: 'Ingresos' }).click()
+      return tracker.budgetSection
+        .getByRole('row')
+        .filter({ has: page.getByRole('rowheader', { name: 'Nómina' }) })
+        .getByRole('cell')
+    }
+
+    await tracker.openEntrySheet()
+    await tracker.pickEntryType('Ingreso')
+    await tracker.entryAmount.fill('1234')
+    await tracker.entryNote.fill('Nómina de enero')
+    const category = tracker.entryPickerTrigger('Categoría')
+    await category.click()
+    await tracker
+      .entryPicker('Categoría')
+      .getByRole('button', { name: 'Nómina', exact: true })
+      .last()
+      .click()
+    await tracker.selectEntryAccountingMonth('Enero 2027')
+    // The options change places with the date: the chosen month stays chosen.
+    const month = tracker.entrySheet.getByRole('combobox', { name: 'Cuenta en el mes' })
+    for (const [date, chosen] of [
+      ['10/06/2026', 'Enero'],
+      ['28/12/2026', 'Enero 2027'],
+    ]) {
+      await tracker.entryDate.fill(date)
+      await tracker.entryDate.press('Enter')
+      await expect(month.locator('option:checked')).toHaveText(chosen)
+    }
+    const saved = expectSyncCommand(
+      page,
+      (command) => command.action === 'create' && command.entityType === 'transaction',
+    )
+    await tracker.entrySaveButton.click()
+    await saved
+
+    await tracker.reload()
+    await tracker.openDashboard()
+    await expect(entered('0,00 €')).toBeVisible()
+    await expect((await budgetedIncome()).nth(11)).not.toContainText('1.234')
+    await tracker.openTransactions()
+    const months = tracker.transactionsSection
+    await expect(months.getByRole('region', { name: 'Diciembre 2026' })).toHaveCount(0)
+    await months.getByRole('button', { name: 'Mes siguiente' }).click()
+    await expect(
+      months.getByRole('region', { name: 'Enero 2027' }).getByText('Nómina de enero'),
+    ).toBeVisible()
+
+    await page.clock.setFixedTime(new Date('2027-01-05T12:00:00Z'))
+    await tracker.reload()
+    await tracker.openDashboard()
+    await expect(entered('1.234,00 €')).toBeVisible()
+    await expect((await budgetedIncome()).first()).toContainText('1.234')
+  })
+})
+
 test.describe('Editar y confirmar un pendiente', () => {
   const editSheet = (page: Page) => page.getByRole('dialog', { name: 'Editar y confirmar' })
 

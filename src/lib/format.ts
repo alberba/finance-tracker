@@ -265,6 +265,11 @@ const dayMonth = new Intl.DateTimeFormat('es-ES', {
   month: 'short',
   timeZone: 'UTC',
 })
+const shortMonthYear = new Intl.DateTimeFormat('es-ES', {
+  month: 'short',
+  year: 'numeric',
+  timeZone: 'UTC',
+})
 const longDate = new Intl.DateTimeFormat('es-ES', { dateStyle: 'long', timeZone: 'UTC' })
 
 const weekdayDate = new Intl.DateTimeFormat('es-ES', {
@@ -386,6 +391,12 @@ export function formatMonthName(month: Month): string {
 /** "Julio", or "Julio 2024" when the year is not `now`'s. */
 export function formatMonthOfYear(month: Month, year: number, now: Date): string {
   return year === now.getFullYear() ? formatMonthName(month) : formatMonthYear(month, year)
+}
+
+/** "Ene 2027" from a month (1-12), where the whole name does not fit. */
+export function formatShortMonthYear(month: Month, year: number): string {
+  const text = shortMonthYear.format(new Date(Date.UTC(year, monthIndex(month), 1)))
+  return `${text.charAt(0).toUpperCase()}${text.slice(1)}`
 }
 
 /** "Julio 2026" from a month (1-12). */
