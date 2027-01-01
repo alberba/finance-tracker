@@ -13,7 +13,7 @@ const saveStockEventsCredential = (apiKey: string) =>
   runClientHttp(stockeventsApi.saveStockEventsCredential(apiKey))
 const createStockEventsTransaction = (
   transaction: Parameters<typeof stockeventsApi.createStockEventsTransaction>[0],
-) => runClientHttp(stockeventsApi.createStockEventsTransaction(transaction))
+) => runClientHttp(stockeventsApi.createStockEventsTransaction(transaction, { movementId: 'tx-1' }))
 
 const transaction: StockEventsTransactionPayload = {
   watchlistId: 'wl-1',
@@ -82,7 +82,7 @@ describe('crear una transacción en Stock Events', () => {
     expect(fetchMock).toHaveBeenCalledWith('/api/stockevents/transactions', {
       method: 'POST',
       headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
-      body: JSON.stringify({ transaction }),
+      body: JSON.stringify({ transaction, movementId: 'tx-1' }),
     })
   })
 })

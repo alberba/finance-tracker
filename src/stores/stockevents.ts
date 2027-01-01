@@ -24,7 +24,9 @@ import {
   createStockEventsTransaction,
   fetchStockEventsCredentialStatus,
   fetchStockEventsWatchlists,
+  fetchUndelivered,
   removeStockEventsCredential,
+  retryUndelivered,
   saveStockEventsCredential,
   type StockEventsCredentialStatus,
   type StockEventsWatchlist,
@@ -57,11 +59,13 @@ export interface StockEventsSymbolRow {
 export interface StockEventsSyncOptions {
   /** Overrides `settings.tradesToCash` for this one movement. */
   toCash?: boolean
+  /** The recurring occurrence it confirms: the server may have imported it already. */
+  occurrenceId?: string
 }
 
 /**
  * Outcome of a single movement sync attempt: `skipped` means nothing was
- * sent (no mapping, or the movement has no valid payload) and `failed` means
+ * sent (no mapping, no valid payload, or the server had already sent it) and `failed` means
  * Stock Events rejected the request.
  */
 export type StockEventsSyncResult = 'synced' | 'skipped' | 'failed'
@@ -98,6 +102,8 @@ export const useStockEventsStore = defineStore('stockEvents', () => {
   /** The saved key as the server masks it. Only in memory: never in the State or the local copy. */
   const maskedApiKey = shallowRef('')
   const isSavingCredential = shallowRef(false)
+  /** Trades that have not reached Stock Events. */
+  const undelivered = shallowRef(0)
   const connectionError = shallowRef<StockEventsConnectionError | null>(null)
   let credentialInitialization: Promise<void> | null = null
   // Goes up when the user leaves: an answer asked for before is not the next one's.
@@ -115,6 +121,7 @@ export const useStockEventsStore = defineStore('stockEvents', () => {
       maskedApiKey.value = ''
       credentialLoaded.value = false
       credentialInitialization = null
+      undelivered.value = 0
       forgetWatchlists()
     },
     { flush: 'sync' },
@@ -242,6 +249,7 @@ export const useStockEventsStore = defineStore('stockEvents', () => {
     if (!outcome.ok) return outcome
     showToast('Clave de Stock Events guardada.')
     void loadWatchlists()
+    void (undelivered.value ? resendUndelivered() : loadUndelivered())
     if (first && !settings.value.enabled) await setEnabled(true)
     return outcome
   }
@@ -310,6 +318,34 @@ export const useStockEventsStore = defineStore('stockEvents', () => {
     return confirmOptions({ stockeventsTradesToCash: tradesToCash })
   }
 
+  function setImportedTrades(importedTrades: boolean): Promise<boolean> {
+    financialStateStore.commitState((draft) => {
+      draft.stockEvents.importedTrades = importedTrades
+    })
+    return confirmOptions({ stockeventsImportedTrades: importedTrades })
+  }
+
+  /** Keeps the last count if it cannot be asked: the page already tells when nobody answers. */
+  async function readUndelivered(request: ReturnType<typeof fetchUndelivered>): Promise<boolean> {
+    const session = credentialSession
+    try {
+      const count = await runClientHttp(request)
+      if (session === credentialSession) undelivered.value = count
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  async function loadUndelivered(): Promise<void> {
+    if (credentialConfigured.value) await readUndelivered(fetchUndelivered())
+  }
+
+  async function resendUndelivered(): Promise<void> {
+    if (await readUndelivered(retryUndelivered())) return
+    showToast('No se pudo reintentar. Inténtalo de nuevo.')
+  }
+
   /** Those already loaded stay while they are asked for again, and if that fails. */
   async function loadWatchlists(): Promise<void> {
     if (!credentialConfigured.value || isLoadingWatchlists.value) return
@@ -329,10 +365,10 @@ export const useStockEventsStore = defineStore('stockEvents', () => {
     }
   }
 
-  /** Asks for the key and its lists: on opening Configuración, and to try again. */
+  /** Asks for the key, its lists and what has not been sent: on opening Configuración, and to try again. */
   async function loadConnection(): Promise<void> {
     await initializeCredential()
-    await loadWatchlists()
+    await Promise.all([loadWatchlists(), loadUndelivered()])
   }
 
   function instrumentById(id: string | undefined): Instrument | undefined {
@@ -516,7 +552,13 @@ export const useStockEventsStore = defineStore('stockEvents', () => {
       return 'skipped'
     }
     try {
-      await runClientHttp(createStockEventsTransaction(payload))
+      const created = await runClientHttp(
+        createStockEventsTransaction(payload, {
+          movementId: tx.id,
+          occurrenceId: options.occurrenceId,
+        }),
+      )
+      if (!created) return 'skipped'
       showToast(`Movimiento de ${payload.symbol} sincronizado con Stock Events.`)
       return 'synced'
     } catch (error) {
@@ -569,6 +611,9 @@ export const useStockEventsStore = defineStore('stockEvents', () => {
     removeApiKey,
     setEnabled,
     setTradesToCash,
+    setImportedTrades,
+    undelivered,
+    resendUndelivered,
     loadWatchlists,
     loadConnection,
     assetConfig,
