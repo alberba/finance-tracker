@@ -11,7 +11,7 @@ import {
   rmSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, resolve } from 'node:path'
+import { basename, dirname, resolve } from 'node:path'
 import { parseArgs, parseEnv } from 'node:util'
 import { pathToFileURL } from 'node:url'
 import { chromium } from '@playwright/test'
@@ -31,6 +31,7 @@ const USAGE = `Uso: bun run shot <ruta…> [opciones]
   bun run shot /patrimonio --account yo@x.es   con la cuenta de bun run dev:account
   bun run shot /presupuesto --theme claro-hueso --full
   bun run shot /inversion --empty --click "Nueva operación|Apuntar"
+  bun run shot .scratch/propuesta.html         un prototipo: un fichero .html en vez de una ruta
 
   --click <nombre>   pulsa un botón, enlace o pestaña antes de capturar; se repite para
                      encadenar pasos. «a|b»: el que esté a la vista (el nombre cambia en móvil);
@@ -40,7 +41,7 @@ const USAGE = `Uso: bun run shot <ruta…> [opciones]
   --empty            usuario nuevo sin cuentas ni movimientos, sin puesta en marcha ni visita
 
   --width <n,n>      anchos (por defecto 1512,390; < 600 se trata como móvil)
-  --height <n>       alto de la ventana (por defecto 945 escritorio, 844 móvil)
+  --height <n>       alto de la ventana (por defecto 945 escritorio, 1080 desde 1920, 844 móvil)
   --theme <nombre>   oscuro-suave | oscuro-fuerte | claro-hueso | claro-melocoton
   --account <correo> entra con la contraseña de .data/dev-account-password (dev:account)
   --full             página completa en vez de la ventana
@@ -51,8 +52,18 @@ const USAGE = `Uso: bun run shot <ruta…> [opciones]
 const SERVER_LOG = '.scratch/shot-server.log'
 const THEMES = ['oscuro-suave', 'oscuro-fuerte', 'claro-hueso', 'claro-melocoton']
 
+/** A prototype in a file of its own, not a page of the app. */
+export const isPrototype = (route) => route.endsWith('.html')
+
+/** The window height that goes with a width when none is given. */
+export function defaultHeight(width) {
+  if (width < 600) return 844
+  return width < 1920 ? 945 : 1080
+}
+
 /** The page to open: demo data unless an account signs in or the user is an empty one. */
 export function shotUrl(base, route, { account, empty } = {}) {
+  if (isPrototype(route)) return pathToFileURL(resolve(route)).href
   const url = new URL(route.startsWith('/') ? route : `/${route}`, base)
   if (!account && !empty) url.searchParams.set('demo', '1')
   return url.href
@@ -72,7 +83,8 @@ export function shotName(route, width, { theme, click = [], empty } = {}) {
       .replace(/\p{M}/gu, '')
       .replace(/[^\w-]+/g, '_')
       .replace(/^_+|_+$/g, '')
-  const parts = [slug(route) || 'inicio', ...click.map((name) => slug(name.split('|')[0]))]
+  const name = isPrototype(route) ? basename(route, '.html') : route
+  const parts = [slug(name) || 'inicio', ...click.map((name) => slug(name.split('|')[0]))]
   return `${[...parts, ...(empty ? ['vacio'] : []), width, ...(theme ? [theme] : [])].join('-')}.png`
 }
 
@@ -80,6 +92,14 @@ export function shotName(route, width, { theme, click = [], empty } = {}) {
 export function clickNamePattern(name) {
   const escaped = name.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
   return new RegExp(`^${escaped}(?:\\s+\\d+)?$`)
+}
+
+/** The names `--click` accepts on a page, from its ARIA snapshot. */
+export function controlNames(snapshot) {
+  const names = [
+    ...snapshot.matchAll(/^\s*- '?(?:button|link|tab|radio|menuitemradio) "((?:[^"\\]|\\.)*)"/gm),
+  ].map((match) => match[1].replaceAll('\\"', '"'))
+  return [...new Set(names)]
 }
 
 /** Parses `x1,y1>x2,y2` into two viewport points. */
@@ -234,8 +254,15 @@ async function clickByName(page, names) {
     .filter({ visible: true })
     .first()
     .click({ timeout: 10_000 })
-    .catch((error) => {
-      throw new Error(`--click "${names}": no se pudo pulsar.\n${error.message}`)
+    .catch(async (error) => {
+      const visible = await controls.filter({ visible: true }).count()
+      if (visible) throw new Error(`--click "${names}": no se pudo pulsar.\n${error.message}`)
+      const available = controlNames(
+        await ((await dialog.count()) ? dialog : page.locator('body')).ariaSnapshot(),
+      )
+      throw new Error(
+        `--click "${names}": no hay ningún control con ese nombre. Los de la página son:\n  ${available.join('\n  ')}`,
+      )
     })
   await settle(page)
 }
@@ -280,6 +307,8 @@ async function run(argv) {
   const widths = values.width.split(',').map(Number)
   if (widths.some((width) => !Number.isInteger(width) || width < 200))
     throw new Error(`Anchos no válidos: ${values.width}.`)
+  const missing = positionals.find((route) => isPrototype(route) && !existsSync(route))
+  if (missing) throw new Error(`No existe ${missing}.`)
   const height = values.height === undefined ? null : Number(values.height)
   if (height !== null && (!Number.isInteger(height) || height < 200))
     throw new Error(`Alto no válido: ${values.height}.`)
@@ -295,7 +324,10 @@ async function run(argv) {
   const out = resolve(values.out)
   if (!targetVideo) mkdirSync(out, { recursive: true })
   const videoDir = targetVideo ? mkdtempSync(resolve(tmpdir(), 'finance-shot-')) : null
-  const server = values.base ? { url: values.base, stop: () => {} } : await ensureServer()
+  const server =
+    values.base || positionals.every(isPrototype)
+      ? { url: values.base ?? '', stop: () => {} }
+      : await ensureServer()
   const base = server.url
   const browser = await chromium.launch().catch((error) => {
     if (videoDir) rmSync(videoDir, { recursive: true, force: true })
@@ -306,7 +338,7 @@ async function run(argv) {
     // Each width has its own context: they are taken at once.
     const capture = async (width) => {
       const mobile = width < 600
-      const viewportHeight = height ?? (mobile ? 844 : 945)
+      const viewportHeight = height ?? defaultHeight(width)
       const context = await browser.newContext({
         viewport: { width, height: viewportHeight },
         deviceScaleFactor: mobile ? 2 : 1,
@@ -352,7 +384,8 @@ async function run(argv) {
       })
       for (const route of positionals) {
         await page.goto(shotUrl(base, route, values))
-        await page.locator('html[data-finance-ready="true"]').waitFor({ timeout: 30_000 })
+        if (!isPrototype(route))
+          await page.locator('html[data-finance-ready="true"]').waitFor({ timeout: 30_000 })
         await page.waitForLoadState('networkidle').catch(() => {})
         await page.evaluate(() => document.fonts.ready)
         const pause = (ms) => (targetVideo ? page.waitForTimeout(ms) : Promise.resolve())
