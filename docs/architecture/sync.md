@@ -66,6 +66,14 @@ versiones anteriores. El calendario puro de
 `src/domain/recurring/` también se materializa en el servidor
 (`src/lib/server/recurring/occurrences.ts`) de forma idempotente y publicando los cambios de sync.
 
+**`confirmOccurrence` confirma un vencimiento y guarda su movimiento en un solo comando**: quedan los
+dos o ninguno. Solo lo entiende el servidor; el cliente aún manda el `create` del movimiento y después el
+`update` del pendiente. Se publica así para que volver a la versión anterior del servidor nunca deje una cola
+que no sabe leer. No lleva `baseVersion`: si otro dispositivo editó el vencimiento y sigue abierto, vale lo que
+aceptó la persona (ADR 0003). Si ya lo cumplió, responde `noop` con el movimiento que tiene y no crea otro; si lo omitió o
+canceló, `rejected`, y si lo borró, `not_found`, sin guardar nada. Si el movimiento ya estaba guardado con ese id,
+solo lo enlaza.
+
 **Un cargo de suscripción es su suscripción y su fecha.** El movimiento que genera guarda
 `subscriptionId` y `subscriptionChargeDate`, con índice único por usuario. Solo viajan en el
 `create`: editar la fecha o el importe del movimiento no cambia qué cargo es. Otro `create` con la
