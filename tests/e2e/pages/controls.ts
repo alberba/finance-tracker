@@ -8,6 +8,18 @@ export async function setSwitch(control: Locator, checked: boolean): Promise<voi
   await expect(control).toBeChecked({ checked })
 }
 
+/**
+ * On a phone, the figures of a form open large in their own sheet: opens the one
+ * of `label`, types it and closes.
+ */
+export async function fillFigure(form: Locator, label: string, text: string): Promise<void> {
+  await form.getByRole('button', { name: new RegExp(`^${label}: `) }).click()
+  const sheet = form.getByRole('dialog', { name: label })
+  await sheet.getByRole('textbox', { name: label }).fill(text)
+  await sheet.getByRole('button', { name: 'Cerrar' }).click()
+  await expect(sheet).toBeHidden()
+}
+
 /** The figure of a field is read whole: its text does not go past the box, nor the page past the screen. */
 export async function expectWholeFigure(field: Locator): Promise<void> {
   await expect

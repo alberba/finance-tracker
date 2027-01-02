@@ -5,22 +5,15 @@ import { storeToRefs } from 'pinia'
 import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 
 import { useEntrySheet } from '../../../composables/useEntrySheet'
-import { useStoredChoice } from '../../../composables/useStoredChoice'
-import { accountLedgers, investedFlows } from '../../../domain/investment/account-ledger'
 import {
   BENCHMARKS,
   cumulativeReturn,
-  DEFAULT_BENCHMARK,
-  findBenchmark,
   sameMoneyInIndex,
-  type BenchmarkCloses,
 } from '../../../domain/investment/benchmarks'
 import { twrSeries, twrStart } from '../../../domain/investment/contributions'
+import { accountLedgers, investedFlows, monthEnd } from '../../../domain/investment/account-ledger'
 import { baseCurrencyOf } from '../../../domain/investment/exchange-rates'
-import { formatAsOf, formatSignedMoney } from '../../../lib/format'
-import { recallBenchmark, rememberBenchmark } from '../../../lib/client/market-memory'
-import { runClientHttp } from '../../../lib/client/runtime'
-import { fetchBenchmarkCloses } from '../../../services/market-api'
+import { formatAsOf } from '../../../lib/format'
 import { useLiveQuotes } from '../../../composables/useLiveQuotes'
 import { useMediaQuery } from '../../../composables/useMediaQuery'
 import { useToday } from '../../../composables/useToday'
@@ -33,16 +26,17 @@ import { todayISO } from '../../../scripts/utils'
 import { useFinancialStateStore } from '../../../stores/financial-state'
 import { useInvestmentStore } from '../../../stores/investment'
 import { useMarketStore } from '../../../stores/market'
-import { useSyncStore } from '../../../stores/sync'
 import { useUiStore } from '../../../stores/ui'
 import NeonBarTitle from '../../ui/NeonBarTitle.vue'
 import NeonButton from '../../ui/NeonButton.vue'
 import NeonEmptyState from '../../ui/NeonEmptyState.vue'
+import NeonRangePicker from '../../ui/NeonRangePicker.vue'
 import { FRAME_QUERY } from '../../ui/sheet-drag'
 import { assetDetail } from './asset-view-model'
 import { instrumentDetail } from './instrument-view-model'
 import { startPage, useAssetRoute } from './asset-route'
 import { coverList } from './cover-groups'
+import { coverRange } from './cover-range'
 import { useInvestmentGroupingStore } from './grouping-store'
 import NeonInvestmentAsset from './NeonInvestmentAsset.vue'
 import NeonInvestmentAssetMobile from './NeonInvestmentAssetMobile.vue'
@@ -52,9 +46,14 @@ import NeonInvestmentInstrument from './NeonInvestmentInstrument.vue'
 import NeonInvestmentChart from './NeonInvestmentChart.vue'
 import NeonInvestmentMobile from './NeonInvestmentMobile.vue'
 import NeonInvestmentAccounts from './NeonInvestmentAccounts.vue'
+import NeonInvestmentRecurring from './NeonInvestmentRecurring.vue'
 import NeonInvestmentScore from './NeonInvestmentScore.vue'
-import { useAccountEvolution } from './use-account-evolution'
+import { useInvestmentRangeStore } from './range-store'
+import { splitNotice } from './split-notice'
+import { useAccountEvolution, useInstrumentCloses } from './use-account-evolution'
+import { useBenchmark } from './use-benchmark'
 import {
+  benchmarkGap,
   CHART_HEIGHT,
   CHART_WIDTH,
   compactChart,
@@ -63,23 +62,23 @@ import {
   feeRows,
   leadFigure,
   maxDrawdown,
-  periodFigures,
   periodOptions,
   portfolioChart,
   quoteNotice,
   returnText,
-  scoreCaption,
   signedPct,
-  sortKeyFor,
   toneOf,
+  valueLabel,
   type SortDirection,
   type SortKey,
 } from './view-model'
 
 // Inversión (artboard «Inversión · 2560 px», #437): the
-// cover. How the portfolio did in the period, simple or TWR; its evolution
-// against what went in; each position, which opens its detail; the worst fall
-// and the fees, when there are any. The header says how fresh the quotes are, and warns when some
+// cover. What the portfolio is worth, what it has won, simple or TWR, and how
+// far it is from an index; its evolution over the period picked in the title
+// (the last year at first, across January), walked point by point with the
+// figures above; each position, which opens its detail; the worst fall and the
+// fees of the period, when there are any. The header says how fresh the quotes are, and warns when some
 // are late. Return mode and month are the investment store's.
 //
 // A position opens its detail, a history entry of its own at
@@ -101,7 +100,6 @@ const props = withDefaults(defineProps<{ isActive?: boolean }>(), { isActive: fa
 const financialStateStore = useFinancialStateStore()
 const investmentStore = useInvestmentStore()
 const marketStore = useMarketStore()
-const syncStore = useSyncStore()
 const ui = useUiStore().ui
 const { dashboardViewModel: vm } = storeToRefs(investmentStore)
 const { openEntrySheet, openInvestmentEntry } = useEntrySheet()
@@ -111,19 +109,37 @@ const state = computed(() => financialStateStore.state)
 const method = computed(() => ui.investmentReturnMode as ReturnMode)
 const month = computed(() => ui.investmentMonth)
 
+// The cover reads a stretch of months of its own; the details read the year
+// (the store's view model). The mobile cover has no picker: the last year.
+const desktopFrame = useMediaQuery(FRAME_QUERY)
+const rangeStore = useInvestmentRangeStore()
+const ledgers = computed(() => accountLedgers(state.value))
+const range = computed(() =>
+  coverRange(
+    ledgers.value,
+    { year: state.value.year, month: month.value },
+    desktopFrame.value ? rangeStore.range : '1a',
+  ),
+)
+// Where the period is picked, the gain is the period's; on mobile, over all that was put in.
+const basis = computed(() => (desktopFrame.value ? 'period' : 'total'))
+const buildCover = (mode: ReturnMode) =>
+  buildInvestmentDashboardViewModel(
+    state.value,
+    month.value,
+    mode,
+    marketStore.investmentToday,
+    ledgers.value,
+    range.value.from,
+  )
+const cover = computed(() => buildCover(method.value))
+
 // The worst fall is measured on the TWR index and priced on the portfolio's
 // own value, whichever return the strip shows.
-const twr = computed(() => twrSeries(state.value, month.value, marketStore.investmentToday))
-const simpleVm = computed(() =>
-  method.value === 'simple'
-    ? vm.value
-    : buildInvestmentDashboardViewModel(
-        state.value,
-        month.value,
-        'simple',
-        marketStore.investmentToday,
-      ),
+const twr = computed(() =>
+  twrSeries(state.value, month.value, marketStore.investmentToday, range.value.from),
 )
+const simpleVm = computed(() => (method.value === 'simple' ? cover.value : buildCover('simple')))
 const drawdown = computed(() => maxDrawdown(twr.value))
 // Today's return under each method, for the mobile cover's method menu.
 const returns = computed(() => {
@@ -138,119 +154,57 @@ const returns = computed(() => {
 const today = useToday()
 const periods = computed(() => periodOptions(state.value.year, today.value))
 const when = computed(() => formatAsOf(vm.value.asOf, todayISO(today.value)))
-const figures = computed(() => {
-  const [result, value, invested] = periodFigures(vm.value, method.value, {
-    when: when.value,
-    twr: twr.value.at(-1) ?? 0,
-  })
-  return { result, value, invested }
+// The month ends of the chart.
+const stretch = computed(() => {
+  const { year, month: current } = marketStore.investmentToday
+  const to = monthEnd(state.value.year, month.value)
+  return { from: range.value.from, to, inProgress: to === monthEnd(year, current) }
 })
-// The index the chart compares the portfolio with, remembered on this device,
-// and its closes for the year in the base currency (empty if it fails: the
-// chart then shows the portfolio alone). The closes this device last saw draw
-// at once and the provider's replace them if they changed. While another index
-// loads for the first time, the chart keeps the one it has, so it changes once
-// instead of losing a line and gaining it back.
-const benchmarkId = useStoredChoice(
-  'neon-investment-benchmark',
-  BENCHMARKS.map((benchmark) => benchmark.id),
-  DEFAULT_BENCHMARK,
+const {
+  selected: benchmarkId,
+  prices: benchmarkPrices,
+  name: benchmarkName,
+  loading: benchmarkLoading,
+  ready: chartReady,
+} = useBenchmark(
+  stretch,
+  computed(() => baseCurrencyOf(state.value)),
 )
-const NO_CLOSES: BenchmarkCloses = { closes: [], daily: [] }
-const baseCurrency = computed(() => baseCurrencyOf(state.value))
-const loadedBenchmark = shallowRef<{
-  id: string
-  year: number
-  base: string
-  prices: BenchmarkCloses
-} | null>(null)
-watch(
-  [benchmarkId, () => state.value.year, baseCurrency],
-  async ([id, year, base]) => {
-    const { userId } = syncStore
-    const key = `${id}:${year}`
-    const remembered = recallBenchmark(userId, key, base)
-    if (remembered) loadedBenchmark.value = { id, year, base, prices: remembered }
-    let prices = remembered ?? NO_CLOSES
-    try {
-      prices = await runClientHttp(fetchBenchmarkCloses(id, year, base))
-      rememberBenchmark(userId, key, base, prices)
-    } catch {
-      // No fresh index: the remembered one stays or, without it, the portfolio on its own.
-    }
-    if (id !== benchmarkId.value || year !== state.value.year || base !== baseCurrency.value) return
-    if (remembered && JSON.stringify(remembered) === JSON.stringify(prices)) return
-    loadedBenchmark.value = { id, year, base, prices }
-  },
-  { immediate: true },
-)
-const benchmarkCurrent = computed(
-  () =>
-    loadedBenchmark.value?.year === state.value.year &&
-    loadedBenchmark.value.base === baseCurrency.value,
-)
-const benchmarkCloses = computed(() =>
-  loadedBenchmark.value && benchmarkCurrent.value ? loadedBenchmark.value.prices : NO_CLOSES,
-)
-const benchmarkLoading = computed(
-  () => loadedBenchmark.value?.id !== benchmarkId.value || !benchmarkCurrent.value,
-)
-// The chart waits a moment for its index before drawing, so the line doesn't
-// draw itself on one scale and jump to another when the index lands.
-const BENCHMARK_WAIT_MS = 400
-const waited = ref(false)
-const waitTimer = setTimeout(() => (waited.value = true), BENCHMARK_WAIT_MS)
-const chartReady = computed(() => waited.value || loadedBenchmark.value !== null)
 // In money, what the same amounts would be worth in the index; in TWR, the
 // index's own cumulative return since the portfolio had money in. Both on the chart's points.
-const flows = computed(() => investedFlows(accountLedgers(state.value), state.value.year))
 const benchmarkSeries = computed(() => {
+  const { from, to } = stretch.value
   if (method.value === 'simple') {
-    return sameMoneyInIndex(vm.value.valueSeries[0].values, flows.value, benchmarkCloses.value)
+    const flows = investedFlows(ledgers.value, from, to)
+    return sameMoneyInIndex(cover.value.valueSeries[0].values, flows, benchmarkPrices.value, from)
   }
-  const start = twrStart(state.value, marketStore.investmentToday)
-  return cumulativeReturn(benchmarkCloses.value, start).slice(0, twr.value.length)
+  const start = twrStart(state.value, marketStore.investmentToday, from)
+  return cumulativeReturn(benchmarkPrices.value, start).slice(0, twr.value.length)
 })
-const benchmark = computed(() => {
-  const found = loadedBenchmark.value && findBenchmark(loadedBenchmark.value.id)
-  return found && benchmarkSeries.value.length > 1
-    ? { name: found.name, values: benchmarkSeries.value }
-    : null
-})
-const difference = computed(() => {
-  const theirs = benchmarkSeries.value
-  const mine = method.value === 'simple' ? vm.value.valueSeries[0].values : twr.value
-  if (theirs.length < 2 || theirs.length !== mine.length) return null
-  const gap = mine[mine.length - 1] - theirs[theirs.length - 1]
-  return {
-    text:
-      method.value === 'simple'
-        ? formatSignedMoney(gap, vm.value.currency)
-        : signedPct(gap).replace(/\s%$/, '\u00a0pt'),
-    // As it reads: «0,0 pt» neither wins nor loses.
-    tone: toneOf(method.value === 'simple' ? gap : Math.round(gap * 10) / 10),
-  }
-})
-// Over the chart: the return, with what it is on (simple) or what the
-// portfolio is worth (TWR, whose chart has no euros).
-const score = computed(() => {
-  const { result, value } = figures.value
-  return {
-    value: result.value,
-    caption:
-      method.value === 'simple'
-        ? scoreCaption(vm.value.gain, vm.value.investedCapital, vm.value.currency)
-        : `TWR · vale ${value.value}`,
-    tone: result.tone,
-  }
-})
-const chart = computed(() =>
-  portfolioChart(vm.value, method.value, twr.value, drawdown.value, benchmark.value, when.value),
+const benchmark = computed(() =>
+  benchmarkSeries.value.length > 1
+    ? { name: benchmarkName.value, values: benchmarkSeries.value }
+    : null,
 )
-const compact = computed(() => compactChart(vm.value, method.value, twr.value, when.value))
+// The point of the chart being looked at; the figures over it follow.
+const hot = ref<number | null>(null)
+watch([range, method], () => (hot.value = null))
+const lead = computed(() => leadAt(hot.value))
+const difference = computed(() =>
+  benchmarkGap(
+    method.value === 'simple' ? cover.value.valueSeries[0].values : twr.value,
+    benchmarkSeries.value,
+    method.value,
+    cover.value.currency,
+    hot.value,
+  ),
+)
+const chart = computed(() =>
+  portfolioChart(cover.value, method.value, twr.value, drawdown.value, benchmark.value, when.value),
+)
+const compact = computed(() => compactChart(cover.value, method.value, twr.value, when.value))
 const leadAt = (index: number | null) =>
-  leadFigure(vm.value, method.value, twr.value, state.value.year, index)
-const desktopFrame = useMediaQuery(FRAME_QUERY)
+  leadFigure(cover.value, method.value, twr.value, index, basis.value)
 // Neither cover has a month picker: both always read up to today.
 watch(
   periods,
@@ -280,7 +234,6 @@ watch(
 )
 onBeforeUnmount(() => {
   clearTimeout(entranceTimer)
-  clearTimeout(waitTimer)
 })
 
 const groupingStore = useInvestmentGroupingStore()
@@ -290,7 +243,7 @@ const sortDirection = ref<SortDirection>('desc')
 const list = computed(() =>
   coverList(
     grouping.value,
-    { vm: vm.value },
+    { vm: cover.value, basis: basis.value },
     { key: sortKey.value, direction: sortDirection.value },
   ),
 )
@@ -304,14 +257,13 @@ function openRow(id: string): void {
 const cards = computed(() =>
   coverCards(
     dropRows(drawdown.value, simpleVm.value.valueSeries[0].values, vm.value.currency),
-    feeRows(state.value, month.value, vm.value.investedCapital),
-    state.value.year,
+    feeRows(state.value, month.value, vm.value.investedCapital, range.value),
   ),
 )
 
 const route = useAssetRoute()
 
-const evolution = useAccountEvolution({
+const { evolution, closes: accountCloses } = useAccountEvolution({
   state,
   month,
   accountId: route.selected,
@@ -330,6 +282,22 @@ const asset = computed(() =>
 const instrument = computed(() =>
   route.instrument.value ? instrumentDetail(state.value, vm.value, route.instrument.value) : null,
 )
+
+// A split of what the open detail holds, until its owner has reviewed it.
+const instrumentCloses = useInstrumentCloses(state, route.instrument)
+const split = computed(() => {
+  const instrumentId = route.instrument.value
+  return splitNotice(
+    state.value,
+    vm.value.positions.filter((position) =>
+      instrumentId
+        ? position.instrumentId === instrumentId
+        : position.accountId === route.selected.value,
+    ),
+    instrumentId ? instrumentCloses.value : accountCloses.value,
+    marketStore.investmentToday.date,
+  )
+})
 
 useScreenDiagnostic('investment', () => ({
   subview: route.selected.value
@@ -386,12 +354,14 @@ function sortBy(key: SortKey, direction: SortDirection): void {
     <NeonInvestmentInstrument
       v-if="instrument"
       :detail="instrument"
+      :split="split"
       :touch="!desktopFrame"
       @back="route.closeInstrument"
     />
     <NeonInvestmentAssetMobile
       v-else-if="!desktopFrame && asset"
       :detail="asset"
+      :split="split"
       :movements="route.movements.value"
       @back="route.close"
       @open-instrument="route.openInstrument"
@@ -405,14 +375,13 @@ function sortBy(key: SortKey, direction: SortDirection): void {
       v-else-if="!desktopFrame"
       :empty="empty"
       :notice="notice"
-      :value-label="figures.value.label"
+      :value-label="valueLabel(when)"
       :lead-at="leadAt"
       :chart="compact"
       :method="method"
       :returns="returns"
       :list="list"
-      :cards="cards.cards"
-      :quiet="cards.quiet"
+      :cards="cards"
       :entering="entering"
       @open="openRow"
       @group="groupingStore.setGrouping"
@@ -422,6 +391,7 @@ function sortBy(key: SortKey, direction: SortDirection): void {
     <NeonInvestmentAsset
       v-else-if="asset"
       :detail="asset"
+      :split="split"
       @back="route.close"
       @open-instrument="route.openInstrument"
       @buy="openInvestmentEntry({ side: 'buy', ...asset.entry }, $event)"
@@ -430,16 +400,27 @@ function sortBy(key: SortKey, direction: SortDirection): void {
 
     <template v-else>
       <header
-        class="motion-safe:animate-rise mbe-sibling gap-x-card gap-y-sibling flex flex-wrap items-center justify-between"
+        class="motion-safe:animate-rise mbe-sibling gap-x-card gap-y-sibling relative z-30 flex flex-wrap items-center justify-between"
       >
         <div class="gap-item grid min-w-0">
-          <h1
-            id="investment-title"
-            tabindex="-1"
-            class="font-display text-[clamp(30px,3.2cqi,44px)] leading-[1.1] font-bold tracking-[-0.03em] outline-none"
-          >
-            Inversión
-          </h1>
+          <div class="gap-x-sibling gap-y-bond flex flex-wrap items-center">
+            <h1
+              id="investment-title"
+              tabindex="-1"
+              class="font-display text-[clamp(30px,3.2cqi,44px)] leading-[1.1] font-bold tracking-[-0.03em] outline-none"
+            >
+              Inversión
+            </h1>
+            <NeonRangePicker
+              v-if="!empty"
+              class="z-30"
+              :range="range.selected"
+              :label="range.label"
+              :options="range.options"
+              :range-bounds="range.bounds"
+              @pick="rangeStore.range = $event"
+            />
+          </div>
           <p
             v-if="notice"
             class="text-note gap-item m-0 inline-flex items-center font-bold"
@@ -457,20 +438,23 @@ function sortBy(key: SortKey, direction: SortDirection): void {
           </p>
           <NeonInvestmentAttention />
         </div>
-        <NeonButton variant="primary" @click="openEntrySheet">
-          <svg
-            class="size-[18px]"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2.6"
-            stroke-linecap="round"
-            aria-hidden="true"
-          >
-            <path d="M12 5v14M5 12h14" />
-          </svg>
-          Nueva operación
-        </NeonButton>
+        <div class="gap-sibling flex flex-wrap items-center">
+          <NeonInvestmentRecurring />
+          <NeonButton variant="primary" data-investment-apuntar @click="openEntrySheet">
+            <svg
+              class="size-[18px]"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2.6"
+              stroke-linecap="round"
+              aria-hidden="true"
+            >
+              <path d="M12 5v14M5 12h14" />
+            </svg>
+            Nueva operación
+          </NeonButton>
+        </div>
       </header>
 
       <NeonEmptyState
@@ -484,7 +468,9 @@ function sortBy(key: SortKey, direction: SortDirection): void {
         <div class="gap-card grid min-w-0">
           <NeonInvestmentScore
             class="motion-safe:animate-rise motion-safe:[animation-delay:50ms]"
-            :result="score"
+            :lead="lead"
+            :value-label="valueLabel(when)"
+            :period="range.label"
             :difference="difference"
             :options="BENCHMARKS"
             :selected="benchmarkId"
@@ -496,8 +482,11 @@ function sortBy(key: SortKey, direction: SortDirection): void {
           />
           <NeonInvestmentChart
             v-if="chartReady"
+            v-model:hot="hot"
             class="motion-safe:animate-rise motion-safe:[animation-delay:150ms]"
             :chart="chart"
+            :when="lead.when"
+            :value-text="`${lead.when ?? valueLabel(when)}: ${lead.value}, ${lead.gain} ${lead.ret}`"
           />
           <div
             v-else
@@ -508,8 +497,9 @@ function sortBy(key: SortKey, direction: SortDirection): void {
 
         <NeonInvestmentAccounts
           :list="list"
-          :sort-key="sortKeyFor(grouping, sortKey)"
+          :sort-key="sortKey"
           :sort-direction="sortDirection"
+          :period="range.label"
           :entering="entering"
           @open="openRow"
           @sort="sortBy"
@@ -517,9 +507,9 @@ function sortBy(key: SortKey, direction: SortDirection): void {
         />
 
         <NeonInvestmentCards
+          v-if="cards.length"
           class="motion-safe:animate-rise motion-safe:[animation-delay:250ms]"
-          :cards="cards.cards"
-          :quiet="cards.quiet"
+          :cards="cards"
         />
       </template>
     </template>

@@ -35,6 +35,13 @@ Prosa breve, sin preámbulos, con el vocabulario de `GLOSSARY.md` si existe.
 El cuerpo está terminado cuando cada sección tiene contenido o un «No aplica»
 con su motivo.
 
+## Dependencias
+
+Si la PR falla o deja un error al fusionarse sin otra que sigue abierta,
+apílala sobre ella con `gh stack`: su base es la rama de la otra PR. Escribir
+«fusionar después de #N» no impide fusionarla antes. Si solo comparten
+ficheros, no hay dependencia: cada una va contra la rama principal.
+
 ## Resumen
 
 La vista más pequeña que deje clara la idea: pseudocódigo, árbol de llamadas,

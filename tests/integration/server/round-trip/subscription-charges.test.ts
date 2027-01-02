@@ -185,7 +185,9 @@ describe('round trip: cargos de suscripción', () => {
         })
       }
       await vi.waitFor(async () => {
-        const published = await trip.syncStore.readMovementPublications([id])
+        const published = await trip.syncStore.runEffect(
+          trip.syncStore.readMovementPublicationsEffect([id]),
+        )
         expect(published.get(id)?.generation).toBe(2)
       })
       expect(trip.commandBatches().flat()).toHaveLength(5)

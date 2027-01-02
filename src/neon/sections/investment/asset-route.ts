@@ -51,9 +51,14 @@ export function assetHref(id: string): string {
   return `/inversion?${new URLSearchParams({ [PARAM]: id })}`
 }
 
+/** What opens an instrument's detail within the section's address. */
+export function instrumentQuery(id: string): string {
+  return `?${new URLSearchParams({ [INSTRUMENT]: id })}`
+}
+
 /** The address of an instrument's detail. */
 export function instrumentHref(id: string): string {
-  return `/inversion?${new URLSearchParams({ [INSTRUMENT]: id })}`
+  return `/inversion${instrumentQuery(id)}`
 }
 
 export function useAssetRoute() {

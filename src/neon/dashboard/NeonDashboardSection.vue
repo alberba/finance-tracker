@@ -8,6 +8,7 @@ import { useEntrySheet } from '../../composables/useEntrySheet'
 import { useLiveQuotes } from '../../composables/useLiveQuotes'
 import { useMediaQuery } from '../../composables/useMediaQuery'
 import NeonEmptyState from '../ui/NeonEmptyState.vue'
+import NeonRangePicker from '../ui/NeonRangePicker.vue'
 import { FRAME_QUERY } from '../ui/sheet-drag'
 import DashboardCategoriesCard from './DashboardCategoriesCard.vue'
 import DashboardGoalsCard from './DashboardGoalsCard.vue'
@@ -15,7 +16,6 @@ import DashboardInvestmentsCard from './DashboardInvestmentsCard.vue'
 import DashboardMobile from './DashboardMobile.vue'
 import DashboardMonthCard from './DashboardMonthCard.vue'
 import DashboardPendingCard from './DashboardPendingCard.vue'
-import DashboardRangePicker from './DashboardRangePicker.vue'
 import DashboardRecentCard from './DashboardRecentCard.vue'
 import DashboardWealthCard from './DashboardWealthCard.vue'
 import DashboardCatalog from './layout/DashboardCatalog.vue'
@@ -129,7 +129,7 @@ function search(): void {
           >
             Dashboard
           </h1>
-          <DashboardRangePicker
+          <NeonRangePicker
             :range="viewModel.selectedRange"
             :label="viewModel.rangeLabel"
             :options="viewModel.rangeOptions"

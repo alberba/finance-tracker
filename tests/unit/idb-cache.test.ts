@@ -7,7 +7,6 @@ import {
   loadCachedReadModel,
   openStorage,
   saveReadModel,
-  setRevision,
   wipeIdbCache,
 } from '../helpers/client-storage'
 import { emptyReadModel } from '../../src/lib/client/sync-read-model'
@@ -21,7 +20,7 @@ describe('idb-cache', () => {
 
   it('persists the sync revision cursor', async () => {
     const db = await openStorage(USER_ID)
-    await setRevision(db, 42)
+    await saveReadModel(db, { ...emptyReadModel(), revision: 42 })
     expect(await getRevision(db)).toBe(42)
     db.close()
   })

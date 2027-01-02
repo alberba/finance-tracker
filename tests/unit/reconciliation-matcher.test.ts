@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import {
   DEFAULT_RECONCILIATION_POLICY,
   RECONCILIATION_POLICY_VERSION,
+  importedForOccurrences,
   matchProviderOperation,
   type ManualMovementCandidate,
   type MatchProviderOperation,
@@ -275,5 +276,33 @@ describe('reconciliation matcher (#662)', () => {
         'manualMovement',
       ])
     }
+  })
+})
+
+describe('an open occurrence whose purchase had already been imported', () => {
+  const bought = (transactionId: string, date: string) => ({
+    transactionId,
+    operation: operation({ executedAt: `${date}T10:00:00.000Z` }),
+  })
+  const due = [occurrence({ dueDate: '2026-03-13' })]
+
+  it('takes the one of its due date at once, whatever else was bought that week', () => {
+    const imports = [bought('extra', '2026-03-11'), bought('planned', '2026-03-13')]
+    expect(importedForOccurrences(imports, due, '2026-03-13')).toEqual([
+      { occurrenceId: 'occ-1', transactionId: 'planned' },
+    ])
+  })
+
+  it('waits for its window to end before taking one of another day: the planned one may come', () => {
+    const imports = [bought('extra', '2026-03-11')]
+    expect(importedForOccurrences(imports, due, '2026-03-16')).toEqual([])
+    expect(importedForOccurrences(imports, due, '2026-03-17')).toEqual([
+      { occurrenceId: 'occ-1', transactionId: 'extra' },
+    ])
+  })
+
+  it('is left to the person when two of them could be it', () => {
+    const imports = [bought('one', '2026-03-11'), bought('other', '2026-03-12')]
+    expect(importedForOccurrences(imports, due, '2026-04-01')).toEqual([])
   })
 })

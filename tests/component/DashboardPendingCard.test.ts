@@ -1,11 +1,12 @@
 import { makeState } from '../helpers/state'
-import { mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { nextTick } from 'vue'
 
 import { useEntrySheet } from '../../src/composables/useEntrySheet'
 import DashboardPendingCard from '../../src/neon/dashboard/DashboardPendingCard.vue'
+import { usePendingPurchasesStore } from '../../src/neon/layout/pending-purchases'
 import { useFinancialStateStore } from '../../src/stores/financial-state'
 
 const wrappers: Array<ReturnType<typeof mount>> = []
@@ -68,6 +69,41 @@ function setup() {
   return wrapper
 }
 
+/** The first row of the card is now a purchase planned by its amount that a provider already brought. */
+function bringPurchase(): void {
+  const purchase = {
+    ...pendingMovement('p1', 'Compra BTC', 50),
+    type: 'investment' as const,
+    side: 'buy' as const,
+    instrumentId: 'btc',
+  }
+  useFinancialStateStore().commitState((draft) => {
+    draft.pendingMovements = [purchase, pendingMovement('p2', 'Internet', 40)]
+    draft.transactions = [
+      {
+        id: 'brought',
+        type: 'investment',
+        accountId: 'acc-cash',
+        categoryId: null,
+        description: 'Compra BTC',
+        date: '2026-02-01',
+        month: 2,
+        amount: 50,
+        instrumentId: 'btc',
+        side: 'buy',
+        units: 0.5,
+        unitPrice: 100,
+        provenance: {
+          provider: 'broker-x',
+          reason: 'Importación',
+          compatibility: 'compatible',
+          recurring: false,
+        },
+      },
+    ]
+  })
+}
+
 beforeEach(() => {
   document.body.innerHTML = ''
 })
@@ -106,5 +142,37 @@ describe('DashboardPendingCard', () => {
       expect.stringContaining('Internet'),
       expect.stringContaining('Gimnasio'),
     ])
+  })
+
+  it('«Confirmar todo» deja fuera una compra ya importada aunque tenga sus títulos', async () => {
+    const wrapper = setup()
+    bringPurchase()
+    await nextTick()
+    await wrapper.get('input').setValue('0,5')
+
+    expect(wrapper.findAll('button').map((button) => button.text())).toContain('Confirmar 1')
+  })
+
+  it('una compra ya importada se confirma sin títulos, y si es otra los pide sin volver a preguntar', async () => {
+    const wrapper = setup()
+    bringPurchase()
+    await nextTick()
+    const purchases = usePendingPurchasesStore()
+    const confirm = () => wrapper.get('[aria-label="Confirmar Alquiler"]')
+
+    await confirm().trigger('click')
+    expect(purchases.question?.imported.map(({ id }) => id)).toEqual(['brought'])
+    purchases.question?.answer('apart')
+    await flushPromises()
+
+    const units = wrapper.get<HTMLInputElement>('input')
+    expect(document.activeElement).toBe(units.element)
+    expect(confirm().attributes('disabled')).toBeDefined()
+
+    await units.setValue('0,5')
+    await confirm().trigger('click')
+    await flushPromises()
+    expect(purchases.question).toBeNull()
+    expect(wrapper.text()).toContain('Confirmado')
   })
 })

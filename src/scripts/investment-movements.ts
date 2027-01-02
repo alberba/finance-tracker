@@ -53,6 +53,19 @@ export function computeInvestmentMovement(input: InvestmentDraftInput): Investme
   }
 }
 
+/** Apertura: títulos y precio de coste; el resto exige precio e importe. */
+export function isValidInvestmentOperation(
+  side: InvestmentSide,
+  computed: InvestmentComputedFields,
+): boolean {
+  return (
+    computed.normalizedUnits > 0 &&
+    (side === 'opening'
+      ? computed.normalizedUnitPrice >= 0
+      : computed.normalizedUnitPrice > 0 && computed.signedAmount !== 0)
+  )
+}
+
 export function normalizeInvestmentSide(value: unknown): InvestmentSide {
   const candidate = String(value || '').trim()
   if (isInvestmentSide(candidate)) {

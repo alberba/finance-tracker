@@ -2,17 +2,20 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import {
   buildStockEventsTransactionPayload,
-  findSyncedMapping,
+  changesWhatStockEventsKeeps,
 } from '../../src/domain/stockevents/transaction-payload'
+import { findSyncedMapping } from '../../src/domain/stockevents/symbol-mapping'
 import { Effect } from 'effect'
 import {
   checkStockEventsSymbols,
   createStockEventsTransaction,
   listStockEventsWatchlists,
+  maskApiKey,
 } from '../../src/lib/server/stockevents'
 import { Http } from '../../src/lib/server/http'
-import type { StockEventsSettings, Transaction } from '../../src/scripts/types'
+import type { Instrument, StockEventsSettings, Transaction } from '../../src/scripts/types'
 import { stalledFetch } from '../helpers/stalled-fetch'
+import { makeMapping } from '../helpers/stockevents'
 
 const buyMovement: Transaction = {
   id: 'tx-1',
@@ -123,18 +126,160 @@ describe('resolución del mapeo de símbolos', () => {
     enabled: true,
     apiKey: 'se_live_x',
     symbolMappings: [
-      { symbol: 'VWCE', sync: true, watchlistId: 'wl-1', targetSymbol: '', hidden: false },
-      { symbol: 'BTC', sync: false, watchlistId: 'wl-1', targetSymbol: '', hidden: false },
-      { symbol: 'MSFT', sync: true, watchlistId: '', targetSymbol: '', hidden: false },
+      makeMapping('VWCE'),
+      makeMapping('BTC', { sync: false }),
+      makeMapping('MSFT', { watchlistId: '' }),
     ],
   }
 
   it('devuelve el mapeo solo si está habilitado, con sync y lista', () => {
-    expect(findSyncedMapping(settings, 'vwce')?.watchlistId).toBe('wl-1')
-    expect(findSyncedMapping(settings, 'BTC')).toBeNull()
-    expect(findSyncedMapping(settings, 'MSFT')).toBeNull()
-    expect(findSyncedMapping({ ...settings, enabled: false }, 'VWCE')).toBeNull()
-    expect(findSyncedMapping({ ...settings, apiKey: '' }, 'VWCE')?.watchlistId).toBe('wl-1')
+    expect(findSyncedMapping(settings, [], { symbol: 'vwce' })?.watchlistId).toBe('wl-1')
+    expect(findSyncedMapping(settings, [], { symbol: 'BTC' })).toBeNull()
+    expect(findSyncedMapping(settings, [], { symbol: 'MSFT' })).toBeNull()
+    expect(findSyncedMapping({ ...settings, enabled: false }, [], { symbol: 'VWCE' })).toBeNull()
+    expect(
+      findSyncedMapping({ ...settings, apiKey: '' }, [], { symbol: 'VWCE' })?.watchlistId,
+    ).toBe('wl-1')
+  })
+})
+
+describe('mapeos guardados con el sufijo que los instrumentos ya no llevan', () => {
+  const instrument = (symbol: string, market = '', id = symbol): Instrument => ({
+    id,
+    symbol,
+    market,
+    type: market === 'cripto' ? 'crypto' : 'etf',
+    currency: 'EUR',
+    active: true,
+  })
+  /** Tickers as the State holds them; the ones in `off` are not synced. */
+  const settingsWith = (tickers: string[], off: string[] = []): StockEventsSettings => ({
+    enabled: true,
+    apiKey: '',
+    symbolMappings: [
+      ...tickers.map((ticker) => makeMapping(ticker)),
+      ...off.map((ticker) => makeMapping(ticker, { sync: false, watchlistId: '' })),
+    ],
+  })
+  const tickerOf = (
+    settings: StockEventsSettings,
+    instruments: Instrument[],
+    { id, symbol } = instruments[0],
+  ) => findSyncedMapping(settings, instruments, { symbol, instrumentId: id })?.targetSymbol
+
+  const SAVED = [
+    'BTC.CRYPTO',
+    'ETH.CRYPTO',
+    'PPFB.XETRA',
+    'XDWH.XETRA',
+    'IQQI.XETRA',
+    'AGED.MI',
+    'SSLN.LSE',
+  ]
+  const OFF = [
+    'AMZN',
+    'CSU',
+    'MCD',
+    'FONDOS',
+    'ETF AGED',
+    'ETF IQQI',
+    'ETF XDWH',
+    'FONDOSINDEXADOS',
+  ]
+  const OWNED = [
+    instrument('BTC', 'cripto'),
+    instrument('ETH', 'cripto'),
+    ...['PPFB', 'XDWH', 'IQQI', 'AGED', 'SSLN', 'AMZN', 'CSU'].map((symbol) => instrument(symbol)),
+  ]
+
+  it.each([
+    ['BTC', 'BTC.CRYPTO'],
+    ['ETH', 'ETH.CRYPTO'],
+    ['PPFB', 'PPFB.XETRA'],
+    ['XDWH', 'XDWH.XETRA'],
+    ['IQQI', 'IQQI.XETRA'],
+    ['AGED', 'AGED.MI'],
+    ['SSLN', 'SSLN.LSE'],
+    ['AMZN', undefined],
+    ['CSU', undefined],
+  ])('%s se envía a %s', (symbol, ticker) => {
+    const named = OWNED.find((item) => item.symbol === symbol)
+    expect(tickerOf(settingsWith(SAVED, OFF), OWNED, named)).toBe(ticker)
+  })
+
+  it('la letra de una clase de acción no es un sufijo de mercado', () => {
+    const settings = settingsWith(['BRK.B'])
+    expect(tickerOf(settings, [instrument('BRK.B')])).toBe('BRK.B')
+    expect(tickerOf(settings, [instrument('BRK')])).toBeUndefined()
+    expect(tickerOf(settingsWith(['BRK.B.NYSE']), [instrument('BRK.B')])).toBe('BRK.B.NYSE')
+  })
+
+  it('el mapeo exacto apagado gana al que coincide sin sufijo', () => {
+    expect(tickerOf(settingsWith(['PPFB.XETRA'], ['PPFB']), [instrument('PPFB')])).toBeUndefined()
+  })
+
+  it('con varios tickers para un símbolo decide el mercado, y si no decide no se envía', () => {
+    const settings = settingsWith(['XDWH.XETRA', 'XDWH.LSE'])
+    expect(tickerOf(settings, [instrument('XDWH')])).toBeUndefined()
+    expect(tickerOf(settings, [instrument('XDWH', 'LSE')])).toBe('XDWH.LSE')
+  })
+
+  it('con el símbolo en varios mercados solo se envía el del ticker', () => {
+    const settings = settingsWith(['XDWH.XETRA'])
+    const xetra = instrument('XDWH', 'XETRA', 'xetra')
+    const london = instrument('XDWH', 'LSE', 'london')
+    const unknown = instrument('XDWH', '', 'unknown')
+    const all = [xetra, london, unknown]
+    expect(all.map((item) => tickerOf(settings, all, item))).toEqual([
+      'XDWH.XETRA',
+      undefined,
+      undefined,
+    ])
+    expect(findSyncedMapping(settings, all, { symbol: 'XDWH' })).toBeNull()
+  })
+
+  it('una cripto y un valor con el mismo símbolo no comparten ticker', () => {
+    const coin = instrument('BTC', 'cripto', 'coin')
+    const share = instrument('BTC', '', 'share')
+    const settings = settingsWith(['BTC.CRYPTO'])
+    expect(tickerOf(settings, [coin, share], coin)).toBe('BTC.CRYPTO')
+    expect(tickerOf(settings, [coin, share], share)).toBeUndefined()
+    expect(tickerOf(settingsWith(['BTC.XETRA']), [coin])).toBeUndefined()
+  })
+
+  it('un mapeo que es el símbolo exacto de otro instrumento no se presta', () => {
+    const instruments = [instrument('AGED'), instrument('AGED.MI')]
+    expect(tickerOf(settingsWith(['AGED.MI']), instruments)).toBeUndefined()
+  })
+
+  it('un mapeo que nombra su activo solo sirve para él', () => {
+    const named = (ticker: string, instrumentId: string) => makeMapping(ticker, { instrumentId })
+    const gold = instrument('PPFB', '', 'oro')
+    const other = instrument('XDWH', '', 'otro')
+    const connected = (symbolMappings: StockEventsSettings['symbolMappings']) => ({
+      enabled: true,
+      apiKey: '',
+      symbolMappings,
+    })
+
+    // Its ticker says PPFB, and still it is the other one's.
+    for (const ticker of ['PPFB', 'PPFB.XETRA']) {
+      const settings = connected([named(ticker, 'otro')])
+      expect(tickerOf(settings, [gold, other], gold)).toBeUndefined()
+      expect(tickerOf(settings, [gold, other], other)).toBe(ticker)
+    }
+    // It goes before one with the exact symbol, also for who only knows the symbol.
+    const both = connected([makeMapping('PPFB'), named('XAU.LSE', 'oro')])
+    expect(tickerOf(both, [gold])).toBe('XAU.LSE')
+    expect(findSyncedMapping(both, [gold], { symbol: 'PPFB' })?.targetSymbol).toBe('XAU.LSE')
+  })
+
+  it('recuerda el cambio si la operación pasa al mismo símbolo en otro mercado', () => {
+    const instruments = [instrument('XDWH', 'XETRA', 'xetra'), instrument('XDWH', 'LSE', 'london')]
+    const before = { ...buyMovement, symbol: 'XDWH', instrumentId: 'xetra' }
+    const after = { ...before, instrumentId: 'london' }
+    const settings = settingsWith(['XDWH.XETRA', 'XDWH.LSE'])
+    expect(changesWhatStockEventsKeeps(settings, instruments, { before, after }, 'EUR')).toBe(true)
   })
 })
 
@@ -261,4 +406,14 @@ describe('creación de transacciones en Stock Events', () => {
       ?.Authorization
     expect(authHeader).toBe('Bearer se_live_x')
   })
+})
+
+it.each([
+  ['la forma esperada', 'se_live_inventada0000111122223f9a', 'se_live_••••3f9a'],
+  ['la forma esperada pero corta', 'se_live_abcdefgh', 'se_live_••••gh'],
+  ['solo el prefijo', 'se_live_', 'se_live_••••'],
+  ['otra forma', 'clave-de-otro-sitio', '••••itio'],
+  ['otra forma y muy corta', 'abc', '••••'],
+])('de una clave con %s no enseña más de 4 caracteres ni de una cuarta parte', (_, key, masked) => {
+  expect(maskApiKey(key)).toBe(masked)
 })

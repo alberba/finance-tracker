@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest'
 
-import { accountLedgers, investedFlows } from '../../src/domain/investment/account-ledger'
-import { cumulativeReturn, sameMoneyInIndex } from '../../src/domain/investment/benchmarks'
+import { accountLedgers, investedFlows, monthEnd } from '../../src/domain/investment/account-ledger'
+import {
+  cumulativeReturn,
+  pricesOver,
+  sameMoneyInIndex,
+} from '../../src/domain/investment/benchmarks'
 import { buildInvestmentDashboardViewModel } from '../../src/domain/investment/view-model'
 import type { Month } from '../../src/lib/month'
 import { makeState } from '../helpers/state'
@@ -43,8 +47,10 @@ describe('sameMoneyInIndex', () => {
       }),
     })
     const mine = buildInvestmentDashboardViewModel(state, 3, 'simple').valueSeries[0].values
-    const flows = investedFlows(accountLedgers(state), 2026)
-    return { mine, index: sameMoneyInIndex(mine, flows, { closes, daily: prices }) }
+    const from = monthEnd(2025, 12)
+    const flows = investedFlows(accountLedgers(state), from, monthEnd(2026, 3))
+    const stretch = { closes, daily: prices, firstDay: '2025-12-31' }
+    return { mine, index: sameMoneyInIndex(mine, flows, stretch, from) }
   }
 
   it.each<[string, Trade[]]>([
@@ -74,9 +80,42 @@ describe('sameMoneyInIndex', () => {
   })
 })
 
+describe('un tramo que cruza enero', () => {
+  // The index doubles on 16 December and again on 11 January; the second year comes on another scale.
+  const prices = pricesOver(
+    [
+      {
+        closes: [...Array<number>(12).fill(100), 200],
+        daily: Array.from({ length: 366 }, (_, day) => (day < 350 ? 100 : 200)),
+      },
+      { closes: [20, 40], daily: Array.from({ length: 32 }, (_, day) => (day < 11 ? 20 : 40)) },
+    ],
+    { firstYear: 2025, skip: 11, count: 3, holdLast: false },
+  )
+  const from = monthEnd(2025, 11)
+
+  it('cada compra entra al precio de su día, a los dos lados del cambio de año', () => {
+    const flows = [
+      { at: from + 1, date: '2025-12-10', amount: 100 },
+      { at: from + 2, date: '2026-01-10', amount: 100 },
+      { at: from + 2, date: '2026-01-11', amount: 100 },
+    ]
+    // 1.000 put in before, and 100 that doubles twice, 100 that doubles once and 100 that does not.
+    expect(sameMoneyInIndex([1000, 0, 0], flows, prices, from)).toEqual([1000, 2200, 4700])
+  })
+
+  it('el TWR cuenta desde el primer punto del tramo o desde el día de la primera compra', () => {
+    expect(cumulativeReturn(prices, { at: 0, date: null })).toEqual([0, 100, 300])
+    expect(cumulativeReturn(prices, { at: 1.3, date: '2026-01-10' })).toEqual([0, 0, 100])
+  })
+})
+
 describe('cumulativeReturn', () => {
   it('expresa la rentabilidad acumulada desde el primer cierre en porcentaje', () => {
-    const result = cumulativeReturn({ closes: [200, 220, 180], daily: [200] }, { at: 0, day: 0 })
+    const result = cumulativeReturn(
+      { closes: [200, 220, 180], daily: [], firstDay: '' },
+      { at: 0, date: null },
+    )
     expect(result[0]).toBe(0)
     expect(result[1]).toBeCloseTo(10)
     expect(result[2]).toBeCloseTo(-10)

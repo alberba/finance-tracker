@@ -160,6 +160,7 @@ describe('schema integrity contract', () => {
       ['wealth_snapshots', ['user_id', 'year', 'month']],
       ['integration_credentials', ['user_id', 'provider']],
       ['stockevents_symbol_mappings', ['user_id', 'stockevents_symbol']],
+      ['stockevents_symbol_mappings', ['user_id', 'instrument_id']],
       ['user_instruments', ['user_id', 'instrument_id']],
       ['market_instruments', ['normalized_symbol', 'market']],
       ['provider_operations', ['connection_id', 'external_id']],

@@ -8,11 +8,11 @@ import { useFinancialStateStore } from '../../../stores/financial-state'
 import NeonButton from '../../ui/NeonButton.vue'
 import NeonDetailPanel from '../../ui/NeonDetailPanel.vue'
 import { useBarActionsSlot } from '../../ui/bar-title-slot'
-import { swapLedger } from './ledger-swap'
+import { swapView } from '../../ui/view-swap'
 import { useRegistryFilters } from './registry-filters'
 import { amountFilterLabel, type ExtraFilters } from './registry-view-model'
 
-// The registry's filters on the phone (DESIGN.md, «Movimientos en móvil»): one
+// The registry's filters on the phone: one
 // button in the top bar, between «Por confirmar» and search, opens every
 // filter in one sheet (type, account, day, amount); what is on shows under the
 // month line as chips that take it off. The search is the top bar's own.
@@ -55,7 +55,7 @@ const active = computed<ActiveFilter[]>(() => {
     list.push({
       key: 'search',
       label: `«${search}»`,
-      clear: () => swapLedger(() => (filters.search = '')),
+      clear: () => swapView(() => (filters.search = '')),
     })
   if (type.value) list.push({ key: 'type', label: typeLabel.value, clear: () => setType('') })
   if (account.value)

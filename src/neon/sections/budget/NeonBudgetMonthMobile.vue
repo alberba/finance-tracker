@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { computed, nextTick } from 'vue'
 
+import { useToday } from '../../../composables/useToday'
 import { recoverFocus } from '../../../lib/client/focus'
+import { formatMonthOfYear } from '../../../lib/format'
 import NeonButton from '../../ui/NeonButton.vue'
 import NeonEmptyState from '../../ui/NeonEmptyState.vue'
 import NeonBudgetCategoryDetail from './NeonBudgetCategoryDetail.vue'
@@ -39,6 +41,11 @@ const {
   screens,
 } = useMonthCover()
 const review = useReviewSession()
+const today = useToday()
+const closedName = computed(() => {
+  const closed = review.position.value
+  return closed ? formatMonthOfYear(closed.closed, closed.year, today.value) : ''
+})
 
 const RING = 2 * Math.PI * 21
 const ICON_YEAR = 'M4 5h16v14H4zM4 10h16M4 14.5h16M9.3 5v14M14.6 5v14'
@@ -51,7 +58,7 @@ const closing = computed(() =>
   !review.applied.value &&
   review.acceptable.value.length
     ? {
-        kicker: `${review.monthName.value} cerrado`,
+        kicker: `${closedName.value} cerrado`,
         verdict: closeVerdict(review.categories.value, review.monthName.value, currency.value),
         line: suggestionLine(review.acceptable.value, currency.value),
         skipsMonths: review.acceptable.value.some((category) => category.skipsMonths),
@@ -142,7 +149,7 @@ function dash(fill: number): string {
     </button>
   </div>
 
-  <div role="group" aria-label="Para hacer este mes" class="gap-item grid grid-cols-3">
+  <div role="group" :aria-label="`Para hacer ${inMonth}`" class="gap-item grid grid-cols-3">
     <button
       v-for="action in actions"
       :key="action.key"

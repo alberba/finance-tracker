@@ -3,16 +3,20 @@ import { computed, ref, useTemplateRef } from 'vue'
 
 import { useEntrySheet } from '../../composables/useEntrySheet'
 import { useRecurringStore } from '../../stores/recurring'
+import NeonPendingDone from '../layout/NeonPendingDone.vue'
+import NeonPendingUnits from '../layout/NeonPendingUnits.vue'
+import { usePendingPurchasesStore } from '../layout/pending-purchases'
 import NeonPendingPanel from '../layout/NeonPendingPanel.vue'
 import NeonCard from '../ui/NeonCard.vue'
 import NeonEmptyState from '../ui/NeonEmptyState.vue'
 import NeonFitList from '../ui/NeonFitList.vue'
-import { rowDelay, rowEnter, rowLeave } from '../ui/row-motion'
+import { holdDone, rowDelay, rowEnter, rowLeave } from '../ui/row-motion'
 import type { NeonDashboardViewModel } from './view-model'
 
 // «Por confirmar»: the due dates of the recurring rules, outside the balances
 // until confirmed. Each one is confirmed as it is, or pressed to edit it in the
-// entry sheet and confirm it there; «Confirmar todo» takes them all at once.
+// entry sheet and confirm it there; «Confirmar todo» takes them all at once. A
+// recurring purchase asks for its units first.
 const props = defineProps<{ pending: NeonDashboardViewModel['pending'] }>()
 const emit = defineEmits<{ confirmAll: [] }>()
 // The card and its «Por confirmar» panel are siblings: the panel's dialogs stay
@@ -21,10 +25,19 @@ const emit = defineEmits<{ confirmAll: [] }>()
 defineOptions({ inheritAttrs: false })
 
 const recurringStore = useRecurringStore()
+const purchases = usePendingPurchasesStore()
 const { openPendingEdit } = useEntrySheet()
 
+const movementOf = (id: string) =>
+  recurringStore.openPendingMovements.find((candidate) => candidate.id === id)
+
+function canConfirm(id: string): boolean {
+  const item = movementOf(id)
+  return !item || purchases.canConfirm(item)
+}
+
 function edit(id: string, event: MouseEvent): void {
-  const item = recurringStore.openPendingMovements.find((candidate) => candidate.id === id)
+  const item = movementOf(id)
   // The row may leave once the sheet confirms it: the focus goes back to the card title.
   const title = (event.currentTarget as HTMLElement)
     .closest('section')
@@ -35,26 +48,27 @@ function edit(id: string, event: MouseEvent): void {
 // Confirming one marks it as done for a moment before it folds away, so the
 // row reads as moved to Movimientos rather than gone. The focus goes back to
 // the card title, as the row it was on is leaving.
-const CONFIRM_HOLD = 450
 const confirming = ref<ReadonlySet<string>>(new Set())
 
-function confirm(id: string, event: MouseEvent): void {
+async function confirm(id: string, event: Event): Promise<void> {
   if (confirming.value.has(id)) return
-  const title = (event.currentTarget as HTMLElement)
-    .closest('section')
-    ?.querySelector<HTMLElement>('h2')
+  const pressed = event.currentTarget as HTMLElement
+  const title = pressed.closest('section')?.querySelector<HTMLElement>('h2')
+  const units = pressed.closest('li')?.querySelector<HTMLElement>('input')
+  const item = movementOf(id)
+  const answer = item ? await purchases.askImported(item) : 'none'
+  if (!answer) return
+  // It is another one, still without its units.
+  if (answer === 'apart' && item && !purchases.isComplete(item)) return units?.focus()
   // The pressed button is about to be replaced: the focus waits on the title.
   title?.setAttribute('tabindex', '-1')
   title?.focus({ preventScroll: true })
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    recurringStore.confirmPending(id)
-    return
-  }
+  // With what was imported it is already confirmed, and its row gone.
+  if (answer === 'same') return
   confirming.value = new Set([...confirming.value, id])
-  setTimeout(() => {
-    recurringStore.confirmPending(id)
-    confirming.value = new Set([...confirming.value].filter((other) => other !== id))
-  }, CONFIRM_HOLD)
+  await holdDone()
+  void purchases.confirm(id)
+  confirming.value = new Set([...confirming.value].filter((other) => other !== id))
 }
 
 // How many rows the box shows: when it cannot show them all, the button to
@@ -93,18 +107,25 @@ const linkButton =
     </template>
     <template #actions>
       <button
-        v-if="pending.count > 1"
+        v-if="pending.count > 1 && purchases.ready.length"
         type="button"
         class="text-text -me-group px-group"
         :class="linkButton"
         @click="emit('confirmAll')"
       >
-        Confirmar todo
+        {{
+          purchases.ready.length === pending.count
+            ? 'Confirmar todo'
+            : `Confirmar ${purchases.ready.length}`
+        }}
       </button>
     </template>
 
     <p v-if="pending.count" class="text-muted text-note -mt-item text-pretty">
       No cuentan hasta que los confirmes.
+      <template v-if="pending.count > 1 && purchases.ready.length">{{
+        purchases.leftOut
+      }}</template>
     </p>
     <div v-if="!pending.count" class="grid flex-1">
       <NeonEmptyState
@@ -118,7 +139,7 @@ const linkButton =
         <li
           v-for="(item, index) in pending.items"
           :key="item.id"
-          class="border-line motion-safe:animate-row gap-item flex min-h-16 items-center border-t"
+          class="border-line motion-safe:animate-row gap-x-item flex min-h-16 flex-wrap items-center border-t"
           :style="{ animationDelay: `${rowDelay(index)}ms` }"
           :data-dashboard-pending-item="item.id"
         >
@@ -154,35 +175,24 @@ const linkButton =
               </svg>
             </span>
           </button>
-          <span
-            v-if="confirming.has(item.id)"
-            class="text-gain motion-safe:animate-swap gap-item inline-flex min-h-11 items-center text-sm font-extrabold"
-            role="status"
-          >
-            <svg
-              class="size-4"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2.5"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              aria-hidden="true"
-            >
-              <path d="M5 12.5l4.5 4.5L19 7.5" />
-            </svg>
-            Confirmado
-          </span>
+          <NeonPendingDone v-if="confirming.has(item.id)" />
           <button
             v-else
             type="button"
-            class="text-text -me-sibling px-sibling"
+            class="text-text disabled:text-muted -me-sibling px-sibling disabled:no-underline"
             :class="linkButton"
+            :disabled="!canConfirm(item.id)"
             :aria-label="`Confirmar ${item.description}`"
             @click="confirm(item.id, $event)"
           >
             Confirmar
           </button>
+          <NeonPendingUnits
+            v-if="movementOf(item.id) && !confirming.has(item.id)"
+            class="w-full"
+            :item="movementOf(item.id)!"
+            @submit="confirm(item.id, $event)"
+          />
         </li>
       </TransitionGroup>
     </NeonFitList>

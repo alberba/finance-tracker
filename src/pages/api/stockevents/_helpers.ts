@@ -5,6 +5,7 @@ import { getRuntimeEnv } from '../../../lib/server/runtime-env'
 import { integrationCredentialsRepository } from '../../../db/repositories'
 import { requirePrincipal } from '../../../lib/server/api-auth'
 import { runServer } from '../../../lib/server/runtime'
+import { stockEventsHttpForRequest } from '../../../lib/server/stockevents-test-http'
 
 export const json = createJsonResponse('no-store')
 
@@ -20,6 +21,10 @@ export async function readApiKey(locals: App.Locals): Promise<string> {
   )
   return credential?.secret ?? ''
 }
+
+/** The network of a request: that of a test identity never reaches Stock Events. */
+export const providerHttp = (request: Request, locals: App.Locals): typeof fetch =>
+  stockEventsHttpForRequest(request, requirePrincipal(locals), getRuntimeEnv(locals))
 
 /**
  * Our status for a Stock Events failure. The provider's own never goes out: the client reads a

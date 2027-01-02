@@ -1,6 +1,6 @@
 import type { APIRoute } from 'astro'
 import { checkStockEventsSymbols, type SymbolCheckRequest } from '../../../lib/server/stockevents'
-import { errorResponse, json, readApiKey } from './_helpers'
+import { errorResponse, json, providerHttp, readApiKey } from './_helpers'
 import { runServer } from '../../../lib/server/runtime'
 import { getDb } from '../../../db/client'
 import { withApiErrorHandling } from '../../../lib/server/api-auth'
@@ -18,7 +18,11 @@ export const POST: APIRoute = async ({ request, locals }) =>
     if (!checks.length) return json({ results: [] })
     try {
       return json({
-        results: await runServer(getDb(), checkStockEventsSymbols(apiKey, checks)),
+        results: await runServer(
+          getDb(),
+          checkStockEventsSymbols(apiKey, checks),
+          providerHttp(request, locals),
+        ),
       })
     } catch (error) {
       return errorResponse(error)

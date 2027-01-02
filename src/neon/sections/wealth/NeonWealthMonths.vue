@@ -143,7 +143,7 @@ const SWATCH: Record<AccountKind, string> = {
             <div
               v-for="row in group.rows"
               :key="row.id"
-              class="border-line gap-x-group py-item col-span-full grid min-h-16 grid-cols-subgrid items-center border-t"
+              class="border-line gap-x-group py-item group/row col-span-full grid min-h-16 grid-cols-subgrid items-center border-t"
             >
               <span class="grid min-w-0">
                 <span class="truncate font-bold">{{ row.name }}</span>
@@ -153,7 +153,7 @@ const SWATCH: Record<AccountKind, string> = {
                 />
               </span>
               <span
-                class="font-display text-muted text-end text-[16px] font-semibold whitespace-nowrap"
+                class="font-display text-muted text-end text-[16px] font-semibold whitespace-nowrap group-has-data-summing/row:invisible"
               >
                 {{ row.prev }}
               </span>
@@ -168,6 +168,7 @@ const SWATCH: Record<AccountKind, string> = {
                   :disabled="status.coming"
                   class="flex-1"
                   @input="(text) => edit.set(row.kind, row.id, text)"
+                  @reset="edit.reset(row.kind, row.id)"
                 />
                 <span class="font-display text-muted text-[16px]" aria-hidden="true">{{
                   currencySymbol

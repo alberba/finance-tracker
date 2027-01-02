@@ -20,6 +20,12 @@ export function monthEnd(year: number, month: MonthOrStart): number {
   return year * 12 + month
 }
 
+/** The month of a `monthEnd`. */
+export function periodAt(at: number): { year: number; month: Month } {
+  const year = Math.floor((at - 1) / 12)
+  return { year, month: (at - year * 12) as Month }
+}
+
 /** When what the opening balance brings happened: before any month. */
 export const ACCOUNT_START = Number.NEGATIVE_INFINITY
 
@@ -290,25 +296,20 @@ export function totalInvestedCapital(ledgers: AccountLedgers, at: number): numbe
   )
 }
 
-/** The day of `year` a date falls on, 1 being 1 January; 0 for any earlier one. */
-export const dayOfYear = (date: string, year: number): number =>
-  Math.max(0, (Date.parse(date.slice(0, 10)) - Date.UTC(year, 0, 0)) / 86_400_000)
-
 /** Money put into the investment accounts (positive) or taken out on a day. */
 export interface InvestedFlow {
-  month: Month
-  /** Day of `year` of its date, 1 being 1 January; it may be in another month, and 0 before the year. */
-  day: number
+  /** The month end it counts from; its date may be in another month. */
+  at: number
+  /** ISO day. */
+  date: string
   amount: number
 }
 
-/** What moved the invested capital (`totalInvestedCapital`) in each month of `year`, by its day. */
-export function investedFlows(ledgers: AccountLedgers, year: number): InvestedFlow[] {
+/** What moved the invested capital (`totalInvestedCapital`) after `from` and up to `to`. */
+export function investedFlows(ledgers: AccountLedgers, from: number, to: number): InvestedFlow[] {
   return investmentLedgers(ledgers).flatMap(([, { moves }]) =>
-    moves.flatMap(({ tx, at, amount }) => {
-      const month = at - monthEnd(year, 0)
-      if (!amount || month < 1 || month > 12) return []
-      return [{ month: month as Month, day: dayOfYear(tx.date, year), amount }]
-    }),
+    moves.flatMap(({ tx, at, amount }) =>
+      amount && at > from && at <= to ? [{ at, date: tx.date.slice(0, 10), amount }] : [],
+    ),
   )
 }

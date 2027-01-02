@@ -7,13 +7,7 @@ import { useMoneyFormatter } from '../../composables/useMoneyFormatter'
 import type { InvestmentSide } from '../../scripts/types'
 import { useUiStore } from '../../stores/ui'
 import { categoryIcon } from '../ui/category-icons'
-import {
-  ACCOUNT_ICON,
-  ENTRY_FIELD_CLASS,
-  ENTRY_LABEL_CLASS,
-  ENTRY_TYPES,
-  MONTH_OPTIONS,
-} from './entry-types'
+import { ACCOUNT_ICON, ENTRY_FIELD_CLASS, ENTRY_LABEL_CLASS, ENTRY_TYPES } from './entry-types'
 import { useEntryForm } from './use-entry-form'
 import NeonEntryDatePicker from './NeonEntryDatePicker.vue'
 import NeonEntryInvestment from './NeonEntryInvestment.vue'
@@ -22,6 +16,10 @@ import NeonEntryPicker from './NeonEntryPicker.vue'
 import NeonChoiceMenu from '../ui/NeonChoiceMenu.vue'
 import { createBackdropDismiss } from '../ui/dialog-backdrop'
 import { useDiscardGuard } from '../ui/discard-guard'
+import NeonKeypad from '../ui/NeonKeypad.vue'
+import NeonOperatorKeys from '../ui/NeonOperatorKeys.vue'
+import { OPERATOR_KEYS } from '../../lib/sum-input'
+import { PAD_KEYS } from '../ui/keypad'
 import NeonDiscardDialog from '../ui/NeonDiscardDialog.vue'
 import { FLICK_WINDOW_MS, releaseVelocity, shouldCloseSheet, TAP_SLOP } from '../ui/sheet-drag'
 import NeonFieldError from '../ui/NeonFieldError.vue'
@@ -46,7 +44,9 @@ const guard = useDiscardGuard(
   dialog,
   closeEntrySheet,
   // The keypad and the physical keys write the amount without going through its field.
-  () => full.value && Boolean(form.amount || calcTerms.value.length),
+  () =>
+    (full.value && Boolean(form.amount || calcTerms.value.length)) ||
+    Boolean(investmentForm.value?.typedLarge),
 )
 const { asking } = guard
 const backdrop = createBackdropDismiss(() => dialog.value, guard.dismiss)
@@ -103,11 +103,8 @@ async function saveInvestment(): Promise<boolean> {
 const {
   form,
   editing,
-  PAD_KEYS,
   SAVE_LABEL,
   amountShown,
-  CALC_OPS,
-  KEY_OPS,
   calcTerms,
   calcShown,
   calcResultShown,
@@ -205,7 +202,7 @@ function onPadKey(event: KeyboardEvent): void {
     settleCalc()
     return
   }
-  const op = KEY_OPS[event.key]
+  const op = OPERATOR_KEYS[event.key]
   if (op) {
     event.preventDefault()
     operate(op)
@@ -225,7 +222,7 @@ function onAmountKey(event: KeyboardEvent): void {
     settleCalc()
     return
   }
-  const op = KEY_OPS[event.key]
+  const op = OPERATOR_KEYS[event.key]
   if (op || (event.key === 'Backspace' && !form.amount && calcTerms.value.length)) {
     event.preventDefault()
     if (op) operate(op)
@@ -283,7 +280,10 @@ function updateAmount(event: Event): void {
 
 // --- Opening and closing -------------------------------------------------
 
+/** What takes the focus back on close. */
 let opener: HTMLElement | null = null
+/** The button the sheet stands beside and grows from; none when the keyboard opened it without one. */
+let origin: HTMLElement | null = null
 let closeTimer: ReturnType<typeof setTimeout> | undefined
 let resizeObserver: ResizeObserver | undefined
 
@@ -308,8 +308,6 @@ function morphKeyframes(element: HTMLElement): {
   content: Keyframe[]
 } | null {
   const sidePanel = sheet.value && !narrow.value
-  // Focus can rest on the page itself: that is no button to grow from.
-  const origin = opener === document.body || opener === document.documentElement ? null : opener
   if (sidePanel || !origin?.isConnected) return null
   const from = origin.getBoundingClientRect()
   if (!from.width || !from.height) return null
@@ -443,7 +441,7 @@ function placeDialog(): void {
   element.style.setProperty('--entry-max-height', `${(viewportHeight - 2 * gutter) / zoom}px`)
   const width = element.offsetWidth * zoom
   const height = element.offsetHeight * zoom
-  const trigger = opener?.getBoundingClientRect()
+  const trigger = origin?.getBoundingClientRect()
   const anchored = trigger && trigger.width > 0 && trigger.height > 0
   const viewportBottom = viewportTop + viewportHeight
   const below = anchored && trigger.bottom + gutter + height <= viewportBottom - gutter
@@ -507,7 +505,10 @@ function present(): void {
   // Always empty (or the pending movement's data), even when reopened while
   // the exit animation still runs.
   fromInvestment.value =
-    !pending.value && (investmentPreset.value !== null || uiStore.ui.activeSection === 'investment')
+    !pending.value &&
+    (investmentPreset.value !== null ||
+      // «Mis reportes» keeps the section it was opened from as the active one.
+      (uiStore.page === 'section' && uiStore.ui.activeSection === 'investment'))
   narrow.value = !window.matchMedia('(width >= 61.3125rem)').matches
   openings.value++
   fieldError.clear()
@@ -515,6 +516,7 @@ function present(): void {
   else resetForNew(undefined, fromInvestment.value)
   decideInvestmentSetup()
   const returnTo = takeReturnFocus()
+  origin = returnTo
   if (!element.open) {
     opener =
       returnTo ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null)
@@ -558,6 +560,7 @@ function dismiss(): void {
     const fallback = takeFocusFallback()
     ;(opener?.isConnected ? opener : fallback)?.focus()
     opener = null
+    origin = null
   }
   if (reducedMotion()) return finish()
   element.setAttribute('data-leaving', '')
@@ -931,7 +934,6 @@ const labelClass = ENTRY_LABEL_CLASS
                 v-model:accounting-month="form.month"
                 chip
                 :text="dateChipText"
-                :months="MONTH_OPTIONS"
                 :model-value="form.date"
                 @update:model-value="pickDate"
               />
@@ -1097,7 +1099,6 @@ const labelClass = ENTRY_LABEL_CLASS
           <NeonEntryDatePicker
             ref="datePicker"
             v-model:accounting-month="form.month"
-            :months="MONTH_OPTIONS"
             :model-value="form.date"
             class="col-span-full"
             @update:model-value="pickDate"
@@ -1138,7 +1139,6 @@ const labelClass = ENTRY_LABEL_CLASS
             ref="datePicker"
             v-model:accounting-month="form.month"
             :text="dateSummary"
-            :months="MONTH_OPTIONS"
             :model-value="form.date"
             @update:model-value="pickDate"
           />
@@ -1254,62 +1254,14 @@ const labelClass = ENTRY_LABEL_CLASS
           ref="dock"
           class="bg-panel gap-bond px-sibling pbs-bond sticky inset-be-0 z-1 mx-[calc(var(--entry-gutter)*-1)] grid pbe-[max(var(--spacing-sibling),env(safe-area-inset-bottom,0px))] [@container(height<400px)]:contents"
         >
-          <div
-            class="gap-item pbe-bond grid grid-cols-5"
-            role="group"
-            aria-label="Operaciones"
+          <NeonOperatorKeys
+            class="pbe-bond"
+            :active="form.amount ? undefined : calcTerms.at(-1)?.op"
             @click="showAmount"
-          >
-            <button
-              v-for="{ op, label } in CALC_OPS"
-              :key="op"
-              type="button"
-              class="bg-panel2 text-soft font-display active:bg-ctrl-line outline-accent rounded-pill grid min-h-11 place-items-center text-[20px] font-medium focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:transition-[background-color,scale] motion-safe:duration-140 motion-safe:ease-out motion-safe:active:scale-[0.97]"
-              :class="calcTerms.at(-1)?.op === op && !form.amount && 'bg-sel-bg! text-sel-text!'"
-              :aria-label="label"
-              @click="operate(op)"
-            >
-              {{ op }}
-            </button>
-            <button
-              type="button"
-              class="bg-panel2 text-soft font-display active:bg-ctrl-line outline-accent rounded-pill grid min-h-11 place-items-center text-[20px] font-medium focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:transition-[background-color,scale] motion-safe:duration-140 motion-safe:ease-out motion-safe:active:scale-[0.97]"
-              aria-label="Resolver"
-              @click="settleCalc"
-            >
-              =
-            </button>
-          </div>
-          <div
-            class="grid grid-cols-3"
-            role="group"
-            aria-label="Teclado del importe"
-            @click="showAmount"
-          >
-            <button
-              v-for="key in PAD_KEYS"
-              :key="key"
-              type="button"
-              class="font-display active:bg-panel2 outline-accent grid min-h-[clamp(44px,7.4dvb,62px)] place-items-center rounded-2xl text-[26px] font-medium tabular-nums focus-visible:outline-2 focus-visible:outline-offset-[-2px] motion-safe:transition-colors motion-safe:duration-120"
-              :aria-label="key === '⌫' ? 'Borrar' : key === ',' ? 'Coma decimal' : key"
-              @click="press(key)"
-            >
-              <svg
-                v-if="key === '⌫'"
-                class="text-soft size-6.5"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.9"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                aria-hidden="true"
-              >
-                <path d="M21 5H9l-6 7 6 7h12zM17 9l-6 6M11 9l6 6" />
-              </svg>
-              <template v-else>{{ key }}</template>
-            </button>
-          </div>
+            @operate="operate"
+            @settle="settleCalc"
+          />
+          <NeonKeypad label="Teclado del importe" @click="showAmount" @press="press" />
           <div
             ref="dockSave"
             class="gap-bond pbs-item bg-panel z-1 grid [@container(height<400px)]:sticky [@container(height<400px)]:inset-be-0 [@container(height<400px)]:pbe-[max(var(--spacing-sibling),env(safe-area-inset-bottom,0px))]"

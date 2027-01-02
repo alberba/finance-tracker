@@ -8,6 +8,7 @@ import { useMarketStore } from '../../../../src/stores/market'
 import { useFinancialStateStore } from '../../../../src/stores/financial-state'
 import { useSettingsStore } from '../../../../src/stores/settings'
 import { startRoundTrip, type RoundTrip } from './harness'
+import { enqueueCommand } from '../../../helpers/sync-store'
 import { runWithDb } from '../../../../src/db/database'
 
 describe('configuración de cotizaciones persistente', () => {
@@ -85,6 +86,48 @@ describe('configuración de cotizaciones persistente', () => {
     const reloaded = await trip.reload()
     expect(reloaded.accounts).toHaveLength(0)
     expect(reloaded.instruments).toHaveLength(1)
+  })
+})
+
+describe('un split revisado sin conexión', () => {
+  const FUND = { type: 'etf', symbol: 'VWCE', market: '', currency: 'EUR' } as const
+  let trip: RoundTrip
+  beforeEach(async () => {
+    trip = await startRoundTrip()
+    trip.setOffline(true)
+    await useMarketStore().addInstrument(FUND)
+  })
+  afterEach(() => trip.cleanup())
+
+  const review = (day: string) =>
+    useMarketStore().reviewSplit(useMarketStore().instruments[0].id, day)
+  const otherDevice = (command: object) =>
+    trip.asOtherDevice([{ commandId: 'otro', entityType: 'userInstrument', ...command }])
+  const reviewedOnline = async () => {
+    trip.setOffline(false)
+    return (await trip.reload()).instruments.map(({ reviewedSplit }) => reviewedSplit)
+  }
+
+  it('no deshace la revisión posterior de otro dispositivo', async () => {
+    trip.setOffline(false)
+    const { trackingId, version } = (await trip.reload()).instruments[0]
+    trip.setOffline(true)
+    await review('2025-06-10')
+    await otherDevice({
+      action: 'update',
+      entityId: trackingId,
+      baseVersion: version,
+      patch: { reviewedSplit: '2026-11-16' },
+    })
+
+    expect(await reviewedOnline()).toEqual(['2026-11-16'])
+  })
+
+  it('se guarda aunque otro dispositivo diera antes de alta el mismo símbolo', async () => {
+    await review('2025-06-10')
+    await otherDevice({ action: 'create', data: { id: 'la-del-otro', ...FUND } })
+
+    expect(await reviewedOnline()).toEqual(['2025-06-10'])
   })
 })
 
@@ -228,7 +271,7 @@ describe('una edición que choca con otro instrumento del catálogo', () => {
     useFinancialStateStore().commitState((draft) => {
       Object.assign(draft.instruments[0], { type: 'crypto', quoteSymbol: 'BTC-EUR' })
     })
-    await trip.syncStore.enqueueCommand({
+    await enqueueCommand(trip.syncStore, {
       action: 'update',
       entityType: 'userInstrument',
       entityId: 'mine',

@@ -45,12 +45,13 @@ describe('round trip: cuentas por id', () => {
     const freshFinancial = (
       await import('../../../../src/stores/financial-state')
     ).useFinancialStateStore()
-    const { publishAccountSetArchived } = await import('../../../../src/lib/client/account-write')
+    const { syncUpdate } = await import('../../../../src/lib/client/command-mapping')
     freshFinancial.commitState((draft) => {
       const item = draft.accounts.find((entry) => entry.id === accountId)
       if (item) item.archived = true
     })
-    await trip.syncStore.runEffect(publishAccountSetArchived(accountId!))
+    const { version } = freshFinancial.state.accounts.find((entry) => entry.id === accountId)!
+    await trip.syncStore.runEffect(syncUpdate('account', accountId!, { isArchived: true }, version))
 
     const reloaded = await trip.reload()
     const changed = reloaded.accounts.find((item) => item.id === accountId)

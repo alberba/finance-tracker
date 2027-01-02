@@ -2,6 +2,7 @@ import 'fake-indexeddb/auto'
 import { setActivePinia } from 'pinia'
 import { watch } from 'vue'
 import { createTestPinia } from '../../helpers/pinia'
+import { enqueueCommand } from '../../helpers/sync-store'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('../../../src/scripts/demo-mode', () => ({ isDemoMode: vi.fn(() => false) }))
@@ -117,7 +118,7 @@ describe('useSyncStore — queue never stays poisoned (audit §2)', () => {
     const store = useSyncStore()
     await store.init(userId)
 
-    await store.enqueueCommand({ action: 'noop' })
+    await enqueueCommand(store, { action: 'noop' })
     await vi.waitFor(() => expect(store.lastError).toContain('La cuenta indicada no existe'))
     expect(await queued()).toHaveLength(0)
   })
@@ -128,7 +129,7 @@ describe('useSyncStore — queue never stays poisoned (audit §2)', () => {
     const store = useSyncStore()
     await store.init(userId)
 
-    await store.enqueueCommand({ action: 'noop', commandId: 'poison' })
+    await enqueueCommand(store, { action: 'noop', commandId: 'poison' })
     for (
       let attempt = 0;
       attempt < 10 && (await queued()).some((e) => e.command.commandId === 'poison');
@@ -158,7 +159,7 @@ describe('useSyncStore — queue never stays poisoned (audit §2)', () => {
     const store = useSyncStore()
     await store.init(userId)
 
-    await store.enqueueCommand({ action: 'noop', commandId: 'racing' })
+    await enqueueCommand(store, { action: 'noop', commandId: 'racing' })
     await vi.waitFor(() => expect(calls).toBe(1))
     await vi.waitFor(() => expect(store.syncStatus).toBe('idle'))
     expect((await queued())[0]).toMatchObject({ attempts: 0 })
@@ -282,7 +283,7 @@ describe('useSyncStore — queue never stays poisoned (audit §2)', () => {
     }
     const store = useSyncStore()
     await store.init(userId)
-    await store.enqueueCommand({
+    await enqueueCommand(store, {
       action: 'update',
       entityType: 'account',
       entityId: 'acc-1',
@@ -324,14 +325,14 @@ describe('useSyncStore — queue never stays poisoned (audit §2)', () => {
     const store = useSyncStore()
     await store.init(userId)
 
-    await store.enqueueCommand({
+    await enqueueCommand(store, {
       action: 'update',
       entityType: 'account',
       entityId: 'acc-1',
       baseVersion: 3,
       patch: { name: 'x' },
     })
-    await store.enqueueCommand({ action: 'noop' })
+    await enqueueCommand(store, { action: 'noop' })
 
     // The conflict on the first command must not freeze the second one
     // behind it forever.
@@ -438,7 +439,7 @@ describe('useSyncStore — queue never stays poisoned (audit §2)', () => {
 
       server = { ...server, up: false }
       for (const commandId of pending) {
-        await store.enqueueCommand({ action: 'noop', commandId })
+        await enqueueCommand(store, { action: 'noop', commandId })
         await vi.waitFor(() => expect(store.syncStatus).toBe('error'))
       }
 
@@ -487,7 +488,7 @@ describe('logout and session expiry preserve queued work', () => {
     const store = useSyncStore()
     const identity = 'logout-pending-user'
     await store.init(identity)
-    await store.enqueueCommand({ action: 'noop', commandId: 'unsent-before-logout' })
+    await enqueueCommand(store, { action: 'noop', commandId: 'unsent-before-logout' })
     await expect(store.logout()).rejects.toThrow('No se pudieron sincronizar')
     expect(store.userId).toBe(identity)
     const db = await openStorage(identity)
@@ -509,7 +510,7 @@ describe('logout and session expiry preserve queued work', () => {
     const store = useSyncStore()
     const identity = 'revoked-pending-user'
     await store.init(identity)
-    await store.enqueueCommand({ action: 'noop', commandId: 'preserved-on-revocation' })
+    await enqueueCommand(store, { action: 'noop', commandId: 'preserved-on-revocation' })
     await vi.waitFor(() => expect(store.syncStatus).toBe('error'))
     send.mockClear()
     await store.syncNow()

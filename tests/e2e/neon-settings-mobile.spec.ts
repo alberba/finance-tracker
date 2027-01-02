@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test'
 import { test, expect } from './fixtures'
 import { expectItemsFit, expectNotCut, expectOnScreen, useLargeText } from './pages/controls'
+import { StockEventsPage } from './pages/StockEventsPage'
 import { expectSyncCommand } from './pages/sync'
 import { editScenarioState, splitFundInstrument } from './seed-sync'
 
@@ -90,8 +91,8 @@ test('la regla se lee entera en su fila y se elimina desde su detalle', async ({
     .poll(() => name.evaluate((element) => element.scrollWidth <= element.clientWidth))
     .toBe(true)
 
-  await row.getByRole('button', { name: 'Ver Nómina mensual' }).click()
-  const detail = page.getByRole('dialog', { name: 'Historial de la regla' })
+  await row.getByRole('button', { name: 'Editar Nómina mensual' }).click()
+  const detail = page.getByRole('dialog', { name: 'Nómina mensual' })
   await detail.getByRole('button', { name: 'Eliminar regla' }).click()
   await page.getByRole('alertdialog').getByRole('button', { name: 'Eliminar regla' }).click()
   await expect(detail).toBeHidden()
@@ -296,6 +297,10 @@ test('con un año de trabajo pasado, ninguna portada dice que sus cifras son de 
   ).toBeAttached()
   await tracker.openWealth()
   await expect(tracker.section('wealth').getByText('A 31 dic 2024', { exact: true })).toBeVisible()
+  // The date beside it says the year: the button only names it, and keeps the figure's line.
+  await expect(
+    tracker.section('wealth').getByRole('button', { name: 'Cerrar diciembre 2024', exact: true }),
+  ).toHaveText('Cerrar diciembre')
   await tracker.openInvestment()
   await expect(tracker.section('investment').getByText('Valor a 31 dic 2024')).toBeVisible()
   await tracker.openBudget()
@@ -308,6 +313,14 @@ test('con un año de trabajo pasado, ninguna portada dice que sus cifras son de 
   await expect(tracker.section('budget')).toContainText(
     'Aún no hay presupuesto de gastos para diciembre 2024.',
   )
+  await tracker
+    .section('budget')
+    .getByRole('group', { name: 'Para hacer en diciembre 2024' })
+    .getByRole('button', { name: 'Ver el año' })
+    .click()
+  await expect(
+    tracker.section('budget').getByRole('button', { name: 'Diciembre 2024', exact: true }),
+  ).toBeVisible()
 })
 
 test.describe('con un año de trabajo futuro', () => {
@@ -390,4 +403,38 @@ test('a 320 px con la letra al doble, «Buscar» cabe en su hoja y el título no
   const sheet = page.getByRole('dialog', { name: 'Buscar movimientos' })
   await expectOnScreen(sheet.locator('button, input'))
   await expectNotCut(sheet.getByRole('heading').locator('xpath=..'))
+})
+
+test('en Stock Events la hoja de un activo elige su lista, y «‹ Conexiones» vuelve a las conexiones', async ({
+  page,
+  tracker,
+}) => {
+  const stockEvents = new StockEventsPage(page)
+  await stockEvents.simulate(['FNDX.XETRA'])
+  await openPart(page, 'Conexiones')
+  await stockEvents.openFromCard()
+  await stockEvents.connect()
+
+  const sheet = await stockEvents.openAsset('FNDX')
+  await sheet.getByRole('button', { name: 'Cartera' }).click()
+  await expect(sheet.getByText('Stock Events lo reconoce')).toBeVisible()
+  // The refusal arrives when the sheet is no longer there to show it.
+  const answer = stockEvents.holdChecks()
+  await sheet.getByLabel('Ticker en Stock Events').fill('OTRO')
+  await sheet.getByRole('button', { name: 'Cerrar' }).click()
+  await expect(sheet).toBeHidden()
+  answer()
+  await expect(page.getByText('Stock Events no reconoce el ticker OTRO.')).toBeVisible()
+  await tracker.waitForSync()
+  await tracker.reload()
+  await expect(stockEvents.asset('FNDX')).toContainText('Cartera')
+  await expect(
+    (await stockEvents.openAsset('FNDX')).getByLabel('Ticker en Stock Events'),
+  ).toHaveValue('FNDX.XETRA')
+  await sheet.getByRole('button', { name: 'Cerrar' }).click()
+
+  await section(page).getByRole('button', { name: 'Conexiones' }).click()
+  await expect(section(page).getByRole('heading', { name: 'Conexiones', level: 1 })).toBeFocused()
+  await section(page).getByRole('button', { name: 'Ajustes' }).click()
+  await expect(index(page)).toBeVisible()
 })

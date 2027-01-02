@@ -46,6 +46,23 @@ function heldByDay(trades: readonly UnitTrade[], days: readonly string[]): Decim
 const movesUnits = (trade: UnitTrade): boolean =>
   isTrade(trade.type) && Boolean(trade.side && trade.instrumentId) && Number(trade.units) > 0
 
+/** What a position holds at the end of a day: what «Vender todo» sells. */
+export function unitsHeldOn(
+  movements: readonly UnitTrade[],
+  position: { accountId: string; instrumentId: string },
+  date: string,
+): number {
+  const trades = movements.filter(
+    (trade) =>
+      movesUnits(trade) &&
+      trade.destinationAccountId === position.accountId &&
+      trade.instrumentId === position.instrumentId &&
+      (trade.side === 'opening' || trade.date <= date),
+  )
+  const days = [...new Set(trades.map((trade) => trade.date))].toSorted()
+  return Decimal.max(0, heldByDay(trades, days).at(-1) ?? 0).toNumber()
+}
+
 /**
  * The first sale that taking `removed` out of the movements and putting `added` in
  * would leave without units; null when none is left worse than it was.

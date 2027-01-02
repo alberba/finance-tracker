@@ -26,7 +26,10 @@ const DAY_MS = 24 * 60 * 60 * 1000
 const MAX_CLOSED_MS = 10 * DAY_MS
 const benchmarkCache = new Map<string, { at: number; series: BenchmarkSeries }>()
 const instrumentCache = new Map<string, { at: number; series: CloseSeries }>()
-const splitsCache = new Map<string, { at: number; days: string[] }>()
+const splitsCache = new Map<string, { at: number; ratios: SplitRatios }>()
+
+/** Each split by its ISO day, as titles after to titles before: «10:1», or «1:10» for a reverse one. */
+type SplitRatios = Record<string, string>
 
 export interface BenchmarkSeries extends BenchmarkCloses {
   /** A rate is missing or late: ask again soon. */
@@ -45,6 +48,8 @@ export interface CloseSeries {
   lateCloses?: number[]
   /** ISO days of every split it has had; null when they could not be read. */
   splits: string[] | null
+  /** What each of those splits was; apart, so that a tab from before it was sent still reads the days. */
+  splitRatios?: SplitRatios
   /** A price at the turn of a month is still to come: ask again soon. */
   unsettled?: true
 }
@@ -233,6 +238,7 @@ function mergeFund(yahoo: CloseSeries, other: CloseSeries): CloseSeries {
     closes,
     currency: yahoo.currency,
     splits: yahoo.splits,
+    splitRatios: yahoo.splitRatios,
     ...(late.length ? { lateCloses: late } : {}),
     // Morningstar's months are the ones that decide whether something is still to come.
     ...(yahoo.splits === null || other.unsettled ? { unsettled: true as const } : {}),
@@ -252,7 +258,7 @@ function yahooSeries(
     interval: '1d',
   })
   return Effect.all(
-    [daily, instrument.type === 'crypto' ? Effect.succeed([]) : loadSplits(instrument, ticker)],
+    [daily, instrument.type === 'crypto' ? Effect.succeed({}) : loadSplits(instrument, ticker)],
     { concurrency: 'unbounded' },
   ).pipe(
     Effect.map(([{ meta, quotes, events }, splits]) => {
@@ -270,7 +276,6 @@ function yahooSeries(
         day < today ||
         (session !== undefined &&
           (dayOf(session.start) > day || now.getTime() >= session.end.getTime() + QUOTE_DELAY_MS))
-      const ownSplits = (events?.splits ?? []).map(({ date }) => dayOf(date))
       return toSeries(sessions, {
         year,
         today,
@@ -280,7 +285,7 @@ function yahooSeries(
         everyDay: instrument.type === 'crypto',
         // It lists funds on a German exchange, closed on days the fund does have a price.
         ownCalendar: instrument.type !== 'fund',
-        splits: splits && [...new Set([...splits, ...ownSplits])].toSorted(),
+        splits: splits && { ...splits, ...ratiosByDay(events?.splits, dayOf) },
       })
     }),
   )
@@ -293,18 +298,26 @@ const QUOTE_DELAY_MS = 30 * 60 * 1000
 function loadSplits(
   instrument: InstrumentQuoteSource,
   ticker: string,
-): Effect.Effect<string[] | null> {
+): Effect.Effect<SplitRatios | null> {
   const hit = splitsCache.get(ticker)
-  if (hit && Date.now() - hit.at < SPLITS_TTL_MS) return Effect.succeed(hit.days)
+  if (hit && Date.now() - hit.at < SPLITS_TTL_MS) return Effect.succeed(hit.ratios)
   return yahooChart(ticker, instrument.symbol, { period1: '1970-01-01', interval: '3mo' }).pipe(
     Effect.map(({ meta, events }) => {
-      const days = (events?.splits ?? []).map(({ date }) => dayIn(meta?.exchangeTimezoneName)(date))
-      splitsCache.set(ticker, { at: Date.now(), days })
-      return days
+      const ratios = ratiosByDay(events?.splits, dayIn(meta?.exchangeTimezoneName))
+      splitsCache.set(ticker, { at: Date.now(), ratios })
+      return ratios
     }),
     Effect.catch(() => Effect.succeed(null)),
   )
 }
+
+const ratiosByDay = (
+  splits: ReadonlyArray<{ date: Date; numerator: number; denominator: number }> = [],
+  dayOf: (date: Date) => string,
+): SplitRatios =>
+  Object.fromEntries(
+    splits.map(({ date, numerator, denominator }) => [dayOf(date), `${numerator}:${denominator}`]),
+  )
 
 function morningstarSeries(
   fund: MorningstarId,
@@ -324,7 +337,7 @@ function morningstarSeries(
           scale: 1,
           everyDay: false,
           ownCalendar: true,
-          splits: [],
+          splits: {},
         },
       ),
     ),
@@ -364,7 +377,7 @@ function toSeries(
     everyDay: boolean
     /** The days without a session are its own holidays, not those of another market. */
     ownCalendar: boolean
-    splits: string[] | null
+    splits: SplitRatios | null
   },
 ): CloseSeries {
   const lastSession = new Map<number, string>()
@@ -409,7 +422,8 @@ function toSeries(
   return {
     closes,
     currency,
-    splits,
+    splits: splits && Object.keys(splits).toSorted(),
+    ...(splits && { splitRatios: splits }),
     ...(lateCloses.length ? { lateCloses } : {}),
     ...(splits === null || recent || missing || (turning && lateCloses.includes(current))
       ? { unsettled: true as const }

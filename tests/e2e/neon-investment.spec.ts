@@ -1,8 +1,8 @@
 import type { Page } from '@playwright/test'
 import { test, expect } from './fixtures'
 import type { FinanceTrackerPage } from './pages/FinanceTrackerPage'
-import { expectSyncCommand } from './pages/sync'
-import { editScenarioState, holdVwceInFondos } from './seed-sync'
+import { blockSyncApi, expectQueued, expectSyncCommand } from './pages/sync'
+import { editScenarioState, holdQuotedAndUnquoted, holdVwceInFondos } from './seed-sync'
 
 /**
  * The cover of Inversión (#437), desktop. The clock sits on 20 March 2026, the newest month of
@@ -16,7 +16,11 @@ const figure = (tracker: FinanceTrackerPage, key: string) =>
 /** Answers every quote request with a price taken two days ago, flagged as late. */
 async function serveLateQuotes(
   page: Page,
-  { price = 130, currency }: { price?: number; currency?: string } = {},
+  {
+    price = 130,
+    currency,
+    marketClosed,
+  }: { price?: number; currency?: string; marketClosed?: true } = {},
 ): Promise<void> {
   await page.route('**/api/market/quotes', async (route) => {
     const body = route.request().postDataJSON() as {
@@ -37,6 +41,7 @@ async function serveLateQuotes(
           isStale: true,
           previousClose: 128,
           changePercent: 1.56,
+          ...(marketClosed ? { marketClosed } : {}),
         },
       ]),
     )
@@ -49,16 +54,36 @@ async function serveLateQuotes(
 }
 
 test.describe('Inversión', () => {
+  test('crea una compra recurrente desde su botón y la edita', async ({ page, tracker }) => {
+    await tracker.openInvestment()
+    await tracker.investmentSection.getByRole('button', { name: 'Recurrentes' }).click()
+    const list = page.getByRole('dialog', { name: 'Compras recurrentes', exact: true })
+    await list.getByRole('button', { name: 'Nueva compra recurrente' }).click()
+    const form = page.getByRole('dialog', { name: 'Nueva compra recurrente' })
+    await form.getByLabel('Descripción').fill('Plan mensual')
+    await form.getByLabel('Importe').fill('55')
+    await form.getByRole('button', { name: 'Crear regla' }).click()
+    await expect(form).toBeHidden()
+
+    await list.getByRole('button', { name: 'Editar Plan mensual' }).click()
+    const panel = page.getByRole('dialog', { name: 'Plan mensual' })
+    await panel.getByLabel('Importe').fill('75')
+    await panel.getByRole('button', { name: 'Guardar' }).click()
+    await expect(panel).toBeHidden()
+    await expect(list.getByRole('listitem').filter({ hasText: 'Plan mensual' })).toContainText(
+      '75,00',
+    )
+  })
+
   test(
     'cambia la rentabilidad de importe a porcentaje y vuelve',
     { tag: '@smoke' },
     async ({ tracker }) => {
       await tracker.openInvestment()
-      await expect(figure(tracker, 'return')).toContainText('Rentabilidad')
-      await expect(figure(tracker, 'return')).toContainText(/€ sobre /)
+      await expect(figure(tracker, 'return')).toContainText(/Ganancia.*€.*%/)
       const chart = tracker.investmentSection.locator('[data-investment-chart]').getByRole('img')
       await expect(chart).toHaveAccessibleName(/^Lo que vale tu cartera frente a lo que has puesto/)
-      const worth = (await chart.getAttribute('aria-label'))?.match(/ vale (\S+\s€)\.$/)?.[1]
+      const worth = await figure(tracker, 'value').getByRole('definition').textContent()
 
       const methods = tracker.investmentSection.getByRole('group', {
         name: 'Cómo medir la rentabilidad',
@@ -68,13 +93,14 @@ test.describe('Inversión', () => {
         'aria-pressed',
         'true',
       )
+      await expect(figure(tracker, 'return')).toContainText(/Rentabilidad TWR.*%/)
       // The seed's «Trade Republic» and «MyInvestor» are cash nobody marked as liquidity.
-      await expect(figure(tracker, 'return')).toContainText(`TWR · vale ${worth}`)
+      await expect(figure(tracker, 'value')).toContainText(`Vale hoy${worth}`)
       await expect(chart).toHaveAccessibleName(/^Rentabilidad TWR acumulada/)
 
       await methods.getByRole('button', { name: 'Simple', exact: true }).click()
       await expect(figure(tracker, 'return')).not.toContainText('TWR')
-      await expect(figure(tracker, 'return')).toContainText(/€ sobre /)
+      await expect(figure(tracker, 'return')).toContainText(/Ganancia.*€.*%/)
     },
   )
 
@@ -86,10 +112,13 @@ test.describe('Inversión', () => {
     // The index at 100 until 11 March, 130 since: what the fund cost and what it is worth.
     await page.route('**/api/market/benchmark?**', (route) =>
       route.fulfill({
-        json: {
-          closes: [100, 100, 100, 130],
-          daily: Array.from({ length: 80 }, (_, day) => (day <= 70 ? 100 : 130)),
-        },
+        json:
+          new URL(route.request().url()).searchParams.get('year') === '2026'
+            ? {
+                closes: [100, 100, 100, 130],
+                daily: Array.from({ length: 80 }, (_, day) => (day <= 70 ? 100 : 130)),
+              }
+            : { closes: Array(13).fill(100), daily: Array(366).fill(100) },
       }),
     )
     await tracker.goto()
@@ -103,10 +132,48 @@ test.describe('Inversión', () => {
     })
     await tracker.openInvestment()
 
-    await expect(figure(tracker, 'return')).toContainText('+300,00')
+    await expect(figure(tracker, 'return')).toContainText(/Ganancia.*\+300\s€/)
     await expect(tracker.investmentSection.locator('[data-investment-benchmark]')).toContainText(
-      /MSCI World\s*0,00\s€/,
+      /MSCI World\s*0\s€/,
     )
+  })
+
+  test('el periodo cruza enero y las cifras siguen al mes que se recorre, también frente al índice', async ({
+    page,
+    tracker,
+  }) => {
+    await page.route('**/api/market/benchmark?*', (route) => {
+      const year = new URL(route.request().url()).searchParams.get('year')
+      // 2026 has closes up to March.
+      const closes = Array.from({ length: year === '2026' ? 4 : 13 }, (_, month) => 100 + month)
+      const daily = closes.flatMap((close) => Array(28).fill(close))
+      return route.fulfill({ json: { closes, daily } })
+    })
+    await editScenarioState(page, (state) => {
+      const balances = Object.fromEntries(
+        state.accounts
+          .filter(({ kind }) => kind === 'investment')
+          .map(({ id, openingBalance }) => [id, openingBalance]),
+      )
+      state.wealthSnapshots.push({ id: 'cierre-septiembre', year: 2025, month: 9, balances })
+    })
+    await tracker.openInvestment()
+    await tracker.investmentSection
+      .getByRole('button', { name: 'Periodo de los gráficos: último año' })
+      .click()
+    const picker = page.getByRole('dialog', { name: 'Periodo de los gráficos' })
+    await picker.getByRole('button', { name: /^Últimos 6 meses/ }).click()
+
+    const benchmark = tracker.investmentSection.locator('[data-investment-benchmark]')
+    await expect(benchmark).toContainText(/Frente al.*€/)
+    const today = await figure(tracker, 'value').textContent()
+    const walk = tracker.investmentSection.getByRole('slider', { name: 'Recorrer la evolución' })
+    await walk.press('Home')
+    await expect(figure(tracker, 'value')).toContainText('sep 2025')
+    // Both start the period worth the same.
+    await expect(benchmark.getByRole('definition')).toHaveText(/^0\s€$/)
+    await walk.press('Escape')
+    await expect(figure(tracker, 'value')).toHaveText(today!)
   })
 
   test('apunta una nueva operación sin elegir tipo: es una inversión', async ({
@@ -201,7 +268,9 @@ test.describe('Inversión', () => {
     })
     await tracker.openInvestment()
 
-    await expect(figure(tracker, 'return')).toContainText('sobre 1.000,00 €')
+    await expect(
+      tracker.investmentSection.locator('[data-investment-chart]').getByRole('img'),
+    ).toHaveAccessibleName(/lo que has puesto, 1\.000,00\s€/)
     await expect(tracker.investmentAccounts).toContainText('1.000,00 €')
     await tracker.investmentSection.getByRole('button', { name: 'Ver Fondos Indexados' }).click()
     await expect(tracker.investmentSection).toContainText('VWCE')
@@ -230,6 +299,63 @@ test.describe('Inversión', () => {
     await tracker.investmentSection.getByRole('link', { name: 'VWCE' }).click()
     await expect(tracker.instrumentPositions).toContainText('2.810,40')
     await expect(tracker.instrumentPositions).toContainText(conversion)
+  })
+
+  test('avisa de un split hasta que se marca revisado, también sin conexión, y el cierre ya no lo pide', async ({
+    page,
+    tracker,
+  }) => {
+    await page.route('**/api/market/closes?**', (route) =>
+      route.fulfill({
+        json: {
+          closes: [100, 100, 100, 10],
+          currency: 'EUR',
+          splits: ['2026-03-16'],
+          splitRatios: { '2026-03-16': '10:1' },
+        },
+      }),
+    )
+    await tracker.goto()
+    await holdQuotedAndUnquoted(page)
+    await tracker.openInvestment()
+    await tracker.investmentSection.getByRole('button', { name: 'Ver Bróker' }).click()
+    await expect(tracker.splitNotice).toContainText(
+      'Tuvo un split 10:1 el 16 mar. Revisa tus títulos.',
+    )
+
+    const reconnect = await blockSyncApi(page)
+    await tracker.splitNotice.getByRole('button', { name: 'Revisado' }).click()
+    await expect(tracker.splitNotice).toHaveCount(0)
+    await expectQueued(page, 'userInstrument')
+    const saved = expectSyncCommand(
+      page,
+      (command) => 'entityType' in command && command.entityType === 'userInstrument',
+    )
+    await reconnect()
+    await tracker.reload()
+    await saved
+    await expect(tracker.investmentSection.locator('[data-asset-figures]')).toBeVisible()
+    await expect(tracker.splitNotice).toHaveCount(0)
+
+    // «Dólares» was split too and nobody has reviewed it.
+    await tracker.openWealth()
+    await page.locator('#wealth').getByRole('button', { name: 'Cerrar marzo' }).click()
+    const field = (name: string) =>
+      page.locator('#wealth').getByRole('textbox', { name: `Saldo de ${name} en marzo` })
+    await expect(field('Dólares')).toHaveAccessibleDescription(/BBB tuvo un split/)
+    await expect(field('Bróker')).not.toHaveAccessibleDescription(/split/)
+
+    // Its reason leads to where it is corrected and reviewed, and back.
+    await page
+      .locator('#wealth')
+      .getByRole('button', { name: /BBB tuvo un split/ })
+      .click()
+    await expect(tracker.investmentSection.locator('[data-asset-movement]')).toHaveCount(1)
+    await tracker.splitNotice.getByRole('button', { name: 'Revisado' }).click()
+    await expect(tracker.splitNotice).toHaveCount(0)
+    await page.goBack()
+    await expect(field('Dólares')).toBeFocused()
+    await expect(field('Dólares')).not.toHaveAccessibleDescription(/split/)
   })
 
   test('la cartera a mercado vale lo mismo en Inversión, Dashboard y Patrimonio, y el cierre de mes no la usa', async ({
@@ -295,6 +421,44 @@ test.describe('Inversión', () => {
     await year.click()
     await expect(tracker.investmentMovement('1 ene')).toContainText('Apertura · 20 × 90,00 €')
     await expect(tracker.investmentMovement('1 ene')).toContainText('1.800,00 €')
+  })
+
+  test('con el mercado cerrado dice de qué sesión es el precio, sin darlo por retrasado', async ({
+    page,
+    tracker,
+  }) => {
+    await serveLateQuotes(page, { marketClosed: true })
+    await page.route('**/api/market/history?*', (route) =>
+      route.fulfill({
+        json: {
+          history: {
+            range: new URL(route.request().url()).searchParams.get('range'),
+            currency: 'EUR',
+            intraday: true,
+            previousClose: 128,
+            points: [
+              { t: Date.parse('2026-03-18T08:00:00Z'), close: 129 },
+              { t: Date.parse('2026-03-18T16:30:00Z'), close: 130 },
+            ],
+            source: 'yahoo',
+          },
+        },
+      }),
+    )
+    await tracker.goto()
+    await holdVwceInFondos(page)
+    await tracker.openInvestment()
+    await tracker.investmentSection.getByRole('button', { name: 'Comparar con MSCI World' }).click()
+    await expect(page.getByRole('menuitemradio', { name: 'IBEX 35, sin dividendos' })).toBeVisible()
+    await page.keyboard.press('Escape')
+    await tracker.investmentSection.getByRole('button', { name: 'Ver Fondos Indexados' }).click()
+    await tracker.investmentSection.getByRole('link', { name: 'VWCE' }).click()
+
+    const quote = tracker.investmentSection.locator('[data-asset-quote]')
+    await expect(quote).toContainText('% en la última sesión')
+    await quote.getByRole('button', { name: '1A', exact: true }).click()
+    await expect(quote).toContainText('% en 12 meses')
+    await expect(quote).not.toContainText('Retrasado')
   })
 
   test('edita una compra y elimina varias compras desde los movimientos de una cuenta', async ({

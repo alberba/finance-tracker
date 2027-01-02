@@ -1,5 +1,7 @@
 import { expect, type Locator, type Page } from '@playwright/test'
 
+import { fillFigure } from './controls'
+
 /** `--breakpoint-frame` in src/neon/styles/neon.css (61.3125rem): sidebar from here up. */
 const FRAME_BREAKPOINT_PX = 981
 
@@ -95,6 +97,11 @@ export class FinanceTrackerPage {
     return this.investmentAccounts.locator('[data-investment-instrument]')
   }
 
+  /** What the open detail says of a split nobody has reviewed. */
+  get splitNotice(): Locator {
+    return this.investmentSection.locator('[data-split-notice]')
+  }
+
   /** What each account holds of the open instrument, one row per account. */
   get instrumentPositions(): Locator {
     return this.investmentSection.locator('[data-instrument-position]')
@@ -134,6 +141,15 @@ export class FinanceTrackerPage {
 
   get transactionsEntryButton(): Locator {
     return this.transactionsSection.getByRole('button', { name: 'Nuevo movimiento', exact: true })
+  }
+
+  get investmentEntryButton(): Locator {
+    return this.investmentSection.getByRole('button', { name: 'Nueva operación', exact: true })
+  }
+
+  /** What shows while ⌘ or Ctrl is held: the shortcut of the entry sheet. */
+  get entryShortcutNotice(): Locator {
+    return this.page.locator('[data-entry-shortcut]')
   }
 
   /** The rate of an operation in another currency, in the entry sheet or in a movement's detail. */
@@ -320,6 +336,13 @@ export class FinanceTrackerPage {
     await this.open('data')
   }
 
+  /** The section's button in the desktop sidebar. */
+  navItem(sectionId: FinanceSectionId): Locator {
+    return this.page
+      .getByRole('navigation', { name: 'Secciones del tracker' })
+      .getByRole('button', { name: SECTION_CONFIG[sectionId].buttonLabel, exact: true })
+  }
+
   section(sectionId: FinanceSectionId): Locator {
     return this.page.locator(`#${sectionId}`)
   }
@@ -471,9 +494,15 @@ export class FinanceTrackerPage {
       .getByRole('radio', { name: params.side === 'buy' ? 'Compra' : 'Venta' })
       .click()
     await sheet.getByLabel('Símbolo').fill(params.symbol)
-    await sheet.getByLabel('Títulos').fill(String(params.units))
-    await sheet.getByLabel('Precio', { exact: true }).fill(String(params.unitPrice))
-    await sheet.getByLabel('Comisión').fill(String(params.fee))
+    for (const [label, value] of [
+      ['Títulos', params.units],
+      ['Precio', params.unitPrice],
+      ['Comisión', params.fee],
+    ] as const) {
+      if ((this.page.viewportSize()?.width ?? 0) >= FRAME_BREAKPOINT_PX)
+        await sheet.getByLabel(label, { exact: true }).fill(String(value))
+      else await fillFigure(sheet, label, String(value))
+    }
     await this.operationDetails(sheet).click()
     if (params.brokerName) await this.pickEntryOption('Broker', params.brokerName)
     if (params.category) await this.pickEntryOption('Categoría', params.category)
@@ -651,9 +680,47 @@ export class FinanceTrackerPage {
     return this.dashboardSection.getByRole('region', { name: 'Por confirmar', exact: true })
   }
 
+  /** The pendings listed in that card. */
+  get pendingCardItems(): Locator {
+    return this.dashboardPendingCard.locator('[data-dashboard-pending-item]')
+  }
+
+  /** A pending reviewed on its own, in the same sheet as the list. */
+  pendingReview(description: string): Locator {
+    return this.page.getByRole('dialog', { name: description })
+  }
+
+  /** «Bitvavo ya trajo esta compra en 2 partes», asked before confirming it. */
+  get importedQuestion(): Locator {
+    return this.page.getByRole('alertdialog', { name: /ya trajo esta compra en 2 partes$/ })
+  }
+
+  /** The open «Por confirmar» sheet, on its list. */
+  get pendingSheet(): Locator {
+    return this.page.getByRole('dialog', { name: 'Por confirmar' })
+  }
+
   /** The open pendings listed in «Por confirmar» (open it first). */
   get pendingItems(): Locator {
-    return this.page.getByRole('dialog', { name: 'Por confirmar' }).locator('[data-pending-item]')
+    return this.pendingSheet.locator('[data-pending-item]')
+  }
+
+  /**
+   * Swipes a pending of the open «Por confirmar» sideways: `long` goes past half the row, which
+   * does the action on release; `soft` stops short, which leaves its button open.
+   */
+  async swipePending(description: string, side: 'left' | 'right', how: 'soft' | 'long') {
+    const row = this.pendingItems.filter({ hasText: description })
+    // The row takes a press once the sheet has stopped sliding in.
+    await row.getByRole('button', { name: /^Revisar/ }).click({ trial: true })
+    const box = (await row.boundingBox())!
+    const y = box.y + box.height / 2
+    const from = side === 'right' ? box.x + 24 : box.x + box.width - 24
+    const travel = how === 'long' ? box.width * 0.7 : 60
+    await this.page.mouse.move(from, y)
+    await this.page.mouse.down()
+    await this.page.mouse.move(from + (side === 'right' ? travel : -travel), y, { steps: 6 })
+    await this.page.mouse.up()
   }
 
   /** The sheet that edits a pending before confirming it. */

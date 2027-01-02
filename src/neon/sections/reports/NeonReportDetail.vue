@@ -90,7 +90,7 @@ const readOnly = computed(() => available.value && !shown.value?.canComment && !
 watch(
   () => props.status,
   async (status) => {
-    if (status !== 'ready') return
+    if (status !== 'ready' && status !== 'unavailable') return
     await nextTick()
     heading.value?.focus()
   },

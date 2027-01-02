@@ -18,6 +18,7 @@ import {
 import NeonInvestmentAttention from './NeonInvestmentAttention.vue'
 import NeonInvestmentCardRows from './NeonInvestmentCardRows.vue'
 import NeonInvestmentCompactChart from './NeonInvestmentCompactChart.vue'
+import NeonInvestmentRecurring from './NeonInvestmentRecurring.vue'
 import {
   type Card,
   type CompactChart,
@@ -52,8 +53,6 @@ const props = defineProps<{
   returns: Record<ReturnMode, { text: string; tone: Tone }>
   list: CoverList
   cards: readonly Card[]
-  /** One line for the cards with nothing to tell. */
-  quiet: string
   /** The cover is coming in: the rows follow the sheet (see the section). */
   entering: boolean
 }>()
@@ -380,8 +379,15 @@ const BLEED = '-mx-gutter'
           <h2 id="investment-accounts-title" class="text-block-title m-0 font-extrabold">
             {{ groupingTitle(list.grouping) }}
           </h2>
-          <!-- The menu is not part of the drag: a press on it does not move the sheet. -->
-          <div @pointerdown.stop @pointerup.stop @pointermove.stop @pointercancel.stop>
+          <!-- These are not part of the drag: a press on them does not move the sheet. -->
+          <div
+            class="gap-item flex items-center"
+            @pointerdown.stop
+            @pointerup.stop
+            @pointermove.stop
+            @pointercancel.stop
+          >
+            <NeonInvestmentRecurring />
             <NeonChoiceMenu
               :text="menu.text"
               label="Agrupar por"
@@ -478,7 +484,6 @@ const BLEED = '-mx-gutter'
             </button>
           </li>
         </template>
-        <li v-if="quiet" class="text-muted text-meta py-sibling font-semibold">{{ quiet }}</li>
       </ul>
       <!-- The worst fall and the fees, one figure each, when there are any; a tap opens its panel. -->
       <div

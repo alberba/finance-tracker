@@ -1,12 +1,15 @@
 <script setup lang="ts">
 import { storeToRefs } from 'pinia'
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 
 import { useMoneyFormatter } from '../../../composables/useMoneyFormatter'
+import { snapshotKey } from '../../../domain/wealth/view-model'
+import { formatNumber } from '../../../lib/format'
+import { readSum } from '../../../lib/sum-input'
 import type { AccountKind } from '../../../scripts/types'
 import NeonButton from '../../ui/NeonButton.vue'
+import NeonFigureSheet from '../../ui/NeonFigureSheet.vue'
 import NeonMonthStepper from '../../ui/NeonMonthStepper.vue'
-import NeonWealthCloseField from './NeonWealthCloseField.vue'
 import NeonWealthCloseNote from './NeonWealthCloseNote.vue'
 import NeonWealthCloseReasons from './NeonWealthCloseReasons.vue'
 import { useMonthClose } from './month-close'
@@ -56,6 +59,67 @@ const SWATCH: Record<AccountKind, string> = {
   cash: 'bg-faint',
   investment: 'bg-lilac',
   liability: 'bg-peach',
+}
+
+// A balance is typed large in a sheet, and from it the next account that still
+// has to be written down: they are copied from the bank one after another.
+const writing = ref<string | null>(null)
+const rows = computed(() =>
+  groups.value.flatMap((group) => group.rows.map((row) => ({ ...row, key: rowKey(row) }))),
+)
+const rowKey = ({ kind, id }: { kind: AccountKind; id: string }) => snapshotKey(kind, id)
+const rowOf = (key: string) => rows.value.find((row) => row.key === key)
+const steps = computed(() =>
+  rows.value.map((row) => {
+    const field = edit.field(row.kind, row.id)
+    return {
+      key: row.key,
+      title: row.name,
+      kicker: `${previousName.value} ${row.prev}`,
+      label: row.aria,
+      caption: 'Saldo',
+      currency: currencySymbol.value,
+      text: field?.text ?? '',
+      placeholder: row.placeholder,
+      invalid: field?.invalid,
+      signed: row.kind === 'cash',
+      sums: true,
+      describedBy: 'wealth-close-hint',
+    }
+  }),
+)
+
+/** What the row shows: the balance as any other amount, or as typed while it is no number. */
+function shownBalance({ kind, id }: { kind: AccountKind; id: string }): string {
+  const field = edit.field(kind, id)
+  if (!field || field.invalid || field.parsed === null) return field?.text ?? ''
+  return formatNumber(field.parsed, 2)
+}
+
+function toWrite({ kind, id }: { kind: AccountKind; id: string }): boolean {
+  const note = noteOf(kind, id)
+  return !edit.field(kind, id)?.typed && (!note?.filled || note.pending)
+}
+
+function nextToWrite(key: string, seen: ReadonlySet<string>): string | null {
+  if (status.value.closed) return null
+  const at = rows.value.findIndex((row) => row.key === key)
+  const around = [...rows.value.slice(at + 1), ...rows.value.slice(0, at)]
+  return around.find((row) => !seen.has(row.key) && toWrite(row))?.key ?? null
+}
+
+function write(key: string, text: string): void {
+  const row = rowOf(key)
+  if (row) edit.set(row.kind, row.id, text)
+}
+
+function hintOf(key: string): string {
+  const row = rowOf(key)
+  const field = row && edit.field(row.kind, row.id)
+  const sum = readSum(field?.text ?? '')
+  if (sum) return sum.problem ?? `= ${formatMoney(sum.value)}`
+  if (field?.invalid) return 'Escribe un número.'
+  return row && field?.parsed === null ? `Vacío, se queda el calculado: ${row.placeholder}.` : ''
 }
 
 function open(entry: MonthEntry): void {
@@ -175,7 +239,16 @@ function open(entry: MonthEntry): void {
             </span>
           </div>
           <div v-for="row in group.rows" :key="row.id" class="border-line border-t">
-            <label class="gap-item py-item flex min-h-16 flex-wrap items-center">
+            <button
+              type="button"
+              class="gap-item py-item outline-accent flex min-h-16 w-full flex-wrap items-center text-start focus-visible:outline-2 focus-visible:outline-offset-2"
+              aria-haspopup="dialog"
+              :aria-label="`${row.aria}: ${shownBalance(row) || row.placeholder}`"
+              :aria-describedby="describedBy(row.kind, row.id)"
+              :disabled="status.coming"
+              :data-close-field="row.id"
+              @click="writing = rowKey(row)"
+            >
               <span class="gap-bond grid min-w-0 flex-[1_1_128px]">
                 <span class="truncate text-[16px] font-bold">{{ row.name }}</span>
                 <span class="text-muted text-meta tabular-nums">
@@ -186,23 +259,20 @@ function open(entry: MonthEntry): void {
                   :note="noteOf(row.kind, row.id)"
                 />
               </span>
-              <span class="gap-item ms-auto flex flex-none items-center">
-                <NeonWealthCloseField
-                  :data-close-field="row.id"
-                  :field="edit.field(row.kind, row.id)"
-                  :label="row.aria"
-                  :placeholder="row.placeholder"
-                  :filled="noteOf(row.kind, row.id)?.filled ?? false"
-                  :described-by="describedBy(row.kind, row.id)"
-                  :disabled="status.coming"
-                  class="min-w-[clamp(112px,38cqi,150px)]"
-                  @input="(text) => edit.set(row.kind, row.id, text)"
-                />
-                <span class="font-display text-muted text-[16px]" aria-hidden="true">{{
-                  currencySymbol
-                }}</span>
+              <span
+                class="bg-panel2 rounded-field px-group font-display ms-auto inline-flex min-h-[46px] flex-none items-center border text-[16px] font-semibold whitespace-nowrap tabular-nums motion-safe:transition-[border-color] motion-safe:duration-160"
+                :class="[
+                  edit.field(row.kind, row.id)?.edited ? 'border-accent' : 'border-transparent',
+                  edit.field(row.kind, row.id)?.invalid
+                    ? 'text-loss'
+                    : shownBalance(row)
+                      ? 'text-text'
+                      : 'text-muted',
+                ]"
+              >
+                {{ shownBalance(row) || row.placeholder }} {{ currencySymbol }}
               </span>
-            </label>
+            </button>
             <NeonWealthCloseReasons
               v-if="noteOf(row.kind, row.id)?.pending"
               :id="`close-reason-${row.id}`"
@@ -239,6 +309,24 @@ function open(entry: MonthEntry): void {
           </NeonButton>
         </div>
       </section>
+      <NeonFigureSheet v-model="writing" :steps="steps" :next="nextToWrite" @input="write">
+        <template #hint="{ step }">
+          <p
+            id="wealth-close-hint"
+            class="text-meta"
+            :class="
+              step.invalid
+                ? 'text-loss font-bold'
+                : readSum(step.text)
+                  ? 'text-text font-bold'
+                  : 'text-muted'
+            "
+            role="status"
+          >
+            {{ hintOf(step.key) }}
+          </p>
+        </template>
+      </NeonFigureSheet>
     </template>
 
     <section

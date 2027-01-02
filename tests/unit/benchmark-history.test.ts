@@ -81,14 +81,19 @@ describe('loadInstrumentCloses', () => {
   })
 
   it('da el precio sin descontar dividendos, en títulos de hoy, y los splits de cualquier año', async () => {
+    const split = { date: new Date('2024-06-10T13:30:00Z'), numerator: 1, denominator: 10 }
     chartMock.mockImplementation(async (_: string, { interval }: { interval: string }) => ({
       meta: { currency: 'USD' },
       ...(interval === '1d'
         ? { quotes: [bar('2025-12-31T14:30:00Z', 10, 9), bar('2026-01-30T14:30:00Z', 11, 10)] }
-        : { quotes: [], events: { splits: [{ date: new Date('2024-06-10T13:30:00Z') }] } }),
+        : { quotes: [], events: { splits: [split] } }),
     }))
 
-    expect(await load(share)).toMatchObject({ closes: [10, 11], splits: ['2024-06-10'] })
+    expect(await load(share)).toMatchObject({
+      closes: [10, 11],
+      splits: ['2024-06-10'],
+      splitRatios: { '2024-06-10': '1:10' },
+    })
   })
 
   // Yahoo tarda en dar el cierre del 30 de noviembre: deja su barra vacía y da aparte

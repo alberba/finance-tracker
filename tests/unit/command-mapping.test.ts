@@ -37,7 +37,7 @@ let activeStore: any = null
 async function initSyncStore() {
   const store = useSyncStore()
   await store.init(USER_ID)
-  // Force the store "offline" so `enqueueCommand`'s fire-and-forget
+  // Force the store "offline" so `enqueueCommandEffect`'s fire-and-forget
   // `flush()` never issues a real `fetch('/api/sync')` (there's no server
   // in this unit test, and Node's `fetch` against a relative URL throws,
   // which otherwise sends `flush()` into its retry/backoff loop and leaks

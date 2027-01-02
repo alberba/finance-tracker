@@ -30,6 +30,7 @@ import {
   formatLongDate,
   formatMoney,
   formatMonthName,
+  formatMonthOfYear,
   formatMonthYear,
   formatPercent,
   formatShortDate,
@@ -521,6 +522,8 @@ export interface DetailContext {
   accountName: (id: string) => string
   /** The planned amount of the movement's category for its month of `year`, its accounting year, or 0. */
   plannedFor: (tx: Transaction, year: number) => number
+  /** With it, a month of another year says its year. */
+  today?: Date
 }
 
 const SIDE_LABEL: Record<InvestmentSide, string> = {
@@ -591,15 +594,19 @@ export function movementDetail(
       })
     }
   }
+  const year = accountingYear(tx)
+  const monthName =
+    context.today && year !== null
+      ? formatMonthOfYear(tx.month, year, context.today)
+      : formatMonthName(tx.month)
   const dateMonth = Number(tx.date.slice(5, 7))
   if (dateMonth && dateMonth !== Number(tx.month)) {
-    fields.push({ label: 'Cuenta en el mes', value: formatMonthName(tx.month) })
+    fields.push({ label: 'Cuenta en el mes', value: monthName })
   }
   if (isTrade(tx.type)) more.push({ label: 'Declarado', value: tx.declared ? 'Sí' : 'No' })
   else if (tx.declared) fields.push({ label: 'Declarado', value: 'Sí' })
 
   let budget: BudgetUse | null = null
-  const year = accountingYear(tx)
   const planned = year !== null && isSpending(tx.type) ? context.plannedFor(tx, year) : 0
   if (year !== null && planned > 0) {
     const spent = round2(
@@ -613,7 +620,7 @@ export function movementDetail(
         .reduce((sum, other) => sum + Math.abs(Number(other.amount) || 0), 0),
     )
     budget = {
-      title: `${categoryName(tx, context.categories)} · ${formatMonthName(tx.month).toLowerCase()}`,
+      title: `${categoryName(tx, context.categories)} · ${monthName.toLowerCase()}`,
       spent: formatMoney(spent, context.currency),
       planned: formatMoney(planned, context.currency),
       width: Math.min(100, Math.round((spent / planned) * 100)),

@@ -390,14 +390,16 @@ describe('confirmPending — aceptación durable y recuperable (#492)', () => {
     setupState([expensePending()])
     const syncStore = await startSync()
 
-    await syncStore.acceptIntent({
-      id: 'pendingConfirmation:srv-pending',
-      kind: 'pendingConfirmation',
-      ownerUserId: USER_ID,
-      targetIds: ['srv-pending'],
-      payload: { basura: 1 },
-      steps: ['movement', 'pending'],
-    })
+    await syncStore.runEffect(
+      syncStore.acceptIntentEffect({
+        id: 'pendingConfirmation:srv-pending',
+        kind: 'pendingConfirmation',
+        ownerUserId: USER_ID,
+        targetIds: ['srv-pending'],
+        payload: { basura: 1 },
+        steps: ['movement', 'pending'],
+      }),
+    )
 
     await syncStore.runEffect(resumePendingConfirmations())
 

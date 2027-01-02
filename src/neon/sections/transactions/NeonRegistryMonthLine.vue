@@ -6,7 +6,7 @@ import NeonButton from '../../ui/NeonButton.vue'
 import NeonDetailPanel from '../../ui/NeonDetailPanel.vue'
 import type { MonthCell } from './registry-view-model'
 
-// The month of the registry on the phone (DESIGN.md, «Movimientos en móvil»):
+// The month of the registry on the phone:
 // one line with the month and its count on the left and the figure large on
 // the right, as the page's summary. The month opens a sheet with the twelve
 // months of the year and each one's figure, so a month in the red shows

@@ -1,10 +1,13 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, useTemplateRef, watch } from 'vue'
 
+import { useToday } from '../../../composables/useToday'
 import {
   formatAxisMoney,
   formatMoney,
   formatMonthName,
+  formatMonthOfYear,
+  formatMonthYear,
   formatSignedMoney,
 } from '../../../lib/format'
 import NeonEmptyState from '../../ui/NeonEmptyState.vue'
@@ -29,6 +32,7 @@ const props = defineProps<{
   currency: string
 }>()
 const range = defineModel<EvolutionRange>('range', { required: true })
+const today = useToday()
 const selected = ref<string | null>(null)
 const active = ref<number | null>(null)
 
@@ -55,8 +59,8 @@ const signed = (value: number) => formatSignedMoney(value, props.currency)
 const tone = (value: number) => (value < 0 ? 'text-loss' : value > 0 ? 'text-gain' : 'text-text')
 const monthName = (point: TimelinePoint) =>
   crossesYears.value
-    ? `${formatMonthName(point.month)} ${point.year}`
-    : formatMonthName(point.month)
+    ? formatMonthYear(point.month, point.year)
+    : formatMonthOfYear(point.month, point.year, today.value)
 
 /** What the month moved from the one before it, when there is one. */
 const monthChange = computed(() => {

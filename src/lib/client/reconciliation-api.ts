@@ -68,15 +68,15 @@ export const listReconciliationReviews = (): Effect.Effect<
     return reviews as ReconciliationReview[]
   })
 
-export const resolveReconciliationReview = (
-  operationId: string,
-  decision: ReconciliationReviewDecision,
-): Effect.Effect<ReconciliationResolutionResult, ReconciliationRequestError, ClientHttp> =>
+const postReconciliation = <Result>(
+  request: object,
+  fallback: string,
+): Effect.Effect<Result, ReconciliationRequestError, ClientHttp> =>
   Effect.gen(function* () {
     const response = yield* sendRequest('/api/integrations/reconciliation', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-      body: JSON.stringify({ action: 'resolve', operationId, decision }),
+      body: JSON.stringify(request),
     }).pipe(
       Effect.mapError(
         () =>
@@ -88,7 +88,7 @@ export const resolveReconciliationReview = (
     if (!response.ok) {
       return yield* Effect.fail(
         new ReconciliationRequestError({
-          message: yield* failureMessage(response, 'No se pudo conciliar la operación.'),
+          message: yield* failureMessage(response, fallback),
         }),
       )
     }
@@ -98,5 +98,25 @@ export const resolveReconciliationReview = (
           new ReconciliationRequestError({ message: 'La respuesta de conciliación no es válida.' }),
       ),
     )
-    return body as ReconciliationResolutionResult
+    return body as Result
   })
+
+export const resolveReconciliationReview = (
+  operationId: string,
+  decision: ReconciliationReviewDecision,
+) =>
+  postReconciliation<ReconciliationResolutionResult>(
+    { action: 'resolve', operationId, decision },
+    'No se pudo conciliar la operación.',
+  )
+
+/** «Es la misma» when confirming an occurrence whose purchase was already imported. */
+export const fulfilOccurrence = (
+  occurrenceId: string,
+  transactionIds: readonly string[],
+  plan: { description?: string; categoryId?: string; accountingMonth?: number | null },
+) =>
+  postReconciliation<{ transactionId: string }>(
+    { action: 'fulfil', occurrenceId, transactionIds, plan },
+    'No se pudo confirmar con la compra importada.',
+  )

@@ -1,12 +1,14 @@
 import { computed, type ComputedRef } from 'vue'
 
 import { useLiveQuotes } from '../../composables/useLiveQuotes'
+import { useToday } from '../../composables/useToday'
 import { summarizeQuoteStatus } from '../../domain/investment/quote-status'
-import { formatTime } from '../../lib/format'
+import { formatStamp, formatTime } from '../../lib/format'
+import { todayISO } from '../../scripts/utils'
 import { useMarketStore } from '../../stores/market'
 
 export interface QuotesNote {
-  /** «cotización de las 17:35». */
+  /** «cotización de las 17:35», with its day when it is not today's. */
   short: string
   late: boolean
 }
@@ -18,6 +20,7 @@ export interface QuotesNote {
  */
 export function useQuotesNote(): ComputedRef<QuotesNote | null> {
   const marketStore = useMarketStore()
+  const today = useToday()
   useLiveQuotes()
   return computed(() => {
     const summary = summarizeQuoteStatus(marketStore.valuation.instruments)
@@ -28,9 +31,11 @@ export function useQuotesNote(): ComputedRef<QuotesNote | null> {
         late: true,
       }
     }
-    const time = formatTime(summary.latest)
+    const isToday = todayISO(new Date(summary.latest)) === todayISO(today.value)
     return {
-      short: `cotización de las ${time}`,
+      short: isToday
+        ? `cotización de las ${formatTime(summary.latest)}`
+        : `cotización del ${formatStamp(summary.latest)}`,
       late: false,
     }
   })

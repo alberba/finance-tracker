@@ -44,7 +44,9 @@ contienen nombres ni tipos de proveedores concretos; las pruebas de frontera
   `src/db/repositories/integrations.ts`, `src/db/repositories/integration-credentials.ts`):
   conexiones, vistas previas, registros externos, vínculos de procedencia y auditoría.
 - **Conciliación** (`src/domain/reconciliation/` para el emparejamiento y la política puros;
-  `src/lib/server/reconciliation/service.ts` para la aplicación): no conoce proveedores ni reloj.
+  `src/lib/server/reconciliation/plan.ts` para decidir qué hacer con un registro según lo guardado,
+  también puro; `src/lib/server/reconciliation/service.ts` para leer y aplicar): no conoce proveedores ni
+  reloj. La vista previa describe el plan y la importación lo aplica, cada una con su propia lectura.
 - **Ocurrencias** (`src/lib/server/recurring/occurrences.ts`,
   `src/lib/server/recurring/resolve-occurrence.ts` y el calendario puro en
   `src/domain/recurring/`): identidad, materialización y resolución idempotente compartida entre
@@ -72,8 +74,8 @@ contienen nombres ni tipos de proveedores concretos; las pruebas de frontera
   incompatible conserva solo identidad, instante si se conoce y motivo.
 - Un **Vínculo de procedencia** (`movement_links`) es uno a uno: `transaction_id` y
   `provider_operation_id` son únicos. Guarda proveedor, conexión, motivo, confianza e instante de
-  enlace. El rol de todos los flujos actuales es `origin`; la base admite `mirror` para el futuro
-  Stock Events, pero no hay todavía flujo que lo use.
+  enlace. El rol de todos los flujos actuales es `origin`; la base admite `mirror`, sin flujo que lo
+  use: lo enviado a Stock Events va en [su propia tabla](#envío-a-stock-events).
 - Una **Ocurrencia recurrente** tiene id propio y clave natural única
   `(user_id, recurring_rule_id, due_date)`. Crear una ocurrencia ya existente devuelve la canónica
   sin insertar otra; un Movimiento tiene como máximo una ocurrencia (`transaction_id` único). Una
@@ -190,6 +192,23 @@ símbolo normalizado y, en Movimientos manuales, misma fecha y divisa:
 - sin candidatos se **crea** un Movimiento importado;
 - un registro incompatible se guarda como tal, sin Movimiento ni vínculo.
 
+Una compra puede importarse antes de que exista su vencimiento: la regla se escribió después, o el día aún no
+había empezado en UTC. Tras cada sync, `fulfilOccurrencesWithImports` busca esas compras para las ocurrencias
+abiertas, con los mismos criterios, y cumple la ocurrencia con el Movimiento que ya estaba; este toma la
+categoría, el mes y la descripción del plan donde la persona no puso nada. La del mismo día se enlaza al momento. La
+de otro día podría ser una compra suelta con la del plan aún por llegar: espera a que pase la ventana y tiene que
+ser la única. Con duda, la ocurrencia sigue en «Por confirmar». Un registro para el que la persona eligió crear un
+Movimiento teniendo una ocurrencia propuesta queda con confianza `explicit` y no se vuelve a ofrecer.
+
+Lo que queda en duda se pregunta al confirmar la ocurrencia («Bitvavo ya trajo esta compra en 2 partes»), y
+«Confirmar todo» lo deja fuera. `importedPurchase` (`src/domain/reconciliation/imported-purchase.ts`) busca con la
+misma ventana las compras importadas libres cuyas cifras cuadran: una sola o todas las de un instante, un día o la
+ventana, nunca una combinación suelta. Cuadran los títulos tecleados (diferencia de hasta el 0,1 %) o el importe previsto o
+tecleado, con comisión o sin ella (2 céntimos por parte, que se redondea por separado). «Es la misma»
+(`fulfilOccurrenceWithParts`) no crea nada: cumple la ocurrencia con la parte mayor, igual que el sync, y deja las demás
+con confianza `explicit` para que no se ofrezcan a otra. Necesita conexión. «Apuntar igualmente» crea el movimiento con
+`notImported`; en una regla solo con importe pide antes los títulos, que «Es la misma» no necesita, y no vuelve a preguntar. Apuntado sin conexión, si el sync enlaza antes la ocurrencia, al volver la red manda lo enlazado.
+
 En el orden contrario (la operación ya importada y la persona la apunta después), el alta avisa antes
 de guardar con los mismos criterios (`importedTwin`, `src/domain/reconciliation/imported-twin.ts`) y
 deja elegir. Lo apuntado sin conexión, o antes de que lo importado llegue a ese dispositivo, se guarda
@@ -279,6 +298,46 @@ Movimiento/ocurrencia con la versión final en la misma transacción. Los client
 cambios de solo lectura con los validadores de `command-schemas.ts` y los conservan en el modelo de
 lectura; el cliente no los edita. Ver [sync](sync.md) para el camino general de una entidad.
 
+## Envío a Stock Events
+
+Stock Events es un destino, no un proveedor: no importa nada. Recibe las compras y ventas por dos
+caminos que comparten una cola, `stockevents_deliveries`, y el código
+`src/lib/server/stockevents-deliveries.ts`:
+
+- **Lo que importa el servidor**, si la persona lo enciende (`stockeventsImportedTrades`). La
+  conciliación encola el movimiento que crea en su misma transacción, y solo si se ejecutó desde que se
+  encendió (`stockevents_imported_since`, que pone el servidor; cuenta la ejecución, no la importación),
+  hay clave, el envío general está activo y el activo tiene lista. Enlazar con un movimiento que ya
+  existía no crea nada, así que no encola; uno en revisión no encola hasta que se decide.
+- **Lo que la persona apunta o confirma**, que envía la petición del navegador en el momento.
+
+Después de un import o de una decisión de la bandeja se envía en segundo plano, y la pasada del sync
+automático vacía lo demás: reintentos y lo que dejó un reinicio. El movimiento, los ajustes y el mapeo se
+leen al enviar; si el movimiento ya no existe o ya no toca enviarlo, el envío se descarta.
+
+**Una vez por compra.** La fila es única por movimiento y por ocurrencia recurrente, así que confirmar en
+el navegador un vencimiento que el servidor ya cumplió no lo repite, ni al revés. Quien envía reserva la
+fila diez minutos; otro proceso solo la toma si esa reserva vence. Cada intento lleva la misma
+`Idempotency-Key` (`finance-tracker-<id del movimiento>`), guardada en la fila: un corte después de crearla
+allí se repite sin duplicar, porque Stock Events guarda las claves para siempre. Si el movimiento o su
+activo cambiaron entre medias responde `409 idempotency_key_conflict`: la compra ya está allí y cuenta
+como enviada, con los datos del primer intento. Si «Es la misma» une dos
+movimientos, se unen sus envíos.
+
+Una recurrente confirmada en el navegador se envía entera, y el proveedor puede traerla en partes: la
+primera se enlaza y las demás quedan en revisión. Al crear una de estas no se envía si cabe en lo que
+queda de lo enviado para esa ocurrencia (`gross_minor`, títulos por precio, sin comisión). Si no cabe, o
+si lo enviado fue solo la primera parte, se envía.
+
+**Fallos.** Red, 5xx, 408, 425, 429 y los demás 409 se reintentan a los 10 minutos, 1, 4 y 12 horas; después queda como
+fallido. Un 401 o 403 detiene todos los envíos de esa persona hasta que cambie la clave o pulse
+«Reintentar». Otro 4xx queda como fallido. La fila guarda el tipo de fallo y el estado HTTP, nunca la clave
+ni lo que contesta Stock Events.
+
+La cola no entra en la copia de seguridad: describe lo hecho en otro servicio. Restaurar la vacía y cuenta
+«desde que se encendió» a partir de ese momento, para no enviar lo que trae la copia ni lo que se reimporte
+después.
+
 ## Añadir un proveedor
 
 No hace falta una tabla ni un comando nuevo: las tablas genéricas ya se indexan por el id de
@@ -306,7 +365,7 @@ proveedor y la conciliación es común. Los pasos son:
    la ruta `src/pages/api/integrations/bitvavo.ts` es el ejemplo de endpoint.
 3. **Registrar la presentación**. Añade una entrada a `PROVIDERS` en
    `src/neon/providers/index.ts` con `info` (`id`, `order`, nombre, iniciales, descripción y
-   acción), `loadPanel`, opcionalmente `setupText` y `dataImport` (descripción, icono y componente
+   acción), `loadPanel`, opcionalmente `page` (su página en Configuración, si no le basta un panel), `setupText` y `dataImport` (descripción, icono y componente
    de importación). La tarjeta de Configuración → Conexiones, los orígenes de importación y el
    nombre visible de la procedencia salen de ahí; el panel debe reutilizar `NeonConnectionState`,
    los helpers de `src/neon/providers/preview.ts`, `NeonReconciliationInbox` y la procedencia del

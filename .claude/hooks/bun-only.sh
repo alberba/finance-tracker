@@ -11,17 +11,9 @@
 # propio segmento (`npm view react; pnpm add …` sí bloquea) funcionan. Es una heurística para
 # hábitos del agente, no una frontera de seguridad: `bash -c 'pnpm …'` no se ve porque el
 # texto entre comillas se descarta antes.
-command="$(jq -r '.tool_input.command // empty')"
+source "$(dirname "${BASH_SOURCE[0]}")/strip-command.sh"
+command="$(jq -r '.tool_input.command // empty' | strip_command)"
 
-# Fuera el cuerpo de los heredocs (hasta su terminador, inclusive): mencionar pnpm en un
-# fichero que se escribe no es ejecutarlo, pero lo que siga al terminador sí puede serlo.
-command="$(printf '%s\n' "$command" | perl -ne '
-  if ($in_here) { $in_here = 0 if /^\s*\Q$delim\E\s*$/; next }
-  if (/<<(-?)(?!<)\s*["\x27]?([A-Za-z_][A-Za-z0-9_]*)/) { $delim = $2; $in_here = 1 }
-  print;
-')"
-# Fuera el texto entre comillas (`grep "pnpm\|npx"` no ejecuta nada).
-command="$(printf '%s\n' "$command" | perl -0777 -pe 's/\x27[^\x27]*\x27//g; s/"(?:[^"\\]|\\.)*"//gs')"
 # Un segmento por invocación posible: partes tras separadores y subcomandos.
 segments="$(printf '%s\n' "$command" | perl -pe 's/[;|&()`]/\n/g')"
 

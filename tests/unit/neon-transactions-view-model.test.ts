@@ -325,10 +325,7 @@ describe('movement detail', () => {
 
       expect(detail.amount).toBe(main)
       expect(detail.fields).toEqual(
-        expect.arrayContaining([
-          { label: 'Precio', value: '200,00 US$' },
-          other,
-        ]),
+        expect.arrayContaining([{ label: 'Precio', value: '200,00 US$' }, other]),
       )
       expect(detail.more).toContainEqual({ label: 'Cambio', value: '1 USD = 0,9368 EUR' })
       const [month] = buildLedgerMonths([group(10, [purchase], -1873.6)], LEDGER)
@@ -354,6 +351,18 @@ describe('movement detail', () => {
       spent: '100,00 €',
       planned: '200,00 €',
     })
+  })
+
+  it('says the year of an accounting month that is not in the current one', () => {
+    const movement = tx('dec', '2025-12-28', 'expense', 40, { month: 1 })
+    const plannedFor = () => 200
+    const detailOn = (today: string) =>
+      movementDetail(movement, [movement], { ...context, plannedFor, today: new Date(today) })
+
+    const later = detailOn('2027-03-20')
+    expect(later.budget?.title).toBe('Súper · enero 2026')
+    expect(later.fields).toContainEqual({ label: 'Cuenta en el mes', value: 'Enero 2026' })
+    expect(detailOn('2026-03-20').budget?.title).toBe('Súper · enero')
   })
 })
 

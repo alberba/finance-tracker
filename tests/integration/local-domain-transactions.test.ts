@@ -39,7 +39,10 @@ beforeEach(async () => {
     },
   } as App.Locals
 })
-afterEach(() => sqlite.close())
+afterEach(() => {
+  sqlite.close()
+  vi.useRealTimers()
+})
 
 function context(path: string, body: unknown = {}, requestLocals = locals) {
   const url = new URL(`https://example.test${path}`)
@@ -237,6 +240,50 @@ it('applies the same command concurrently only once through one shared connectio
     status: 'applied',
     replayed: true,
   })
+})
+
+it('dos envíos simultáneos no dan a dos movimientos el mismo instante, y repetirlos no los mueve', async () => {
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-06-15T10:00:00.000Z') })
+  const account = await runWithDb(
+    db,
+    accountsRepository.create('owner', {
+      name: 'Banco',
+      kind: 'cash',
+      currency: 'EUR',
+      openingBalance: 0,
+    }),
+  )
+  const send = (id: string) =>
+    runWithDb(
+      db,
+      applyOneCommand('owner', {
+        commandId: `command-${id}`,
+        action: 'create',
+        entityType: 'transaction',
+        data: {
+          id,
+          accountId: account.id,
+          type: 'expense',
+          date: '2026-06-15',
+          amount: 1,
+          currency: 'EUR',
+        },
+      }),
+    )
+  const stored = async () =>
+    (await runWithDb(db, transactionsRepository.listByUser('owner')))
+      .map(({ id, createdAt }) => ({ id, createdAt }))
+      .toSorted((a, b) => a.id.localeCompare(b.id))
+
+  await Promise.all([send('a'), send('b')])
+  const once = await stored()
+  expect(once.map(({ createdAt }) => createdAt).toSorted()).toEqual([
+    '2026-06-15T10:00:00.000Z',
+    '2026-06-15T10:00:00.001Z',
+  ])
+
+  await Promise.all([send('b'), send('a')])
+  expect(await stored()).toEqual(once)
 })
 
 it('initializes a concurrent request only once', async () => {

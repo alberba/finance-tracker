@@ -1,7 +1,11 @@
 import { test, expect } from './fixtures'
 import { FinanceTrackerPage } from './pages/FinanceTrackerPage'
 
-test.use({ launchOptions: { args: ['--enable-features=WebMCP'] } })
+test.use({
+  launchOptions: { args: ['--enable-features=WebMCP'] },
+  // The movement it records is from January 2026, and Movimientos opens on the current year.
+  fixedTime: '2026-03-20T12:00:00Z',
+})
 test.skip(
   ({ browserName }) => browserName !== 'chromium',
   'WebMCP requires experimental Chromium support',

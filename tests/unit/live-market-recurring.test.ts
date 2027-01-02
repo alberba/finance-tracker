@@ -1,6 +1,7 @@
 import { makeState } from '../helpers/state'
 import { setActivePinia } from 'pinia'
 import { createTestPinia } from '../helpers/pinia'
+import { makeMapping } from '../helpers/stockevents'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { buildPortfolioValuation } from '../../src/domain/investment/valuation'
@@ -147,7 +148,7 @@ describe('reglas recurrentes y pendientes', () => {
     const fetchMock = vi.fn<typeof fetch>(
       async () =>
         new Response(
-          JSON.stringify({ transaction: { id: 'se-tx-1', watchlistId: 'wl-1', symbol: 'VWCE' } }),
+          JSON.stringify({ transaction: { id: 'se-tx-1', watchlistId: 'wl-1', symbol: 'PPFB' } }),
           {
             status: 201,
             headers: { 'Content-Type': 'application/json' },
@@ -178,10 +179,10 @@ describe('reglas recurrentes y pendientes', () => {
           pendingMovements: [],
           instruments: [
             {
-              id: 'i-vwce',
+              id: 'i-ppfb',
               type: 'etf',
-              symbol: 'VWCE',
-              market: 'XETRA',
+              symbol: 'PPFB',
+              market: '',
               currency: 'EUR',
               provider: 'yahoo',
               active: true,
@@ -191,9 +192,7 @@ describe('reglas recurrentes y pendientes', () => {
           stockEvents: {
             enabled: true,
             apiKey: 'se_live_key',
-            symbolMappings: [
-              { symbol: 'VWCE', sync: true, watchlistId: 'wl-1', targetSymbol: '', hidden: false },
-            ],
+            symbolMappings: [makeMapping('PPFB.XETRA')],
           },
         }),
       )
@@ -205,9 +204,9 @@ describe('reglas recurrentes y pendientes', () => {
           accountId: 'broker',
           destinationAccountId: 'fondos-acc',
           categoryId: 'Fondos Indexados',
-          description: 'Aportación VWCE',
+          description: 'Aportación PPFB',
           amount: 100,
-          instrumentId: 'i-vwce',
+          instrumentId: 'i-ppfb',
           side: 'buy',
           units: 1,
           unitPrice: 100,
@@ -230,7 +229,7 @@ describe('reglas recurrentes y pendientes', () => {
       }
       expect(requestBody.transaction).toMatchObject({
         watchlistId: 'wl-1',
-        symbol: 'VWCE',
+        symbol: 'PPFB.XETRA',
         date: '2024-02-01T09:00:00Z',
         change: 1,
         price: 100,

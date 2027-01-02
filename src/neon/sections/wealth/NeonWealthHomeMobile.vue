@@ -17,8 +17,10 @@ import { useNeonWealthScreens } from './wealth-screens'
 // visible title is in the top bar (NeonBarTitle), the heading here is for
 // screen readers and focus.
 const {
+  year,
   month,
   asOf,
+  monthName,
   monthLower,
   view,
   needsAccount,
@@ -36,6 +38,9 @@ const { formatMoney } = useMoneyFormatter()
 const closeLabel = computed(() =>
   card.value.action.startsWith('Cerrar') ? card.value.action : `Revisar ${monthLower.value}`,
 )
+// The date over the figure already says another year: spelled out here too, the button would lose the
+// figure's line. Its name keeps the year for whoever hears it alone.
+const closeText = computed(() => closeLabel.value.replace(` ${year.value}`, ''))
 /** The net worth split so the cents read smaller: «20.232» and «,35 €». */
 const net = computed(() => {
   const text = formatMoney(totals.value.net)
@@ -44,7 +49,9 @@ const net = computed(() => {
     ? { whole: text, rest: '' }
     : { whole: text.slice(0, comma), rest: text.slice(comma) }
 })
-const groups = computed(() => mobileAccountGroups(view.value, month.value, filter.value))
+const groups = computed(() =>
+  mobileAccountGroups(view.value, month.value, filter.value, monthName.value),
+)
 
 const PRESS =
   'outline-accent focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:transition-transform motion-safe:duration-160 motion-safe:ease-out motion-safe:active:scale-[0.97]'
@@ -75,6 +82,7 @@ const TONE = { gain: 'text-gain', loss: 'text-loss', muted: 'text-muted' } as co
           type="button"
           class="bg-accent text-on-accent font-display rounded-pill gap-item px-group inline-flex min-h-11 flex-none items-center text-[12.5px] font-bold"
           :class="PRESS"
+          :aria-label="closeLabel"
           @click="openMonths('close')"
         >
           <svg
@@ -89,7 +97,7 @@ const TONE = { gain: 'text-gain', loss: 'text-loss', muted: 'text-muted' } as co
           >
             <path d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4M9 15l2 2 4-4" />
           </svg>
-          {{ closeLabel }}
+          {{ closeText }}
         </button>
       </div>
 

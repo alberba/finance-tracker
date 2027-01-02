@@ -19,7 +19,14 @@ import { Effect } from 'effect'
 import { newId } from './ids'
 import { parseCachedReadModel, READ_MODEL_SHAPE_VERSION } from './sync-read-model'
 import type { SyncBootstrap } from './state-projection'
-import { attemptStorage, ClientStorage, type ClientStorageError } from './storage'
+import {
+  attemptStorage,
+  ClientStorage,
+  deleteStorageDatabase,
+  requestToPromise,
+  txDone,
+  type ClientStorageError,
+} from './storage'
 
 import { READ_MODEL_ENTITY_TYPES } from '../server/sync/command-schemas'
 
@@ -63,21 +70,6 @@ export const openIdbCache = (userId: string): Effect.Effect<IDBDatabase, ClientS
     })
   })
 
-function requestToPromise<T>(request: IDBRequest<T>): Promise<T> {
-  return new Promise((resolve, reject) => {
-    request.onsuccess = () => resolve(request.result)
-    request.onerror = () => reject(request.error ?? new Error('Fallo en operación IndexedDB.'))
-  })
-}
-
-function txDone(tx: IDBTransaction): Promise<void> {
-  return new Promise((resolve, reject) => {
-    tx.oncomplete = () => resolve()
-    tx.onerror = () => reject(tx.error ?? new Error('Fallo en transacción IndexedDB.'))
-    tx.onabort = () => reject(tx.error ?? new Error('Transacción IndexedDB abortada.'))
-  })
-}
-
 const withCache = <A>(
   message: string,
   run: (db: IDBDatabase) => Promise<A>,
@@ -98,16 +90,6 @@ export const getRevision = (): Effect.Effect<number, ClientStorageError, ClientS
     )
     await txDone(tx)
     return row?.value ?? 0
-  })
-
-/** Persists the sync revision cursor. */
-export const setRevision = (
-  revision: number,
-): Effect.Effect<void, ClientStorageError, ClientStorage> =>
-  withCache('No se pudo guardar la revisión de la caché.', async (db) => {
-    const tx = db.transaction(META_STORE, 'readwrite')
-    tx.objectStore(META_STORE).put({ key: REVISION_KEY, value: revision })
-    await txDone(tx)
   })
 
 /** Reads the cached `user_settings` singleton, or `null` if never bootstrapped. */
@@ -234,15 +216,9 @@ export const loadCachedReadModel = (): Effect.Effect<
 
 /** Deletes the entire per-user cache database (logout / "empezar de cero"). */
 export const wipeIdbCache = (userId: string): Effect.Effect<void, ClientStorageError> =>
-  attemptStorage('No se pudo borrar la caché IndexedDB.', () => {
-    return new Promise((resolve, reject) => {
-      const request = indexedDB.deleteDatabase(dbNameFor(userId))
-      request.onsuccess = () => resolve()
-      request.onerror = () =>
-        reject(request.error ?? new Error('No se pudo borrar la caché IndexedDB.'))
-      request.onblocked = () =>
-        reject(new Error('Otra pestaña mantiene abierta la caché IndexedDB.'))
-    })
+  deleteStorageDatabase(dbNameFor(userId), {
+    failed: 'No se pudo borrar la caché IndexedDB.',
+    blocked: 'Otra pestaña mantiene abierta la caché IndexedDB.',
   })
 
 /**

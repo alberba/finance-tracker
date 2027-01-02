@@ -36,8 +36,6 @@ import {
   MOVEMENT_PUBLICATIONS_STORE,
   mayHaveLeft,
   parseOutboxCommand,
-  requestToPromise,
-  txDone,
   type OutboxEntry,
   type OutboxPublication,
 } from './outbox'
@@ -46,7 +44,13 @@ import {
   readPublishableIntentStep,
   type IntentPublicationSlot,
 } from './durable-intents'
-import { ClientStorage, storageError, type ClientStorageError } from './storage'
+import {
+  ClientStorage,
+  requestToPromise,
+  storageError,
+  txDone,
+  type ClientStorageError,
+} from './storage'
 
 type JsonRecord = Record<string, unknown>
 

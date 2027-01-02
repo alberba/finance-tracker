@@ -10,6 +10,8 @@ import NeonInvestmentAccountChart from './NeonInvestmentAccountChart.vue'
 import NeonInvestmentAssetYears from './NeonInvestmentAssetYears.vue'
 import NeonInvestmentConversion from './NeonInvestmentConversion.vue'
 import NeonInvestmentQuote from './NeonInvestmentQuote.vue'
+import NeonInvestmentSplitNotice from './NeonInvestmentSplitNotice.vue'
+import type { SplitNotice } from './split-notice'
 import { TONE_TEXT } from './view-model'
 import { useMarketStore } from '../../../stores/market'
 
@@ -21,7 +23,7 @@ import { useMarketStore } from '../../../stores/market'
 // while the list scrolls, the position: what it is worth, its result and its
 // figures. The positions are listed only when they say more than that card: an
 // account that is all one instrument links to it from its quote.
-const props = defineProps<{ detail: AssetDetail }>()
+const props = defineProps<{ detail: AssetDetail; split?: SplitNotice | null }>()
 
 const emit = defineEmits<{
   back: []
@@ -202,6 +204,8 @@ function onBack(event: MouseEvent): void {
             :conversion="detail.only.conversion"
           />
         </div>
+
+        <NeonInvestmentSplitNotice v-if="split" :notice="split" />
 
         <dl class="m-0 grid" data-asset-facts>
           <div

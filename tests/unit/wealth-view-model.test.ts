@@ -37,6 +37,21 @@ describe('parseSnapshotInput', () => {
     expect(parseSnapshotInput('8,611.86')).toBe(8611.86)
   })
 
+  it.each<[string, number]>([
+    ['1513,69 + 200 − 45,50', 1668.19],
+    ['-154,42+200', 45.58],
+    ['2+3×4', 14],
+    ['10-2-3', 5],
+    ['100/3', 33.33],
+    ['6 × -2', -12],
+    ['1.250 + 1 €', 1251],
+    ['1513,69 + ', 1513.69],
+    ['5 ÷ 0', NaN],
+    ['12x', NaN],
+  ])('works out «%s»', (text, value) => {
+    expect(parseSnapshotInput(text)).toBe(value)
+  })
+
   it.each(['', '€', 'US$', ' $ ', 'CHF'])('takes «%s», with no figure, as empty', (text) => {
     expect(parseSnapshotInput(text)).toBeNull()
   })

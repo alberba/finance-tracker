@@ -9,7 +9,6 @@
 
 import { Effect } from 'effect'
 
-import * as crypto from '../../src/lib/client/crypto'
 import * as durableIntents from '../../src/lib/client/durable-intents'
 import * as cache from '../../src/lib/client/idb-cache'
 import * as movementPublication from '../../src/lib/client/movement-publication'
@@ -61,9 +60,6 @@ export async function openStorage(userId: string): Promise<TestStorage> {
 
 export const getRevision = (storage: ClientStorageHandles) =>
   runWithStorage(storage, cache.getRevision())
-
-export const setRevision = (storage: ClientStorageHandles, revision: number) =>
-  runWithStorage(storage, cache.setRevision(revision))
 
 export const getCachedSettings = <T = unknown>(storage: ClientStorageHandles) =>
   runWithStorage(storage, cache.getCachedSettings<T>())
@@ -191,7 +187,7 @@ export const countDurableWork = (storage: ClientStorageHandles) =>
 // -- wipe -----------------------------------------------------------------------
 
 export const wipeEncryptionKey = (userId: string) =>
-  Effect.runPromise(crypto.wipeEncryptionKey(userId))
+  Effect.runPromise(wipe.wipeEncryptionKey(userId))
 
 export const wipeAllClientData = (userId: string) =>
   Effect.runPromise(wipe.wipeAllClientData(userId))

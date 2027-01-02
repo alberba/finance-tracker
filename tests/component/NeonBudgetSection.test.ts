@@ -131,6 +131,36 @@ afterEach(() => {
 
 const title = () => wrapper.get('#budget-title').text()
 
+describe('Hacer el presupuesto en móvil', () => {
+  it('de una categoría se pasa a la siguiente, y la lista y lo guardado llevan lo tecleado', async () => {
+    stubMobile()
+    const ids = ['cat-ocio', 'cat-cenas']
+    mountSection('prepare', {
+      categories: ids.map((id, sortOrder) => ({ id, kind: 'expense', name: id, sortOrder })),
+    })
+    await nextTick()
+    await wrapper.get('[data-prepare-group="expense"]').trigger('click')
+    const sheet = wrapper.get('dialog[data-swap-panel]')
+    const type = async (...keys: string[]) => {
+      for (const key of keys) await sheet.get(`button[aria-label="${key}"]`).trigger('click')
+    }
+    const button = (text: string) => sheet.findAll('button').find((item) => item.text() === text)!
+    await sheet.get('[data-prepare-row]').trigger('click')
+    await flushPromises()
+    await type('7', '5')
+    await button('Siguiente').trigger('click')
+    await flushPromises()
+    await type('3', '0')
+    await button('Listo').trigger('click')
+    await flushPromises()
+
+    expect(sheet.findAll('[data-prepare-row]').map((row) => row.text())).toEqual([
+      expect.stringMatching(/75,00/),
+      expect.stringMatching(/30,00/),
+    ])
+  })
+})
+
 describe('Presupuesto con la app abierta al cambiar de mes', () => {
   it('en móvil, el cierre pasa al mes nuevo y «Aceptar» no toca un mes cerrado', async () => {
     stubMobile()

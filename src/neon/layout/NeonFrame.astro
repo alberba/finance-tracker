@@ -5,6 +5,7 @@ import NeonDemoBanner from './NeonDemoBanner.astro'
 import NeonEntrySheet from '../entry/NeonEntrySheet.vue'
 import NeonEntryShortcut from '../entry/NeonEntryShortcut.vue'
 import NeonFab from './NeonFab.vue'
+import NeonImportedPurchase from './NeonImportedPurchase.vue'
 import NeonMoreSheet from './NeonMoreSheet.astro'
 import NeonScrollBar from '../ui/NeonScrollBar.vue'
 import NeonSessionBanner from './NeonSessionBanner.astro'
@@ -43,6 +44,7 @@ const { activeSection } = Astro.props
   <NeonFab client:only="vue" />
   <NeonEntrySheet client:only="vue" />
   <NeonEntryShortcut client:only="vue" />
+  <NeonImportedPurchase client:only="vue" />
 
   {/* A screen that fills the window takes the demo strip, when it shows, off its own height. */}
   <div class="flex min-w-0 flex-col has-[#demo-banner:not([hidden])]:[--demo-inset:var(--demo-banner-height)]">

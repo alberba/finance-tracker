@@ -62,6 +62,7 @@ import {
 import {
   buildInvestmentDescription,
   computeInvestmentMovement,
+  isValidInvestmentOperation,
   normalizeInvestmentSide,
   type InvestmentComputedFields,
 } from '../scripts/investment-movements'
@@ -539,12 +540,7 @@ export const useMovementsStore = defineStore('movements', () => {
             exchangeRate: exchange?.rate,
             amountCurrency: baseCurrency,
           })
-          const invalidOperation =
-            computed.normalizedUnits <= 0 ||
-            (side === 'opening'
-              ? computed.normalizedUnitPrice < 0
-              : computed.normalizedUnitPrice <= 0 || computed.signedAmount === 0)
-          return invalidOperation
+          return !isValidInvestmentOperation(side, computed)
             ? null
             : {
                 side,

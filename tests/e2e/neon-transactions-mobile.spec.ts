@@ -100,6 +100,18 @@ test('busca, filtra por tipo y por importe desde «Filtros»', async ({ page, tr
   await expect(filters.getByRole('button', { name: /^Ver \d+ movimientos?$/ })).toBeFocused()
 })
 
+test('al abrir las categorías con el dedo, el buscador no toma el foco y el teclado no las tapa', async ({
+  tracker,
+}) => {
+  await tracker.goto()
+  await tracker.openEntrySheet()
+  await tracker.entryPickerTrigger('Categoría').tap()
+
+  const picker = tracker.entryPicker('Categoría')
+  await expect(picker.getByRole('button').first()).toBeFocused()
+  await expect(picker.getByRole('searchbox', { name: 'Buscar categoría' })).not.toBeFocused()
+})
+
 test('filtrando por inversión, el total del mes resta lo vendido', async ({ page, tracker }) => {
   await addTrades(page, [
     { id: 'e2e-neto-compra', category: 'Fondos Indexados', amount: 400 },

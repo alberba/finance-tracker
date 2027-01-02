@@ -1,4 +1,4 @@
-import { test, expect, type APIRequestContext } from '@playwright/test'
+import { test, expect, type APIRequestContext, type BrowserContext } from '@playwright/test'
 import { randomUUID } from 'node:crypto'
 import fixture from '../unit/fixtures/bitvavo-real-sanitized.json' with { type: 'json' }
 import { FinanceTrackerPage } from './pages/FinanceTrackerPage'
@@ -744,6 +744,113 @@ test('asks before saving by hand a purchase Bitvavo already brought', async ({ b
     await tracker.reload()
     await tracker.openData()
     await expect(bitvavo.possibleTwins).toHaveCount(0)
+  } finally {
+    await context.close()
+  }
+})
+
+/** A purchase Bitvavo executed in two parts, already imported, and the rule that plans its amount, without units. */
+async function importedInParts(context: BrowserContext, email: string) {
+  const parts = [purchase, { ...purchase, transactionId: 'example-part-2' }]
+  await context.setExtraHTTPHeaders({
+    'X-Test-User-Email': email,
+    'X-Test-Bitvavo-History': JSON.stringify(parts),
+  })
+  const headers = await syncTestHeaders(context.request, email)
+  const ids = await seedBitvavoScenario(context.request, headers)
+  const bitvavo = new BitvavoPage(await context.newPage())
+  await bitvavo.tracker.goto()
+  await bitvavo.open()
+  await bitvavo.connect(ids.cashId)
+  await bitvavo.previewFor(2, 0)
+  await bitvavo.confirm()
+  await createRecurringRule(context.request, headers, ids, ids.ruleId, 'Compra semanal BTC', {
+    amount: 13.7,
+    units: undefined,
+    unitPrice: undefined,
+    fee: 0.04,
+  })
+  const state = async () =>
+    (await (await context.request.get('/api/bootstrap')).json()) as {
+      transactions: Array<{ id: string; description: string }>
+      movementLinks: Array<{ transactionId: string }>
+      pendingMovements: Array<{ description: string; transactionId: string | null }>
+    }
+  return { bitvavo, headers, ids, state }
+}
+
+test('confirms all but a purchase Bitvavo already brought, and that one with what it brought', async ({
+  browser,
+}) => {
+  const context = await browser.newContext()
+  try {
+    const { bitvavo, headers, ids, state } = await importedInParts(
+      context,
+      `bitvavo-same-${randomUUID()}@e2e.test`,
+    )
+    const { tracker } = bitvavo
+    await createRecurringRule(context.request, headers, ids, randomUUID(), 'Otra compra BTC', {
+      amount: 100,
+      units: 0.0013,
+      unitPrice: 76_900,
+      fee: 0.03,
+    })
+    await tracker.goto()
+    const card = tracker.dashboardPendingCard
+    await expect(card).toContainText('1 compra que Bitvavo ya trajo se confirma aparte.')
+    await card.getByRole('button', { name: 'Confirmar 1', exact: true }).click()
+    await expect(tracker.pendingCardItems).toHaveCount(1)
+
+    await card.getByRole('button', { name: 'Confirmar Compra semanal BTC' }).click()
+    await tracker.importedQuestion.getByRole('button', { name: 'Es la misma' }).click()
+    await expect(tracker.importedQuestion).toBeHidden()
+    await expect(card).toContainText('Nada por confirmar.')
+
+    const { transactions, movementLinks, pendingMovements } = await state()
+    expect(transactions).toHaveLength(3)
+    const fulfilled = pendingMovements.find((row) => row.description === 'Compra semanal BTC')
+    expect(movementLinks.map((link) => link.transactionId)).toContain(fulfilled?.transactionId)
+  } finally {
+    await context.close()
+  }
+})
+
+test('writes on a phone a purchase Bitvavo already brought when it is another one', async ({
+  browser,
+}) => {
+  const context = await browser.newContext()
+  try {
+    const { bitvavo, headers, state } = await importedInParts(
+      context,
+      `bitvavo-apart-${randomUUID()}@e2e.test`,
+    )
+    const { tracker } = bitvavo
+    // The panel of the phone frame; what was imported is set up on desktop.
+    await bitvavo.page.setViewportSize({ width: 393, height: 780 })
+    await tracker.goto()
+    await tracker.pendingTrigger.click()
+    await tracker.pendingItems.getByRole('button', { name: /^Revisar/ }).click()
+    const review = tracker.pendingReview('Compra semanal BTC')
+    await review.getByRole('button', { name: 'Confirmar', exact: true }).click()
+    await tracker.importedQuestion.getByRole('button', { name: 'Apuntar igualmente' }).click()
+    // It asks for what it lacks, and not again whether it is the same one.
+    const units = review.getByRole('textbox', { name: 'Títulos de Compra semanal BTC' })
+    await expect(units).toBeFocused()
+    expect((await state()).transactions).toHaveLength(2)
+    await units.fill('0,0001775657')
+    await review.getByRole('button', { name: 'Confirmar', exact: true }).click()
+    await expect.poll(async () => (await state()).transactions.length).toBe(3)
+
+    const synced = await context.request.post('/api/integrations/bitvavo', {
+      headers,
+      data: { action: 'sync' },
+    })
+    expect(synced.ok(), await synced.text()).toBe(true)
+    const { transactions, movementLinks, pendingMovements } = await state()
+    expect(transactions).toHaveLength(3)
+    expect(movementLinks.map((link) => link.transactionId)).not.toContain(
+      pendingMovements[0].transactionId,
+    )
   } finally {
     await context.close()
   }

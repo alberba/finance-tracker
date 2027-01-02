@@ -70,6 +70,7 @@ export function createEmptyState(year = new Date().getFullYear()): State {
       enabled: false,
       apiKey: '',
       tradesToCash: false,
+      importedTrades: false,
       symbolMappings: [],
       cashMappings: [],
       cashSyncEntries: [],

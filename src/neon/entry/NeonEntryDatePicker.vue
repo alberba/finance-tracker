@@ -4,7 +4,7 @@ import { computed, nextTick, ref, useId, useTemplateRef, watch } from 'vue'
 import { formatLongDate } from '../../lib/format'
 import type { Month } from '../../lib/month'
 import { todayISO } from '../../scripts/utils'
-import { ENTRY_FIELD_CLASS, ENTRY_LABEL_CLASS } from './entry-types'
+import { accountingMonthOptions, ENTRY_FIELD_CLASS, ENTRY_LABEL_CLASS } from './entry-types'
 import NeonFieldError from '../ui/NeonFieldError.vue'
 import NeonEntryPicker from './NeonEntryPicker.vue'
 
@@ -15,11 +15,10 @@ const props = defineProps<{
   text?: string
   /** A pill that shows the day (`text`); the typed field moves into the calendar panel. */
   chip?: boolean
-  /** With them, the form also chooses the accounting month (`v-model:accounting-month`). */
-  months?: ReadonlyArray<{ value: Month; label: string }>
 }>()
 const value = defineModel<string>({ required: true })
-const accountingMonth = defineModel<Month>('accountingMonth')
+const accountingMonth = defineModel<Month>('accountingMonth', { required: true })
+const months = computed(() => accountingMonthOptions(value.value))
 const view = ref(new Date())
 const active = ref('')
 const typed = ref('')
@@ -133,7 +132,7 @@ defineExpose({ validate })
       :class="
         !chip && [
           'gap-x-item gap-y-item grid grid-cols-[minmax(0,1fr)_auto] items-end',
-          props.months && '@min-[24rem]:grid-cols-[minmax(0,1fr)_auto_auto]',
+          '@min-[24rem]:grid-cols-[minmax(0,1fr)_auto_auto]',
         ]
       "
     >
@@ -254,7 +253,7 @@ defineExpose({ validate })
             </button>
           </div>
           <label
-            v-if="props.months && chip"
+            v-if="chip"
             class="border-line text-muted mbs-item gap-sibling pbs-item flex items-center justify-between border-bs text-[13px] font-bold"
           >
             Cuenta en el mes
@@ -262,7 +261,7 @@ defineExpose({ validate })
               v-model="accountingMonth"
               class="text-text bg-panel border-ctrl-line rounded-field px-sibling min-h-11 border text-[16px] font-bold"
             >
-              <option v-for="option in props.months" :key="option.value" :value="option.value">
+              <option v-for="option in months" :key="option.value" :value="option.value">
                 {{ option.label }}
               </option>
             </select>
@@ -271,16 +270,16 @@ defineExpose({ validate })
       </NeonEntryPicker>
       <!-- Beside the date where both fit; below it, on its own row, where not. -->
       <label
-        v-if="props.months && !chip"
+        v-if="!chip"
         class="text-muted gap-sibling @min-[24rem]:gap-item relative col-span-full flex items-center justify-between text-[13px] font-bold @min-[24rem]:col-span-1 @min-[24rem]:grid"
       >
         <span class="@min-[24rem]:sr-only">Cuenta en el mes</span>
         <span class="hidden @min-[24rem]:inline" aria-hidden="true">Mes</span>
         <select
           v-model="accountingMonth"
-          class="text-text bg-panel border-ctrl-line rounded-field px-sibling @min-[24rem]:bg-panel2 min-h-11 border text-[16px] font-bold @min-[24rem]:min-h-12 @min-[24rem]:rounded-[16px] @min-[24rem]:border-transparent"
+          class="text-text bg-panel border-ctrl-line rounded-field px-sibling @min-[24rem]:bg-panel2 min-h-11 border text-[16px] font-bold @min-[24rem]:min-h-12 @min-[24rem]:rounded-[16px] @min-[24rem]:border-e-8 @min-[24rem]:border-transparent"
         >
-          <option v-for="option in props.months" :key="option.value" :value="option.value">
+          <option v-for="option in months" :key="option.value" :value="option.value">
             {{ option.label }}
           </option>
         </select>

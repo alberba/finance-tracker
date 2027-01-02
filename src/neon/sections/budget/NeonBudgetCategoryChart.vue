@@ -4,7 +4,7 @@ import { computed, ref, useTemplateRef, watch } from 'vue'
 import { useMoneyFormatter } from '../../../composables/useMoneyFormatter'
 import type { Month } from '../../../lib/month'
 import { formatMonthName } from '../../../lib/format'
-import { MONTH_INITIALS, type CategoryDetail } from './month-view-model'
+import { figureEms, MONTH_INITIALS, type CategoryDetail } from './month-view-model'
 
 // One expense category month by month: the bars are the whole detail, one per
 // month against the current budget (dashed, with its amount at the end), and
@@ -43,6 +43,9 @@ watch(
 const row = computed(() => props.detail.rows.find((item) => item.month === selected.value))
 const rowIsOver = computed(() => Boolean(row.value?.over || row.value?.dev.endsWith('por encima')))
 
+const planText = computed(() => formatMoney(props.detail.plan))
+/** Room for the budget's amount beside the bars, whatever its length: it never lies over them. */
+const planGutter = computed(() => `max(48px, ${Math.ceil(figureEms(planText.value) * 12) + 8}px)`)
 const averageText = computed(() =>
   props.detail.average === null ? '—' : formatMoney(props.detail.average),
 )
@@ -123,8 +126,8 @@ function onKey(event: KeyboardEvent): void {
         ref="chartEl"
         role="radiogroup"
         :aria-label="`Gasto mensual de ${detail.category} en ${year}`"
-        class="border-grid gap-item relative grid touch-none grid-cols-12 items-end border-b pe-12"
-        :style="{ blockSize: `${barsHeight}px` }"
+        class="border-grid gap-item relative grid touch-none grid-cols-12 items-end border-b"
+        :style="{ blockSize: `${barsHeight}px`, paddingInlineEnd: planGutter }"
         @keydown="onKey"
         @pointerdown="onPointer"
         @pointermove="onPointer"
@@ -135,10 +138,10 @@ function onKey(event: KeyboardEvent): void {
           aria-hidden="true"
         >
           <span
-            class="text-muted font-display bg-panel ps-item absolute inset-e-0 -translate-y-1/2 text-[12px] font-semibold"
+            class="text-muted font-display bg-panel ps-item absolute inset-e-0 -translate-y-1/2 text-[12px] font-semibold whitespace-nowrap"
             style="inset-block-start: 0"
           >
-            {{ formatMoney(detail.plan) }}
+            {{ planText }}
           </span>
         </span>
         <span
@@ -165,7 +168,11 @@ function onKey(event: KeyboardEvent): void {
           ></span>
         </span>
       </div>
-      <div class="gap-item pt-item grid grid-cols-12 pe-12" aria-hidden="true">
+      <div
+        class="gap-item pt-item grid grid-cols-12"
+        :style="{ paddingInlineEnd: planGutter }"
+        aria-hidden="true"
+      >
         <span
           v-for="bar in detail.bars"
           :key="bar.month"

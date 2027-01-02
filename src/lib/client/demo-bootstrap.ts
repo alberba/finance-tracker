@@ -24,8 +24,12 @@ export function demoBootstrapAt(template: DemoBootstrap, now: Date): DemoBootstr
     ...structuredClone(template),
     accounts: template.accounts.map((row) => ({ ...row, openingYear: row.openingYear + years })),
     transactions: template.transactions
-      .map((row) => ({ ...row, date: moved(row.date) }))
-      .filter((row) => row.date <= today),
+      .map((row) => ({
+        ...row,
+        date: moved(row.date),
+        subscriptionChargeDate: row.subscriptionChargeDate && moved(row.subscriptionChargeDate),
+      }))
+      .filter((row) => row.date <= today) as DemoBootstrap['transactions'],
     contributions: template.contributions
       .map((row) => ({ ...row, date: moved(row.date), portfolioDate: moved(row.portfolioDate) }))
       .filter((row) => row.date <= today),
@@ -35,7 +39,10 @@ export function demoBootstrapAt(template: DemoBootstrap, now: Date): DemoBootstr
       .filter((row) => row.snapshotDate.slice(0, 7) < thisMonth),
     // El plan y los plazos sí miran al futuro.
     budgetEntries: template.budgetEntries.map((row) => ({ ...row, year: row.year + years })),
-    goals: template.goals.map((row) => ({ ...row, targetYear: row.targetYear + years })),
+    goals: template.goals.map((row) => ({
+      ...row,
+      targetYear: row.targetYear && row.targetYear + years,
+    })) as DemoBootstrap['goals'],
     recurringRules: template.recurringRules.map((row) => {
       const startDate = moved(row.startDate)
       return { ...row, startDate, ...ruleCalendar({ ...row, startDate }, today) }

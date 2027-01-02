@@ -5,6 +5,8 @@ import demoBootstrap from '../../src/data/demo-bootstrap.json'
 import { demoBootstrapAt } from '../../src/lib/client/demo-bootstrap'
 import { parseSyncBootstrap } from '../../src/lib/client/sync-read-model'
 import { projectSyncState } from '../../src/lib/client/state-projection'
+import { buildSavingGoals } from '../../src/domain/goals/view-model'
+import { materializeDueSubscriptions } from '../../src/scripts/subscriptions'
 import type { State } from '../../src/scripts/types'
 
 /**
@@ -113,4 +115,30 @@ describe('bootstrap de ejemplo del demo', () => {
   it('proyecta los mismos datos visibles que la semilla demo', () => {
     expect(visibleState(projected)).toEqual(visibleState(expected))
   })
+
+  it.each([
+    ['2026-12-27', 60.88, 3600],
+    ['2027-01-01', 0, 1800],
+    ['2027-01-15', 25.98, 1950],
+  ])(
+    'el %s cada suscripción tiene un solo cargo por vencimiento y los objetivos su ahorro',
+    (today, chargedThisMonth, saved) => {
+      const now = new Date(`${today}T10:00:00`)
+      const state = projectSyncState(
+        parseSyncBootstrap(demoBootstrapAt(demoBootstrap, now)),
+        now.getFullYear(),
+      )
+      const spent = state.transactions
+        .filter((tx) => tx.categoryId === 'demo-category-expense-5')
+        .filter((tx) => tx.date.startsWith(today.slice(0, 7)))
+        .reduce((sum, tx) => sum + tx.amount, 0)
+
+      expect(spent).toBeCloseTo(chargedThisMonth, 2)
+      expect(buildSavingGoals(state).map((goal) => goal.saved)).toEqual([saved, saved])
+      // Vuelve a pedir los vencimientos ya cobrados: ninguno se apunta dos veces.
+      for (const subscription of state.subscriptions)
+        subscription.nextChargeDate = subscription.startDate
+      expect(materializeDueSubscriptions(state, today).generatedCount).toBe(0)
+    },
+  )
 })

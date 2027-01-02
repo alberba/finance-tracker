@@ -125,7 +125,7 @@ async function setupPendingConfirmation(): Promise<{ pendingId: string; transact
   } finally {
     pendingDb.close()
   }
-  await syncStore.listIntents()
+  await syncStore.runEffect(syncStore.listIntentsEffect())
   return { pendingId: 'srv-pending', transactionId: outcome.transactionId }
 }
 

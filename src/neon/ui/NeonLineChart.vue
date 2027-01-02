@@ -243,6 +243,8 @@ function leave(): void {
 }
 
 function step(event: KeyboardEvent): void {
+  // With a modifier the key is a shortcut of the app, not of the chart.
+  if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) return
   const last = lastIndex.value
   if (last < 0) return
   if (event.key === 'Escape') {

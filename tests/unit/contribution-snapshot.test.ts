@@ -107,8 +107,9 @@ describe('TWR sin aportaciones guardadas: el flujo sale de los movimientos', () 
           return close(at, { fund: units * closes[month] })
         }),
       })
+    const prices = { closes, daily, firstDay: '2025-12-31' }
     const gapAtYearEnd = (state: State) =>
-      twrSeries(state, 12).at(-1)! - cumulativeReturn({ closes, daily }, twrStart(state)).at(-1)!
+      twrSeries(state, 12).at(-1)! - cumulativeReturn(prices, twrStart(state)).at(-1)!
 
     it.each([
       ['ya la tenía en diciembre', '2025-12-31', 80],
@@ -121,7 +122,7 @@ describe('TWR sin aportaciones guardadas: el flujo sale de los movimientos', () 
     it('la primera compra del mes en curso cuenta desde su día hasta hoy', () => {
       const state = stateOf({ transactions: [trade('2026-09-05', 1000)] })
       const today = { date: '2026-09-10', year: 2026, month: 9 as Month, accounts: new Map() }
-      expect(twrStart(state, today)).toEqual({ at: 8.5, day: 248 })
+      expect(twrStart(state, today)).toEqual({ at: 8.5, date: '2026-09-05' })
     })
 
     it('vender todo y volver a comprar no vuelve a empezar el índice', () => {
@@ -130,7 +131,7 @@ describe('TWR sin aportaciones guardadas: el flujo sale de los movimientos', () 
         { date: '2026-04-30', units: -10, price: 92 },
         { date: '2026-09-30', units: 10, price: 97 },
       ])
-      expect(twrStart(state)).toEqual({ at: 2, day: 59 })
+      expect(twrStart(state)).toEqual({ at: 2, date: '2026-02-28' })
     })
   })
 

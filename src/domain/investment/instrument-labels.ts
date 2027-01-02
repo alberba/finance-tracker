@@ -18,3 +18,19 @@ export const QUOTE_PROVIDERS: ReadonlyArray<{ value: QuoteProvider; label: strin
 export function providerLabel(provider: string): string {
   return QUOTE_PROVIDERS.find((item) => item.value === provider)?.label ?? provider
 }
+
+/** The instruments in use, as the forms offer them: «AGED · XETRA», in alphabetical order. */
+export function instrumentOptions(
+  instruments: readonly Pick<Instrument, 'id' | 'symbol' | 'market' | 'active'>[],
+): Array<{ value: string; label: string }> {
+  return instruments
+    .filter((instrument) => instrument.active !== false)
+    .map(({ id, symbol, market }) => ({
+      value: id,
+      label: market ? `${symbol} · ${market}` : symbol,
+    }))
+    .toSorted(
+      (left, right) =>
+        left.label.localeCompare(right.label, 'es') || left.value.localeCompare(right.value),
+    )
+}

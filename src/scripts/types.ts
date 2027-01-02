@@ -201,6 +201,8 @@ export type Instrument = Writable<
    * but editing or removing the link addresses the link row by this id.
    */
   trackingId?: string
+  /** ISO day of the last split whose titles this person has checked; kept on the link. */
+  reviewedSplit?: string
   /** The tracking link's version as seen (#624); absent while its create is queued. */
   version?: number
 }
@@ -222,6 +224,8 @@ export interface Quote {
   isStale: boolean
   /** The source failed: it is the last price it gave, served in its place. */
   isFallback?: true
+  /** Its market was closed when it was retrieved, so no newer price could exist. */
+  marketClosed?: true
   previousClose: number | null
   changePercent: number | null
 }
@@ -307,10 +311,7 @@ export type Contribution = Writable<
  * UI shows it (uppercased by the projection).
  */
 export type StockEventsSymbolMapping = Writable<
-  Omit<
-    DecodedStockeventsMapping,
-    'id' | 'version' | 'categoryId' | 'stockeventsSymbol' | 'watchlistId'
-  >
+  Omit<DecodedStockeventsMapping, 'categoryId' | 'stockeventsSymbol' | 'watchlistId'>
 > & {
   symbol: string
   watchlistId: string
@@ -336,6 +337,8 @@ export interface StockEventsSettings {
   apiKey: string
   /** Buys/sells synced to Stock Events move the watchlist cash (`toCash`). */
   tradesToCash?: boolean
+  /** The server also sends the trades it imports from a provider. */
+  importedTrades?: boolean
   symbolMappings: StockEventsSymbolMapping[]
   cashMappings?: StockEventsCashMapping[]
   cashSyncEntries?: StockEventsCashSyncEntry[]

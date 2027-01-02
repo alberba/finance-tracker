@@ -21,6 +21,7 @@ import { useFinancialStateStore } from '../../src/stores/financial-state'
 import { useSyncStore } from '../../src/stores/sync'
 import { openStorage } from '../helpers/client-storage'
 import { memoryStorage } from '../helpers/memory-storage'
+import { enqueueCommand } from '../helpers/sync-store'
 
 const DEMO_DATABASES = [
   `finance-tracker-cache:${DEMO_USER_ID}`,
@@ -77,7 +78,7 @@ describe('cierre de sesión desde el demo', () => {
   it('conserva los cambios del demo al cerrar sesión sin usuario ni sesión', async () => {
     const sync = useSyncStore(pinia)
     await sync.init(DEMO_USER_ID)
-    const entry = await sync.enqueueCommand({
+    const entry = await enqueueCommand(sync, {
       action: 'create',
       entityType: 'transaction',
       data: {

@@ -129,7 +129,10 @@ export function usePrepareSession() {
   }
 
   function onInput(key: string, event: Event): void {
-    const raw = (event.target as HTMLInputElement).value
+    typeValue(key, (event.target as HTMLInputElement).value)
+  }
+
+  function typeValue(key: string, raw: string): void {
     drafts.value = { ...drafts.value, [key]: raw }
     const value = parseDraft(raw)
     if (value !== null) edit(key, value)
@@ -181,6 +184,7 @@ export function usePrepareSession() {
     pickStart,
     setValue,
     onInput,
+    typeValue,
     onBlur,
     save,
   }

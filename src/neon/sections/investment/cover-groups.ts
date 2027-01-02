@@ -10,9 +10,9 @@ import type { InvestmentGrouping } from '../../../lib/investment-grouping'
 import type { ChoiceGroup } from '../../ui/NeonChoiceMenu.vue'
 import {
   accountRows,
+  type GainBasis,
   resultFigures,
   sortByKey,
-  sortKeyFor,
   type AccountRow,
   type HoldingFigures,
   type SortDirection,
@@ -139,7 +139,8 @@ export function sortCover(
 /**
  * The rows of the cover for the grouping the user chose, sorted: the one list
  * every layout shows. A union, so a layout reads `rows` or `sections` by
- * `grouping` and nothing else.
+ * `grouping` and nothing else. `basis` is what the accounts' gain is counted from; the
+ * instruments' is always the total, for the cover has no closes of theirs.
  */
 export type CoverList =
   | { grouping: 'account'; rows: AccountRow[] }
@@ -148,16 +149,15 @@ export type CoverList =
 
 export function coverList(
   grouping: InvestmentGrouping,
-  source: { vm: InvestmentDashboardViewModel },
+  source: { vm: InvestmentDashboardViewModel; basis?: GainBasis },
   sort: { key: SortKey; direction: SortDirection },
 ): CoverList {
-  const key = sortKeyFor(grouping, sort.key)
-  const { direction } = sort
+  const { key, direction } = sort
   switch (grouping) {
     case 'account':
       return {
         grouping,
-        rows: sortByKey(accountRows(source.vm), key, direction, (row) => row),
+        rows: sortByKey(accountRows(source.vm, source.basis), key, direction, (row) => row),
       }
     case 'instrument':
       return {

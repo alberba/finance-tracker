@@ -1,4 +1,4 @@
-import { ALL_MONTHS, type Month } from '../../lib/month'
+import type { Month } from '../../lib/month'
 import { deriveContributionFlow, toSnapshotDate } from '../../scripts/contribution-workflow'
 import type { State } from '../../scripts/types'
 import { round2 } from '../../scripts/utils'
@@ -6,7 +6,6 @@ import {
   ACCOUNT_START,
   accountLedgers,
   bookValue,
-  dayOfYear,
   investmentLedgers,
   monthEnd,
   type AccountLedger,
@@ -214,35 +213,42 @@ function growthByPoint(
  * read as a fall to zero. With `today`, the month in course is worth what the
  * market says.
  */
-export function twrSeries(state: State, month: Month, today?: InvestmentToday): number[] {
-  const ofYear = growthByPoint(state, today).filter(({ at }) => at > monthEnd(state.year, 0))
-  const indexAt = (at: number) =>
-    ofYear.reduce((index, point) => (point.at <= at ? index * point.growth : index), 1)
-  return [
-    0,
-    ...ALL_MONTHS.filter((m) => m <= month).map(
-      (m) => (indexAt(monthEnd(state.year, m)) - 1) * 100,
-    ),
-  ]
+export function twrSeries(
+  state: State,
+  month: Month,
+  today?: InvestmentToday,
+  from = monthEnd(state.year, 0),
+): number[] {
+  const points = growthByPoint(state, today).filter(({ at }) => at > from)
+  return Array.from({ length: monthEnd(state.year, month) - from + 1 }, (_, index) => {
+    const growth = points.reduce(
+      (total, point) => (point.at <= from + index ? total * point.growth : total),
+      1,
+    )
+    return (growth - 1) * 100
+  })
 }
 
 /**
- * Where in `twrSeries` the portfolio first had money in: 0 at the opening of the year, 8.5 halfway
- * through September, and the day of the year that is. Selling everything later does not move it.
+ * Where in `twrSeries` the portfolio first had money in, counted from `from`, and the day it did:
+ * 0 and no day when it already had it there, 8.5 halfway through September in a series that opens
+ * the year. Selling everything later does not move it.
  */
-export function twrStart(state: State, today?: InvestmentToday): { at: number; day: number } {
-  const { year } = state
+export function twrStart(
+  state: State,
+  today?: InvestmentToday,
+  from = monthEnd(state.year, 0),
+): { at: number; date: string | null } {
   const since = growthByPoint(state, today).find(
-    (point) => point.at > monthEnd(year, 0) && point.at <= monthEnd(year, 12) && point.since,
+    (point) => point.at > from && point.at <= monthEnd(state.year, 12) && point.since,
   )?.since
-  if (!since || Number(since.slice(0, 4)) < year) return { at: 0, day: 0 }
-  const month = Number(since.slice(5, 7))
+  if (!since) return { at: 0, date: null }
+  const year = Number(since.slice(0, 4))
+  const month = Number(since.slice(5, 7)) as Month
   // The month in course ends today: that is the day of its last point.
   const days = today?.date.startsWith(since.slice(0, 7))
     ? Number(today.date.slice(8, 10))
     : new Date(Date.UTC(year, month, 0)).getUTCDate()
-  return {
-    at: month - 1 + Math.min(1, Number(since.slice(8, 10)) / days),
-    day: dayOfYear(since, year),
-  }
+  const at = monthEnd(year, month) - from - 1 + Math.min(1, Number(since.slice(8, 10)) / days)
+  return at > 0 ? { at, date: since.slice(0, 10) } : { at: 0, date: null }
 }

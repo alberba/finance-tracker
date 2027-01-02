@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { resumeInstrumentLinks } from '../../../../src/lib/client/instrument-link'
 import { useFinancialStateStore } from '../../../../src/stores/financial-state'
 import { useMarketStore } from '../../../../src/stores/market'
 import { useInvestmentStore } from '../../../../src/stores/investment'
@@ -336,7 +337,7 @@ describe('ciclo de vida del trabajo durable (#490)', () => {
 
     const { accepted } = await useMarketStore().linkExistingMovements(instrumentId)
     expect(accepted).toBe(true)
-    await trip.syncStore.resumePendingIntents()
+    await trip.syncStore.runEffect(resumeInstrumentLinks())
 
     const [view] = await trip.intents()
     expect(view.steps[0].state).toBe('pending')
@@ -351,7 +352,7 @@ describe('ciclo de vida del trabajo durable (#490)', () => {
 
     const otherUser = `other-${trip.userId}`
     await trip.syncStore.init(otherUser)
-    expect(await trip.syncStore.listIntents()).toHaveLength(0)
+    expect(await trip.syncStore.runEffect(trip.syncStore.listIntentsEffect())).toHaveLength(0)
 
     const original = await openStorage(trip.userId)
     try {
