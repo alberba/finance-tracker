@@ -3,14 +3,15 @@ import { computed } from 'vue'
 
 import type { InvestmentGrouping } from '../../../lib/investment-grouping'
 import NeonInvestmentInstrumentCells from './NeonInvestmentInstrumentCells.vue'
+import NeonChartSeries from '../../ui/NeonChartSeries.vue'
+import NeonProgressBar from '../../ui/NeonProgressBar.vue'
 import NeonChoiceMenu, { type ChoiceGroup } from '../../ui/NeonChoiceMenu.vue'
 import { groupingMenu, groupingTitle, type CoverList } from './cover-groups'
 import {
   DIRECTION_OPTIONS,
-  SPARK_HEIGHT,
-  SPARK_WIDTH,
+  GAIN_SPARK,
   sortLabel,
-  sortOptionsFor,
+  SORT_OPTIONS,
   type SortDirection,
   type SortKey,
   type Tone,
@@ -19,8 +20,9 @@ import {
 } from './view-model'
 
 // The positions of the cover, one ledger row each, grouped by what the user
-// chose (#562). By account (the default): name, how many positions it holds,
-// weight, value, result, and how it did in the period; an account carries no
+// chose (#562). By account (the default): name with what it holds, its
+// weight as a bar, its value, and its gain over the period, also as a line from zero in its
+// colour; an account carries no
 // symbol (ADR 0011). By instrument: the instrument summed over its accounts.
 // By type: the same, under a heading per instrument type, which has no detail
 // of its own and sums its instruments when there are several. The whole row opens its detail (the account's or the
@@ -29,6 +31,8 @@ const props = defineProps<{
   list: CoverList
   sortKey: SortKey
   sortDirection: SortDirection
+  /** «último año»: what the gain and the evolution are of. */
+  period: string
   /** The cover is coming in: the rows follow its blocks (see the section). */
   entering: boolean
 }>()
@@ -40,22 +44,19 @@ const emit = defineEmits<{
 }>()
 
 // The table comes in with its head, at 200ms, its rows close behind one
-// another (`anim-row`, 25ms apart up to the ninth) and each weight bar drawing
-// itself, shorter than elsewhere, as its row lands: the cover is done in about
+// another (`anim-row`, 25ms apart up to the ninth): the cover is done in about
 // a second. Only while the cover comes in: a row that moves later just moves.
 const LIST_START = 200
 const rowAt = (index: number) => LIST_START + Math.min(index, 8) * 25
 const rowIn = (index: number) =>
   props.entering ? { animationDelay: `${rowAt(index)}ms` } : undefined
-const barIn = (index: number) =>
-  props.entering
-    ? { animationDelay: `${rowAt(index) + 100}ms`, animationDuration: '600ms' }
-    : undefined
-
-const COLUMNS =
-  'grid-cols-[minmax(0,1.65fr)_minmax(0,0.72fr)_minmax(0,0.85fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.1fr)] gap-x-sibling @6xl:gap-x-card'
-const COLUMNS_POSITIONS =
-  'grid-cols-[minmax(0,1.65fr)_minmax(0,0.72fr)_minmax(0,0.85fr)_minmax(0,1fr)_minmax(0,1fr)] gap-x-sibling @6xl:gap-x-card'
+// The same five columns for every grouping, so changing it doesn't move the figures. They are as
+// wide as what they hold, side by side: the name takes the room that is left.
+const COLUMNS = 'grid-cols-[minmax(0,1fr)_8rem_10.5rem_10rem_8.75rem] gap-x-card @6xl:gap-x-page'
+// A row goes past the column by its own padding, so its text keeps the page's edge and the
+// background under the pointer has room around it. Its rule gives way to that background.
+const BLEED = '-mx-group px-group'
+const ROW = `${COLUMNS} ${BLEED} rounded-tile before:bg-line before:inset-x-group py-group relative grid cursor-pointer items-center before:absolute before:inset-bs-0 before:h-px pointer-fine:hover:bg-panel pointer-fine:hover:before:opacity-0 pointer-fine:[&:hover+li]:before:opacity-0 motion-safe:transition-colors motion-safe:duration-160`
 const SORT_ICON = 'M4 7h16M7 12h10M10 17h4'
 const GROUP_ICON = 'M4 5h7v7H4zM13 5h7v4h-7zM13 11h7v8h-7zM4 14h7v5H4z'
 
@@ -63,7 +64,7 @@ const menu = computed(() => groupingMenu(props.list.grouping))
 
 function sortGroups(): ChoiceGroup<SortKey | SortDirection>[] {
   return [
-    { key: 'by', options: sortOptionsFor(props.list.grouping), value: props.sortKey },
+    { key: 'by', options: SORT_OPTIONS, value: props.sortKey },
     { key: 'direction', options: DIRECTION_OPTIONS, value: props.sortDirection },
   ]
 }
@@ -115,53 +116,41 @@ function onSort(_group: string, value: SortKey | SortDirection): void {
         aria-hidden="true"
       >
         <span>Cuenta</span>
-        <span class="text-end">Posiciones</span>
         <span>Peso</span>
         <span class="text-end">Valor</span>
-        <span class="text-end">Resultado</span>
-        <span>Evolución</span>
+        <span class="col-span-2 text-end">Ganancia · {{ period }}</span>
       </div>
       <ul class="m-0 list-none p-0">
         <li
           v-for="(row, index) in list.rows"
           :key="row.id"
-          class="border-line pointer-fine:hover:bg-panel py-group grid cursor-pointer items-center border-t motion-safe:transition-colors motion-safe:duration-160"
-          :class="[COLUMNS, entering && 'motion-safe:animate-row']"
+          :class="[ROW, entering && 'motion-safe:animate-row']"
           :style="rowIn(index)"
           :data-investment-account="row.id"
           @click="emit('open', row.id)"
         >
           <button
             type="button"
-            class="text-text outline-accent gap-item flex min-w-0 items-center text-start focus-visible:outline-2 focus-visible:outline-offset-4"
+            class="text-text outline-accent gap-bond flex min-w-0 flex-col items-start text-start focus-visible:outline-2 focus-visible:outline-offset-4"
             :aria-label="row.openLabel"
             @click.stop="emit('open', row.id)"
           >
             <span class="text-row line-clamp-2 font-bold wrap-anywhere">{{ row.name }}</span>
-          </button>
-          <span class="min-w-0 text-end wrap-anywhere">
-            <span v-if="row.holdings" class="text-soft text-note font-bold tabular-nums">
-              {{ row.holdings }}
-            </span>
-            <span v-else class="text-muted">—</span>
-          </span>
-          <span class="gap-item flex min-w-0 items-center">
             <span
-              class="bg-line rounded-pill h-1.5 min-w-0 flex-auto overflow-clip"
-              aria-hidden="true"
+              v-if="row.contents"
+              class="text-muted text-note font-mono font-semibold wrap-anywhere"
             >
-              <span
-                class="bg-neutral-bar rounded-pill block h-full"
-                :class="entering && 'motion-safe:animate-wipe'"
-                :style="{ width: `${row.weightPct}%`, ...barIn(index) }"
-              ></span>
+              {{ row.contents }}
             </span>
-            <span class="text-soft text-note flex-none text-end font-bold tabular-nums">
-              {{ row.weight }}
+          </button>
+          <span class="gap-item flex min-w-0 items-center">
+            <NeonProgressBar class="min-w-0 flex-1" :value="row.weightPct" />
+            <span class="text-muted text-note min-w-[3.25rem] text-end font-bold tabular-nums">
+              {{ row.weight }}<span class="sr-only"> del total</span>
             </span>
           </span>
           <span
-            class="font-display text-figure-row text-end font-semibold wrap-anywhere tabular-nums"
+            class="font-display text-figure-row min-w-0 text-end font-semibold wrap-anywhere tabular-nums"
           >
             {{ row.value }}
           </span>
@@ -176,29 +165,34 @@ function onSort(_group: string, value: SortKey | SortDirection): void {
               {{ row.ret }}
             </span>
           </span>
-          <span class="gap-item flex min-w-0 items-center" role="img" :aria-label="row.sparkLabel">
+          <span role="img" :aria-label="row.sparkLabel">
             <svg
-              :viewBox="`0 0 ${SPARK_WIDTH} ${SPARK_HEIGHT}`"
-              preserveAspectRatio="none"
-              class="block h-9 min-w-0 flex-1 overflow-visible"
+              v-if="row.spark"
+              :width="GAIN_SPARK.width"
+              :height="GAIN_SPARK.height"
+              class="block [--area-opacity:0.2]"
               aria-hidden="true"
             >
-              <path
-                :d="row.spark"
-                fill="none"
-                :stroke="TONE_STROKE[row.changeTone]"
-                stroke-width="2"
-                stroke-linejoin="round"
-                stroke-linecap="round"
-                vector-effect="non-scaling-stroke"
+              <line
+                :x2="row.spark.end.x"
+                :y1="row.spark.zero"
+                :y2="row.spark.zero"
+                stroke="var(--color-faint)"
+                stroke-dasharray="2 3"
+              />
+              <NeonChartSeries
+                :line="row.spark.line"
+                :area="row.spark.area"
+                :color="TONE_STROKE[row.tone]"
+                :hanging="row.tone === 'loss'"
+              />
+              <circle
+                :cx="row.spark.end.x"
+                :cy="row.spark.end.y"
+                r="3"
+                :fill="TONE_STROKE[row.tone]"
               />
             </svg>
-            <span
-              class="text-note max-w-full flex-none text-end font-extrabold wrap-anywhere tabular-nums"
-              :class="TONE_TEXT[row.changeTone]"
-            >
-              {{ row.change }}
-            </span>
           </span>
         </li>
       </ul>
@@ -207,21 +201,20 @@ function onSort(_group: string, value: SortKey | SortDirection): void {
     <template v-else>
       <div
         class="text-muted text-label tracking-label motion-safe:animate-rise pbe-sibling grid font-extrabold uppercase motion-safe:[animation-delay:200ms]"
-        :class="COLUMNS_POSITIONS"
+        :class="COLUMNS"
         aria-hidden="true"
       >
         <span>Instrumento</span>
-        <span class="text-end">Cuentas</span>
         <span>Peso</span>
         <span class="text-end">Valor</span>
-        <span class="text-end">Resultado</span>
+        <span class="text-end">Ganancia total</span>
+        <span class="text-end">Cuentas</span>
       </div>
       <ul v-if="list.grouping === 'instrument'" class="m-0 list-none p-0">
         <li
           v-for="(row, index) in list.rows"
           :key="row.id"
-          class="border-line pointer-fine:hover:bg-panel py-group grid cursor-pointer items-center border-t motion-safe:transition-colors motion-safe:duration-160"
-          :class="[COLUMNS_POSITIONS, entering && 'motion-safe:animate-row']"
+          :class="[ROW, entering && 'motion-safe:animate-row']"
           :style="rowIn(index)"
           :data-investment-instrument="row.id"
           @click="emit('open', row.id)"
@@ -230,25 +223,20 @@ function onSort(_group: string, value: SortKey | SortDirection): void {
         </li>
       </ul>
       <ul v-else class="m-0 list-none p-0">
-        <li
-          v-for="section in list.sections"
-          :key="section.id"
-          :data-investment-type="section.id"
-          class="border-line border-t"
-        >
+        <li v-for="section in list.sections" :key="section.id" :data-investment-type="section.id">
           <div
-            class="bg-panel rounded-tile mbs-sibling p-sibling grid items-center"
-            :class="COLUMNS_POSITIONS"
+            class="bg-panel rounded-tile mbs-sibling py-sibling grid items-center"
+            :class="[COLUMNS, BLEED]"
           >
             <h3 class="text-label tracking-label m-0 font-extrabold uppercase">
               {{ section.title }}
             </h3>
             <template v-if="section.rows.length > 1">
-              <span class="text-soft text-note text-end font-bold tabular-nums">
-                {{ section.rows.length }}
-              </span>
-              <span class="text-soft text-note font-bold tabular-nums">
-                {{ section.summary.weight }}
+              <span class="gap-item flex min-w-0 items-center">
+                <NeonProgressBar class="min-w-0 flex-1" :value="section.summary.weightPct" />
+                <span class="text-muted text-note min-w-[3.25rem] text-end font-bold tabular-nums">
+                  {{ section.summary.weight }}<span class="sr-only"> del total</span>
+                </span>
               </span>
               <span class="font-display text-figure-row text-end font-semibold tabular-nums">
                 {{ section.summary.value }}
@@ -267,14 +255,17 @@ function onSort(_group: string, value: SortKey | SortDirection): void {
                   {{ section.summary.ret }}
                 </span>
               </span>
+              <span class="text-soft text-note text-end font-bold tabular-nums">
+                {{ section.rows.length }}
+              </span>
             </template>
           </div>
-          <ul class="m-0 list-none p-0">
+          <ul class="mbs-bond mbe-0 list-none p-0">
             <li
               v-for="row in section.rows"
               :key="row.id"
-              class="border-line pointer-fine:hover:bg-panel py-group grid cursor-pointer items-center border-t first:border-t-0 motion-safe:transition-colors motion-safe:duration-160"
-              :class="COLUMNS_POSITIONS"
+              class="first:before:hidden"
+              :class="ROW"
               :data-investment-instrument="row.id"
               @click="emit('open', row.id)"
             >

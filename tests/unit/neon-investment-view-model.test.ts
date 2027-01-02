@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 
 import { buildInvestmentDashboardViewModel } from '../../src/domain/investment/view-model'
+import { accountLedgers, monthEnd } from '../../src/domain/investment/account-ledger'
+import { closesOver } from '../../src/domain/investment/benchmarks'
 import { twrSeries } from '../../src/domain/investment/contributions'
 import type { Month } from '../../src/lib/month'
 import {
@@ -9,13 +11,13 @@ import {
   compactChart,
   dropRows,
   feeRows,
+  gainSpark,
   leadFigure,
   maxDrawdown,
-  periodFigures,
   portfolioChart,
   accountRows,
-  sortByKey,
 } from '../../src/neon/sections/investment/view-model'
+import { coverRange } from '../../src/neon/sections/investment/cover-range'
 import { makeState } from '../helpers/state'
 import type { State, Transaction } from '../../src/scripts/types'
 
@@ -102,30 +104,53 @@ const withdrawn = () => {
 /** The heights a path goes through. */
 const ys = (d: string) => [...d.matchAll(/ (-?[\d.]+)(?= L|$)/g)].map(([, y]) => Number(y))
 
-describe('periodFigures', () => {
-  it('en simple da la rentabilidad con la ganancia, lo que vale y lo que has puesto', () => {
-    expect(periodFigures(simple(), 'simple', { when: 'hoy', twr: 0 })).toEqual([
-      { key: 'return', label: 'Rentabilidad', value: '+17,5 %', sub: '+420,00 €', tone: 'gain' },
-      { key: 'value', label: 'Vale hoy', value: '2.820,00 €', sub: '', tone: 'neutral' },
-      { key: 'invested', label: 'Has puesto', value: '2.400,00 €', sub: '', tone: 'neutral' },
+describe('coverRange', () => {
+  const rangeOf = (state: State, month: Month, picked: '1a' | 'from-2020-1') =>
+    coverRange(accountLedgers(state), { year: state.year, month }, picked)
+
+  it('en enero, el último año empieza en el enero anterior', () => {
+    const range = rangeOf(portfolio({ year: 2027 }), 1, '1a')
+    expect(range.from).toBe(monthEnd(2026, 1))
+    expect(range.options.at(-1)?.span).toBe('ene 2026 – ene 2027')
+  })
+
+  it('no retrocede más allá del mes anterior al primer registro, tampoco a mano', () => {
+    const state = portfolio()
+    expect(rangeOf(state, 3, '1a').from).toBe(monthEnd(2025, 12))
+    expect(rangeOf(state, 3, 'from-2020-1')).toMatchObject({
+      from: monthEnd(2025, 12),
+      selected: '1a',
+    })
+  })
+})
+
+describe('closesOver', () => {
+  const first = Array.from({ length: 13 }, (_, month) => 100 + month)
+
+  it('encadena dos años aunque lleguen en escalas distintas y conserva el último cierre de un mes sin sesión', () => {
+    expect(closesOver([first, [224]], { skip: 11, count: 3, holdLast: true })).toEqual([
+      111, 112, 112,
+    ])
+    expect(closesOver([first, [224, 448]], { skip: 11, count: 3, holdLast: false })).toEqual([
+      111, 112, 224,
     ])
   })
 })
 
 describe('portfolioChart', () => {
-  it('en simple dibuja lo que vale frente a lo que has puesto, con su cifra al final de cada línea', () => {
+  it('en simple dibuja lo que vale frente a lo que has puesto, con lo aportado al final de su línea', () => {
     const chart = portfolioChart(simple(), 'simple', [], null)
     expect(chart.lines.map((line) => [line.key, line.dashed])).toEqual([
       ['invested', true],
       ['value', false],
     ])
     expect(chart.ends.map(({ name, figure }) => [name, figure])).toEqual([
-      ['Tu cartera', '2.820,00\u00a0€'],
-      ['Has puesto', '2.400,00\u00a0€'],
+      ['Tu cartera', ''],
+      ['Aportado', '2.400,00\u00a0€'],
     ])
-    expect(chart.months.map((month) => month.text)).toEqual(['ene', 'feb', 'mar'])
+    expect(chart.months.map((month) => month.text)).toEqual(['dic 25', 'ene 26', 'feb', 'mar'])
     expect(chart.label).toBe(
-      'Lo que vale tu cartera frente a lo que has puesto. Hoy vale 2.820,00\u00a0€.',
+      'Lo que vale tu cartera frente a lo que has puesto, 2.400,00\u00a0€. Hoy vale 2.820,00\u00a0€.',
     )
     expect(chart.zero).toBeNull()
   })
@@ -135,7 +160,7 @@ describe('portfolioChart', () => {
     const heights = chart.lines.flatMap(({ d }) => ys(d))
     const tops = chart.grid.map(({ top }) => (top / 100) * CHART_HEIGHT)
 
-    expect(chart.ends.at(-1)).toMatchObject({ name: 'Has puesto', figure: '−2.600,00\u00a0€' })
+    expect(chart.ends.at(-1)).toMatchObject({ name: 'Aportado', figure: '−2.600,00\u00a0€' })
     expect(chart.grid.some(({ value }) => value === 0)).toBe(true)
     expect(Math.max(...heights)).toBeLessThanOrEqual(Math.max(...tops) + 0.1)
     expect(Math.min(...heights)).toBeGreaterThanOrEqual(Math.min(...tops) - 0.1)
@@ -144,7 +169,7 @@ describe('portfolioChart', () => {
   it('en TWR dibuja solo la rentabilidad acumulada, con la línea del cero', () => {
     const vm = buildInvestmentDashboardViewModel(portfolio(), 3, 'twr')
     const chart = portfolioChart(vm, 'twr', [0, 4, 9, 20], null)
-    expect(chart.ends[0].figure).toBe('+20,0\u00a0%')
+    expect(chart.label).toContain('+20,0\u00a0%')
     expect(chart.lines.map((line) => line.key)).toEqual(['value'])
     expect(chart.ends).toHaveLength(1)
     expect(chart.ends[0].name).toBe('Tu cartera')
@@ -160,7 +185,7 @@ describe('compactChart', () => {
       ['invested', true],
       ['value', false],
     ])
-    expect(chart.months.map((month) => month.text)).toEqual(['ene', 'feb', 'mar'])
+    expect(chart.months.map((month) => month.text)).toEqual(['dic 25', 'ene 26', 'feb', 'mar'])
     expect(chart.points).toHaveLength(4)
     expect(chart.label).toBe(portfolioChart(simple(), 'simple', [], null).label)
   })
@@ -175,7 +200,7 @@ describe('leadFigure', () => {
   const twr = [0, 4, 9, 20]
 
   it('en reposo es el valor de la cartera en euros enteros, con su ganancia y su rentabilidad', () => {
-    expect(leadFigure(simple(), 'simple', twr, 2026, null)).toEqual({
+    expect(leadFigure(simple(), 'simple', twr, null)).toEqual({
       value: '2.820\u00a0€',
       gain: '+420\u00a0€',
       ret: '+17,5\u00a0%',
@@ -187,14 +212,14 @@ describe('leadFigure', () => {
   })
 
   it('al mirar un cierre es su valor y lo ganado sobre lo que se había puesto a esa fecha', () => {
-    expect(leadFigure(simple(), 'simple', twr, 2026, 1)).toMatchObject({
+    expect(leadFigure(simple(), 'simple', twr, 1)).toMatchObject({
       value: '1.000\u00a0€',
       gain: '0\u00a0€',
       ret: '0,0\u00a0%',
       tone: 'neutral',
       when: 'ene 2026',
     })
-    expect(leadFigure(simple(), 'simple', twr, 2026, 3)).toMatchObject({
+    expect(leadFigure(simple(), 'simple', twr, 3)).toMatchObject({
       value: '2.820\u00a0€',
       gain: '+420\u00a0€',
       ret: '+17,5\u00a0%',
@@ -221,24 +246,28 @@ describe('maxDrawdown y dropRows', () => {
   })
 })
 
-describe('accountRows y sortByKey', () => {
-  it('cada cuenta trae cuántas posiciones tiene, peso, valor, resultado y su evolución en el periodo', () => {
+describe('accountRows', () => {
+  it('cada cuenta trae qué posiciones tiene, peso, valor, resultado y su evolución en el periodo', () => {
     const [fondos, oro] = accountRows(simple())
     expect(fondos).toMatchObject({
       id: 'fondos',
       name: 'Fondos',
       holdings: '1 posición',
+      contents: 'VWCE',
       weight: '93,6\u00a0%',
       value: '2.640,00\u00a0€',
       gain: '+440,00\u00a0€',
       ret: '+20,0\u00a0%',
       tone: 'gain',
-      change: '+20,0\u00a0%',
-      changeTone: 'gain',
       openLabel: 'Ver Fondos',
       sparkLabel: 'Fondos: +20,0\u00a0% en el periodo',
     })
-    expect(oro).toMatchObject({ holdings: null, gain: '−20,00\u00a0€', tone: 'loss' })
+    expect(oro).toMatchObject({
+      holdings: null,
+      contents: null,
+      gain: '−20,00\u00a0€',
+      tone: 'loss',
+    })
   })
 
   it('la evolución del periodo descuenta lo aportado y parte de lo que valía al empezar', () => {
@@ -250,37 +279,44 @@ describe('accountRows y sortByKey', () => {
       transactions: [buy('t1', 'Fondos', '2026-02-10', 5, 100, 'VWCE')],
       wealthSnapshots: [{ id: 'snap-2026-03', year: 2026, month: 3, balances: { fondos: 1650 } }],
     })
-    const [fondos] = accountRows(simple(state))
+    const [fondos] = accountRows(simple(state), 'period')
     // 1.000 € at the start plus 500 € put in: 1.500 € that became 1.650 €.
-    expect(fondos.change).toBe('+10,0\u00a0%')
+    expect(fondos).toMatchObject({
+      gain: '+150,00\u00a0€',
+      ret: '+10,0\u00a0%',
+      sparkLabel: 'Fondos: +10,0\u00a0% en el periodo',
+    })
+    // The figure over the chart says the same of the whole portfolio.
+    expect(leadFigure(simple(state), 'simple', [], null, 'period')).toMatchObject({
+      gain: '+150\u00a0€',
+      ret: '+10,0\u00a0%',
+    })
+  })
+
+  it('el gráfico de la ganancia parte de cero: por encima si se gana y por debajo si se pierde', () => {
+    const won = gainSpark([300, 250, 500])
+    const lost = gainSpark([300, 250, 100])
+    // It starts on its zero, whatever had been won before.
+    expect(won?.line.startsWith(`M0 ${won.zero} `)).toBe(true)
+    expect(lost?.line.startsWith(`M0 ${lost.zero} `)).toBe(true)
+    // In the box y grows downwards.
+    expect(won?.end.y).toBeLessThan(won?.zero ?? 0)
+    expect(lost?.end.y).toBeGreaterThan(lost?.zero ?? Infinity)
+    expect(gainSpark([300])).toBeNull()
   })
 
   it('sin dinero puesto en el periodo no da un porcentaje, aunque se haya retirado más de lo aportado', () => {
     const fondos = accountRows(withdrawn()).find((row) => row.id === 'fondos')
-    expect(fondos).toMatchObject({
-      change: '—',
-      sparkLabel: 'Fondos: sin porcentaje en el periodo',
-    })
-  })
-
-  it.each([
-    ['asc', ['baja', 'sube', 'sin dato']],
-    ['desc', ['sube', 'baja', 'sin dato']],
-  ] as const)('por cambio (%s), la cuenta sin porcentaje va al final', (direction, order) => {
-    const [row] = accountRows(withdrawn()).filter(({ change }) => change === '—')
-    const rows = [
-      { ...row, id: 'sin dato' },
-      { ...row, id: 'baja', changeValue: -5 },
-      { ...row, id: 'sube', changeValue: 5 },
-    ]
-    expect(sortByKey(rows, 'change', direction, (item) => item).map(({ id }) => id)).toEqual(order)
+    expect(fondos?.sparkLabel).toBe('Fondos: sin porcentaje en el periodo')
   })
 })
 
 describe('feeRows', () => {
-  it('suma las comisiones del año hasta el mes y las compara con lo aportado', () => {
-    expect(feeRows(portfolio(), 3, 2400)).toEqual([
-      { label: 'Pagadas en 2026', value: '3,50\u00a0€', tone: 'neutral' },
+  const year = (opens: number) => ({ from: monthEnd(opens, 0), label: 'último año' })
+
+  it('suma las comisiones del periodo y las compara con lo aportado', () => {
+    expect(feeRows(portfolio(), 3, 2400, year(2026))).toEqual([
+      { label: 'Pagadas · último año', value: '3,50\u00a0€', tone: 'neutral' },
       { label: 'Sobre lo aportado', value: '0,15\u00a0%', tone: 'neutral' },
     ])
   })
@@ -289,9 +325,8 @@ describe('feeRows', () => {
     const transactions = [
       { ...buy('a', 'Fondos', '2026-12-30', 1, 100, 'VWCE', 5), month: 1 as Month },
     ]
-    expect(feeRows(portfolio({ year: 2026, transactions }), 3, 100)).toEqual([])
-    expect(feeRows(portfolio({ year: 2027, transactions }), 3, 100)[0]).toMatchObject({
-      label: 'Pagadas en 2027',
+    expect(feeRows(portfolio({ year: 2026, transactions }), 3, 100, year(2026))).toEqual([])
+    expect(feeRows(portfolio({ year: 2027, transactions }), 3, 100, year(2027))[0]).toMatchObject({
       value: '5,00\u00a0€',
     })
   })

@@ -81,14 +81,7 @@ export function chartTween(
     const old = from.lines.find((candidate) => candidate.key === line.key)
     return { line, path: old ? pathTween(old.d, line.d) : null }
   })
-  const gap =
-    from.gap && to.gap
-      ? {
-          between: pathTween(from.gap.between, to.gap.between),
-          above: pathTween(from.gap.above, to.gap.above),
-          below: pathTween(from.gap.below, to.gap.below),
-        }
-      : null
+  const area = pathTween(from.area, to.area)
   const zero = from.zero && to.zero ? pathTween(from.zero, to.zero) : null
   const ends = to.ends.map((end) => ({
     end,
@@ -102,14 +95,7 @@ export function chartTween(
     chart: {
       ...to,
       lines: lines.map(({ line, path }) => (path ? { ...line, d: path(progress) } : line)),
-      gap:
-        to.gap && gap?.between && gap.above && gap.below
-          ? {
-              between: gap.between(progress),
-              above: gap.above(progress),
-              below: gap.below(progress),
-            }
-          : to.gap,
+      area: area ? area(progress) : to.area,
       zero: zero ? zero(progress) : to.zero,
       ends: ends.map(({ end, from: top }) => ({ ...end, top: mix(top, end.top, progress) })),
       dot: {

@@ -53,8 +53,6 @@ const props = defineProps<{
   returns: Record<ReturnMode, { text: string; tone: Tone }>
   list: CoverList
   cards: readonly Card[]
-  /** One line for the cards with nothing to tell. */
-  quiet: string
   /** The cover is coming in: the rows follow the sheet (see the section). */
   entering: boolean
 }>()
@@ -486,7 +484,6 @@ const BLEED = '-mx-gutter'
             </button>
           </li>
         </template>
-        <li v-if="quiet" class="text-muted text-meta py-sibling font-semibold">{{ quiet }}</li>
       </ul>
       <!-- The worst fall and the fees, one figure each, when there are any; a tap opens its panel. -->
       <div

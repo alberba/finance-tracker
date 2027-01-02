@@ -80,11 +80,10 @@ test.describe('Inversión', () => {
     { tag: '@smoke' },
     async ({ tracker }) => {
       await tracker.openInvestment()
-      await expect(figure(tracker, 'return')).toContainText('Rentabilidad')
-      await expect(figure(tracker, 'return')).toContainText(/€ sobre /)
+      await expect(figure(tracker, 'return')).toContainText(/Ganancia.*€.*%/)
       const chart = tracker.investmentSection.locator('[data-investment-chart]').getByRole('img')
       await expect(chart).toHaveAccessibleName(/^Lo que vale tu cartera frente a lo que has puesto/)
-      const worth = (await chart.getAttribute('aria-label'))?.match(/ vale (\S+\s€)\.$/)?.[1]
+      const worth = await figure(tracker, 'value').getByRole('definition').textContent()
 
       const methods = tracker.investmentSection.getByRole('group', {
         name: 'Cómo medir la rentabilidad',
@@ -94,15 +93,53 @@ test.describe('Inversión', () => {
         'aria-pressed',
         'true',
       )
+      await expect(figure(tracker, 'return')).toContainText(/Rentabilidad TWR.*%/)
       // The seed's «Trade Republic» and «MyInvestor» are cash nobody marked as liquidity.
-      await expect(figure(tracker, 'return')).toContainText(`TWR · vale ${worth}`)
+      await expect(figure(tracker, 'value')).toContainText(`Vale hoy${worth}`)
       await expect(chart).toHaveAccessibleName(/^Rentabilidad TWR acumulada/)
 
       await methods.getByRole('button', { name: 'Simple', exact: true }).click()
       await expect(figure(tracker, 'return')).not.toContainText('TWR')
-      await expect(figure(tracker, 'return')).toContainText(/€ sobre /)
+      await expect(figure(tracker, 'return')).toContainText(/Ganancia.*€.*%/)
     },
   )
+
+  test('el periodo cruza enero y las cifras siguen al mes que se recorre, también frente al índice', async ({
+    page,
+    tracker,
+  }) => {
+    await page.route('**/api/market/benchmark?*', (route) => {
+      const year = new URL(route.request().url()).searchParams.get('year')
+      // 2026 has closes up to March.
+      const closes = Array.from({ length: year === '2026' ? 4 : 13 }, (_, month) => 100 + month)
+      return route.fulfill({ json: { closes } })
+    })
+    await editScenarioState(page, (state) => {
+      const balances = Object.fromEntries(
+        state.accounts
+          .filter(({ kind }) => kind === 'investment')
+          .map(({ id, openingBalance }) => [id, openingBalance]),
+      )
+      state.wealthSnapshots.push({ id: 'cierre-septiembre', year: 2025, month: 9, balances })
+    })
+    await tracker.openInvestment()
+    await tracker.investmentSection
+      .getByRole('button', { name: 'Periodo de los gráficos: último año' })
+      .click()
+    const picker = page.getByRole('dialog', { name: 'Periodo de los gráficos' })
+    await picker.getByRole('button', { name: /^Últimos 6 meses/ }).click()
+
+    const benchmark = tracker.investmentSection.locator('[data-investment-benchmark]')
+    await expect(benchmark).toContainText(/Frente al.*€/)
+    const today = await figure(tracker, 'value').textContent()
+    const walk = tracker.investmentSection.getByRole('slider', { name: 'Recorrer la evolución' })
+    await walk.press('Home')
+    await expect(figure(tracker, 'value')).toContainText('sep 2025')
+    // Both start the period worth the same.
+    await expect(benchmark.getByRole('definition')).toHaveText(/^0\s€$/)
+    await walk.press('Escape')
+    await expect(figure(tracker, 'value')).toHaveText(today!)
+  })
 
   test('apunta una nueva operación sin elegir tipo: es una inversión', async ({
     page,
@@ -196,7 +233,9 @@ test.describe('Inversión', () => {
     })
     await tracker.openInvestment()
 
-    await expect(figure(tracker, 'return')).toContainText('sobre 1.000,00 €')
+    await expect(
+      tracker.investmentSection.locator('[data-investment-chart]').getByRole('img'),
+    ).toHaveAccessibleName(/lo que has puesto, 1\.000,00\s€/)
     await expect(tracker.investmentAccounts).toContainText('1.000,00 €')
     await tracker.investmentSection.getByRole('button', { name: 'Ver Fondos Indexados' }).click()
     await expect(tracker.investmentSection).toContainText('VWCE')

@@ -14,8 +14,10 @@ withDefaults(
     /** The line closed along the bottom; without it the series has no fill. */
     area?: string
     color?: string
+    /** The area hangs from a zero above the line: it fades upwards, towards it. */
+    hanging?: boolean
   }>(),
-  { area: '', tail: '', color: 'var(--color-accent)' },
+  { area: '', tail: '', hanging: false, color: 'var(--color-accent)' },
 )
 
 const gradientId = `series-${useId()}`
@@ -24,7 +26,7 @@ const gradientId = `series-${useId()}`
 <template>
   <g>
     <defs>
-      <linearGradient :id="gradientId" x1="0" y1="0" x2="0" y2="1">
+      <linearGradient :id="gradientId" x1="0" :y1="hanging ? 1 : 0" x2="0" :y2="hanging ? 0 : 1">
         <!-- A light veil, set per theme by --area-opacity: the line carries the
              data and the fill only says which side is below it. -->
         <stop
@@ -42,7 +44,10 @@ const gradientId = `series-${useId()}`
     </defs>
     <path v-if="area" :d="area" :fill="`url(#${gradientId})`" stroke="none" />
     <path
-      v-for="segment in [{ path: line, dashed: false }, { path: tail, dashed: true }].filter(({ path }) => path)"
+      v-for="segment in [
+        { path: line, dashed: false },
+        { path: tail, dashed: true },
+      ].filter(({ path }) => path)"
       :key="String(segment.dashed)"
       :d="segment.path"
       fill="none"

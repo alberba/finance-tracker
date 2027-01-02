@@ -1,26 +1,48 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, shallowRef, useId, watch } from 'vue'
+import { computed, onBeforeUnmount, shallowRef, watch } from 'vue'
 
 import NeonChartSeries from '../../ui/NeonChartSeries.vue'
 import { chartTween, restFrame } from './chart-tween'
+import { useChartWalk } from './use-chart-walk'
 import {
   AXIS_LABEL_LEFT,
   CHART_HEIGHT,
+  CHART_WIDTH,
   END_LABEL_LEFT,
   GRID_END,
   GRID_START,
   type PortfolioChart,
 } from './view-model'
 
-// The cover's evolution chart: the portfolio over the period, against what
-// went into it (dashed) in euros or over the zero line in TWR, with each line's
-// figure written at its end instead of a legend, and the worst fall marked on
-// its trough in the TWR view.
-const props = defineProps<{ chart: PortfolioChart }>()
+// The cover's evolution chart: the portfolio over the period, on a light area,
+// against what went into it (dashed) in euros or over the zero line in TWR, and
+// an index in lilac; each line is named at its end instead of in a legend, and
+// the worst fall is marked on its trough in the TWR view. It is walked with the
+// pointer or the arrows: `hot` is the point being looked at, null at rest, and
+// the figures over the chart read it.
+const props = defineProps<{
+  chart: PortfolioChart
+  /** The month being looked at; null at rest. */
+  when: string | null
+  /** What the figures over the chart say at that point, for screen readers. */
+  valueText: string
+}>()
+const hot = defineModel<number | null>('hot', { required: true })
 
-// With an index, the space between the two lines is tinted: green where the
-// portfolio is ahead, rose where it is behind.
-const clip = `gap-${useId()}`
+const last = computed(() => props.chart.points.length - 1)
+const { current, listeners } = useChartWalk(hot, { last: () => last.value })
+const point = computed(() => props.chart.points[current.value])
+// The months that would sit under the date give way to it.
+const months = computed(() =>
+  hot.value === null
+    ? props.chart.months
+    : props.chart.months.filter((month) => Math.abs(month.left - point.value.left) > 5),
+)
+const PLOT = {
+  insetInlineStart: `${(GRID_START / CHART_WIDTH) * 100}%`,
+  inlineSize: `${((GRID_END - GRID_START) / CHART_WIDTH) * 100}%`,
+}
+
 const END_TEXT = { value: 'text-text', benchmark: 'text-lilac', invested: 'text-muted' } as const
 
 // It draws itself from left to right when it shows (`anim-draw`); the dots
@@ -93,24 +115,6 @@ const AFTER_LINE =
           stroke="var(--color-ctrl-line)"
           stroke-width="1.5"
         />
-        <g v-if="drawn.gap" class="motion-safe:animate-draw" :style="LINE_IN">
-          <defs>
-            <clipPath :id="`${clip}-above`"><path :d="drawn.gap.above" /></clipPath>
-            <clipPath :id="`${clip}-below`"><path :d="drawn.gap.below" /></clipPath>
-          </defs>
-          <path
-            :d="drawn.gap.between"
-            :clip-path="`url(#${clip}-above)`"
-            fill="var(--color-gain)"
-            opacity="0.18"
-          />
-          <path
-            :d="drawn.gap.between"
-            :clip-path="`url(#${clip}-below)`"
-            fill="var(--color-loss)"
-            opacity="0.18"
-          />
-        </g>
         <g
           v-for="line in drawn.lines"
           :key="line.key"
@@ -120,6 +124,7 @@ const AFTER_LINE =
           <NeonChartSeries
             v-if="!line.dashed"
             :line="line.d"
+            :area="line.key === 'value' ? drawn.area : undefined"
             :color="line.key === 'benchmark' ? 'var(--color-lilac)' : undefined"
           />
           <path
@@ -146,6 +151,7 @@ const AFTER_LINE =
           stroke-width="2.5"
         />
         <circle
+          v-if="hot === null"
           :cx="drawn.dot.x"
           :cy="drawn.dot.y"
           r="5.5"
@@ -170,7 +176,7 @@ const AFTER_LINE =
         {{ tick.text }}
       </span>
       <span
-        v-for="month in chart.months"
+        v-for="month in months"
         :key="month.left"
         class="text-muted pointer-events-none absolute inset-bs-[97%] -translate-1/2 text-xs leading-none font-semibold"
         :style="{ insetInlineStart: `${month.left}%` }"
@@ -198,10 +204,44 @@ const AFTER_LINE =
         <span :key="end.name" class="motion-safe:animate-swap text-xs font-bold">
           {{ end.name }}
         </span>
-        <span class="font-display text-figure-row font-semibold tracking-[-0.02em]">
+        <span
+          v-if="end.figure"
+          class="font-display text-figure-row font-semibold tracking-[-0.02em]"
+        >
           {{ end.figure }}
         </span>
       </span>
+      <template v-if="hot !== null">
+        <span
+          class="bg-ctrl-line pointer-events-none absolute inset-bs-[6%] inset-be-[9%] w-px -translate-x-1/2"
+          :style="{ insetInlineStart: `${point.left}%` }"
+          aria-hidden="true"
+        ></span>
+        <span
+          class="bg-text border-bg pointer-events-none absolute size-4 -translate-1/2 rounded-full border-[3px]"
+          :style="{ insetInlineStart: `${point.left}%`, insetBlockStart: `${point.top}%` }"
+          aria-hidden="true"
+        ></span>
+        <span
+          class="bg-panel2 border-line text-text text-label rounded-pill px-item py-bond pointer-events-none absolute inset-bs-[97%] -translate-1/2 border leading-none font-extrabold whitespace-nowrap"
+          :style="{ insetInlineStart: `${point.left}%` }"
+          aria-hidden="true"
+        >
+          {{ when }}
+        </span>
+      </template>
+      <div
+        role="slider"
+        tabindex="0"
+        aria-label="Recorrer la evolución"
+        aria-valuemin="0"
+        :aria-valuemax="last"
+        :aria-valuenow="current"
+        :aria-valuetext="valueText"
+        class="outline-accent absolute inset-y-0 cursor-crosshair touch-pan-y rounded-lg select-none focus-visible:outline-2"
+        :style="PLOT"
+        v-on="listeners"
+      ></div>
     </div>
   </figure>
 </template>

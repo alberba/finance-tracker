@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 
 import NeonChartSeries from '../../ui/NeonChartSeries.vue'
+import { useChartWalk } from './use-chart-walk'
 import type { CompactChart } from './view-model'
 
 // The cover's chart on the mobile frame (artboard «Inversión · móvil · Pixel
@@ -15,7 +16,10 @@ const props = defineProps<{ chart: CompactChart; when: string | null; resting: s
 const hot = defineModel<number | null>('hot', { required: true })
 
 const last = computed(() => props.chart.points.length - 1)
-const current = computed(() => hot.value ?? last.value)
+const { current, listeners } = useChartWalk(hot, {
+  last: () => last.value,
+  end: () => props.chart.points[last.value]?.left ?? 100,
+})
 const point = computed(() => props.chart.points[current.value])
 // The months that would sit under the cursor give way to its date.
 const months = computed(() =>
@@ -23,32 +27,6 @@ const months = computed(() =>
     ? props.chart.months
     : props.chart.months.filter((month) => Math.abs(month.left - point.value.left) > 10),
 )
-
-function pointAt(event: PointerEvent): number {
-  const box = (event.currentTarget as HTMLElement).getBoundingClientRect()
-  const share = ((event.clientX - box.left) / box.width) * 100
-  const end = props.chart.points[last.value]?.left || 100
-  return Math.max(0, Math.min(last.value, Math.round((share / end) * last.value)))
-}
-
-function onDown(event: PointerEvent): void {
-  ;(event.currentTarget as Element).setPointerCapture?.(event.pointerId)
-  hot.value = pointAt(event)
-}
-
-function onMove(event: PointerEvent): void {
-  if (event.pointerType === 'mouse' || event.buttons) hot.value = pointAt(event)
-}
-
-function onKey(event: KeyboardEvent): void {
-  const step = { ArrowLeft: -1, ArrowRight: 1 }[event.key]
-  if (step) hot.value = Math.max(0, Math.min(last.value, current.value + step))
-  else if (event.key === 'Home') hot.value = 0
-  else if (event.key === 'End') hot.value = last.value
-  else if (event.key === 'Escape') hot.value = null
-  else return
-  event.preventDefault()
-}
 </script>
 
 <template>
@@ -98,8 +76,8 @@ function onKey(event: KeyboardEvent): void {
     <span
       v-for="month in months"
       :key="month.left"
-      class="text-muted text-label inset-be-item pointer-events-none absolute -translate-x-1/2 leading-none font-bold"
-      :style="{ insetInlineStart: `clamp(1rem, ${month.left}%, 100% - 1rem)` }"
+      class="text-muted text-label inset-be-item pointer-events-none absolute -translate-x-1/2 leading-none font-bold whitespace-nowrap"
+      :style="{ insetInlineStart: `clamp(1.75rem, ${month.left}%, 100% - 1.75rem)` }"
       aria-hidden="true"
     >
       {{ month.text }}
@@ -121,12 +99,7 @@ function onKey(event: KeyboardEvent): void {
       :aria-valuenow="current"
       :aria-valuetext="when ?? resting"
       class="outline-accent absolute inset-0 cursor-crosshair touch-none select-none focus-visible:outline-2 focus-visible:-outline-offset-2"
-      @pointerdown="onDown"
-      @pointermove="onMove"
-      @pointerup="hot = null"
-      @pointercancel="hot = null"
-      @pointerleave="hot = null"
-      @keydown="onKey"
+      v-on="listeners"
     ></div>
   </figure>
 </template>
