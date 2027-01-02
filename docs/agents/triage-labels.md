@@ -25,6 +25,10 @@ Priority is optional. An issue that will not be done has no label: close it with
 `gh issue close <number> --reason "not planned"`. Close a duplicate with
 `--duplicate-of <number>`.
 
+The **Triage issue** workflow (`.github/workflows/enrich-web-issue.yml`) evaluates issues opened
+without a decided state and sets these labels. What stays in `needs-triage` needs a decision from the
+maintainer. **Issue labels** fails every Monday if an open issue breaks these rules.
+
 ## PRs
 
 Only `ui-change`, when the PR changes what is seen, and `dependencies`, which Dependabot sets. The
