@@ -159,7 +159,7 @@ Un token por **relación**, no por tamaño. Se elige preguntando qué son dos el
 4. Un margen negativo lleva el mismo token que el relleno que cancela (`-mx-sibling` con `px-sibling`), para que el texto siga la misma línea (continuidad).
 5. La misma relación lleva el mismo token en todas las pantallas (similitud): todas las tarjetas, `p-card`; todas las rejillas de tarjetas, `gap-card`.
 
-**Fuera de la escala.** Los pasos numéricos, desde 40px, reservan el sitio de un control superpuesto (`pe-12` con un icono dentro del campo, `inset-e-24` junto al botón de reportes). `px` solapa un filete. `em` separa cifras según su tipografía. La posición de una flecha o un punto es geometría. Los tamaños (alto de fila, de control, radios) no son espaciado. `tests/unit/styles-guards.test.ts` falla con cualquier otro valor.
+**Fuera de la escala.** Los pasos numéricos, desde 40px, reservan el sitio de un control superpuesto (`pe-12` con un icono dentro del campo, `inset-e-24` junto al botón de reportes). `px` solapa un filete. `em` separa cifras según su tipografía. La posición de una flecha o un punto es geometría. Los tamaños (alto de fila, de control, radios) no son espaciado. El lint (`spacing/no-loose-spacing`) rechaza cualquier otro valor y los nombres que no son un token.
 
 Dos clases de la misma propiedad en un elemento no se corrigen entre sí: gana el orden de la hoja, no el de la clase. Un componente base que admite otro espaciado lo recibe como variante.
 

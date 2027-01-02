@@ -16,6 +16,7 @@ const key = fingerprint([
   'scripts/lib/typed-lint-files.mjs',
   'src/domain/model.ts',
   'src/domain/transactions/movement-types.ts',
+  'src/neon/styles/neon.css',
   'tsconfig.json',
   'bun.lock',
 ])

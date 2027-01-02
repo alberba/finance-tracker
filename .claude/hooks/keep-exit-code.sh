@@ -17,7 +17,8 @@ COMMAND="$command" perl -e '
   my ($before, $rest) = (substr($c, 0, $-[0]), substr($c, $+[0]));
   # Asking for its options is not running it.
   exit 0 if $rest =~ /^[^;|&\n]*--(?:help|list|version)\b/;
-  exit 0 if $rest =~ /\bexit\b(?!\s+0\b)/;
+  # An `exit` that runs, not the word in an `echo exit $?`.
+  exit 0 if $rest =~ /[;&|\n({]\s*exit\b(?!\s+0\b)/;
   my $pipefail = $before =~ /pipefail/;
   while ($rest =~ /(\|\||&&|[;|&\n])/g) {
     my ($sep, $after) = ($1, substr($rest, pos $rest));

@@ -1,4 +1,7 @@
 import { spawnSync } from 'node:child_process'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 /** The exit code of a PreToolUse hook for a Bash command: 2 rejects it. */
@@ -12,6 +15,7 @@ function verdict(hook: string, command: string): number | null {
 describe('keep-exit-code', () => {
   it.each([
     'bun run gate; echo $?',
+    'bun run gate > gate.log 2>&1; echo exit $?; tail gate.log',
     'bun run gate > gate.log 2>&1; tail gate.log',
     'bun run test:e2e tests/e2e/x.spec.ts | tail -5',
     'bun run test:e2e:sync &',
@@ -42,5 +46,31 @@ describe('bun-only', () => {
     expect(verdict('bun-only.sh', 'npm view react; pnpm add react')).toBe(2)
     expect(verdict('bun-only.sh', 'grep "pnpm" README.md')).toBe(0)
     expect(verdict('bun-only.sh', "cat > nota.md <<'E'\npnpm install\nE\nls")).toBe(0)
+  })
+})
+
+describe('format-edited', () => {
+  it('tras un comando de Bash formatea solo lo que ese comando ha cambiado', () => {
+    const root = mkdtempSync(join(tmpdir(), 'format-edited-'))
+    const hook = (input: object, ...args: string[]) =>
+      spawnSync(resolve('.claude/hooks/format-edited.sh'), args, {
+        input: JSON.stringify(input),
+        env: { ...process.env, CLAUDE_PROJECT_DIR: root },
+      })
+    try {
+      spawnSync('git', ['init', '-q', root])
+      mkdirSync(join(root, 'node_modules'))
+      symlinkSync(resolve('node_modules/.bin'), join(root, 'node_modules/.bin'))
+      writeFileSync(join(root, 'antes.ts'), 'const  a=1')
+      hook({}, '--mark')
+      writeFileSync(join(root, 'despues.ts'), 'const  a=1')
+
+      hook({ tool_input: { command: 'sed -i x despues.ts' } })
+
+      expect(readFileSync(join(root, 'despues.ts'), 'utf8')).toBe('const a = 1;\n')
+      expect(readFileSync(join(root, 'antes.ts'), 'utf8')).toBe('const  a=1')
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
   })
 })

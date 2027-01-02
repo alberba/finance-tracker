@@ -25,6 +25,9 @@ elif ! cmp -s bun.lock node_modules/.installed-bun.lock; then
   fi
 fi
 
+# Desde aquí, format-edited.sh formatea lo que cambie un comando de Bash.
+.claude/hooks/format-edited.sh --mark
+
 # Orientación: worktree, rama, servidor de este worktree y cómo entrar (bun run dev:status).
 node scripts/dev-status.mjs 2>/dev/null
 exit 0
