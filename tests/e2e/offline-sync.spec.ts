@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { test, expect, devices, type BrowserContext, type Page } from '@playwright/test'
 import { FinanceTrackerPage } from './pages/FinanceTrackerPage'
+import { blockSyncApi, expectQueued, holdLocalWrites } from './pages/sync'
 import { syncTestHeaders } from './seed-sync'
 
 /**
@@ -109,6 +110,42 @@ test.describe('Sincronización offline (sync)', () => {
       await tracker.revealOlderTransactions()
       const rows = tracker.transactionRows.filter({ hasText: 'Compra sin conexión' })
       await expect(rows).toHaveCount(1)
+    } finally {
+      await context.close()
+    }
+  })
+
+  test('cerrar la página con un cambio aún sin guardar pide confirmación, y al quedarse se guarda', async ({
+    browser,
+  }) => {
+    const context = await browser.newContext()
+    try {
+      const { tracker, page } = await provisionUser(context, uniqueEmail('leave'))
+      await tracker.addAccount({ name: 'Cuenta Lenta', openingBalance: 0 })
+      await waitForSynced(page)
+      await blockSyncApi(page)
+      const release = await holdLocalWrites(page)
+      const remove = page.getByRole('button', { name: 'Eliminar Cuenta Lenta', exact: true })
+      await remove.click()
+      await page
+        .getByRole('alertdialog', { name: '¿Eliminar Cuenta Lenta?' })
+        .getByRole('button', { name: 'Eliminar cuenta' })
+        .click()
+      await expect(remove).toHaveCount(0)
+
+      const asked = page.waitForEvent('dialog')
+      await page.close({ runBeforeUnload: true })
+      const dialog = await asked
+      expect(dialog.type()).toBe('beforeunload')
+      await dialog.dismiss()
+      await release()
+      await expectQueued(page, 'account')
+
+      // Once it is on the device, the page closes without asking.
+      page.on('dialog', (unexpected) => unexpected.dismiss())
+      const closed = page.waitForEvent('close')
+      await page.close({ runBeforeUnload: true })
+      await closed
     } finally {
       await context.close()
     }

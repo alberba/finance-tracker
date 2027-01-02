@@ -206,6 +206,11 @@ altas, ediciones y borrados se publican con `publishShown` (o `queueShown`, si h
 deja esas filas como están en pantalla, y las borradas siguen borradas. Dos escrituras de la misma fila entran en la cola en el orden
 en que se hicieron, aunque la primera espere a una cuenta nueva.
 
+Cerrar o recargar la página en ese intervalo pierde el cambio. La pantalla no espera a la cola, para que cada
+gesto responda al momento; a cambio, mientras quede una escritura así el navegador pide confirmación al salir
+(`warnBeforeLeaving`), y al quedarse la escritura termina. No cubre lo que no pasa por `beforeunload`:
+Safari en iOS no lo lanza, y el sistema puede cerrar una pestaña en segundo plano sin preguntar.
+
 Cerrar sesión borra las bases del usuario. Una pestaña que pierde así las suyas (o porque otra abre
 una versión más nueva) cierra sus conexiones y se recarga: el servidor la lleva a `/login` o abre las
 bases nuevas. La que cierra la sesión suelta sus conexiones antes de borrar, así que no se recarga.

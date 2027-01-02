@@ -133,6 +133,7 @@ import { budgetCellKey } from '../lib/budget-cells'
 import { snapshotMonthKey } from '../lib/wealth-snapshots'
 import { Unattended } from '../lib/client/unattended'
 import { UnsavedRows } from '../lib/client/unsaved-rows'
+import { warnBeforeLeaving } from '../lib/client/leave-warning'
 import { quoteSourceKey } from '../domain/investment/symbol-matching'
 import { oldestFirst } from '../domain/transactions/order'
 import { useFinancialStateStore } from './financial-state'
@@ -451,10 +452,12 @@ export const useSyncStore = defineStore('sync', () => {
     write: Effect.Effect<A, unknown, ClientRuntimeServices>,
   ): Promise<A | undefined> {
     unqueuedSettings.add(patch)
+    const stopWarning = warnBeforeLeaving()
     try {
       return await runIntention<A | undefined, unknown>(write, undefined)
     } finally {
       unqueuedSettings.delete(patch)
+      stopWarning()
     }
   }
 
@@ -487,10 +490,12 @@ export const useSyncStore = defineStore('sync', () => {
     ]).then(([rows, failed]) => (failed ? new Set([...rows, ...ids]) : rows))
     const shown = { collection, ids: new Set(ids), landed, unsaved }
     unqueuedRows.add(shown)
+    const stopWarning = warnBeforeLeaving()
     try {
       return await landed
     } finally {
       unqueuedRows.delete(shown)
+      stopWarning()
     }
   }
 

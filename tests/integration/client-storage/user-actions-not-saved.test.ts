@@ -340,6 +340,22 @@ it.each(ACTIONS)(
   },
 )
 
+it.each(ACTIONS)(
+  '%s pide confirmación al salir solo hasta que está guardado en el dispositivo',
+  async (_action, act) => {
+    const page = new EventTarget()
+    vi.stubGlobal('window', page)
+    const asksToLeave = () => !page.dispatchEvent(new Event('beforeunload', { cancelable: true }))
+    expect(asksToLeave()).toBe(false)
+
+    const saved = act()
+
+    expect(asksToLeave()).toBe(true)
+    expect(await saved).toBe(true)
+    await vi.waitFor(() => expect(asksToLeave()).toBe(false))
+  },
+)
+
 /** Only this entity's writes meet `before`; the rest reach the queue. */
 function interceptQueue(entityType: string, before: () => Effect.Effect<null>): void {
   const sync = useSyncStore()
