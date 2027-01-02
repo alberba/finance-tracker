@@ -1,9 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
-import {
-  buildNeonDashboardViewModel,
-  parseDashboardRange,
-} from '../../src/neon/dashboard/view-model'
+import { buildNeonDashboardViewModel } from '../../src/neon/dashboard/view-model'
+import { parseChartRange } from '../../src/neon/ui/chart-range'
 import type { Month } from '../../src/lib/month'
 import type { PendingMovement, State, Transaction } from '../../src/scripts/types'
 
@@ -218,11 +216,11 @@ describe('Patrimonio', () => {
 
   it('accepts a month and year or starts in January when given a year alone', () => {
     const { rangeBounds } = build({ transactions: [tx('2025-02-10', 'income', 100)] })
-    expect(parseDashboardRange('05/2025', rangeBounds)).toBe('from-2025-5')
-    expect(parseDashboardRange('2025', rangeBounds)).toBe('from-2025-1')
-    expect(parseDashboardRange('11/2026', rangeBounds)).toBeNull()
-    expect(parseDashboardRange('13/2025', rangeBounds)).toBeNull()
-    expect(parseDashboardRange('2024', rangeBounds)).toBeNull()
+    expect(parseChartRange('05/2025', rangeBounds)).toBe('from-2025-5')
+    expect(parseChartRange('2025', rangeBounds)).toBe('from-2025-1')
+    expect(parseChartRange('11/2026', rangeBounds)).toBeNull()
+    expect(parseChartRange('13/2025', rangeBounds)).toBeNull()
+    expect(parseChartRange('2024', rangeBounds)).toBeNull()
   })
 
   it('uses each year’s balances and movements for both charts across January', () => {

@@ -1,4 +1,4 @@
-import { asMonth, monthIndex, YEAR_START, type Month } from '../../lib/month'
+import { monthIndex, YEAR_START, type Month } from '../../lib/month'
 import { wealthTotals } from '../../lib/finance-core'
 import { toSnapshotDate } from '../../scripts/contribution-workflow'
 import {
@@ -34,12 +34,30 @@ import { goalPlans, monthLabel } from '../sections/goals/view-model'
 import {
   accountLedgers,
   monthEnd,
+  periodAt,
   totalInvestedCapital,
   type AccountLedgers,
 } from '../../domain/investment/account-ledger'
 import { accountValuesAt } from '../../domain/investment/calculations'
 import type { InvestmentToday } from '../../domain/investment/investment-today'
 import { buildInvestmentDashboardViewModel } from '../../domain/investment/view-model'
+import {
+  CHART_RANGES,
+  customStart,
+  monthNameAt,
+  parseChartRange,
+  RANGE_POINTS,
+  rangeLabel,
+  rangePoints,
+  SHORT_MONTHS,
+  sinceLabel,
+  spanText,
+  type ChartPreset,
+  type ChartRange,
+  type Period,
+  type RangeBounds,
+  type RangeOption,
+} from '../ui/chart-range'
 import { buildLineChart, type LabelledLineChart } from '../ui/line-chart'
 
 /**
@@ -50,10 +68,6 @@ import { buildLineChart, type LabelledLineChart } from '../ui/line-chart'
  * year and January for a coming one (the year lives in Configuración).
  */
 
-/** The stretch the charts of the home draw, picked in the header. */
-
-export type ChartPreset = '1m' | '3m' | '6m' | '1a'
-export type ChartRange = ChartPreset | `from-${number}-${number}`
 /** Gain, loss or neither: the text color of a figure. */
 export type FigureTone = 'gain' | 'loss' | 'neutral'
 
@@ -97,13 +111,13 @@ export interface NeonDashboardViewModel {
   /** «ene – nov 2026»: the stretch the charts draw, beside the range picker. */
   rangeSpan: string
   /** The presets with the months each would draw. */
-  rangeOptions: Array<{ value: ChartRange; label: string; span: string }>
+  rangeOptions: RangeOption[]
   /** What the picker says for the range in use: «último año», «desde mayo». */
   rangeLabel: string
   selectedRange: ChartRange
   /** When the resting figures are from: «hoy», «a 31 dic 2024» in a past year, «según lo apuntado» in a coming one. */
   asOf: string
-  rangeBounds: { firstYear: number; endYear: number; endMonth: Month }
+  rangeBounds: RangeBounds
   month: {
     /** «Marzo», or «Diciembre 2024» in another year. */
     name: string
@@ -189,76 +203,17 @@ export interface NeonDashboardViewModel {
   goals: Array<{ key: string; name: string; progress: string; width: number; detail: string }>
 }
 
-export const CHART_RANGES: ReadonlyArray<{ value: ChartPreset; label: string }> = [
-  { value: '1m', label: 'Último mes' },
-  { value: '3m', label: 'Últimos 3 meses' },
-  { value: '6m', label: 'Últimos 6 meses' },
-  { value: '1a', label: 'Último año' },
-]
-
-const SHORT_MONTHS = [
-  'ene',
-  'feb',
-  'mar',
-  'abr',
-  'may',
-  'jun',
-  'jul',
-  'ago',
-  'sep',
-  'oct',
-  'nov',
-  'dic',
-] as const
-// Monthly points, one more than the months of the range so it spans them,
-// into the year before when they reach that far.
 const PERIOD_LABEL: Record<ChartPreset, string> = {
   '1m': 'este mes',
   '3m': 'en 3 meses',
   '6m': 'en 6 meses',
   '1a': 'en 12 meses',
 }
-const RANGE_POINTS: Record<ChartPreset, number> = { '1m': 2, '3m': 4, '6m': 7, '1a': 13 }
-
-function customStart(range: ChartRange): Period | null {
-  if (!range.startsWith('from-')) return null
-  const [, year, rawMonth] = range.split('-')
-  const month = asMonth(Number(rawMonth))
-  return month ? { year: Number(year), month } : null
-}
-
-export function parseDashboardRange(
-  input: string,
-  { firstYear, endYear, endMonth }: NeonDashboardViewModel['rangeBounds'],
-): ChartRange | null {
-  const match = /^(?:(0?[1-9]|1[0-2])\s*\/\s*)?([1-9][0-9]{3})$/.exec(input.trim())
-  if (!match) return null
-  const year = Number(match[2])
-  const month = Number(match[1] ?? 1)
-  if (year < firstYear || year > endYear || (year === endYear && month > endMonth)) return null
-  return `from-${year}-${month}`
-}
-
-function rangePoints(period: Period, range: ChartRange): number {
-  const start = customStart(range)
-  if (!start) return RANGE_POINTS[range as ChartPreset]
-  return (period.year - start.year) * 12 + period.month - start.month + 1
-}
-
-function monthNameAt(period: Period, includeYear: boolean): string {
-  const month = formatMonthName(period.month)
-  return includeYear ? `${month} ${period.year}` : month
-}
-
 /** «este mes», or «en diciembre 2024» when the shown year is another. */
 function monthPhrase(period: ReturnType<typeof shownPeriod>): string {
   return period.phase === 'open'
     ? 'este mes'
     : `en ${monthNameAt(period, true).toLocaleLowerCase('es')}`
-}
-
-function sinceLabel(start: Period, period: Period): string {
-  return `desde ${monthNameAt(start, start.year !== period.year).toLocaleLowerCase('es')}`
 }
 
 const HISTORY_MONTHS = 6
@@ -271,8 +226,6 @@ const POSITION_LIMIT = 4
 const ROW_LABEL = { income: 'Ingresos', expense: 'Gastos', investment: 'Inversión' } as const
 /** Below this change (in %), the pace reads as the same. */
 const SAME_PACE = 0.05
-
-type Period = { year: number; month: Month }
 
 const round2 = (value: number) => Math.round(value * 100) / 100
 
@@ -332,7 +285,7 @@ export function buildNeonDashboardViewModel({
     endMonth: period.month,
   }
   const start = customStart(range)
-  if (start && !parseDashboardRange(`${start.month}/${start.year}`, rangeBounds)) range = '1a'
+  if (start && !parseChartRange(`${start.month}/${start.year}`, rangeBounds)) range = '1a'
   const ledgers = accountLedgers(state)
   const valuesAt = accountValuesAt(ledgers, investmentToday)
   const readMonth = (at: number): ChartMonth => {
@@ -403,33 +356,17 @@ export function buildNeonDashboardViewModel({
   }
 }
 
-function rangeLabel(period: Period, range: ChartRange): string {
-  const start = customStart(range)
-  if (start) return sinceLabel(start, period)
-  const option = CHART_RANGES.find(({ value }) => value === range)
-  return (option?.label ?? '').toLocaleLowerCase('es')
-}
-
 /** «sep – nov 2026», or both years when the range crosses January. */
 function rangeSpan(period: Period, range: ChartRange, months: readonly ChartMonth[]): string {
   const start =
     customStart(range) ??
     months[drawnFrom(months, range, period, (month) => month.net !== 0)] ??
     period
-  const from = SHORT_MONTHS[monthIndex(start.month)]
-  const to = SHORT_MONTHS[monthIndex(period.month)]
-  if (start.year !== period.year) return `${from} ${start.year} – ${to} ${period.year}`
-  return from === to ? `${to} ${period.year}` : `${from} – ${to} ${period.year}`
+  return spanText(start, period)
 }
 
 /** What the charts read of a month: at its close, or today for the one in progress. */
 type ChartMonth = Period & { net: number; investment: number; invested: number }
-
-/** The month of a `monthEnd`. */
-function periodAt(at: number): Period {
-  const year = Math.floor((at - 1) / 12)
-  return { year, month: (at - year * 12) as Month }
-}
 
 /** The month end of the first movement or close; January of the shown year when there is none before. */
 function firstRecordedMonth(state: State, period: Period): number {
