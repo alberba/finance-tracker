@@ -9,7 +9,7 @@ export function newId(): string {
   return crypto.randomUUID()
 }
 
-/** A readable local id, for what needs no identity on the server. */
+/** An id that says what it is («tx-…»): movements and pendings made on this device carry one. */
 export function uid(prefix: string): string {
   return `${prefix}-${Math.random().toString(36).slice(2, 9)}-${Date.now().toString(36)}`
 }

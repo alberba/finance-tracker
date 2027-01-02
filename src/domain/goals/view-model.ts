@@ -1,6 +1,6 @@
 import type { Month } from '../../lib/month'
 import { wealthTotals } from '../wealth/totals'
-import { type Account, type Goal, type GoalKey, type State } from '../model'
+import type { Goal, GoalKey, State } from '../model'
 import { round2 } from '../../lib/number'
 import { accountsOfKind } from '../accounts/accounts'
 import { categoryNameOf } from '../categories/categories'
@@ -102,7 +102,7 @@ function buildCurrentMap(
   today: InvestmentToday | undefined,
   ledgers: AccountLedgers,
 ): Record<GoalKey, number> {
-  const investmentAccounts = accountsOfKind(state.accounts, 'investment') as Account[]
+  const investmentAccounts = accountsOfKind(state.accounts, 'investment')
   const valuesAt = accountValuesAt(ledgers, today)
   const wealth = wealthTotals(state.accounts, valuesAt(state.year, month))
   const { fundsValue, cryptoValue } = getInvestmentBuckets(
