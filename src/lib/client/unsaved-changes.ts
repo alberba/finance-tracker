@@ -68,6 +68,15 @@ export function unsavedChange(
   removedNames: ReadonlyMap<string, string>,
   reason?: string,
 ): UnsavedChange {
+  if (command.action === 'confirmOccurrence') {
+    const { transaction } = command
+    return {
+      key: rowKey('transaction', transaction.id),
+      created: 'transaction',
+      name: rowName('transaction', transaction.id, state, transaction),
+      reason,
+    }
+  }
   if (!('entityType' in command)) return { key: command.action, name: 'Configuración', reason }
   const { entityType } = command
   const [id, fields, created] =

@@ -78,9 +78,7 @@ test('confirma un pendiente uno a uno y luego todos a la vez', async ({ page, tr
   await expect(pending.getByRole('listitem').first()).toBeVisible()
 
   const isConfirmation = (command: Parameters<Parameters<typeof expectSyncCommand>[1]>[0]) =>
-    command.action === 'update' &&
-    command.entityType === 'pendingMovement' &&
-    command.patch.status === 'confirmed'
+    command.action === 'confirmOccurrence'
 
   // The compact card only displays rows that fit. Confirm one visible item
   // before checking that the bulk action also handles items outside the list.
