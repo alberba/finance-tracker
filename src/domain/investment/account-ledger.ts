@@ -295,3 +295,21 @@ export function totalInvestedCapital(ledgers: AccountLedgers, at: number): numbe
     investmentLedgers(ledgers).reduce((sum, [, ledger]) => sum + investedCapital(ledger, at), 0),
   )
 }
+
+/** Money put into the investment accounts (positive) or taken out on a day. */
+export interface InvestedFlow {
+  /** The month end it counts from; its date may be in another month. */
+  at: number
+  /** ISO day. */
+  date: string
+  amount: number
+}
+
+/** What moved the invested capital (`totalInvestedCapital`) after `from` and up to `to`. */
+export function investedFlows(ledgers: AccountLedgers, from: number, to: number): InvestedFlow[] {
+  return investmentLedgers(ledgers).flatMap(([, { moves }]) =>
+    moves.flatMap(({ tx, at, amount }) =>
+      amount && at > from && at <= to ? [{ at, date: tx.date.slice(0, 10), amount }] : [],
+    ),
+  )
+}

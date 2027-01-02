@@ -1,15 +1,17 @@
 import { Effect } from 'effect'
 
-import type { Benchmark } from '../../domain/investment/benchmarks'
+import type { Database, DatabaseError } from '../../db/database'
+import type { Benchmark, BenchmarkCloses } from '../../domain/investment/benchmarks'
 import { yahooQuoteSymbol } from '../../domain/investment/symbol-matching'
 import type { InstrumentQuoteSource } from '../../scripts/types'
+import { loadRatesOn } from './exchange-rates'
 import type { Http } from './http'
 import { MarketQuoteError } from './market-data'
 import { fetchMorningstarCloses, morningstarId, type MorningstarId } from './morningstar'
 import { providerCurrency } from './provider-currency'
 import { yahooFinance } from './yahoo-finance'
 
-// Monthly closes of a market index or an instrument for one year: the close of
+// Closes of a market index or an instrument for one year: the close of
 // the previous December (the year's opening point), then each month close up to
 // the current month, whose close is the latest price. They change at most once a
 // day for past months, so they are kept in memory for a few hours.
@@ -20,12 +22,19 @@ const UNSETTLED_TTL_MS = 10 * 60 * 1000
 /** Splits of years ago do not change, and the year's own come with its prices. */
 const SPLITS_TTL_MS = 24 * 60 * 60 * 1000
 const DAY_MS = 24 * 60 * 60 * 1000
-const benchmarkCache = new Map<string, { at: number; closes: number[] }>()
+/** The longest an exchange stays closed. */
+const MAX_CLOSED_MS = 10 * DAY_MS
+const benchmarkCache = new Map<string, { at: number; series: BenchmarkSeries }>()
 const instrumentCache = new Map<string, { at: number; series: CloseSeries }>()
 const splitsCache = new Map<string, { at: number; ratios: SplitRatios }>()
 
 /** Each split by its ISO day, as titles after to titles before: «10:1», or «1:10» for a reverse one. */
 type SplitRatios = Record<string, string>
+
+export interface BenchmarkSeries extends BenchmarkCloses {
+  /** A rate is missing or late: ask again soon. */
+  unsettled?: true
+}
 
 /** Monthly closes and the currency they are in, pence already turned into pounds. */
 export interface CloseSeries {
@@ -52,26 +61,110 @@ export function clearClosesCache(): void {
   splitsCache.clear()
 }
 
-/** An index's closes, dividends included: they are read as a return, not as a price. */
+/**
+ * An index's prices of a year in `base`, each at its day's rate. Dividends included: they are read
+ * as a return, not as a price.
+ */
 export function loadBenchmarkCloses(
   benchmark: Benchmark,
   year: number,
-): Effect.Effect<number[], MarketQuoteError> {
-  const key = `${benchmark.symbol}:${year}`
-  const hit = benchmarkCache.get(key)
-  if (hit && Date.now() - hit.at < TTL_MS) return Effect.succeed(hit.closes)
+  base: string,
+): Effect.Effect<BenchmarkSeries, MarketQuoteError | DatabaseError, Database | Http> {
+  return Effect.gen(function* () {
+    const key = `${benchmark.symbol}:${year}:${base}`
+    const hit = benchmarkCache.get(key)
+    if (hit && Date.now() - hit.at < (hit.series.unsettled ? UNSETTLED_TTL_MS : TTL_MS)) {
+      return hit.series
+    }
+    const { meta, quotes } = yield* yahooChart(benchmark.symbol, benchmark.name, {
+      period1: `${year - 1}-12-01`,
+      period2: `${year + 1}-01-01`,
+      interval: '1d',
+    })
+    const { code: currency, scale } = providerCurrency(meta?.currency, 'EUR')
+    const dayOf = dayIn(meta?.exchangeTimezoneName)
+    const sessions = quotes.map(({ date, close, adjclose }) => ({
+      day: dayOf(date),
+      close: adjclose ?? close,
+    }))
+    // The newest session has no close of its own for hours: the last price stands for it.
+    if (meta?.regularMarketTime && meta.regularMarketPrice !== undefined) {
+      sessions.push({ day: dayOf(meta.regularMarketTime), close: meta.regularMarketPrice })
+    }
+    const days = benchmarkDays(sessions, year, isoDay(new Date()))
+    const rates =
+      currency === base
+        ? null
+        : yield* loadRatesOn(
+            currency,
+            base,
+            days.map(({ day }) => day),
+          )
+    const series: BenchmarkSeries = {
+      ...benchmarkSeries(
+        days.map(({ day, close }, index) => {
+          const rate = rates ? (rates[index]?.rate ?? null) : 1
+          return { day, close: close === null || rate === null ? null : close * scale * rate }
+        }),
+        year,
+      ),
+      ...(rates?.some((rate) => !rate || rate.stale) ? { unsettled: true as const } : {}),
+    }
+    benchmarkCache.set(key, { at: Date.now(), series })
+    return series
+  })
+}
 
-  return yahooChart(benchmark.symbol, benchmark.name, {
-    period1: `${year - 1}-12-01`,
-    period2: `${year + 1}-01-01`,
-    interval: '1mo',
-  }).pipe(
-    Effect.map((result) => {
-      const { scale } = providerCurrency(result.meta?.currency, 'EUR')
-      return monthlyCloses(result.quotes, year).map((close) => close * scale)
-    }),
-    Effect.tap((closes) => Effect.sync(() => benchmarkCache.set(key, { at: Date.now(), closes }))),
-  )
+/**
+ * Every day from the previous 31 December to `today`, with the last close up to it. A month
+ * without any price ends the list, unless it has just begun and no market has opened in it yet.
+ */
+function benchmarkDays(sessions: readonly Session[], year: number, today: string): Session[] {
+  const closes = new Map<string, number>()
+  for (const { day, close } of sessions) {
+    if (close !== null && Number.isFinite(close)) closes.set(day, close)
+  }
+  const months = new Set([...closes.keys()].map((day) => monthIndex(day, year)))
+  const newest = [...closes.keys()]
+    .filter((day) => day <= today)
+    .toSorted()
+    .at(-1)
+  if (newest && Date.parse(today) - Date.parse(newest) <= MAX_CLOSED_MS) {
+    months.add(monthIndex(today, year))
+  }
+  let count = 0
+  while (count <= 12 && months.has(count)) count++
+  if (!count) return []
+
+  const opening = monthEndDay(year, 0)
+  const before = [...closes.keys()].filter((day) => day <= opening).toSorted()
+  let last = closes.get(before.at(-1)!)!
+  const end = monthEndDay(year, count - 1)
+  const until = end < today ? end : today
+  const days: Session[] = []
+  for (let index = 0; ; index++) {
+    const day = isoDay(new Date(Date.UTC(year, 0, index)))
+    if (day > until) return days
+    last = closes.get(day) ?? last
+    days.push({ day, close: last })
+  }
+}
+
+/** The month ends of those days, up to the first one without a price, and the days up to it. */
+function benchmarkSeries(days: readonly Session[], year: number): BenchmarkCloses {
+  const closes: number[] = []
+  while (closes.length <= 12) {
+    const end = monthEndDay(year, closes.length)
+    const close = (days.find(({ day }) => day === end) ?? days.at(-1))?.close
+    if (close === null || close === undefined) break
+    closes.push(close)
+    if (!days.some(({ day }) => day > end)) break
+  }
+  return {
+    closes,
+    // Seven figures are plenty for a ratio and halve what is sent.
+    daily: days.map(({ close }) => (close === null ? null : Number(close.toPrecision(7)))),
+  }
 }
 
 /**
@@ -365,36 +458,10 @@ function monthIndex(day: string, year: number): number {
 function yahooChart(
   ticker: string,
   name: string,
-  options: { period1: string; period2?: string; interval: '1d' | '1mo' | '3mo' },
+  options: { period1: string; period2?: string; interval: '1d' | '3mo' },
 ) {
   return Effect.tryPromise({
     try: () => yahooFinance.chart(ticker, options),
     catch: () => new MarketQuoteError({ message: `No se pudo consultar ${name}.` }),
   })
-}
-
-interface ChartBar {
-  date: Date
-  close: number | null
-  adjclose?: number | null
-}
-
-/**
- * An index's close per month, December of the previous year first, adjusted for
- * dividends. Yahoo dates each monthly bar at the start of its month in the
- * exchange's time zone, which can fall on the last day of the previous month in
- * UTC; a few hours forward puts it back in its month. A month without a close
- * ends the series.
- */
-export function monthlyCloses(bars: readonly ChartBar[], year: number): number[] {
-  const byMonth = new Map<number, number>()
-  for (const bar of bars) {
-    const close = bar.adjclose ?? bar.close
-    if (close === null || close === undefined || !Number.isFinite(close)) continue
-    const index = monthIndex(isoDay(new Date(bar.date.getTime() + 12 * 60 * 60 * 1000)), year)
-    if (index >= 0 && index <= 12) byMonth.set(index, close)
-  }
-  const closes: number[] = []
-  for (let index = 0; byMonth.has(index); index++) closes.push(byMonth.get(index)!)
-  return closes
 }

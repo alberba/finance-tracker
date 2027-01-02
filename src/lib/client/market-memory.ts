@@ -1,3 +1,4 @@
+import type { BenchmarkCloses } from '../../domain/investment/benchmarks'
 import type { ExchangeRate, ExchangeRates } from '../../domain/investment/exchange-rates'
 import type { InstrumentCloses } from '../../domain/investment/month-end-prices'
 import type { Quote } from '../../scripts/types'
@@ -34,16 +35,28 @@ function write(userId: string, key: string, value: unknown): void {
   }
 }
 
-/** The month closes last seen under `key`; null when there are none. */
-export function recallCloses(userId: string | null, key: string): number[] | null {
-  const closes = userId ? read(userId, `closes:${key}`) : null
-  return Array.isArray(closes) && closes.length > 0 && closes.every(Number.isFinite)
-    ? (closes as number[])
-    : null
+/**
+ * An index's prices last seen under `key` in `base`; null when there are none. The month closes
+ * alone, as they were kept before their days, are not enough.
+ */
+export function recallBenchmark(
+  userId: string | null,
+  key: string,
+  base: string,
+): BenchmarkCloses | null {
+  const stored = (userId ? read(userId, `closes:${key}`) : null) as
+    (Partial<BenchmarkCloses> & { base?: string }) | null
+  if (stored?.base !== base || !stored.closes?.length || !Array.isArray(stored.daily)) return null
+  return { closes: stored.closes, daily: stored.daily }
 }
 
-export function rememberCloses(userId: string | null, key: string, closes: number[]): void {
-  if (userId && closes.length) write(userId, `closes:${key}`, closes)
+export function rememberBenchmark(
+  userId: string | null,
+  key: string,
+  base: string,
+  { closes, daily }: BenchmarkCloses,
+): void {
+  if (userId && closes.length) write(userId, `closes:${key}`, { base, closes, daily })
 }
 
 /** An instrument's closes with their rates, last seen under `key`; null when there are none. */

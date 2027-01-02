@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { buildInvestmentDashboardViewModel } from '../../src/domain/investment/view-model'
 import { accountLedgers, monthEnd } from '../../src/domain/investment/account-ledger'
-import { closesOver } from '../../src/domain/investment/benchmarks'
+import { pricesOver } from '../../src/domain/investment/benchmarks'
 import { twrSeries } from '../../src/domain/investment/contributions'
 import type { Month } from '../../src/lib/month'
 import {
@@ -124,16 +124,25 @@ describe('coverRange', () => {
   })
 })
 
-describe('closesOver', () => {
-  const first = Array.from({ length: 13 }, (_, month) => 100 + month)
+describe('pricesOver', () => {
+  const first = {
+    closes: Array.from({ length: 13 }, (_, month) => 100 + month),
+    daily: Array.from({ length: 366 }, () => 112),
+  }
+  const over = (closes: number[], holdLast: boolean) =>
+    pricesOver([first, { closes, daily: closes }], {
+      firstYear: 2025,
+      skip: 11,
+      count: 3,
+      holdLast,
+    })
 
   it('encadena dos años aunque lleguen en escalas distintas y conserva el último cierre de un mes sin sesión', () => {
-    expect(closesOver([first, [224]], { skip: 11, count: 3, holdLast: true })).toEqual([
-      111, 112, 112,
-    ])
-    expect(closesOver([first, [224, 448]], { skip: 11, count: 3, holdLast: false })).toEqual([
-      111, 112, 224,
-    ])
+    expect(over([224], true).closes).toEqual([111, 112, 112])
+    const { closes, daily, firstDay } = over([224, 448], false)
+    expect(closes).toEqual([111, 112, 224])
+    // 1 January 2026 follows 31 December 2025, on the same scale.
+    expect([firstDay, daily.length, daily[365], daily[366]]).toEqual(['2024-12-31', 367, 112, 224])
   })
 })
 

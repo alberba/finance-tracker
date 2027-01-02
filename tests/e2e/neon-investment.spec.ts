@@ -104,6 +104,40 @@ test.describe('Inversión', () => {
     },
   )
 
+  test('una cartera igual al índice, comprada a mitad de mes, no le gana ni pierde', async ({
+    page,
+    tracker,
+  }) => {
+    await serveLateQuotes(page)
+    // The index at 100 until 11 March, 130 since: what the fund cost and what it is worth.
+    await page.route('**/api/market/benchmark?**', (route) =>
+      route.fulfill({
+        json:
+          new URL(route.request().url()).searchParams.get('year') === '2026'
+            ? {
+                closes: [100, 100, 100, 130],
+                daily: Array.from({ length: 80 }, (_, day) => (day <= 70 ? 100 : 130)),
+              }
+            : { closes: Array(13).fill(100), daily: Array(366).fill(100) },
+      }),
+    )
+    await tracker.goto()
+    await holdVwceInFondos(page)
+    await editScenarioState(page, (state) => {
+      for (const account of state.accounts)
+        if (account.kind === 'investment') account.openingBalance = 0
+      state.wealthSnapshots = []
+      const bought = state.transactions.find((tx) => tx.description === 'Compra 10 VWCE')!
+      state.transactions = [{ ...bought, date: '2026-03-10', month: 3 }]
+    })
+    await tracker.openInvestment()
+
+    await expect(figure(tracker, 'return')).toContainText(/Ganancia.*\+300\s€/)
+    await expect(tracker.investmentSection.locator('[data-investment-benchmark]')).toContainText(
+      /MSCI World\s*0\s€/,
+    )
+  })
+
   test('el periodo cruza enero y las cifras siguen al mes que se recorre, también frente al índice', async ({
     page,
     tracker,
@@ -112,7 +146,8 @@ test.describe('Inversión', () => {
       const year = new URL(route.request().url()).searchParams.get('year')
       // 2026 has closes up to March.
       const closes = Array.from({ length: year === '2026' ? 4 : 13 }, (_, month) => 100 + month)
-      return route.fulfill({ json: { closes } })
+      const daily = closes.flatMap((close) => Array(28).fill(close))
+      return route.fulfill({ json: { closes, daily } })
     })
     await editScenarioState(page, (state) => {
       const balances = Object.fromEntries(

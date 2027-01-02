@@ -11,7 +11,8 @@ import {
   sameMoneyInIndex,
 } from '../../../domain/investment/benchmarks'
 import { twrSeries, twrStart } from '../../../domain/investment/contributions'
-import { accountLedgers, monthEnd } from '../../../domain/investment/account-ledger'
+import { accountLedgers, investedFlows, monthEnd } from '../../../domain/investment/account-ledger'
+import { baseCurrencyOf } from '../../../domain/investment/exchange-rates'
 import { formatAsOf } from '../../../lib/format'
 import { useLiveQuotes } from '../../../composables/useLiveQuotes'
 import { useMediaQuery } from '../../../composables/useMediaQuery'
@@ -153,29 +154,32 @@ const returns = computed(() => {
 const today = useToday()
 const periods = computed(() => periodOptions(state.value.year, today.value))
 const when = computed(() => formatAsOf(vm.value.asOf, todayISO(today.value)))
+// The month ends of the chart.
+const stretch = computed(() => {
+  const { year, month: current } = marketStore.investmentToday
+  const to = monthEnd(state.value.year, month.value)
+  return { from: range.value.from, to, inProgress: to === monthEnd(year, current) }
+})
 const {
   selected: benchmarkId,
-  closes: benchmarkCloses,
+  prices: benchmarkPrices,
   name: benchmarkName,
   loading: benchmarkLoading,
   ready: chartReady,
 } = useBenchmark(
-  computed(() => {
-    const { year, month: current } = marketStore.investmentToday
-    const to = monthEnd(state.value.year, month.value)
-    return { from: range.value.from, to, inProgress: to === monthEnd(year, current) }
-  }),
+  stretch,
+  computed(() => baseCurrencyOf(state.value)),
 )
-// In euros, what the same money would be worth in the index; in TWR, the
+// In money, what the same amounts would be worth in the index; in TWR, the
 // index's own cumulative return since the portfolio had money in. Both on the chart's points.
 const benchmarkSeries = computed(() => {
-  const closes = benchmarkCloses.value
+  const { from, to } = stretch.value
   if (method.value === 'simple') {
-    const [value, invested] = cover.value.valueSeries
-    return sameMoneyInIndex(value.values, invested.values, closes)
+    const flows = investedFlows(ledgers.value, from, to)
+    return sameMoneyInIndex(cover.value.valueSeries[0].values, flows, benchmarkPrices.value, from)
   }
-  const start = twrStart(state.value, marketStore.investmentToday, range.value.from)
-  return cumulativeReturn(closes, start).slice(0, twr.value.length)
+  const start = twrStart(state.value, marketStore.investmentToday, from)
+  return cumulativeReturn(benchmarkPrices.value, start).slice(0, twr.value.length)
 })
 const benchmark = computed(() =>
   benchmarkSeries.value.length > 1

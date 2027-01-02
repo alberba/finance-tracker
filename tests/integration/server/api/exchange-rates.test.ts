@@ -6,7 +6,9 @@ vi.mock('../../../../src/lib/server/yahoo-finance', async (importOriginal) => ({
   yahooFinance: yahoo,
 }))
 
+import { clearClosesCache } from '../../../../src/lib/server/benchmark-history'
 import { clearExchangeRateCache } from '../../../../src/lib/server/exchange-rates'
+import { GET as getBenchmark } from '../../../../src/pages/api/market/benchmark'
 import { GET as getCloses } from '../../../../src/pages/api/market/closes'
 import { GET as getRates } from '../../../../src/pages/api/market/exchange-rates'
 import { GET as getOperationRate } from '../../../../src/pages/api/market/operation-rate'
@@ -51,6 +53,7 @@ const at = (iso: string) => vi.setSystemTime(new Date(iso))
 beforeEach(() => {
   testDb = createTestDb()
   clearExchangeRateCache()
+  clearClosesCache()
   vi.useFakeTimers({ toFake: ['Date'] })
   at('2026-12-23T10:00:00Z')
   vi.stubGlobal('fetch', ecb)
@@ -331,5 +334,66 @@ describe('GET /api/market/closes de un valor en otra divisa', () => {
     at('2026-03-10T10:00:00Z')
     serveYahoo('DDD', [])
     expect(await closes('DDD')).toMatchObject({ rates: [null, null, 0.95], lateRates: [2] })
+  })
+})
+
+describe('GET /api/market/benchmark', () => {
+  const benchmark = async (query: string) =>
+    (await (await get(getBenchmark, `benchmark?id=sp-500&year=2026${query}`)).json()) as {
+      closes: number[]
+      daily: number[]
+    }
+  /** Yahoo's daily bars of the index and of the dollar. */
+  const serve = (index: Record<string, number>, dollar: Record<string, number> = {}) =>
+    yahoo.chart.mockImplementation(async (ticker: string) => ({
+      quotes: Object.entries(ticker === 'USDEUR=X' ? dollar : index).map(([day, close]) =>
+        bar(`${day}T08:00:00Z`, close),
+      ),
+    }))
+
+  it('da los cierres del mes y el de cada día en una sola consulta; sin sesión, el anterior', async () => {
+    at('2026-02-03T20:00:00Z')
+    serve({ '2025-12-30': 100, '2026-01-02': 102, '2026-01-30': 110, '2026-02-03': 111 })
+
+    const { closes, daily } = await benchmark('')
+
+    expect(closes).toEqual([100, 110, 111])
+    // 31 December, New Year's Day, Friday the 2nd and its weekend.
+    expect(daily.slice(0, 5)).toEqual([100, 100, 102, 102, 102])
+    expect(daily.slice(-5)).toEqual([110, 110, 110, 110, 111])
+    expect(yahoo.chart).toHaveBeenCalledTimes(1)
+  })
+
+  it('un mes sin ningún precio acaba la serie en el anterior', async () => {
+    serve({ '2025-12-31': 100, '2026-01-30': 110, '2026-03-31': 120 })
+
+    const { closes, daily } = await benchmark('')
+
+    expect(closes).toEqual([100, 110])
+    expect(daily).toHaveLength(32)
+  })
+
+  it('un mes recién empezado y aún sin sesión vale el último cierre', async () => {
+    at('2026-02-01T10:00:00Z')
+    serve({ '2025-12-31': 100, '2026-01-30': 110 })
+
+    const { closes, daily } = await benchmark('')
+
+    expect(closes).toEqual([100, 110, 110])
+    expect(daily).toHaveLength(33)
+  })
+
+  it('con otra moneda base, cada día va a su cambio', async () => {
+    at('2026-02-03T20:00:00Z')
+    yahoo.quote.mockResolvedValue(yahooQuote(0.5, '2026-02-03T19:59:00Z'))
+    serve(
+      { '2025-12-31': 100, '2026-01-15': 104, '2026-01-30': 110, '2026-02-03': 111 },
+      { '2025-12-31': 0.8, '2026-01-15': 0.8, '2026-01-16': 1, '2026-01-30': 1, '2026-02-02': 1 },
+    )
+
+    const { closes, daily } = await benchmark('&base=USD')
+
+    expect(closes).toEqual([125, 110, 222])
+    expect(daily.slice(15, 17)).toEqual([130, 104])
   })
 })

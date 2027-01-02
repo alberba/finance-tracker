@@ -230,25 +230,25 @@ export function twrSeries(
 }
 
 /**
- * Where in `twrSeries` the portfolio first had money in, counted from `from`: 0 when it already
- * had it there, 8.5 halfway through September in a series that opens the year. Selling everything
- * later does not move it.
+ * Where in `twrSeries` the portfolio first had money in, counted from `from`, and the day it did:
+ * 0 and no day when it already had it there, 8.5 halfway through September in a series that opens
+ * the year. Selling everything later does not move it.
  */
 export function twrStart(
   state: State,
   today?: InvestmentToday,
   from = monthEnd(state.year, 0),
-): number {
+): { at: number; date: string | null } {
   const since = growthByPoint(state, today).find(
     (point) => point.at > from && point.at <= monthEnd(state.year, 12) && point.since,
   )?.since
-  if (!since) return 0
+  if (!since) return { at: 0, date: null }
   const year = Number(since.slice(0, 4))
   const month = Number(since.slice(5, 7)) as Month
   // The month in course ends today: that is the day of its last point.
   const days = today?.date.startsWith(since.slice(0, 7))
     ? Number(today.date.slice(8, 10))
     : new Date(Date.UTC(year, month, 0)).getUTCDate()
-  const opening = monthEnd(year, month) - from - 1
-  return Math.max(0, opening + Math.min(1, Number(since.slice(8, 10)) / days))
+  const at = monthEnd(year, month) - from - 1 + Math.min(1, Number(since.slice(8, 10)) / days)
+  return at > 0 ? { at, date: since.slice(0, 10) } : { at: 0, date: null }
 }

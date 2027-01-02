@@ -16,7 +16,7 @@ const PRINCIPAL = {
   subject: 'sub-1',
 }
 
-function call(query: string, locals: object = { principal: PRINCIPAL }) {
+function call(query: string, locals: object = { principal: PRINCIPAL, runtimeEnv: { db: {} } }) {
   return GET({
     url: new URL(`https://app.example.com/api/market/benchmark${query}`),
     locals,
@@ -30,16 +30,19 @@ beforeEach(() => {
 
 describe('GET /api/market/benchmark', () => {
   it('devuelve los cierres del índice con caché privada de una hora', async () => {
-    history.loadBenchmarkCloses.mockReturnValue(Effect.succeed([100, 101.5]))
+    history.loadBenchmarkCloses.mockReturnValue(
+      Effect.succeed({ closes: [100, 101.5], daily: [100, 101] }),
+    )
 
     const response = await call('?id=sp-500&year=2026')
 
     expect(response.status).toBe(200)
     expect(response.headers.get('Cache-Control')).toBe('private, max-age=3600')
-    await expect(response.json()).resolves.toEqual({ closes: [100, 101.5] })
+    await expect(response.json()).resolves.toEqual({ closes: [100, 101.5], daily: [100, 101] })
     expect(history.loadBenchmarkCloses).toHaveBeenCalledWith(
       expect.objectContaining({ id: 'sp-500', symbol: 'SXR8.DE' }),
       2026,
+      'EUR',
     )
   })
 

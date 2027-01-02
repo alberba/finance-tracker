@@ -85,6 +85,15 @@ describe('TWR sin aportaciones guardadas: el flujo sale de los movimientos', () 
 
   describe('frente al índice, con una cuenta que solo tiene ese índice', () => {
     const closes = [80, 84, 88, 90, 92, 91, 94, 96, 95, 97, 98, 99, 100]
+    // Even between two month ends, but for a jump on 15 September.
+    const daily = Array.from({ length: 366 }, (_, day) => {
+      if (day === 258) return 99
+      const date = new Date(Date.UTC(2026, 0, day))
+      const month = day ? date.getUTCMonth() + 1 : 1
+      const days = new Date(Date.UTC(2026, month, 0)).getUTCDate()
+      const gone = day ? date.getUTCDate() / days : 0
+      return closes[month - 1] + (closes[month] - closes[month - 1]) * gone
+    })
     const months = closes.map((_, month) => month).slice(1) as Month[]
     /** Every month closed at the index's price, with the units held after each of these trades. */
     const holding = (trades: Array<{ date: string; units: number; price: number }>) =>
@@ -98,13 +107,14 @@ describe('TWR sin aportaciones guardadas: el flujo sale de los movimientos', () 
           return close(at, { fund: units * closes[month] })
         }),
       })
+    const prices = { closes, daily, firstDay: '2025-12-31' }
     const gapAtYearEnd = (state: State) =>
-      twrSeries(state, 12).at(-1)! - cumulativeReturn(closes, twrStart(state)).at(-1)!
+      twrSeries(state, 12).at(-1)! - cumulativeReturn(prices, twrStart(state)).at(-1)!
 
     it.each([
       ['ya la tenía en diciembre', '2025-12-31', 80],
       ['compra el 30 de septiembre', '2026-09-30', 97],
-      ['compra a mitad de septiembre', '2026-09-15', 96],
+      ['compra a mitad de septiembre', '2026-09-15', 99],
     ])('la diferencia es 0 si %s', (_, date, price) => {
       expect(gapAtYearEnd(holding([{ date, units: 10, price }]))).toBeCloseTo(0, 6)
     })
@@ -112,7 +122,7 @@ describe('TWR sin aportaciones guardadas: el flujo sale de los movimientos', () 
     it('la primera compra del mes en curso cuenta desde su día hasta hoy', () => {
       const state = stateOf({ transactions: [trade('2026-09-05', 1000)] })
       const today = { date: '2026-09-10', year: 2026, month: 9 as Month, accounts: new Map() }
-      expect(twrStart(state, today)).toBeCloseTo(8.5)
+      expect(twrStart(state, today)).toEqual({ at: 8.5, date: '2026-09-05' })
     })
 
     it('vender todo y volver a comprar no vuelve a empezar el índice', () => {
@@ -121,7 +131,7 @@ describe('TWR sin aportaciones guardadas: el flujo sale de los movimientos', () 
         { date: '2026-04-30', units: -10, price: 92 },
         { date: '2026-09-30', units: 10, price: 97 },
       ])
-      expect(twrStart(state)).toBe(2)
+      expect(twrStart(state)).toEqual({ at: 2, date: '2026-02-28' })
     })
   })
 
