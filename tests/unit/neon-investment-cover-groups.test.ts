@@ -5,7 +5,7 @@ import { buildInvestmentDashboardViewModel } from '../../src/domain/investment/v
 import { instrumentRows, typeSections } from '../../src/neon/sections/investment/cover-groups'
 import type { Month } from '../../src/lib/month'
 import { makeState } from '../helpers/state'
-import type { Instrument, Quote, Transaction } from '../../src/scripts/types'
+import type { Instrument, Quote, Transaction } from '../../src/domain/model'
 
 const NBSP = ' '
 

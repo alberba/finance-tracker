@@ -70,8 +70,12 @@ import type {
   ProviderOperationCompatibility,
   ProviderOperationSide,
   ReconciliationLinkedMovement,
-} from '../../integration-types'
-import { flattenOperation, nestOperation, tradeDetailOf } from '../../operation'
+} from '../../../domain/integrations/types'
+import {
+  flattenOperation,
+  nestOperation,
+  tradeDetailOf,
+} from '../../../domain/transactions/operation'
 import { toCanonicalDecimal, toMinorUnits, toUnitPriceDecimal } from '../../money'
 import { recordReadOnlyChanges, type ReadOnlyChangeInput } from '../sync/read-only-changes'
 import { recordSyncChange } from '../sync/record-change'

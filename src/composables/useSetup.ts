@@ -7,7 +7,7 @@ import { useSettingsStore, type SettingsPatch } from '../stores/settings'
 import { useSyncStore } from '../stores/sync'
 import { useUiStore } from '../stores/ui'
 import { useFinanceReady } from './useFinanceReady'
-import type { State } from '../scripts/types'
+import type { State } from '../domain/model'
 
 /** «Listo», the wizard's last step; 0 is «Cómo empiezas». */
 export const SETUP_LAST_STEP = 6

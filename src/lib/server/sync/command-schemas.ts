@@ -33,17 +33,17 @@
  */
 
 import { Schema, SchemaGetter } from 'effect'
-import { flattenOperation } from '../../operation'
+import { flattenOperation } from '../../../domain/transactions/operation'
 import { dashboardLayoutSchema } from '../../dashboard-layout'
-import { investmentGroupingSchema } from '../../investment-grouping'
+import { investmentGroupingSchema } from '../../../domain/investment/grouping-preference'
 
 import { validator, type Validator } from '../../schema'
-import { TRANSACTION_TYPES } from '../../../scripts/types'
+import { TRANSACTION_TYPES } from '../../../domain/model'
 import {
   INTEGRATION_SYNC_STATUSES,
   MOVEMENT_LINK_ROLES,
   PROVIDER_OPERATION_COMPATIBILITIES,
-} from '../../integration-types'
+} from '../../../domain/integrations/types'
 
 const nullableString = Schema.NullOr(Schema.String)
 const nonEmpty = Schema.String.check(Schema.isMinLength(1))

@@ -1,6 +1,6 @@
 import Decimal from 'decimal.js'
 
-import type { Transaction } from '../../scripts/types'
+import type { Transaction } from '../model'
 import { isTrade } from '../transactions/movement-types'
 
 // Vender títulos que no constan: antes de guardar un cambio se compara, día a

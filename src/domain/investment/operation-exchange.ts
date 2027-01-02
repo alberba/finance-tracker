@@ -1,8 +1,8 @@
 import { roundUnitPrice } from '../../lib/money'
 import { parseDecimal, round2 } from '../../lib/number'
-import type { OperationExchange } from '../../lib/operation'
-import { computeInvestmentMovement } from '../../scripts/investment-movements'
-import type { Transaction } from '../../scripts/types'
+import type { OperationExchange } from '../transactions/operation'
+import { computeInvestmentMovement } from './investment-movement'
+import type { Transaction } from '../model'
 import { isTrade } from '../transactions/movement-types'
 import { isCurrencyCode } from './exchange-rates'
 

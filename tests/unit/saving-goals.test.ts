@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { buildSavingGoals } from '../../src/domain/goals/view-model'
 import type { Month } from '../../src/lib/month'
-import type { State, Transaction } from '../../src/scripts/types'
+import type { State, Transaction } from '../../src/domain/model'
 
 function saving(id: string, category: string, amount: number, date = '2026-03-10'): Transaction {
   return {

@@ -41,7 +41,7 @@ efectos; `sendBatch`, en el store, los aplica.
 **La Operación va aplanada en el cliente.** En el `State`, un movimiento de inversión lleva
 `side`, `units`, `unitPrice`, `fee` e `instrumentId` como campos propios (el `symbol` es una
 lectura derivada del instrumento para mostrarlo, nunca un dato guardado). Solo
-`src/lib/operation.ts` (#623) aplana y anida. Por encima del repositorio la Operación habla
+`src/domain/transactions/operation.ts` (#623) aplana y anida. Por encima del repositorio la Operación habla
 `units`/`unitPrice` en números; las columnas `quantity` (texto) y `unit_price` (texto decimal
 normalizado, hasta 12 decimales, #505) no cambian y su traducción vive solo en el repositorio de
 movimientos. La ADR 0002 manda sobre el comando, no

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, useId, watch } from 'vue'
 
-import type { InvestmentSide } from '../../scripts/types'
+import type { InvestmentSide } from '../../domain/model'
 import { ACCOUNT_ICON } from './entry-types'
 
 // What an operation already brings filled in (accounts, category and time)

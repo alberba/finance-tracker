@@ -1,5 +1,5 @@
-import { MONTHS, type State } from '../../scripts/types'
-import { asMonth, atMonth } from '../month'
+import { MONTHS, asMonth, atMonth } from '../month'
+import { type State } from '../../domain/model'
 import type { SyncCommandInput, SyncEntityType } from '../server/sync/command-schemas'
 import { STATE_COLLECTIONS } from './sync-read-model'
 

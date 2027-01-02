@@ -1,5 +1,5 @@
 import { formatMoney, formatNumber } from '../../../lib/format'
-import type { IntegrationPreview } from '../../../lib/integration-types'
+import type { IntegrationPreview } from '../../../domain/integrations/types'
 import type { OutboxEntry } from '../../../lib/client/outbox'
 import type { SyncEntityType } from '../../../lib/server/sync/command-schemas'
 import { providerDisplayName } from '../../providers'

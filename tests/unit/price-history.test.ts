@@ -11,7 +11,7 @@ import { Effect } from 'effect'
 import type { PriceRange } from '../../src/domain/investment/price-history'
 import { Http } from '../../src/lib/server/http'
 import { clearPriceHistoryCache, loadPriceHistory } from '../../src/lib/server/price-history'
-import type { Instrument } from '../../src/scripts/types'
+import type { Instrument } from '../../src/domain/model'
 
 const NOW = new Date('2026-11-27T17:00:00Z')
 

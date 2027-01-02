@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 
 import { useEntrySheet, type InvestmentEntryPreset } from '../../src/composables/useEntrySheet'
-import type { PendingMovement } from '../../src/scripts/types'
+import type { PendingMovement } from '../../src/domain/model'
 
 const pending: PendingMovement = {
   id: 'p1',

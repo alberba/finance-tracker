@@ -4,7 +4,7 @@ import {
   inferInstrumentType,
   symbolsMatchInstrument,
 } from '../../src/domain/investment/symbol-matching'
-import type { Instrument } from '../../src/scripts/types'
+import type { Instrument } from '../../src/domain/model'
 
 const bitcoin: Instrument = {
   id: 'bitcoin',

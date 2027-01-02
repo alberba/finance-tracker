@@ -12,7 +12,7 @@ import { pendingMovements as pendingRows } from '../../../../src/db/schema'
 import { runWithDb } from '../../../../src/db/database'
 import * as pendingMovements from '../../../../src/db/repositories/pending-movements'
 import * as rules from '../../../../src/db/repositories/recurring-rules'
-import type { State } from '../../../../src/scripts/types'
+import type { State } from '../../../../src/domain/model'
 import { seedRentPending } from './harness'
 import { materializeDueOccurrences } from '../../../../src/lib/server/recurring/occurrences'
 

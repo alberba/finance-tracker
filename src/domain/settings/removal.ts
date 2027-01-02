@@ -1,4 +1,4 @@
-import type { State } from '../../scripts/types'
+import type { State } from '../model'
 import { isProviderGoverned } from '../transactions/provenance'
 
 /**

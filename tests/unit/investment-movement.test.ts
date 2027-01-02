@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { round2 } from '../../src/lib/number'
-import { computeInvestmentMovement } from '../../src/scripts/investment-movements'
+import { computeInvestmentMovement } from '../../src/domain/investment/investment-movement'
 
-describe('investment-movements helpers', () => {
+describe('investment-movement helpers', () => {
   it('calcula gasto dinámico de compra', () => {
     const computed = computeInvestmentMovement({
       side: 'buy',

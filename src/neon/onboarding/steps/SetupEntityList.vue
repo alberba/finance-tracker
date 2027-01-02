@@ -3,10 +3,10 @@ import { computed, inject, nextTick, onBeforeUnmount, ref, useTemplateRef } from
 
 import { useMediaQuery } from '../../../composables/useMediaQuery'
 import { useMoneyFormatter } from '../../../composables/useMoneyFormatter'
-import { accountsOfKind } from '../../../lib/accounts'
+import { accountsOfKind } from '../../../domain/accounts/accounts'
 import { recoverFocus } from '../../../lib/client/focus'
 import { withoutCurrency } from '../../../lib/number'
-import type { AccountKind } from '../../../scripts/types'
+import type { AccountKind } from '../../../domain/model'
 import { useFinancialStateStore } from '../../../stores/financial-state'
 import { useSettingsStore } from '../../../stores/settings'
 import { useEntityActions } from '../../sections/settings/entity-actions'

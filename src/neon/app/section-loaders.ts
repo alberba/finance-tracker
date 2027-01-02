@@ -1,4 +1,4 @@
-import type { SectionId } from '../../scripts/types'
+import type { SectionId } from '../../config/app-sections'
 
 /** Each section's chunk. The page asks for the one it opens before the workspace is up. */
 export const sectionLoaders = {

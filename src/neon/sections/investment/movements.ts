@@ -3,7 +3,7 @@ import { exchangeRateOf, movementAmounts } from '../../../domain/investment/oper
 import { latestFirst } from '../../../domain/transactions/order'
 import { round2 } from '../../../lib/number'
 import { providerDisplayName } from '../../providers'
-import type { InvestmentSide, Transaction } from '../../../scripts/types'
+import type { InvestmentSide, Transaction } from '../../../domain/model'
 
 // The movements of an asset or an instrument as the detail lists them: by year,
 // newest first, each as a row already formatted. Shared by both details.

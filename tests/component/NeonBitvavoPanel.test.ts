@@ -2,7 +2,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 
-import type { IntegrationConnectionState } from '../../src/lib/integration-types'
+import type { IntegrationConnectionState } from '../../src/domain/integrations/types'
 import NeonBitvavoPanel from '../../src/neon/sections/settings/NeonBitvavoPanel.vue'
 
 const base: IntegrationConnectionState = {

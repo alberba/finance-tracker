@@ -1,8 +1,8 @@
 import type demoTemplate from '../../data/demo-bootstrap.json'
 import { nextOccurrenceDate } from '../../domain/recurring/occurrences'
-import { getFirstUpcomingChargeDate } from '../../scripts/subscriptions'
-import type { RecurringFrequency, SubscriptionFrequency } from '../../scripts/types'
-import { todayISO } from '../../scripts/utils'
+import { getFirstUpcomingChargeDate } from '../../domain/subscriptions/schedule'
+import type { RecurringFrequency, SubscriptionFrequency } from '../../domain/model'
+import { todayISO } from '../dates'
 
 export type DemoBootstrap = typeof demoTemplate
 

@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, ref, shallowRef, watch } from 'vue'
 
-import { accountNameOf } from '../../../lib/accounts'
-import type { Transaction } from '../../../scripts/types'
+import { accountNameOf } from '../../../domain/accounts/accounts'
+import type { Transaction } from '../../../domain/model'
 import { useFinancialStateStore } from '../../../stores/financial-state'
 import { useMovementsStore } from '../../../stores/movements'
 import NeonUndoToast from '../../ui/NeonUndoToast.vue'

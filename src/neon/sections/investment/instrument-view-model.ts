@@ -3,9 +3,9 @@ import { groupByInstrument } from '../../../domain/investment/grouping'
 import { instrumentOfMovement, type AccountPosition } from '../../../domain/investment/positions'
 import type { InvestmentDashboardViewModel } from '../../../domain/investment/view-model'
 import { isTrade } from '../../../domain/transactions/movement-types'
-import { accountNameOf } from '../../../lib/accounts'
+import { accountNameOf } from '../../../domain/accounts/accounts'
 import { formatHeldUnits, formatMoney } from '../../../lib/format'
-import type { State, Transaction } from '../../../scripts/types'
+import type { State, Transaction } from '../../../domain/model'
 import { groupByYear, isOperation, newestFirst, type AssetYear } from './movements'
 import {
   conversionLine,

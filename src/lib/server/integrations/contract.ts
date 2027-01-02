@@ -13,7 +13,7 @@
 
 import { Effect } from 'effect'
 import type { Database, DatabaseError } from '../../../db/database'
-import type { ProviderOperationSide } from '../../integration-types'
+import type { ProviderOperationSide } from '../../../domain/integrations/types'
 import type { Http } from '../http'
 import type { IntegrationAdapterError, IntegrationInputError } from './errors'
 

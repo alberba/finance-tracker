@@ -1,4 +1,4 @@
-import { isTransactionType, type TransactionType } from '../../scripts/types'
+import { isTransactionType, type TransactionType } from '../model'
 
 /**
  * What each movement type means to the rest of the app, declared once per

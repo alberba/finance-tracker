@@ -4,7 +4,7 @@ import { buildAccountPositions } from '../../src/domain/investment/positions'
 import { calculateInstrumentUnits } from '../../src/domain/investment/valuation'
 import type { Month } from '../../src/lib/month'
 import { makeState } from '../helpers/state'
-import type { Instrument, State, Transaction } from '../../src/scripts/types'
+import type { Instrument, State, Transaction } from '../../src/domain/model'
 
 // #622 (ADR 0012): una posición sale solo de movimientos —la apertura suma
 // títulos con su precio de coste y sin importe— y la cuenta es la del

@@ -3,7 +3,7 @@ import { setActivePinia } from 'pinia'
 import { describe, expect, it } from 'vitest'
 
 import { createTestPinia } from '../helpers/pinia'
-import type { PendingMovement } from '../../src/scripts/types'
+import type { PendingMovement } from '../../src/domain/model'
 import { useFinancialStateStore } from '../../src/stores/financial-state'
 import { useRecurringStore } from '../../src/stores/recurring'
 

@@ -1,4 +1,4 @@
-import type { BudgetType } from './types'
+import type { BudgetType } from '../model'
 
 const CATEGORY_EMOJI_MAP: Record<string, string> = {
   nomina: '💼',

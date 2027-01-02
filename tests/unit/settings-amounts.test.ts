@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { hasAmounts } from '../../src/domain/settings/amounts'
-import type { State } from '../../src/scripts/types'
+import type { State } from '../../src/domain/model'
 import { createEmptyState } from '../../src/stores/financial-state'
 
 const withRows = (patch: object): State => ({ ...createEmptyState(2026), ...patch }) as State

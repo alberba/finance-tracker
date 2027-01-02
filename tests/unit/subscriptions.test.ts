@@ -3,8 +3,8 @@ import { describe, expect, it } from 'vitest'
 import {
   getFirstUpcomingChargeDate,
   materializeDueSubscriptions,
-} from '../../src/scripts/subscriptions'
-import type { State, Subscription } from '../../src/scripts/types'
+} from '../../src/domain/subscriptions/schedule'
+import type { State, Subscription } from '../../src/domain/model'
 
 function createSubscription(overrides: Partial<Subscription> = {}): Subscription {
   return {

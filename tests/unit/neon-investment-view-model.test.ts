@@ -19,7 +19,7 @@ import {
 } from '../../src/neon/sections/investment/view-model'
 import { coverRange } from '../../src/neon/sections/investment/cover-range'
 import { makeState } from '../helpers/state'
-import type { State, Transaction } from '../../src/scripts/types'
+import type { State, Transaction } from '../../src/domain/model'
 
 function buy(
   id: string,

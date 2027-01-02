@@ -1,7 +1,7 @@
 import { setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it } from 'vitest'
 
-import type { State } from '../../src/scripts/types'
+import type { State } from '../../src/domain/model'
 import { useFinancialStateStore } from '../../src/stores/financial-state'
 import { useSettingsStore } from '../../src/stores/settings'
 import { createTestPinia } from '../helpers/pinia'

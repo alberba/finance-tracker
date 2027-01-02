@@ -4,7 +4,7 @@ import { groupByInstrument, groupByType } from '../../src/domain/investment/grou
 import { buildAccountPositions } from '../../src/domain/investment/positions'
 import type { Month } from '../../src/lib/month'
 import { makeState } from '../helpers/state'
-import type { Instrument, Quote, Transaction } from '../../src/scripts/types'
+import type { Instrument, Quote, Transaction } from '../../src/domain/model'
 
 function instrument(id: string, symbol: string, type: Instrument['type']): Instrument {
   return {

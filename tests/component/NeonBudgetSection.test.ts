@@ -9,9 +9,9 @@ import {
   useNeonBudgetScreens,
   type BudgetScreen,
 } from '../../src/neon/sections/budget/budget-screens'
-import { plannedAmount } from '../../src/lib/budget-cells'
+import { plannedAmount } from '../../src/domain/budget/cells'
 import { ALL_MONTHS, type Month } from '../../src/lib/month'
-import type { State, Transaction } from '../../src/scripts/types'
+import type { State, Transaction } from '../../src/domain/model'
 import { useFinancialStateStore } from '../../src/stores/financial-state'
 import { useSyncStore } from '../../src/stores/sync'
 import { useUiStore } from '../../src/stores/ui'

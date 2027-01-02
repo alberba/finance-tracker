@@ -7,7 +7,7 @@ import {
 } from '../../src/domain/investment/month-end-prices'
 import { buildCloseProposals } from '../../src/domain/investment/positions'
 import type { Month } from '../../src/lib/month'
-import type { Instrument, Quote, State, Transaction } from '../../src/scripts/types'
+import type { Instrument, Quote, State, Transaction } from '../../src/domain/model'
 import { makeState } from '../helpers/state'
 
 // Lo que el cierre de noviembre propone el 5 de diciembre de 2026 (#697).

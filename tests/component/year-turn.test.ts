@@ -12,7 +12,7 @@ import {
 } from '../../src/neon/sections/budget/budget-screens'
 import NeonWealthSection from '../../src/neon/sections/wealth/NeonWealthSection.vue'
 import { useNeonWealthScreens } from '../../src/neon/sections/wealth/wealth-screens'
-import type { SectionId } from '../../src/scripts/types'
+import type { SectionId } from '../../src/config/app-sections'
 import { useFinancialStateStore } from '../../src/stores/financial-state'
 import { useUiStore } from '../../src/stores/ui'
 import { createTestPinia } from '../helpers/pinia'

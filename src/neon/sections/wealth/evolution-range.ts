@@ -1,10 +1,10 @@
 import { accountLedgers } from '../../../domain/investment/account-ledger'
 import { accountValuesAt } from '../../../domain/investment/calculations'
 import { accountingYear } from '../../../domain/transactions/registry'
-import { wealthTotals } from '../../../lib/finance-core'
+import { wealthTotals } from '../../../domain/wealth/totals'
 import { ALL_MONTHS, type Month } from '../../../lib/month'
-import { wealthSnapshotYears } from '../../../lib/wealth-snapshots'
-import type { State } from '../../../scripts/types'
+import { wealthSnapshotYears } from '../../../domain/wealth/snapshots'
+import type { State } from '../../../domain/model'
 import type { EvolutionPoint } from './view-model'
 
 // The ranges of «Evolución del patrimonio»: the months it draws, which can go

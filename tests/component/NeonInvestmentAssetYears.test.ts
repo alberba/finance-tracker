@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 import { groupByYear } from '../../src/neon/sections/investment/movements'
 import NeonInvestmentAssetYears from '../../src/neon/sections/investment/NeonInvestmentAssetYears.vue'
-import type { State, Transaction } from '../../src/scripts/types'
+import type { State, Transaction } from '../../src/domain/model'
 import { useFinancialStateStore } from '../../src/stores/financial-state'
 import { useSyncStore } from '../../src/stores/sync'
 import { makeState } from '../helpers/state'

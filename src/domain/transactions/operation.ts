@@ -19,7 +19,7 @@
  * non-finite nests as zero.
  */
 
-import { isInvestmentSide, type InvestmentSide } from '../scripts/types'
+import { isInvestmentSide, type InvestmentSide } from '../model'
 
 /**
  * How an operation in another currency became the movement's amount (#694).

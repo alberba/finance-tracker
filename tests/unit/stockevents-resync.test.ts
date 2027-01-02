@@ -16,7 +16,7 @@ vi.mock('../../src/services/stockevents-api', () => ({
 
 import { makeState } from '../helpers/state'
 import { makeMapping } from '../helpers/stockevents'
-import type { Transaction } from '../../src/scripts/types'
+import type { Transaction } from '../../src/domain/model'
 import {
   createStockEventsTransaction,
   fetchStockEventsCredentialStatus,

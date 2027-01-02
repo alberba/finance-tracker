@@ -1,14 +1,14 @@
 import { defineStore } from 'pinia'
 
 import { publishCategoryCreate, reuseOrCreateCategory } from '../lib/client/category-write'
-import { goalById } from '../lib/goals'
-import { newId } from '../lib/client/ids'
+import { goalById } from '../domain/goals/goals'
+import { newId } from '../lib/ids'
 import {
   publishSavingGoalCreate,
   publishSavingGoalRemove,
   publishSavingGoalUpdate,
 } from '../lib/client/saving-goal-write'
-import type { Goal } from '../scripts/types'
+import type { Goal } from '../domain/model'
 import { MOVEMENT_TYPES } from '../domain/transactions/movement-types'
 import { confirmSaved, refuseDeleted } from './confirm-saved'
 import { useFinancialStateStore } from './financial-state'

@@ -11,7 +11,7 @@ import { fetchExchangeRates, fetchMarketQuotes } from '../../src/services/market
 import { ApiClientError } from '../../src/lib/client/api-error'
 import { useFinancialStateStore } from '../../src/stores/financial-state'
 import { useMarketStore } from '../../src/stores/market'
-import type { Quote } from '../../src/scripts/types'
+import type { Quote } from '../../src/domain/model'
 
 vi.mock('../../src/services/market-api', () => ({
   fetchMarketQuotes: vi.fn(),

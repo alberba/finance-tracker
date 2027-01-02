@@ -1,5 +1,5 @@
-import type { Month } from './month'
-import type { BudgetCell } from '../scripts/types'
+import type { Month } from '../../lib/month'
+import type { BudgetCell } from '../model'
 
 /**
  * Derived readings of the budget cells (#609, following the pattern #607

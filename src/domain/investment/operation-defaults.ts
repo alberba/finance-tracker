@@ -1,5 +1,5 @@
-import type { Account, State, Transaction } from '../../scripts/types'
-import { categoryNamed } from '../../lib/categories'
+import type { Account, State, Transaction } from '../model'
+import { categoryNamed } from '../categories/categories'
 import { priceCurrencyOf } from './operation-exchange'
 
 /** What a new operation of an investment account starts with, taken from its last one. */

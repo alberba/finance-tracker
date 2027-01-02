@@ -3,7 +3,7 @@ import { computed, nextTick, reactive, ref, useTemplateRef, watch } from 'vue'
 
 import { isProviderGoverned } from '../../../domain/transactions/provenance'
 import { recoverFocus } from '../../../lib/client/focus'
-import type { TransactionType } from '../../../scripts/types'
+import type { TransactionType } from '../../../domain/model'
 import { useFinancialStateStore } from '../../../stores/financial-state'
 import { useMovementsStore } from '../../../stores/movements'
 import { useStockEventsStore } from '../../../stores/stockevents'

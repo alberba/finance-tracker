@@ -19,7 +19,7 @@ import {
 } from '../../src/neon/sections/budget/review-view-model'
 import { formatMoney } from '../../src/lib/format'
 import type { Month } from '../../src/lib/month'
-import type { State } from '../../src/scripts/types'
+import type { State } from '../../src/domain/model'
 
 /** 3 October 2026: January to September are closed. */
 const NOW = new Date(2026, 9, 3)

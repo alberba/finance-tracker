@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
 
 import NeonPendingMenu from '../../src/neon/layout/NeonPendingMenu.vue'
-import type { Instrument, Quote } from '../../src/scripts/types'
+import type { Instrument, Quote } from '../../src/domain/model'
 import { useFinancialStateStore } from '../../src/stores/financial-state'
 import { useRecurringStore } from '../../src/stores/recurring'
 

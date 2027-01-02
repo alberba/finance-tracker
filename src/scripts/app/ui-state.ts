@@ -1,11 +1,8 @@
-import type {
-  TransactionsSubTab,
-  SectionId,
-  SortDirection,
-  TxSortColumn,
-} from '../types'
+import type { SectionId } from '../../config/app-sections'
+import type { SortDirection, TxSortColumn, RegistryFilters } from '../../domain/transactions/registry'
 import type { Month } from '../../lib/month'
-import type { RegistryFilters } from '../../domain/transactions/registry'
+
+export type TransactionsSubTab = 'registry' | 'subscriptions'
 
 export interface UiState {
   activeSection: SectionId

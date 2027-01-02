@@ -1,5 +1,4 @@
-import type { Instrument } from '../../scripts/types'
-import type { QuoteProvider } from '../../scripts/types'
+import type { Instrument, QuoteProvider } from '../model'
 
 /** How an instrument type reads in the interface. */
 export const INSTRUMENT_TYPE_LABEL: Record<Instrument['type'], string> = {

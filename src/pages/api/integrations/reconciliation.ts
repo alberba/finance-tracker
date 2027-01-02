@@ -7,7 +7,7 @@ import type {
   ProviderOperation,
   ReconciliationResolutionResult,
   ReconciliationReview,
-} from '../../../lib/integration-types'
+} from '../../../domain/integrations/types'
 import { jsonResponse, requirePrincipal, withApiErrorHandling } from '../../../lib/server/api-auth'
 import {
   fulfilOccurrenceWithParts,

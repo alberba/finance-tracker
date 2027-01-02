@@ -1,7 +1,7 @@
 import type { InstrumentCloses } from '../../../domain/investment/month-end-prices'
 import { splitsToReview, type AccountPosition } from '../../../domain/investment/positions'
 import { formatDayMonth, formatShortDate } from '../../../lib/format'
-import type { Instrument, State } from '../../../scripts/types'
+import type { Instrument, State } from '../../../domain/model'
 
 /** What a detail says of an instrument that was split while it was held. */
 export interface SplitNotice {

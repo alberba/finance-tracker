@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest'
 import {
   deriveContributionFlow,
   sanitizeFlowAllocations,
-} from '../../src/scripts/contribution-workflow'
+} from '../../src/domain/investment/contribution-flow'
 
-describe('contribution-workflow helpers', () => {
+describe('contribution-flow helpers', () => {
   it('deriva flow desde allocations y redondea', () => {
     const allocations = sanitizeFlowAllocations([
       { accountId: 'myinvestor', amount: 10.105 },

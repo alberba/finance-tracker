@@ -1,6 +1,11 @@
 import { ALL_MONTHS, monthFromDate, type Month } from '../../lib/month'
-import { getSnapshotValue } from '../../lib/finance-core'
-import { accountsOfKind } from '../../lib/accounts'
+import {
+  getSnapshotValue,
+  hasSnapshotBalances,
+  snapshotsByMonth,
+  wealthSnapshotOf,
+} from './snapshots'
+import { accountsOfKind } from '../accounts/accounts'
 import { formatMonthName } from '../../lib/format'
 import { parseMoneyInput, round2, withoutCurrency } from '../../lib/number'
 import { readSum } from '../../lib/sum-input'
@@ -10,8 +15,7 @@ import { accountValuesAt } from '../investment/calculations'
 import { baseCurrencyOf } from '../investment/exchange-rates'
 import { recordedBy } from '../transactions/registry'
 import { todayAccountsAt, type InvestmentToday } from '../investment/investment-today'
-import { hasSnapshotBalances, snapshotsByMonth, wealthSnapshotOf } from '../../lib/wealth-snapshots'
-import type { AccountKind, State } from '../../scripts/types'
+import type { AccountKind, State } from '../model'
 
 export interface SnapshotRowViewModel {
   id: string

@@ -4,7 +4,7 @@ import * as contributions from '../../../../src/db/repositories/contributions'
 import * as transactions from '../../../../src/db/repositories/transactions'
 import { runWithDb } from '../../../../src/db/database'
 import seedJson from '../../../fixtures/seed.json'
-import { accountsOfKind } from '../../../../src/lib/accounts'
+import { accountsOfKind } from '../../../../src/domain/accounts/accounts'
 import { startRoundTrip, type RoundTrip } from './harness'
 
 describe('round trip: valores cero guardados en el servidor (#604)', () => {

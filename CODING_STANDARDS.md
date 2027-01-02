@@ -20,6 +20,15 @@ No revises a mano nada de esto; falla solo en CI.
 
 Una observación de revisión sobre comillas, indentación o import order es ruido.
 
+## Dónde vive cada cosa
+
+- `src/domain/`: todo lo que nombra un concepto de `GLOSSARY.md`. Los tipos del modelo, en
+  `model.ts`; sus lecturas y reglas, en la carpeta del concepto. Solo importa de sí mismo y de las
+  piezas sueltas de `src/lib`; lo vigila `domain-boundary/no-domain-to-app-imports`.
+- `src/lib/*.ts`: piezas sin negocio (números, dinero, meses, fechas, texto, formato).
+  `src/lib/client` y `src/lib/server`: entrada y salida de cada lado.
+- `src/scripts/`: el marco de la app, sin reglas financieras.
+
 ## Arquitectura frontend
 
 - Astro renderiza shell, rutas y markup sin reactividad propia. Vue queda para islas interactivas,
@@ -39,9 +48,8 @@ Una observación de revisión sobre comillas, indentación o import order es rui
   orden en el shell.
 - El comportamiento global del shell vive en `src/scripts`, no en bloques inline grandes dentro de
   Astro. Solo queda inline lo crítico antes del primer render, como la selección inicial del tema.
-- Las primitivas de fecha de `src/scripts` viven en `utils.ts` (p. ej. `parseISODate`), única
-  implementación del formato ISO de esa capa: ningún módulo construye fechas desde su propia regex.
-  Al añadir una primitiva, su `grep` no debe dejar otro parser ISO en `src/scripts`.
+- Las primitivas de fecha ISO viven en `src/lib/dates.ts` (p. ej. `parseISODate`): ningún módulo del
+  cliente construye fechas desde su propia regex.
 - Las dependencias cliente entran por npm y Vite. Nada de CDN en el shell: las fuentes
   autoalojadas viven en `public/fonts` y se sirven desde el propio dominio.
 - Tailwind entra por `src/styles/global.css` con `@import "tailwindcss"` y el plugin Vite

@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import DashboardMobile from '../../src/neon/dashboard/DashboardMobile.vue'
 import DashboardMonthCard from '../../src/neon/dashboard/DashboardMonthCard.vue'
 import { buildNeonDashboardViewModel } from '../../src/neon/dashboard/view-model'
-import type { Transaction } from '../../src/scripts/types'
+import type { Transaction } from '../../src/domain/model'
 
 const wrappers: { unmount(): void }[] = []
 

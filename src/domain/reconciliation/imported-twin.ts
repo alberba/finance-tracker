@@ -1,4 +1,4 @@
-import type { Transaction } from '../../scripts/types'
+import type { Transaction } from '../model'
 import { isProviderGoverned } from '../transactions/provenance'
 import { matchesManualMovement } from './matcher'
 import { LINK_REASON } from './types'

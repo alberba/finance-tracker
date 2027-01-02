@@ -9,8 +9,8 @@ import {
   type SnapshotTotals,
 } from '../domain/wealth/view-model'
 import { round2 } from '../lib/number'
-import type { CloseParts } from '../lib/wealth-snapshots'
-import type { AccountKind } from '../scripts/types'
+import type { CloseParts } from '../domain/wealth/snapshots'
+import type { AccountKind } from '../domain/model'
 
 /** One field of the snapshot as edited. */
 export interface SnapshotField {

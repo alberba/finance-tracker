@@ -1,5 +1,5 @@
-import { accountsOfKind } from '../../lib/accounts'
-import type { Instrument, State } from '../../scripts/types'
+import { accountsOfKind } from '../accounts/accounts'
+import type { Instrument, State } from '../model'
 import { INSTRUMENT_TYPE_LABEL } from '../investment/instrument-labels'
 import { normalizeSymbol } from '../investment/symbol-matching'
 import { unitsHeldOn } from '../investment/unit-shortfall'

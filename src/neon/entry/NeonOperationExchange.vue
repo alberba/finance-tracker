@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
-import type { OperationExchange } from '../../lib/operation'
+import type { OperationExchange } from '../../domain/transactions/operation'
 import NeonTonalRadios from '../ui/NeonTonalRadios.vue'
 import type { RateStatus } from './use-operation-money'
 

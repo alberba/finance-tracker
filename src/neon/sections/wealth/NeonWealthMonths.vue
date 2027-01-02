@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useMoneyFormatter } from '../../../composables/useMoneyFormatter'
-import type { AccountKind } from '../../../scripts/types'
+import type { AccountKind } from '../../../domain/model'
 import NeonButton from '../../ui/NeonButton.vue'
 import NeonMonthStepper from '../../ui/NeonMonthStepper.vue'
 import NeonWealthEquation from './NeonWealthEquation.vue'

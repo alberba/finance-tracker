@@ -15,10 +15,10 @@ import { getActivePinia, setActivePinia } from 'pinia'
 import { createTestPinia } from '../../../helpers/pinia'
 import { startRoundTrip, type RoundTrip } from './harness'
 import { runWithDb } from '../../../../src/db/database'
-import { plannedAmount } from '../../../../src/lib/budget-cells'
+import { plannedAmount } from '../../../../src/domain/budget/cells'
 import { ALL_MONTHS } from '../../../../src/lib/month'
-import type { State } from '../../../../src/scripts/types'
-import { wealthSnapshotOf } from '../../../../src/lib/wealth-snapshots'
+import type { State } from '../../../../src/domain/model'
+import { wealthSnapshotOf } from '../../../../src/domain/wealth/snapshots'
 
 /** Seeds a category the way older production rows were written: id from its name. */
 async function seedCategory(db: RoundTrip['testDb']['db'], userId: string, name: string) {

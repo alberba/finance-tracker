@@ -1,4 +1,4 @@
-import type { State } from '../../scripts/types'
+import type { State } from '../model'
 import { accountLedgers } from './account-ledger'
 import { baseCurrencyOf } from './exchange-rates'
 import { closeInBase, isLate, type InstrumentCloses } from './month-end-prices'

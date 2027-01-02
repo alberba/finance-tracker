@@ -1,5 +1,5 @@
-import type { Month } from './month'
-import type { WealthSnapshot } from '../scripts/types'
+import type { Month } from '../../lib/month'
+import type { WealthSnapshot } from '../model'
 
 /**
  * Derived readings of the wealth snapshot collection (#610, following the
@@ -135,4 +135,18 @@ export function applyBalanceChanges<Balance extends StoredBalance>(
 /** Whether a snapshot holds any balance: without balances it is not a snapshot (GLOSSARY). */
 export function hasSnapshotBalances(snapshot: WealthSnapshot | null | undefined): boolean {
   return Boolean(snapshot && Object.keys(snapshot.balances).length > 0)
+}
+
+/** The balance of one account in one month's snapshot; null when there is none. */
+export function getSnapshotValue(
+  snapshots: Record<string, MonthSnapshotBalances>,
+  month: Month,
+  itemId: string,
+): number | null {
+  const snapshot = snapshots[String(month)]
+  if (!snapshot || !snapshot.balances) {
+    return null
+  }
+  const raw = snapshot.balances[itemId]
+  return Number.isFinite(Number(raw)) ? Number(raw) : null
 }

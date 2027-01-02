@@ -54,7 +54,7 @@ contienen nombres ni tipos de proveedores concretos; las pruebas de frontera
 - **Sincronización** (`src/lib/server/sync/read-only-changes.ts`,
   `src/lib/server/sync/command-schemas.ts`, `src/lib/server/sync/entity-registry.ts`): publicación
   de las entidades de solo lectura y de los cambios de Movimiento y ocurrencia.
-- **Presentación** (`src/neon/providers/`, `src/lib/integration-types.ts`): registro de proveedores
+- **Presentación** (`src/neon/providers/`, `src/domain/integrations/types.ts`): registro de proveedores
   de la interfaz, vista previa, estado de conexión, bandeja de conciliación y procedencia genérica.
 
 ## Identidad, unicidad y adopción

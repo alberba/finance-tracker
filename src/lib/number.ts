@@ -65,3 +65,8 @@ export function parseDecimal(text: string): number {
 export function parseUnitPrice(text: string): number {
   return parseDecimal(withoutCurrency(String(text)))
 }
+
+export function parseFloatSafe(value: unknown, fallback: number): number {
+  const n = parseFloat(String(value ?? '').replace(',', '.'))
+  return Number.isFinite(n) ? n : fallback
+}

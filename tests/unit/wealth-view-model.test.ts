@@ -6,7 +6,7 @@ import {
   parseSnapshotInput,
 } from '../../src/domain/wealth/view-model'
 import type { Month } from '../../src/lib/month'
-import type { State, Transaction } from '../../src/scripts/types'
+import type { State, Transaction } from '../../src/domain/model'
 import { makeState } from '../helpers/state'
 
 /** The slice of the state the wealth view reads. */

@@ -6,7 +6,7 @@ import { buildMovementSavePublication } from '../../src/lib/client/movement-comm
 import { useFinancialStateStore } from '../../src/stores/financial-state'
 import { useSyncStore } from '../../src/stores/sync'
 import { createTestPinia } from '../helpers/pinia'
-import type { Transaction } from '../../src/scripts/types'
+import type { Transaction } from '../../src/domain/model'
 
 /**
  * The page-local link targets are keyed by owner: one user's unresolved link

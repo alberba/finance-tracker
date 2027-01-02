@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { ruleMonthlyEquivalent } from '../../src/domain/investment/view-model'
-import type { RecurringRule } from '../../src/scripts/types'
+import type { RecurringRule } from '../../src/domain/model'
 
 function rule(id: string, overrides: Partial<RecurringRule> = {}): RecurringRule {
   return {

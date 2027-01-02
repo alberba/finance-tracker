@@ -1,5 +1,5 @@
 import { createEmptyState } from '../../src/stores/financial-state'
-import type { State } from '../../src/scripts/types'
+import type { State } from '../../src/domain/model'
 
 /**
  * Builds a complete State for a test from the fields the case cares about:

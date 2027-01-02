@@ -9,8 +9,7 @@ import type {
   InvestmentAccount,
   InvestmentDashboardViewModel,
 } from '../../../domain/investment/view-model'
-import { accountsOfKind } from '../../../lib/accounts'
-import { movementBelongsToInvestmentAsset } from '../../../lib/finance-core'
+import { accountsOfKind, movementBelongsToInvestmentAsset } from '../../../domain/accounts/accounts'
 import {
   formatAveragePrice,
   formatAxisMoney,
@@ -21,7 +20,7 @@ import {
   formatSignedMoney,
 } from '../../../lib/format'
 import { round2 } from '../../../lib/number'
-import type { State, Transaction } from '../../../scripts/types'
+import type { State, Transaction } from '../../../domain/model'
 import { buildLineChart, type LabelledLineChart } from '../../ui/line-chart'
 import { groupByYear, isOperation, newestFirst, type AssetYear } from './movements'
 import {

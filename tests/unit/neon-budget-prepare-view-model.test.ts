@@ -11,7 +11,7 @@ import {
   split,
   startOptions,
 } from '../../src/neon/sections/budget/prepare-view-model'
-import type { State } from '../../src/scripts/types'
+import type { State } from '../../src/domain/model'
 
 /** 3 October 2026: January to September are closed, October is in progress. */
 const NOW = new Date(2026, 9, 3)

@@ -1,7 +1,7 @@
 import type { BenchmarkCloses } from '../../domain/investment/benchmarks'
 import type { ExchangeRate, ExchangeRates } from '../../domain/investment/exchange-rates'
 import type { InstrumentCloses } from '../../domain/investment/month-end-prices'
-import type { Quote } from '../../scripts/types'
+import type { Quote } from '../../domain/model'
 import { hasSignedOut } from './signed-out'
 
 /**

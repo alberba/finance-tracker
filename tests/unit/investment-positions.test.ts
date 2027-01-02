@@ -8,7 +8,7 @@ import {
 } from '../../src/domain/investment/positions'
 import type { Month } from '../../src/lib/month'
 import { makeState } from '../helpers/state'
-import type { Instrument, Quote, State, Transaction } from '../../src/scripts/types'
+import type { Instrument, Quote, State, Transaction } from '../../src/domain/model'
 
 function instrument(id: string, symbol: string, type: Instrument['type'] = 'crypto'): Instrument {
   return {

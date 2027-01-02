@@ -1,4 +1,4 @@
-import type { Goal, GoalKey } from '../scripts/types'
+import type { Goal, GoalKey } from '../model'
 
 /**
  * Derived readings of the goal collection (#612, following the pattern #607

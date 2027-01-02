@@ -1,10 +1,10 @@
 import type { Month } from '../../lib/month'
-import { wealthTotals, type Entity } from '../../lib/finance-core'
-import type { Goal, GoalKey, State } from '../../scripts/types'
-import { round2 } from '../../scripts/utils'
-import { accountsOfKind } from '../../lib/accounts'
-import { categoryNameOf } from '../../lib/categories'
-import { savingGoals as deriveSavingGoals, wealthGoalOf } from '../../lib/goals'
+import { wealthTotals } from '../wealth/totals'
+import { type Account, type Goal, type GoalKey, type State } from '../model'
+import { round2 } from '../../lib/number'
+import { accountsOfKind } from '../accounts/accounts'
+import { categoryNameOf } from '../categories/categories'
+import { savingGoals as deriveSavingGoals, wealthGoalOf } from './goals'
 import { getInvestmentBuckets } from '../investment/buckets'
 import { accountLedgers, type AccountLedgers } from '../investment/account-ledger'
 import { accountValuesAt } from '../investment/calculations'
@@ -102,7 +102,7 @@ function buildCurrentMap(
   today: InvestmentToday | undefined,
   ledgers: AccountLedgers,
 ): Record<GoalKey, number> {
-  const investmentAccounts = accountsOfKind(state.accounts, 'investment') as Entity[]
+  const investmentAccounts = accountsOfKind(state.accounts, 'investment') as Account[]
   const valuesAt = accountValuesAt(ledgers, today)
   const wealth = wealthTotals(state.accounts, valuesAt(state.year, month))
   const { fundsValue, cryptoValue } = getInvestmentBuckets(

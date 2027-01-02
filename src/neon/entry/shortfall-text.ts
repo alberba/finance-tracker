@@ -1,6 +1,6 @@
 import type { UnitShortfall } from '../../domain/investment/unit-shortfall'
 import { formatDecimal, formatLongDate } from '../../lib/format'
-import { todayISO } from '../../scripts/utils'
+import { todayISO } from '../../lib/dates'
 import { useFinancialStateStore } from '../../stores/financial-state'
 import { useMovementsStore } from '../../stores/movements'
 

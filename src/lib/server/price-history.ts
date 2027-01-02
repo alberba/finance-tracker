@@ -12,7 +12,7 @@ import { Effect } from 'effect'
 
 import type { PriceHistory, PricePoint, PriceRange } from '../../domain/investment/price-history'
 import { yahooQuoteSymbol } from '../../domain/investment/symbol-matching'
-import type { InstrumentQuoteSource } from '../../scripts/types'
+import type { InstrumentQuoteSource } from '../../domain/model'
 import { Http } from './http'
 import { MarketQuoteError } from './market-data'
 import { fetchMorningstarCloses, morningstarId } from './morningstar'

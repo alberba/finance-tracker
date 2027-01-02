@@ -26,7 +26,7 @@ import type {
   Subscription,
   Transaction,
   TransactionType,
-} from '../../src/scripts/types'
+} from '../../src/domain/model'
 
 function tx(
   id: string,

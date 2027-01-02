@@ -15,7 +15,7 @@
 
 import { Effect } from 'effect'
 
-import type { InvestmentSide } from '../../scripts/types'
+import type { InvestmentSide } from '../../domain/model'
 import { useFinancialStateStore } from '../../stores/financial-state'
 import { useSyncStore } from '../../stores/sync'
 import type { IntentionError } from './command-mapping'

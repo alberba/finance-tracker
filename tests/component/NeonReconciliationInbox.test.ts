@@ -2,7 +2,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 
-import type { ReconciliationReview } from '../../src/lib/integration-types'
+import type { ReconciliationReview } from '../../src/domain/integrations/types'
 import NeonReconciliationInbox from '../../src/neon/sections/data/NeonReconciliationInbox.vue'
 import { useFinancialStateStore } from '../../src/stores/financial-state'
 import { useSyncStore } from '../../src/stores/sync'

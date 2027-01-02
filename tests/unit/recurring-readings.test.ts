@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
-import { openPendingMovements } from '../../src/lib/recurring'
-import type { PendingMovement } from '../../src/scripts/types'
+import { openPendingMovements } from '../../src/domain/recurring/rules-and-pendings'
+import type { PendingMovement } from '../../src/domain/model'
 
 function pending(overrides: Partial<PendingMovement> = {}): PendingMovement {
   return {

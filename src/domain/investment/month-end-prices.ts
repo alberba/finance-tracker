@@ -1,4 +1,4 @@
-import type { Quote, State } from '../../scripts/types'
+import type { Quote, State } from '../model'
 import {
   baseCurrencyOf,
   convertAmount,

@@ -7,7 +7,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { accountsOfKind } from '../../../../src/lib/accounts'
+import { accountsOfKind } from '../../../../src/domain/accounts/accounts'
 import { startRoundTrip, type RoundTrip } from './harness'
 
 async function seedInstrument(

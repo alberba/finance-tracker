@@ -14,7 +14,7 @@ import {
 } from '../../src/lib/server/market-data'
 import { Http } from '../../src/lib/server/http'
 import { YahooFinanceHttpError } from '../../src/lib/server/yahoo-finance'
-import type { Instrument, Quote } from '../../src/scripts/types'
+import type { Instrument, Quote } from '../../src/domain/model'
 
 const loadQuote = (
   request: MarketQuoteRequest,

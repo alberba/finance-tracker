@@ -3,7 +3,7 @@ import { computed } from 'vue'
 
 import { useSectionNavigation } from '../../../composables/useSectionNavigation'
 import { getPathFromSection } from '../../../scripts/app/dashboard-section-routing'
-import type { SectionId } from '../../../scripts/types'
+import type { SectionId } from '../../../config/app-sections'
 import { useFinancialStateStore } from '../../../stores/financial-state'
 import { providerDisplayName } from '../../providers'
 import { attentionText } from '../../providers/attention'

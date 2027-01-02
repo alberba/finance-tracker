@@ -2,13 +2,13 @@
 import { computed, reactive, ref, watch } from 'vue'
 
 import { useMoneyFormatter } from '../../../composables/useMoneyFormatter'
-import { categoryNamed } from '../../../lib/categories'
+import { categoryNamed } from '../../../domain/categories/categories'
 import { formatWholeMoney } from '../../../lib/format'
 import { keepUntouched } from '../../../lib/changed-fields'
 import { roundMoney } from '../../../lib/money'
 import { parseMoneyInput } from '../../../lib/number'
 
-import type { Category, Goal } from '../../../scripts/types'
+import type { Category, Goal } from '../../../domain/model'
 import NeonButton from '../../ui/NeonButton.vue'
 import NeonDetailPanel from '../../ui/NeonDetailPanel.vue'
 import {

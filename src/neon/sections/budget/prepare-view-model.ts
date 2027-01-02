@@ -3,7 +3,7 @@ import { formatMoney, formatMonthName } from '../../../lib/format'
 import { asMonth, atMonth, type Month } from '../../../lib/month'
 import { round2 } from '../../../lib/number'
 import { MOVEMENT_TYPES } from '../../../domain/transactions/movement-types'
-import type { BudgetType } from '../../../scripts/types'
+import type { BudgetType } from '../../../domain/model'
 
 // «Hacer el presupuesto» of Presupuesto (artboard «Presupuesto ·
 // 2560 px», #433): the plan of next month, category by category, against what

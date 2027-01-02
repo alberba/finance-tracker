@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test'
 import { test, expect } from './fixtures'
 import { expectSyncCommand } from './pages/sync'
 import { editScenarioState, readScenarioState } from './seed-sync'
-import type { RecurringRule } from '../../src/scripts/types'
+import type { RecurringRule } from '../../src/domain/model'
 
 /**
  * Recorridos del dashboard (#429). Las cifras y estados del bloque los prueba el

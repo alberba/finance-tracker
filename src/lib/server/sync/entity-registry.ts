@@ -77,11 +77,11 @@ import type {
   MovementLinkRole,
   ProviderOperationCompatibility,
   ProviderOperationSide,
-} from '../../integration-types'
-import { nestOperation, type FlatOperation } from '../../operation'
-import { applyBalanceChanges, keepParts, type CloseParts } from '../../wealth-snapshots'
+} from '../../../domain/integrations/types'
+import { nestOperation, type FlatOperation } from '../../../domain/transactions/operation'
+import { applyBalanceChanges, keepParts, type CloseParts } from '../../../domain/wealth/snapshots'
 import { asMonth } from '../../month'
-import { isValidISODate, monthFromISO } from '../../../scripts/utils'
+import { isValidISODate, monthFromISO } from '../../dates'
 import { isTrade } from '../../../domain/transactions/movement-types'
 import type { CreateAccountInput, CreateCategoryInput } from '../../../db/repositories/accounts'
 import type { CreateTransactionInput } from '../../../db/repositories/transactions'

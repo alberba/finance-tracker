@@ -2,12 +2,11 @@ import { defineStore } from 'pinia'
 import { computed, shallowRef } from 'vue'
 
 import { oldestFirst } from '../domain/transactions/order'
-import { accountsOfKind } from '../lib/accounts'
-import { DEFAULT_INVESTMENT_GROUPING } from '../lib/investment-grouping'
+import { accountsOfKind, activeEntities } from '../domain/accounts/accounts'
+import { DEFAULT_INVESTMENT_GROUPING } from '../domain/investment/grouping-preference'
 import { roundMoney } from '../lib/money'
-import { activeEntities } from '../lib/finance-core'
-import { newId } from '../lib/client/ids'
-import type { State } from '../scripts/types'
+import { newId } from '../lib/ids'
+import type { State } from '../domain/model'
 
 type FinanceStoreStatus = 'idle' | 'error'
 

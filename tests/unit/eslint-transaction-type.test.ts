@@ -8,7 +8,7 @@ import tseslint from 'typescript-eslint'
 import { describe, expect, it } from 'vitest'
 
 import { movementType } from '../../scripts/lib/eslint-transaction-type'
-import { ACCOUNT_KINDS, TRANSACTION_TYPES } from '../../src/scripts/types'
+import { ACCOUNT_KINDS, TRANSACTION_TYPES } from '../../src/domain/model'
 
 const RULE = 'movement-type/no-type-literal-comparison'
 

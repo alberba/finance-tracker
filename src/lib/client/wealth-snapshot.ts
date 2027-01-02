@@ -1,16 +1,19 @@
 import { Effect } from 'effect'
 
 import type { SnapshotCommitEdit } from '../../composables/useSnapshotEdit'
-import type { WealthSnapshot } from '../../scripts/types'
+import type { WealthSnapshot } from '../../domain/model'
 import { useFinancialStateStore } from '../../stores/financial-state'
-import { applyBalanceChanges, type BalanceChange } from '../wealth-snapshots'
+import {
+  applyBalanceChanges,
+  type BalanceChange,
+  snapshotMonthKey,
+} from '../../domain/wealth/snapshots'
 import {
   awaitQueuedCreate,
   syncCreate,
   syncUpsertByKey,
   type IntentionError,
 } from './command-mapping'
-import { snapshotMonthKey } from '../wealth-snapshots'
 import type { ClientRuntimeServices } from './runtime'
 import { nothingToSend } from './unsaved-rows'
 

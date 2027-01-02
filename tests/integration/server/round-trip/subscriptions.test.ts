@@ -9,7 +9,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { startRoundTrip, type RoundTrip } from './harness'
 import { runWithDb } from '../../../../src/db/database'
-import type { State } from '../../../../src/scripts/types'
+import type { State } from '../../../../src/domain/model'
 
 describe('round trip: subscriptions', () => {
   let trip: RoundTrip

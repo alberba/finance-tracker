@@ -1,4 +1,7 @@
-import type { IntegrationConnectionState, ProviderOperation } from '../../../lib/integration-types'
+import type {
+  IntegrationConnectionState,
+  ProviderOperation,
+} from '../../../domain/integrations/types'
 import { formatShortDate, formatStamp, formatTime } from '../../../lib/format'
 
 /** The state of an imported connection, in one short generic phrase (#664). */

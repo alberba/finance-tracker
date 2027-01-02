@@ -1,6 +1,6 @@
 import { round2 } from '../../lib/number'
-import { advanceSubscriptionDate } from '../../scripts/subscriptions'
-import type { Subscription, SubscriptionFrequency } from '../../scripts/types'
+import { advanceSubscriptionDate } from './schedule'
+import type { Subscription, SubscriptionFrequency } from '../model'
 
 const ANNUAL_OCCURRENCES: Record<SubscriptionFrequency, number> = {
   weekly: 52,

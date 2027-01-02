@@ -8,3 +8,8 @@
 export function newId(): string {
   return crypto.randomUUID()
 }
+
+/** A readable local id, for what needs no identity on the server. */
+export function uid(prefix: string): string {
+  return `${prefix}-${Math.random().toString(36).slice(2, 9)}-${Date.now().toString(36)}`
+}

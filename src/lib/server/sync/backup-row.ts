@@ -17,9 +17,9 @@ import {
   marketKeyFor,
   normalizeSymbol,
 } from '../../../domain/investment/symbol-matching'
-import { isInvestmentSide, type InstrumentType } from '../../../scripts/types'
-import { isValidISODate } from '../../../scripts/utils'
-import { nestOperation } from '../../operation'
+import { isInvestmentSide, type InstrumentType } from '../../../domain/model'
+import { isValidISODate } from '../../dates'
+import { nestOperation } from '../../../domain/transactions/operation'
 import {
   entityRowValidators,
   operationExchangeSchema,

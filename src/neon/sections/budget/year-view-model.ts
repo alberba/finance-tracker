@@ -17,7 +17,7 @@ import { ALL_MONTHS, asMonth, atMonth, type Month } from '../../../lib/month'
 import { parseMoneyInput, round2, withoutCurrency } from '../../../lib/number'
 import type { Tone } from '../../../lib/tone'
 import { MOVEMENT_TYPES } from '../../../domain/transactions/movement-types'
-import type { BudgetType } from '../../../scripts/types'
+import type { BudgetType } from '../../../domain/model'
 import { figureEms } from './month-view-model'
 
 // «El año», the yearly screen of Presupuesto (artboard «Presupuesto ·

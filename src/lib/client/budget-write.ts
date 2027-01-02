@@ -1,7 +1,7 @@
 import { Effect } from 'effect'
 
 import type { Month } from '../month'
-import type { BudgetCell } from '../../scripts/types'
+import type { BudgetCell } from '../../domain/model'
 import { useFinancialStateStore } from '../../stores/financial-state'
 import {
   awaitQueuedCreate,

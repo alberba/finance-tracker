@@ -45,9 +45,9 @@ import {
   type SyncCommandInput,
   type SyncEntityType,
 } from '../server/sync/command-schemas'
-import { flattenOperation, OPERATION_FLAT_FIELDS } from '../operation'
-import { applyBalanceChanges, type BalanceChange } from '../wealth-snapshots'
-import type { State } from '../../scripts/types'
+import { flattenOperation, OPERATION_FLAT_FIELDS } from '../../domain/transactions/operation'
+import { applyBalanceChanges, type BalanceChange } from '../../domain/wealth/snapshots'
+import type { State } from '../../domain/model'
 import type { SyncBootstrap } from './state-projection'
 
 /** Collection per entity, from the shared entity registry (#619) — never a parallel list. */

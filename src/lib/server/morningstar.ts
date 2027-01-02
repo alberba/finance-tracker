@@ -10,7 +10,7 @@
 import { Data, Effect } from 'effect'
 
 import type { PricePoint } from '../../domain/investment/price-history'
-import type { Instrument } from '../../scripts/types'
+import type { Instrument } from '../../domain/model'
 import { Http } from './http'
 
 const BASE_URL = 'https://lt.morningstar.com/api/rest.svc/timeseries_price/klr5zyak8x'

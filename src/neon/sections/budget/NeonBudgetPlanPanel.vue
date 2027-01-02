@@ -5,7 +5,7 @@ import { useMoneyFormatter } from '../../../composables/useMoneyFormatter'
 import { type BudgetRow } from '../../../domain/budget/view-model'
 import { ALL_MONTHS, atMonth, monthIndex } from '../../../lib/month'
 import { formatDecimalInput } from '../../../lib/number'
-import type { BudgetType } from '../../../scripts/types'
+import type { BudgetType } from '../../../domain/model'
 import NeonButton from '../../ui/NeonButton.vue'
 import NeonDetailPanel from '../../ui/NeonDetailPanel.vue'
 import {

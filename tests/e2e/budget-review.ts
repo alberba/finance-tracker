@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import type { State } from '../../src/scripts/types'
+import type { State } from '../../src/domain/model'
 import { editScenarioState } from './seed-sync'
 
 /** Every category starts last November: with it, February closes with three complete months. */

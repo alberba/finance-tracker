@@ -6,7 +6,7 @@ import {
   foreignPriceCurrencies,
 } from '../../src/domain/investment/valuation'
 import { buildWealthViewModel } from '../../src/domain/wealth/view-model'
-import type { Instrument, Quote, State, Transaction } from '../../src/scripts/types'
+import type { Instrument, Quote, State, Transaction } from '../../src/domain/model'
 import { makeState } from '../helpers/state'
 
 const instrument: Instrument = {
