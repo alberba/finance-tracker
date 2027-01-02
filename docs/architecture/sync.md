@@ -2,9 +2,9 @@
 
 El camino de un campo se lee en el código: la entrada de cada entidad en
 `src/lib/server/sync/entity-registry.ts` (con su mitad compartida en `command-schemas.ts`) ata
-Comando, tabla, repositorio, colección, decodificador de la copia JSON y ejemplo de contrato, y
-`tests/integration/server/round-trip/entity-contract.test.ts` comprueba cada campo, también al
-exportar → importar → exportar. Las conexiones, los Registros externos y los Vínculos de
+Comando, tabla, repositorio, colección y decodificador de la copia JSON, y
+`tests/integration/server/round-trip/entity-contract.test.ts` comprueba cada campo con el ejemplo
+de la entidad (`entity-contract-examples.ts`, al lado), también al exportar → importar → exportar. Las conexiones, los Registros externos y los Vínculos de
 procedencia de integraciones no tienen comando: viven en el registro de solo lectura del mismo
 módulo y los escribe solo el servidor (ver [más abajo](#integraciones-externas)). Aquí queda solo
 lo que el código no cuenta: el patrón, dos decisiones y la concurrencia entre pestañas.
