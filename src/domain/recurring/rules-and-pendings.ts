@@ -1,5 +1,5 @@
-import type { PendingMovement, RecurringRule } from '../scripts/types'
-import { MOVEMENT_TYPES } from '../domain/transactions/movement-types'
+import type { PendingMovement, RecurringRule } from '../model'
+import { MOVEMENT_TYPES } from '../transactions/movement-types'
 
 /**
  * Derived readings of the recurring collections (#613, following the pattern

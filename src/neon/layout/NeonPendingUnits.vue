@@ -2,7 +2,7 @@
 import { computed, useId } from 'vue'
 
 import { isRecurringPurchase } from '../../domain/recurring/purchase'
-import type { PendingMovement } from '../../scripts/types'
+import type { PendingMovement } from '../../domain/model'
 import { usePendingPurchasesStore } from './pending-purchases'
 
 // The units of a recurring purchase in «Por confirmar»: the only figure its

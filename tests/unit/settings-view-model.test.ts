@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { buildAssetsViewModel } from '../../src/domain/settings/view-model'
-import type { Instrument, State, Transaction } from '../../src/scripts/types'
+import type { Instrument, State, Transaction } from '../../src/domain/model'
 
 function instrument(partial: Partial<Instrument> & Pick<Instrument, 'id' | 'symbol'>): Instrument {
   return {

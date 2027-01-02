@@ -9,6 +9,7 @@ import {
   publishReport,
   sanitizeMarkdown,
 } from '../../.github/scripts/publish-web-report.mjs'
+import { describeReport } from '../../src/domain/reports/report-description'
 
 const REPO = 'org/repo'
 const ATTACHMENT = 'https://github.com/user-attachments/assets/captura'
@@ -102,6 +103,21 @@ describe('composeEnrichedBody', () => {
     expect(composed).not.toContain('inyectado@example.com')
     expect(composed).not.toContain('Identificador: falso')
     expect(composed.match(/^### Reportero$/gm)).toHaveLength(1)
+  })
+})
+
+describe('reporte con diagnóstico privado', () => {
+  const FOOTER =
+    'Referencia del caso: 0190a0a0-0000-7000-8000-000000000001\n\n<!-- web-report-private -->'
+  const PRIVATE_BODY = `## Reporte desde la web\n\nNo carga.\n\n### Capturas\n![captura](${ATTACHMENT})\n\n${FOOTER}`
+
+  it('conserva las capturas y termina en la referencia del caso, que la app oculta', () => {
+    const composed = composeEnrichedBody('## Problema\n\nNo carga.', PRIVATE_BODY)
+
+    expect(composed).toContain(`![captura](${ATTACHMENT})`)
+    expect(composed.trimEnd().endsWith(FOOTER)).toBe(true)
+    expect(composed.match(/Referencia del caso/g)).toHaveLength(1)
+    expect(describeReport(null, composed).issueDescription).not.toContain('Referencia del caso')
   })
 })
 
@@ -259,6 +275,23 @@ describe('parseLabelChanges y planLabelChanges', () => {
       added: ['ready-for-agent'],
       removed: ['needs-triage'],
       rejected: ['source:web-report'],
+    })
+  })
+})
+
+describe('prioridad propuesta por el agente', () => {
+  const plan = (current: string[], add: string[], remove: string[] = []) =>
+    planLabelChanges({ changes: { add, remove }, current, existing: ['P1', 'P2'] })
+
+  it('la pone si la issue no tiene', () => {
+    expect(plan(['bug'], ['P2']).added).toEqual(['P2'])
+  })
+
+  it('no cambia ni quita la que puso una persona', () => {
+    expect(plan(['bug', 'P1'], ['P2'], ['P1'])).toEqual({
+      added: [],
+      removed: [],
+      rejected: ['P2', 'P1'],
     })
   })
 })

@@ -1,6 +1,6 @@
 import { Effect } from 'effect'
 
-import type { StockEventsSymbolMapping } from '../../scripts/types'
+import type { StockEventsSymbolMapping } from '../../domain/model'
 import { useFinancialStateStore } from '../../stores/financial-state'
 import { changedFields } from '../changed-fields'
 import {

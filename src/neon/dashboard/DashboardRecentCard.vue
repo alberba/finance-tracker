@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { useEntrySheet } from '../../composables/useEntrySheet'
 import { useMovementDetailRequest } from '../../composables/useMovementDetailRequest'
-import type { SectionId, TransactionType } from '../../scripts/types'
+import type { SectionId } from '../../config/app-sections'
+import type { TransactionType } from '../../domain/model'
 import NeonCard from '../ui/NeonCard.vue'
 import NeonEmptyState from '../ui/NeonEmptyState.vue'
 import NeonFitList from '../ui/NeonFitList.vue'

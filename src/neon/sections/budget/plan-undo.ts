@@ -1,5 +1,5 @@
 import type { PlanWrite } from '../../../domain/budget/view-model'
-import { plannedAmount } from '../../../lib/budget-cells'
+import { plannedAmount } from '../../../domain/budget/cells'
 import { ALL_MONTHS } from '../../../lib/month'
 import { useBudgetStore } from '../../../stores/budget'
 import { useFinancialStateStore } from '../../../stores/financial-state'

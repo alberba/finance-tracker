@@ -1,10 +1,17 @@
 import type { Month } from '../../lib/month'
 import { round2 } from '../../lib/number'
 import { foldText } from '../../lib/text'
-import type { TransactionSort } from '../../scripts/transactions'
-import { TRANSACTION_TYPES, type Transaction } from '../../scripts/types'
+import { TRANSACTION_TYPES, type Transaction } from '../model'
 import { isSpending, netSign } from './movement-types'
 import { latestFirst, oldestFirst } from './order'
+
+export type TxSortColumn = 'date' | 'amount' | 'account' | 'type' | 'category' | 'description'
+export type SortDirection = 'asc' | 'desc'
+
+export interface TransactionSort {
+  column: TxSortColumn
+  direction: SortDirection
+}
 
 type Dated = Pick<Transaction, 'date' | 'month'>
 

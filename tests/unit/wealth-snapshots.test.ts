@@ -5,9 +5,9 @@ import {
   snapshotsByMonth,
   wealthSnapshotOf,
   wealthSnapshotsOfYear,
-} from '../../src/lib/wealth-snapshots'
+} from '../../src/domain/wealth/snapshots'
 import { makeState } from '../helpers/state'
-import type { Account, WealthSnapshot } from '../../src/scripts/types'
+import type { Account, WealthSnapshot } from '../../src/domain/model'
 import { useFinancialStateStore } from '../../src/stores/financial-state'
 
 // #610: every wealth snapshot lives in one collection by id, with its balances

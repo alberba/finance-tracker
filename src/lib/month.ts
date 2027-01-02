@@ -30,3 +30,18 @@ export const YEAR_START = 0
 
 /** A month, or `YEAR_START` for the opening figures the year starts with. */
 export type MonthOrStart = Month | typeof YEAR_START
+
+export const MONTHS = [
+  'ENERO',
+  'FEBRERO',
+  'MARZO',
+  'ABRIL',
+  'MAYO',
+  'JUNIO',
+  'JULIO',
+  'AGOSTO',
+  'SEPTIEMBRE',
+  'OCTUBRE',
+  'NOVIEMBRE',
+  'DICIEMBRE',
+] as const

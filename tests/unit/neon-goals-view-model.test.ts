@@ -10,7 +10,7 @@ import {
   selectedGoal,
   splitView,
 } from '../../src/neon/sections/goals/view-model'
-import type { Goal, State, Transaction } from '../../src/scripts/types'
+import type { Goal, State, Transaction } from '../../src/domain/model'
 
 /** 9 October 2026, the day the artboard is drawn on. */
 const NOW = new Date(2026, 9, 9)

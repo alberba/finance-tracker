@@ -1,6 +1,6 @@
 import Decimal from 'decimal.js'
 
-import type { PendingMovement, Transaction } from '../../scripts/types'
+import type { PendingMovement, Transaction } from '../model'
 import { isProviderGoverned } from '../transactions/provenance'
 import { isoDayNumber } from './dates'
 import { mayFulfilOccurrence } from './matcher'

@@ -13,7 +13,7 @@ import { buildCloseProposals, type CloseProposal } from '../../../domain/investm
 import { quoteSourceKey } from '../../../domain/investment/symbol-matching'
 import { runClientHttp } from '../../../lib/client/runtime'
 import type { Month } from '../../../lib/month'
-import type { Instrument } from '../../../scripts/types'
+import type { Instrument } from '../../../domain/model'
 import { fetchInstrumentCloses } from '../../../services/market-api'
 import { useFinancialStateStore } from '../../../stores/financial-state'
 import { useMarketStore } from '../../../stores/market'

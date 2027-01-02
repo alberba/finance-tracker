@@ -3,7 +3,7 @@ import { reactive, ref } from 'vue'
 
 import { monthFromDate, type Month } from '../lib/month'
 import type { UiState } from '../scripts/app/ui-state'
-import type { SectionId } from '../scripts/types'
+import type { SectionId } from '../config/app-sections'
 
 function currentMonth(): Month {
   return monthFromDate(new Date())

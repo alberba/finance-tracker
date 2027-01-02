@@ -1,9 +1,9 @@
 import {
   deriveContributionFlow,
   sanitizeFlowAllocations,
-} from '../../scripts/contribution-workflow'
+} from '../../domain/investment/contribution-flow'
 import { connectionsToAttend } from '../../domain/integrations/attention'
-import { getFirstUpcomingChargeDate } from '../../scripts/subscriptions'
+import { getFirstUpcomingChargeDate } from '../../domain/subscriptions/schedule'
 import { storedMapping } from '../../domain/stockevents/symbol-mapping'
 import { carriesDestination } from '../../domain/transactions/movement-types'
 import { oldestFirst } from '../../domain/transactions/order'
@@ -14,10 +14,10 @@ import {
   type PendingMovementStatus,
   type RecurringFrequency,
   type State,
-} from '../../scripts/types'
-import { DEFAULT_INVESTMENT_GROUPING } from '../investment-grouping'
+} from '../../domain/model'
+import { DEFAULT_INVESTMENT_GROUPING } from '../../domain/investment/grouping-preference'
 import { asMonth, type Month } from '../month'
-import type { CloseParts } from '../wealth-snapshots'
+import type { CloseParts } from '../../domain/wealth/snapshots'
 import {
   type DecodedCatalogInstrument,
   type DecodedReadOnlyEntity,
@@ -29,8 +29,8 @@ import {
   type SyncEntityType,
 } from '../server/sync/command-schemas'
 import type { DecodedCashMappingRow } from './sync-read-model'
-import type { MovementProvenance } from '../integration-types'
-import { isValidISODate, monthFromISO, todayISO } from '../../scripts/utils'
+import type { MovementProvenance } from '../../domain/integrations/types'
+import { isValidISODate, monthFromISO, todayISO } from '../dates'
 
 /**
  * The entity collections of the bootstrap/read model, derived from the
@@ -178,7 +178,7 @@ export function projectSyncState(bootstrap: SyncBootstrap, year = new Date().get
   }
 
   // Categories keep the server's own id (#607): the lists by type and the
-  // displayed names are derived readings (`src/lib/categories.ts`).
+  // displayed names are derived readings (`src/domain/categories/categories.ts`).
   projected.categories = [...bootstrap.categories]
     .sort((left, right) => left.sortOrder - right.sortOrder || left.id.localeCompare(right.id))
     .map((category) => ({ ...category }))
@@ -396,7 +396,7 @@ export function projectSyncState(bootstrap: SyncBootstrap, year = new Date().get
 
   // Wealth snapshots keep the server's own id and year (#610): every year's
   // snapshots coexist in one collection, one balance per account, and «the
-  // active year's» is a derived reading (`src/lib/wealth-snapshots.ts`). The
+  // active year's» is a derived reading (`src/domain/wealth/snapshots.ts`). The
   // type of an account is read from its `kind` (#608), never from a bucket.
   projected.wealthSnapshots = bootstrap.wealthSnapshots
     .map((snapshot) => {

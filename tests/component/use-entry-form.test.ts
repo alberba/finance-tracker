@@ -21,7 +21,7 @@ import { useEntrySheet } from '../../src/composables/useEntrySheet'
 import { useEntryForm } from '../../src/neon/entry/use-entry-form'
 import { usePendingPurchasesStore } from '../../src/neon/layout/pending-purchases'
 import { useFinancialStateStore } from '../../src/stores/financial-state'
-import type { PendingMovement } from '../../src/scripts/types'
+import type { PendingMovement } from '../../src/domain/model'
 
 let pinia: Pinia
 const hooks = {

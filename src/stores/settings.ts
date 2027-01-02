@@ -9,7 +9,7 @@ import {
 } from '../domain/settings/removal'
 import { buildSettingsViewModel } from '../domain/settings/view-model'
 import { useToast } from '../composables/useToast'
-import { newId } from '../lib/client/ids'
+import { newId } from '../lib/ids'
 import {
   publishCategoryCreate,
   publishCategoryEmoji,
@@ -29,10 +29,11 @@ import {
 import { syncSettingsUpdate } from '../lib/client/command-mapping'
 import { runClientHttp } from '../lib/client/runtime'
 import { nothingToSend } from '../lib/client/unsaved-rows'
-import { accountsOfKind } from '../lib/accounts'
-import { categoriesOfKind, categoryById } from '../lib/categories'
-import type { Account, AccountKind, BudgetType, Category, State } from '../scripts/types'
-import { isSameName, parseFloatSafe } from '../scripts/utils'
+import { accountsOfKind } from '../domain/accounts/accounts'
+import { categoriesOfKind, categoryById } from '../domain/categories/categories'
+import type { Account, AccountKind, BudgetType, Category, State } from '../domain/model'
+import { isSameName } from '../lib/text'
+import { parseFloatSafe } from '../lib/number'
 import { confirmSaved, refuseDeleted } from './confirm-saved'
 import { useFinancialStateStore } from './financial-state'
 import { useSyncStore } from './sync'

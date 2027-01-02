@@ -19,7 +19,7 @@ import { resumePendingConfirmations } from '../../../src/lib/client/recurring-wr
 import { useFinancialStateStore } from '../../../src/stores/financial-state'
 import { useRecurringStore } from '../../../src/stores/recurring'
 import { useSyncStore } from '../../../src/stores/sync'
-import type { PendingMovement } from '../../../src/scripts/types'
+import type { PendingMovement } from '../../../src/domain/model'
 
 const USER_ID = 'user-recurring-confirm-durable'
 

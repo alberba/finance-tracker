@@ -7,6 +7,8 @@
   operations and the issue-comments gotcha.
 - Triage: read [triage-labels](docs/agents/triage-labels.md) for the canonical roles and labels.
 - Domain exploration: read [domain](docs/agents/domain.md) for vocabulary and ADRs.
+- Financial model: types in `src/domain/model.ts`, rules in `src/domain/<concept>/`; `src/lib/*.ts`
+  holds only primitives (numbers, money, dates) and `src/scripts` only the shell.
 - Sync changes: start at the entity registry (`src/lib/server/sync/entity-registry.ts`); read
   [sync](docs/architecture/sync.md) for the per-entity pattern and cross-tab concurrency.
 - Adding/changing a movement type: what depends on it lives in `MOVEMENT_TYPES`

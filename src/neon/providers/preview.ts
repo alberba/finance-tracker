@@ -2,7 +2,7 @@ import type {
   IntegrationPreview,
   IntegrationPreviewCandidate,
   IntegrationPreviewOperation,
-} from '../../lib/integration-types'
+} from '../../domain/integrations/types'
 import { dateInZone, formatMoney, formatShortDate } from '../../lib/format'
 
 /** Local execution date of a preview operation, when its zone is known. */

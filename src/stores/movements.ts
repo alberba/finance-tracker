@@ -6,11 +6,14 @@ import { computed, watch } from 'vue'
 
 import { useToast } from '../composables/useToast'
 import { useToday } from '../composables/useToday'
-import { getOrderedCategoriesForType } from '../domain/transactions/categories'
+import {
+  getOrderedCategoriesForType,
+  categoryById,
+  categoryNameOf,
+} from '../domain/categories/categories'
 import { roundMoney } from '../lib/money'
-import { accountIndex } from '../lib/accounts'
-import { categoryById, categoryNameOf } from '../lib/categories'
-import { newId } from '../lib/client/ids'
+import { accountIndex } from '../domain/accounts/accounts'
+import { newId, uid } from '../lib/ids'
 import { UnsavedRows } from '../lib/client/unsaved-rows'
 import {
   publishSubscriptionCreate,
@@ -32,7 +35,7 @@ import {
   readExchangeInput,
   type ExchangeInput,
 } from '../domain/investment/operation-exchange'
-import type { OperationExchange } from '../lib/operation'
+import type { OperationExchange } from '../domain/transactions/operation'
 import { unitShortfall, type UnitShortfall } from '../domain/investment/unit-shortfall'
 import {
   accountingYear,
@@ -52,29 +55,28 @@ import {
   type TransactionType,
   type Subscription,
   type SubscriptionFrequency,
-} from '../scripts/types'
+} from '../domain/model'
 import {
   advanceSubscriptionDate,
   getFirstUpcomingChargeDate,
   materializeDueSubscriptions,
   type DroppedAdvance,
-} from '../scripts/subscriptions'
+} from '../domain/subscriptions/schedule'
 import {
   buildInvestmentDescription,
   computeInvestmentMovement,
   isValidInvestmentOperation,
   normalizeInvestmentSide,
   type InvestmentComputedFields,
-} from '../scripts/investment-movements'
+} from '../domain/investment/investment-movement'
+import { isValidISODate, monthFromISO, todayISO } from '../lib/dates'
 import {
-  isValidISODate,
-  monthFromISO,
   parseFloatSafe,
   round2,
-  todayISO,
-  uid,
-} from '../scripts/utils'
-import { parseDecimal, parseMoneyInput, parseUnitPrice } from '../lib/number'
+  parseDecimal,
+  parseMoneyInput,
+  parseUnitPrice,
+} from '../lib/number'
 import { confirmSaved, refuseDeleted } from './confirm-saved'
 import { useFinancialStateStore } from './financial-state'
 import { useStockEventsStore } from './stockevents'

@@ -1,10 +1,10 @@
 import { Effect } from 'effect'
 
-import type { Transaction } from '../../scripts/types'
+import type { Transaction } from '../../domain/model'
 import { priceCurrencyOf } from '../../domain/investment/operation-exchange'
 import { carriesDestination, isTrade } from '../../domain/transactions/movement-types'
 import { isProviderGoverned } from '../../domain/transactions/provenance'
-import { monthFromISO } from '../../scripts/utils'
+import { monthFromISO } from '../dates'
 import {
   findInstrumentByIdentity,
   inferInstrumentType,
@@ -21,7 +21,7 @@ import {
   nestOperation,
   type Operation,
   type OperationExchange,
-} from '../operation'
+} from '../../domain/transactions/operation'
 import type { MovementCommandPlan, MovementPublicationInput } from './movement-publication'
 import type { ClientRuntimeServices } from './runtime'
 import { nothingToSend } from './unsaved-rows'

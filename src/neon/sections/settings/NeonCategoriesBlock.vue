@@ -2,7 +2,7 @@
 import { storeToRefs } from 'pinia'
 import { computed, nextTick, ref, useId, useTemplateRef } from 'vue'
 
-import type { BudgetType } from '../../../scripts/types'
+import type { BudgetType } from '../../../domain/model'
 import { useSettingsStore } from '../../../stores/settings'
 import NeonButton from '../../ui/NeonButton.vue'
 import NeonTonalRadios from '../../ui/NeonTonalRadios.vue'

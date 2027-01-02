@@ -1,9 +1,9 @@
 import type { DashboardLayoutPreference } from '../lib/dashboard-layout'
-import type { ConnectionAttention } from '../domain/integrations/attention'
-import type { MovementProvenance } from '../lib/integration-types'
-import type { InvestmentGrouping } from '../lib/investment-grouping'
+import type { ConnectionAttention } from './integrations/attention'
+import type { MovementProvenance } from './integrations/types'
+import type { InvestmentGrouping } from './investment/grouping-preference'
 import type { Month } from '../lib/month'
-import type { CloseParts } from '../lib/wealth-snapshots'
+import type { CloseParts } from './wealth/snapshots'
 import type {
   DecodedAccount,
   DecodedBudgetEntry,
@@ -34,9 +34,6 @@ export type SubscriptionFrequency = (typeof SUBSCRIPTION_FREQUENCIES)[number]
 export const INVESTMENT_SIDES = ['buy', 'sell', 'opening'] as const
 export type InvestmentSide = (typeof INVESTMENT_SIDES)[number]
 export type BudgetType = TransactionType
-export type TxSortColumn = 'date' | 'amount' | 'account' | 'type' | 'category' | 'description'
-export type SortDirection = 'asc' | 'desc'
-export type TransactionsSubTab = 'registry' | 'subscriptions'
 export const ACCOUNT_KINDS = ['cash', 'investment', 'liability'] as const
 export type AccountKind = (typeof ACCOUNT_KINDS)[number]
 export const INSTRUMENT_TYPES = ['stock', 'etf', 'fund', 'crypto'] as const
@@ -57,7 +54,7 @@ export type PendingMovementStatus = 'pending' | 'confirmed' | 'skipped' | 'cance
 /**
  * A category as the server stores it (#607): its own id, kind, name, order
  * and emoji override. The lists "by type" the UI shows are derived readings
- * of this one collection (`src/lib/categories.ts`), never stored apart.
+ * of this one collection (`src/domain/categories/categories.ts`), never stored apart.
  * Derived from the entity's row schema (#620): the decoded row, `version`
  * included — the version this device saw, which an edit or removal sends
  * as its base (#624). Absent while its create has not been acknowledged.
@@ -91,7 +88,7 @@ export type GoalKey =
  * key on a wealth goal, `saving:<id>` on a savings goal (objetivo de
  * ahorro), whose progress is the sum of the savings of its category. One
  * collection; «the savings goals» and «the wealth goal of a slot» are
- * derived readings of it (`src/lib/goals.ts`), never parallel lists.
+ * derived readings of it (`src/domain/goals/goals.ts`), never parallel lists.
  * Derived from the goal schema (#620); the deadline fields are optional in
  * the `State` because only a savings goal carries the whole plan.
  */
@@ -108,15 +105,12 @@ export type Goal = Writable<Omit<DecodedGoal, 'targetYear' | 'targetMonth' | 'mo
  * An account as the server stores it (#608): its own id and its `kind` —
  * cash, investment or liability. The State keeps one collection of these;
  * «the cash accounts», «the investment accounts» and friends are derived
- * readings of it (`src/lib/accounts.ts`), never parallel lists. An account
+ * readings of it (`src/domain/accounts/accounts.ts`), never parallel lists. An account
  * is a place where money is (ADR 0011): it has no symbol.
  * Derived from the account schema (#620): the decoded row, `version`
  * included (#624).
  */
 export type Account = Writable<DecodedAccount>
-
-/** An account, under its old name in code that only needs identity and balance. */
-export type Entity = Account
 
 /**
  * A movement as the server stores it (#611): its own id — the primary key
@@ -250,7 +244,7 @@ export type RecurringRule = Writable<
  * A pending movement as the server stores it (#613): its own id, the id of
  * the rule that generated it, and the movement template it will record when
  * confirmed. «The open pendings» are a derived reading of this one
- * collection (`src/lib/recurring.ts`), never a parallel list. Derived from
+ * collection (`src/domain/recurring/rules-and-pendings.ts`), never a parallel list. Derived from
  * the pending schema (#620): `occurrenceKey` is built by the schema from
  * `ruleId` and `occurrenceDate`. An investment occurrence carries its
  * catalog `instrumentId` (#654).
@@ -269,7 +263,7 @@ export type PendingMovement = Writable<
  * month, and one balance per account, keyed by account id. The State keeps
  * every snapshot of every year in this one collection; «the snapshots of the
  * active year» and «the balances of the cash accounts» are derived readings
- * of it (`src/lib/wealth-snapshots.ts`), never stored apart — an account's
+ * of it (`src/domain/wealth/snapshots.ts`), never stored apart — an account's
  * type is the `kind` it carries (#608), not a bucket of the snapshot.
  * Derived from the snapshot schema (#620); balances arrive as rows and the
  * projection keys them by account.
@@ -373,7 +367,7 @@ export interface State {
   /**
    * Every budget cell, of every year, as the server stores them (#609).
    * One year's 12-month plan per category is a derived reading
-   * (`src/lib/budget-cells.ts`), never a stored array.
+   * (`src/domain/budget/cells.ts`), never a stored array.
    */
   budgetCells: BudgetCell[]
   /** Every goal, by the server's id and key (#612): wealth and savings goals together. */
@@ -386,42 +380,6 @@ export interface State {
   /** The connections that need something from the person, derived from the read-only entities. */
   connectionAttention: ConnectionAttention[]
   stockEvents: StockEventsSettings
-}
-
-export const MONTHS = [
-  'ENERO',
-  'FEBRERO',
-  'MARZO',
-  'ABRIL',
-  'MAYO',
-  'JUNIO',
-  'JULIO',
-  'AGOSTO',
-  'SEPTIEMBRE',
-  'OCTUBRE',
-  'NOVIEMBRE',
-  'DICIEMBRE',
-] as const
-
-export const SECTION_ROUTE_MAP = {
-  dashboard: '/dashboard',
-  transactions: '/movimientos',
-  budget: '/presupuesto',
-  wealth: '/patrimonio',
-  investment: '/inversion',
-  goals: '/objetivos',
-  settings: '/configuracion',
-  data: '/datos',
-} as const
-
-export type SectionId = keyof typeof SECTION_ROUTE_MAP
-
-export const ROUTE_SECTION_MAP: Record<string, SectionId> = Object.fromEntries(
-  Object.entries(SECTION_ROUTE_MAP).map(([sectionId, routePath]) => [routePath, sectionId]),
-) as Record<string, SectionId>
-
-export function isSectionId(value: string): value is SectionId {
-  return Object.prototype.hasOwnProperty.call(SECTION_ROUTE_MAP, value)
 }
 
 export function isTransactionType(value: string): value is TransactionType {

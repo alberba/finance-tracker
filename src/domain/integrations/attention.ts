@@ -1,6 +1,6 @@
-import type { Transaction } from '../../scripts/types'
+import type { Transaction } from '../model'
 import { possibleTwins, type PossibleTwin } from '../reconciliation/imported-twin'
-import type { IntegrationConnection, ProviderOperation } from '../../lib/integration-types'
+import type { IntegrationConnection, ProviderOperation } from './types'
 
 /** What a provider's connection needs from the person. */
 export interface ConnectionAttention {

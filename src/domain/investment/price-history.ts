@@ -1,4 +1,4 @@
-import type { InstrumentType } from '../../scripts/types'
+import type { InstrumentType } from '../model'
 
 /** The periods a symbol's quote chart can show, shortest first. */
 export const PRICE_RANGES = ['1d', '5d', '1mo', '6mo', '1y', '5y'] as const

@@ -26,7 +26,10 @@ import {
   type ReconciliationProposal,
   type RecurringOccurrenceProposal,
 } from '../../../domain/reconciliation'
-import type { ProviderOperationCompatibility, ProviderOperationSide } from '../../integration-types'
+import type {
+  ProviderOperationCompatibility,
+  ProviderOperationSide,
+} from '../../../domain/integrations/types'
 
 export type ReconciliationDecision =
   | { kind: 'automatic' }

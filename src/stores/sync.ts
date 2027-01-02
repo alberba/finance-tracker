@@ -11,7 +11,7 @@ import {
   unsavedNotice as describeUnsaved,
   type UnsavedChange,
 } from '../lib/client/unsaved-changes'
-import type { DroppedAdvance } from '../scripts/subscriptions'
+import type { DroppedAdvance } from '../domain/subscriptions/schedule'
 import { useToast } from '../composables/useToast'
 import {
   clear as clearOutbox,
@@ -123,14 +123,14 @@ import {
   type SyncCommandResult,
   type VersionRefusal,
 } from '../lib/client/sync-decision'
-import type { State, Transaction } from '../scripts/types'
-import { todayISO } from '../scripts/utils'
+import type { State, Transaction } from '../domain/model'
+import { todayISO } from '../lib/dates'
 import { projectSyncState, type SyncBootstrap } from '../lib/client/state-projection'
 import { noteBootstrapEtag, takeEarlyBootstrap } from '../lib/client/early-bootstrap'
 import { forgetMarket, recallQuotes, type RememberedQuote } from '../lib/client/market-memory'
 import { closeLocalNotes, wipeAllClientData } from '../lib/client/wipe'
-import { budgetCellKey } from '../lib/budget-cells'
-import { snapshotMonthKey } from '../lib/wealth-snapshots'
+import { budgetCellKey } from '../domain/budget/cells'
+import { snapshotMonthKey } from '../domain/wealth/snapshots'
 import { Unattended } from '../lib/client/unattended'
 import { UnsavedRows } from '../lib/client/unsaved-rows'
 import { warnBeforeLeaving } from '../lib/client/leave-warning'

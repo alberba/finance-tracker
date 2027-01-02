@@ -17,7 +17,7 @@ import type {
   MovementLinkRole,
   ProviderOperationCompatibility,
   ProviderOperationSide,
-} from '../../lib/integration-types'
+} from '../../domain/integrations/types'
 
 /** A user's credential for an external integration (e.g. "stockevents"). */
 export const integrationCredentials = sqliteTable(

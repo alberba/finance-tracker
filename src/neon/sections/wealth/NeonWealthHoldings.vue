@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { AccountKind } from '../../../scripts/types'
+import type { AccountKind } from '../../../domain/model'
 import type { HoldingGroup } from './view-model'
 
 // «Lo que tienes»: one card per group (cash, investment, debt) with its total

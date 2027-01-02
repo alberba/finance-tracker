@@ -1,10 +1,9 @@
 import type { DiagnosticCode } from '../../../domain/reports/diagnostic'
 import { positionValues } from '../../../domain/investment/view-model'
 import { isTrade } from '../../../domain/transactions/movement-types'
-import { accountsOfKind } from '../../../lib/accounts'
-import { movementBelongsToInvestmentAsset } from '../../../lib/finance-core'
+import { accountsOfKind, movementBelongsToInvestmentAsset } from '../../../domain/accounts/accounts'
 import { ALL_MONTHS, type Month } from '../../../lib/month'
-import type { State } from '../../../scripts/types'
+import type { State } from '../../../domain/model'
 
 export function diagnosePositions(
   state: State,

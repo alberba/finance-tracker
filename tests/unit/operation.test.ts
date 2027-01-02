@@ -4,7 +4,7 @@ import {
   isCompleteOperation,
   nestOperation,
   type Operation,
-} from '../../src/lib/operation'
+} from '../../src/domain/transactions/operation'
 
 const OPERATION: Operation = {
   instrumentId: 'catalog-1',

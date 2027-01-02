@@ -1,8 +1,8 @@
-import { accountsOfKind } from '../../lib/accounts'
-import { categoryNamed } from '../../lib/categories'
+import { accountsOfKind } from '../accounts/accounts'
+import { categoryNamed } from '../categories/categories'
 import type { MonthOrStart } from '../../lib/month'
-import type { Entity, State } from '../../scripts/types'
-import { round2 } from '../../scripts/utils'
+import type { Account, State } from '../model'
+import { round2 } from '../../lib/number'
 import { accountLedgers, bookValue, monthEnd, type AccountLedgers } from './account-ledger'
 import { todayAccountsAt, type InvestmentToday } from './investment-today'
 
@@ -39,7 +39,7 @@ export function resolveInvestmentCategory(
 }
 
 /** The cash accounts marked as liquidity, which the TWR portfolio counts besides the investment ones. */
-export function twrLiquidityAccounts(state: State): Entity[] {
+export function twrLiquidityAccounts(state: State): Account[] {
   const marked = new Set(state.twrLiquidityAccountIds)
   return accountsOfKind(state.accounts, 'cash').filter(({ id }) => marked.has(id))
 }

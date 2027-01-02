@@ -3,7 +3,7 @@ import type {
   StockEventsSettings,
   StockEventsSymbolMapping,
   Transaction,
-} from '../../scripts/types'
+} from '../model'
 import {
   CRYPTO_MARKET,
   inferInstrumentType,

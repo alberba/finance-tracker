@@ -4,7 +4,7 @@ import { useLiveQuotes } from '../../composables/useLiveQuotes'
 import { useToday } from '../../composables/useToday'
 import { summarizeQuoteStatus } from '../../domain/investment/quote-status'
 import { formatStamp, formatTime } from '../../lib/format'
-import { todayISO } from '../../scripts/utils'
+import { todayISO } from '../../lib/dates'
 import { useMarketStore } from '../../stores/market'
 
 export interface QuotesNote {

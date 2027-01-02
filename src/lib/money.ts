@@ -7,16 +7,12 @@
  * never stored as `REAL`).
  *
  * Scope decision: this module is a *boundary*
- * concern only. `src/domain/**` and `src/lib/finance-core.ts` keep operating
+ * concern only. `src/domain/**` keeps operating
  * on floats internally; conversion to/from minimal units happens only when
  * repositories read from or write to the database. This module does not
  * change any existing call site.
  *
- * Canonical `round2` import path decision (resolves the "three
- * re-export paths" finding): the source of
- * truth is `src/lib/number.ts`. `src/lib/finance-core.ts` and
- * `src/scripts/utils.ts` merely re-export it. New code should import
- * `round2` from `src/lib/number.ts` directly.
+ * `round2` has one import path, `src/lib/number.ts`; nothing re-exports it.
  *
  * `round8` (crypto-unit rounding in `src/lib/number.ts`)
  * is a distinct, float-based display concern and is intentionally NOT

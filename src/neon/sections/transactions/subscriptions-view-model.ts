@@ -5,8 +5,8 @@ import {
 } from '../../../domain/subscriptions/analysis'
 import { formatDayMonth, formatMoney } from '../../../lib/format'
 import { round2 } from '../../../lib/number'
-import { categoryNameOf } from '../../../lib/categories'
-import type { Category, Subscription, SubscriptionFrequency } from '../../../scripts/types'
+import { categoryNameOf } from '../../../domain/categories/categories'
+import type { Category, Subscription, SubscriptionFrequency } from '../../../domain/model'
 
 // What the new «Suscripciones» tab shows (artboard «Movimientos», second
 // tab): a table that compares them by what they cost per month and, in the

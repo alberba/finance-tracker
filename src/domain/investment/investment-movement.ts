@@ -1,6 +1,6 @@
-import { parseFloatSafe } from './utils'
-import { isInvestmentSide, type InvestmentSide } from './types'
-import { exactProduct, roundMoney, roundUnitPrice } from '../lib/money'
+import { parseFloatSafe } from '../../lib/number'
+import { isInvestmentSide, type InvestmentSide } from '../model'
+import { exactProduct, roundMoney, roundUnitPrice } from '../../lib/money'
 
 export interface InvestmentDraftInput {
   side: InvestmentSide

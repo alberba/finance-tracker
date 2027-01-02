@@ -1,4 +1,4 @@
-import type { Instrument, InstrumentQuoteSource, InstrumentType } from '../../scripts/types'
+import type { Instrument, InstrumentQuoteSource, InstrumentType } from '../model'
 import { isTrade } from '../transactions/movement-types'
 
 /** The market every crypto instrument shares (#622, ADR 0012): a crypto provider's `BTC` is that instrument, directly. */

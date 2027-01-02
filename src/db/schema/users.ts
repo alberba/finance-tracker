@@ -9,7 +9,7 @@
 
 import { sqliteTable, text, integer, index, uniqueIndex } from 'drizzle-orm/sqlite-core'
 import type { DashboardLayoutPreference } from '../../lib/dashboard-layout'
-import type { InvestmentGrouping } from '../../lib/investment-grouping'
+import type { InvestmentGrouping } from '../../domain/investment/grouping-preference'
 import { idColumn, createdAtColumn, updatedAtColumn, versionColumn } from './_helpers'
 
 /** A financial account holder. */

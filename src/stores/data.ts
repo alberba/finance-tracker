@@ -19,7 +19,7 @@ import { downloadBlob } from '../lib/client/download'
 import { readJson, sendWithinSilence, type ClientHttp } from '../lib/client/http'
 import { runClientHttp } from '../lib/client/runtime'
 import { isDemoMode } from '../scripts/demo-mode'
-import { todayISO } from '../scripts/utils'
+import { todayISO } from '../lib/dates'
 import { createEmptyState, useFinancialStateStore } from './financial-state'
 import { useSyncStore } from './sync'
 

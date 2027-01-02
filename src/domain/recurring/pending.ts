@@ -1,4 +1,4 @@
-import { computeInvestmentMovement } from '../../scripts/investment-movements'
+import { computeInvestmentMovement } from '../investment/investment-movement'
 import type {
   InvestmentSide,
   PendingMovement,
@@ -6,10 +6,11 @@ import type {
   State,
   Transaction,
   TransactionType,
-} from '../../scripts/types'
+} from '../model'
 import { asMonth, type Month } from '../../lib/month'
 import { roundMoney } from '../../lib/money'
-import { monthFromISO, uid } from '../../scripts/utils'
+import { monthFromISO } from '../../lib/dates'
+import { uid } from '../../lib/ids'
 import {
   buildOccurrenceKey,
   getDueOccurrences,

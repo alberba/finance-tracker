@@ -1,10 +1,10 @@
 import { Effect } from 'effect'
 
-import type { BudgetType, Category } from '../../scripts/types'
+import type { BudgetType, Category } from '../../domain/model'
 import { useFinancialStateStore } from '../../stores/financial-state'
-import { categoriesOfKind, categoryNamed } from '../categories'
+import { categoriesOfKind, categoryNamed } from '../../domain/categories/categories'
 import { syncCreate, syncRemove, syncUpdate, type IntentionError } from './command-mapping'
-import { newId } from './ids'
+import { newId } from '../ids'
 import type { ClientRuntimeServices } from './runtime'
 
 /**

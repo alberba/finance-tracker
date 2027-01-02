@@ -10,7 +10,7 @@ import {
   type RegistryFilters,
 } from '../../src/domain/transactions/registry'
 import type { Month } from '../../src/lib/month'
-import type { Transaction, TransactionType } from '../../src/scripts/types'
+import type { Transaction, TransactionType } from '../../src/domain/model'
 
 function tx(
   id: string,

@@ -2,7 +2,7 @@
 import { computed, ref } from 'vue'
 
 import type { CloseReason } from '../../../domain/investment/positions'
-import { accountById } from '../../../lib/accounts'
+import { accountById } from '../../../domain/accounts/accounts'
 import { useFinancialStateStore } from '../../../stores/financial-state'
 import { useSettingsStore } from '../../../stores/settings'
 import NeonSwitch from '../../ui/NeonSwitch.vue'

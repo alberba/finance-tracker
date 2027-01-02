@@ -7,7 +7,7 @@ import type {
 } from 'pdfmake/interfaces'
 
 import { formatMoney, formatPercent, formatShortDate, formatSignedMoney } from '../../lib/format'
-import type { TransactionType } from '../../scripts/types'
+import type { TransactionType } from '../model'
 import type { MonthlyReportPeriod } from './period'
 import type {
   MonthlyReportCategoryRow,

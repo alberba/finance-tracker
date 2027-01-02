@@ -29,11 +29,11 @@ import {
 } from '../../domain/investment/symbol-matching'
 import { Cause, Effect } from 'effect'
 
-import type { Instrument, Transaction } from '../../scripts/types'
+import type { Instrument, Transaction } from '../../domain/model'
 import { isTrade } from '../../domain/transactions/movement-types'
 import { useFinancialStateStore } from '../../stores/financial-state'
 import { useSyncStore } from '../../stores/sync'
-import { newId } from './ids'
+import { newId } from '../ids'
 import { isReadOnlyDemoActive } from './demo-source'
 import {
   isUnresolvedIntent,

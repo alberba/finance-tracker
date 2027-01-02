@@ -41,7 +41,7 @@ efectos; `sendBatch`, en el store, los aplica.
 **La Operación va aplanada en el cliente.** En el `State`, un movimiento de inversión lleva
 `side`, `units`, `unitPrice`, `fee` e `instrumentId` como campos propios (el `symbol` es una
 lectura derivada del instrumento para mostrarlo, nunca un dato guardado). Solo
-`src/lib/operation.ts` (#623) aplana y anida. Por encima del repositorio la Operación habla
+`src/domain/transactions/operation.ts` (#623) aplana y anida. Por encima del repositorio la Operación habla
 `units`/`unitPrice` en números; las columnas `quantity` (texto) y `unit_price` (texto decimal
 normalizado, hasta 12 decimales, #505) no cambian y su traducción vive solo en el repositorio de
 movimientos. La ADR 0002 manda sobre el comando, no
@@ -65,6 +65,14 @@ Movimiento, nunca `due_date`: el servidor ignora el `dueDate` de una confirmaci�
 versiones anteriores. El calendario puro de
 `src/domain/recurring/` también se materializa en el servidor
 (`src/lib/server/recurring/occurrences.ts`) de forma idempotente y publicando los cambios de sync.
+
+**`confirmOccurrence` confirma un vencimiento y guarda su movimiento en un solo comando**: quedan los
+dos o ninguno. Solo lo entiende el servidor; el cliente aún manda el `create` del movimiento y después el
+`update` del pendiente. Se publica así para que volver a la versión anterior del servidor nunca deje una cola
+que no sabe leer. No lleva `baseVersion`: si otro dispositivo editó el vencimiento y sigue abierto, vale lo que
+aceptó la persona (ADR 0003). Si ya lo cumplió, responde `noop` con el movimiento que tiene y no crea otro; si lo omitió o
+canceló, `rejected`, y si lo borró, `not_found`, sin guardar nada. Si el movimiento ya estaba guardado con ese id,
+solo lo enlaza.
 
 **Un cargo de suscripción es su suscripción y su fecha.** El movimiento que genera guarda
 `subscriptionId` y `subscriptionChargeDate`, con índice único por usuario. Solo viajan en el

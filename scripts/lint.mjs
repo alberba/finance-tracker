@@ -14,7 +14,7 @@ const key = fingerprint([
   'eslint.config.ts',
   'scripts/lib/eslint-*',
   'scripts/lib/typed-lint-files.mjs',
-  'src/scripts/types.ts',
+  'src/domain/model.ts',
   'src/domain/transactions/movement-types.ts',
   'tsconfig.json',
   'bun.lock',

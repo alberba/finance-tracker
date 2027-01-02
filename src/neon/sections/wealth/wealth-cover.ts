@@ -8,9 +8,9 @@ import {
   visibleMonthLimit,
 } from '../../../domain/wealth/view-model'
 import { formatAsOf, formatMonthName, formatMonthOfYear } from '../../../lib/format'
-import { toSnapshotDate } from '../../../scripts/contribution-workflow'
-import type { AccountKind } from '../../../scripts/types'
-import { todayISO } from '../../../scripts/utils'
+import { toSnapshotDate } from '../../../domain/investment/contribution-flow'
+import type { AccountKind } from '../../../domain/model'
+import { todayISO } from '../../../lib/dates'
 import { useFinancialStateStore } from '../../../stores/financial-state'
 import { useMarketStore } from '../../../stores/market'
 import { useWealthStore } from '../../../stores/wealth'

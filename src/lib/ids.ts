@@ -8,3 +8,8 @@
 export function newId(): string {
   return crypto.randomUUID()
 }
+
+/** An id that says what it is («tx-…»): movements and pendings made on this device carry one. */
+export function uid(prefix: string): string {
+  return `${prefix}-${Math.random().toString(36).slice(2, 9)}-${Date.now().toString(36)}`
+}

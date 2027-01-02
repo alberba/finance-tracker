@@ -32,7 +32,7 @@
  * is rejected there and shown like any other rejection. The one thing a
  * lookup used to provide is the row's `version` for `update`/`remove`:
  * that now travels on the intention, read from the `State` entity the
- * person saw (`version` in `src/scripts/types.ts`), so an edit goes out
+ * person saw (`version` in `src/domain/model.ts`), so an edit goes out
  * with the seen version even if a fresher row has landed in a cache since
  * — the server conflicts and ADR 0003 rebases it with a notice instead of
  * silently overwriting the other device's change. While the create is
@@ -83,10 +83,10 @@
 import { Deferred, Effect, Semaphore } from 'effect'
 
 import type { DashboardLayoutPreference } from '../dashboard-layout'
-import type { InvestmentGrouping } from '../investment-grouping'
+import type { InvestmentGrouping } from '../../domain/investment/grouping-preference'
 import { useSyncStore } from '../../stores/sync'
 import type { SyncEntityType } from '../server/sync/command-schemas'
-import { newId } from './ids'
+import { newId } from '../ids'
 import type { FieldChanges } from '../changed-fields'
 import {
   CREATED_VERSION,

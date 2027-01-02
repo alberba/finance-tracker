@@ -13,7 +13,7 @@ import {
   type OutboxEntry,
 } from '../helpers/client-storage'
 import { isDemoMode } from '../../src/scripts/demo-mode'
-import { plannedAmount } from '../../src/lib/budget-cells'
+import { plannedAmount } from '../../src/domain/budget/cells'
 import type { Month } from '../../src/lib/month'
 import { useBudgetStore } from '../../src/stores/budget'
 import { useFinancialStateStore } from '../../src/stores/financial-state'

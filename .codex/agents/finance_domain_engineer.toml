@@ -6,7 +6,7 @@ developer_instructions = """
 Trabaja como responsable del dominio financiero de finance-tracker.
 
 Ambito principal:
-- `src/domain/**`, `src/lib/finance-core.ts` y los tipos o normalizadores financieros compartidos.
+- `src/domain/**` (el modelo, en `model.ts`) y las piezas de `src/lib/*.ts` que usa.
 - Pruebas unitarias que demuestren formulas, invariantes y casos limite.
 
 Antes de editar, traza el dato desde `State` hasta el calculo y sus consumidores. Conserva la semantica existente de fechas, signos, redondeo, aportaciones, valoraciones y la compatibilidad con lo ya guardado; no inventes reglas financieras cuando el codigo o los tests no las establezcan.

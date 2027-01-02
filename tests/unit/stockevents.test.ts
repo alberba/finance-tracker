@@ -13,7 +13,7 @@ import {
   maskApiKey,
 } from '../../src/lib/server/stockevents'
 import { Http } from '../../src/lib/server/http'
-import type { Instrument, StockEventsSettings, Transaction } from '../../src/scripts/types'
+import type { Instrument, StockEventsSettings, Transaction } from '../../src/domain/model'
 import { stalledFetch } from '../helpers/stalled-fetch'
 import { makeMapping } from '../helpers/stockevents'
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { transactionsToCsv } from '../../src/domain/data/view-model'
-import type { Transaction } from '../../src/scripts/types'
+import type { Transaction } from '../../src/domain/model'
 import { makeState } from '../helpers/state'
 
 const state = makeState({

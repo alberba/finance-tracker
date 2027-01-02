@@ -1,14 +1,9 @@
 import { baseCurrencyOf } from './exchange-rates'
 import { YEAR_START, type Month } from '../../lib/month'
-import { toSnapshotDate } from '../../scripts/contribution-workflow'
-import {
-  type Entity,
-  type RecurringFrequency,
-  type RecurringRule,
-  type State,
-} from '../../scripts/types'
-import { accountsOfKind } from '../../lib/accounts'
-import { round2 } from '../../scripts/utils'
+import { toSnapshotDate } from './contribution-flow'
+import { type Account, type RecurringFrequency, type RecurringRule, type State } from '../model'
+import { accountsOfKind } from '../accounts/accounts'
+import { round2 } from '../../lib/number'
 import { accountValuesAt, twrLiquidityAt } from './calculations'
 import { twrSeries } from './contributions'
 import {
@@ -84,7 +79,7 @@ function toGainPercent(value: number, investedCapital: number): number {
 }
 
 /** Value used to decide if the asset has a position row for this month. */
-export function positionValues(state: State): (asset: Entity, month: Month) => number {
+export function positionValues(state: State): (asset: Account, month: Month) => number {
   const valuesAt = accountValuesAt(accountLedgers(state))
   return (asset, month) => valuesAt(state.year, month)(asset.id)
 }

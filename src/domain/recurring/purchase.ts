@@ -1,4 +1,4 @@
-import type { InstrumentType, PendingMovement } from '../../scripts/types'
+import type { InstrumentType, PendingMovement } from '../model'
 import { exactProduct, roundMoney, roundUnitPrice } from '../../lib/money'
 import { addISODays } from '../reconciliation/dates'
 import { isTrade } from '../transactions/movement-types'

@@ -1,7 +1,7 @@
 import { formatMoney, formatMonthName, formatWholeMoney } from '../../../lib/format'
 import type { Month } from '../../../lib/month'
 import { snapshotKey, type WealthViewModel } from '../../../domain/wealth/view-model'
-import type { AccountKind } from '../../../scripts/types'
+import type { AccountKind } from '../../../domain/model'
 import type { AccountFilter } from './wealth-screens'
 import { GROUP_TITLE, holdings, monthTable, monthTotals } from './view-model'
 

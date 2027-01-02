@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { registerFinanceTools, type FinanceModelContext } from '../../src/lib/client/webmcp'
 import { makeState } from '../helpers/state'
-import type { State, Transaction } from '../../src/scripts/types'
+import type { State, Transaction } from '../../src/domain/model'
 
 type Tool = Parameters<FinanceModelContext['registerTool']>[0]
 

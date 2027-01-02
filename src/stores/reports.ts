@@ -4,7 +4,7 @@ import { defineStore } from 'pinia'
 import { reactive, ref, shallowRef } from 'vue'
 
 import type { ReportEntry, ReportMessage } from '../domain/reports/report-entry'
-import { newId } from '../lib/client/ids'
+import { newId } from '../lib/ids'
 import { ApiClientError } from '../lib/client/api-error'
 import { runClientHttp } from '../lib/client/runtime'
 import { fetchReports } from '../services/reports-api'

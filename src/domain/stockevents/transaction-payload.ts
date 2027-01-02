@@ -1,4 +1,4 @@
-import type { Instrument, StockEventsSettings, Transaction } from '../../scripts/types'
+import type { Instrument, StockEventsSettings, Transaction } from '../model'
 import { priceCurrencyOf } from '../investment/operation-exchange'
 import { isTrade } from '../transactions/movement-types'
 import { findSyncedMapping } from './symbol-mapping'

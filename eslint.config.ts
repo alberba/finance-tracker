@@ -10,6 +10,7 @@ import tseslint from 'typescript-eslint'
 
 import { bannedTerms } from './scripts/lib/eslint-banned-terms'
 import { designBoundary } from './scripts/lib/eslint-design-boundary'
+import { domainBoundary } from './scripts/lib/eslint-domain-boundary'
 import { movementType } from './scripts/lib/eslint-transaction-type'
 import { withVueStyleBlocks } from './scripts/lib/eslint-vue-style-blocks'
 import { typedLintFiles, typedLintProgram } from './scripts/lib/typed-lint-files.mjs'
@@ -118,6 +119,12 @@ export default defineConfig([
     files: ['src/**/*.{js,mjs,cjs,ts,mts,cts,vue,astro}'],
     plugins: { 'design-boundary': designBoundary },
     rules: { 'design-boundary/no-shared-to-design-imports': 'error' },
+  },
+  {
+    // The financial model depends on nothing of the app.
+    files: ['src/domain/**/*.ts'],
+    plugins: { 'domain-boundary': domainBoundary },
+    rules: { 'domain-boundary/no-domain-to-app-imports': 'error' },
   },
   {
     // Decisions by movement type live in tables (#629): no comparison with a

@@ -42,7 +42,10 @@ import { isProviderGoverned } from '../../../domain/transactions/provenance'
 import { providerDisplayName } from '../../providers'
 import { ALL_MONTHS, type Month } from '../../../lib/month'
 import { parseMoneyInput, round2 } from '../../../lib/number'
-import { categoryById, categoryNameOf as resolveCategoryName } from '../../../lib/categories'
+import {
+  categoryById,
+  categoryNameOf as resolveCategoryName,
+} from '../../../domain/categories/categories'
 import {
   TRANSACTION_TYPES,
   type Category,
@@ -52,7 +55,7 @@ import {
   type RecurringRule,
   type Transaction,
   type TransactionType,
-} from '../../../scripts/types'
+} from '../../../domain/model'
 
 // What Movimientos registry shows (artboard «Movimientos · 2560 px»):
 // the ledger by month and day, the filter summary in the aside and the detail

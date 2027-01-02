@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
-import type { InvestmentGrouping } from '../../../lib/investment-grouping'
+import type { InvestmentGrouping } from '../../../domain/investment/grouping-preference'
 import NeonInvestmentInstrumentCells from './NeonInvestmentInstrumentCells.vue'
 import NeonChartSeries from '../../ui/NeonChartSeries.vue'
 import NeonProgressBar from '../../ui/NeonProgressBar.vue'

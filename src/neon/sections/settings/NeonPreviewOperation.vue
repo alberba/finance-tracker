@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { previewOperationDate } from '../../providers/preview'
-import type { IntegrationPreviewOperation } from '../../../lib/integration-types'
+import type { IntegrationPreviewOperation } from '../../../domain/integrations/types'
 import {
   formatDecimal,
   formatMoney,

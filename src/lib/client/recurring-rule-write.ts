@@ -38,7 +38,7 @@
 
 import { Effect } from 'effect'
 
-import type { PendingMovement, RecurringRule, TransactionType } from '../../scripts/types'
+import type { PendingMovement, RecurringRule, TransactionType } from '../../domain/model'
 import { carriesDestination, isTrade } from '../../domain/transactions/movement-types'
 import {
   distinctAccountingMonth,

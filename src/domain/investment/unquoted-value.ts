@@ -8,7 +8,7 @@
 // costó, y después cada parte suma solo sus propios movimientos.
 
 import { round8 } from '../../lib/number'
-import type { CloseParts } from '../../lib/wealth-snapshots'
+import type { CloseParts } from '../wealth/snapshots'
 
 /** An investment movement as the account's money sees it. */
 export interface AccountMove {

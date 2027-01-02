@@ -8,7 +8,7 @@
 
 import { and, eq, inArray } from 'drizzle-orm'
 import { lift } from '../database'
-import { UNDATED_OPENING_YEAR } from '../../lib/year-in-spain'
+import { UNDATED_OPENING_YEAR } from '../../domain/accounts/opening-year'
 import { fromMinorUnits, toMinorUnits } from '../../lib/money'
 import {
   accounts,

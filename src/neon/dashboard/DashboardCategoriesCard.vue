@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { SectionId } from '../../scripts/types'
+import type { SectionId } from '../../config/app-sections'
 import NeonCard from '../ui/NeonCard.vue'
 import NeonEmptyState from '../ui/NeonEmptyState.vue'
 import NeonFitList from '../ui/NeonFitList.vue'

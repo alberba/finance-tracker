@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 import type { Month } from '../../src/lib/month'
-import type { TransactionType } from '../../src/scripts/types'
+import type { TransactionType } from '../../src/domain/model'
 import { test, expect } from './fixtures'
 import { expectNotCut, expectOnScreen, useLargeText } from './pages/controls'
 import type { FinanceTrackerPage } from './pages/FinanceTrackerPage'

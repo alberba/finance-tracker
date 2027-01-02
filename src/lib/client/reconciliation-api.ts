@@ -9,7 +9,7 @@ import type {
   ReconciliationResolutionResult,
   ReconciliationReview,
   ReconciliationReviewDecision,
-} from '../integration-types'
+} from '../../domain/integrations/types'
 import { readJson, sendRequest, type ClientHttp } from './http'
 
 export class ReconciliationRequestError extends Data.TaggedError('ReconciliationRequestError')<{

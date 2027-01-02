@@ -9,7 +9,7 @@
 import { and, eq } from 'drizzle-orm'
 import { lift } from '../database'
 import { fromMinorUnits, toMinorUnits } from '../../lib/money'
-import type { CloseParts } from '../../lib/wealth-snapshots'
+import type { CloseParts } from '../../domain/wealth/snapshots'
 import { snapshotBalances, wealthSnapshots } from '../schema'
 import {
   type Db,

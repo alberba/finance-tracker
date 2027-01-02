@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { watch } from 'vue'
 
 import { createTestPinia } from '../../helpers/pinia'
-import { plannedAmount } from '../../../src/lib/budget-cells'
+import { plannedAmount } from '../../../src/domain/budget/cells'
 import { useBudgetStore } from '../../../src/stores/budget'
 import { useFinancialStateStore } from '../../../src/stores/financial-state'
 import { useMovementsStore } from '../../../src/stores/movements'

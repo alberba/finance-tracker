@@ -1,6 +1,6 @@
 import { monthIndex, YEAR_START, type Month } from '../../lib/month'
-import { wealthTotals } from '../../lib/finance-core'
-import { toSnapshotDate } from '../../scripts/contribution-workflow'
+import { wealthTotals } from '../../domain/wealth/totals'
+import { toSnapshotDate } from '../../domain/investment/contribution-flow'
 import {
   formatAsOf,
   formatAxisMoney,
@@ -10,15 +10,15 @@ import {
   formatPercent,
   formatSignedMoney as formatSignedMoneyIn,
 } from '../../lib/format'
-import { plannedAmount } from '../../lib/budget-cells'
-import { categoriesOfKind, categoryNameOf } from '../../lib/categories'
+import { plannedAmount } from '../../domain/budget/cells'
+import { categoriesOfKind, categoryNameOf } from '../../domain/categories/categories'
 import type {
   Category,
   PendingMovement,
   State,
   Transaction,
   TransactionType,
-} from '../../scripts/types'
+} from '../../domain/model'
 import {
   accountingYear,
   dailyCumulative,

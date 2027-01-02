@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 
-import type { Transaction } from '../../../scripts/types'
+import type { Transaction } from '../../../domain/model'
 import { useFinancialStateStore } from '../../../stores/financial-state'
 import { useStockEventsStore } from '../../../stores/stockevents'
 import { useDeletionNotice } from '../../entry/shortfall-text'

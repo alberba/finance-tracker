@@ -8,6 +8,7 @@ on:
 permissions:
   contents: read
   issues: write
+  actions: write
 
 env:
   GIT_CONFIG_COUNT: '1'
@@ -41,5 +42,7 @@ jobs:
               tail -n 60 audit.txt
               echo '```'
             } > body.md
-            gh issue create --title "$title" --body-file body.md --label needs-triage
+            issue=$(gh issue create --title "$title" --body-file body.md --label task --label needs-triage)
+            # Una issue creada con este token no dispara workflows: su evaluación se pide aquí.
+            gh workflow run enrich-web-issue.yml -f issue_number="${issue##*/}"
           fi

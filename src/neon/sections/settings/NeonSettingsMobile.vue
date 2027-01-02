@@ -6,7 +6,7 @@ import { useAccountRequirement } from '../../../composables/useAccountRequiremen
 import { baseCurrencyOf } from '../../../domain/investment/exchange-rates'
 import { useMoneyFormatter } from '../../../composables/useMoneyFormatter'
 import { isDemoMode } from '../../../scripts/demo-mode'
-import type { BudgetType } from '../../../scripts/types'
+import type { BudgetType } from '../../../domain/model'
 import { useFinancialStateStore } from '../../../stores/financial-state'
 import { useRecurringStore } from '../../../stores/recurring'
 import { useSettingsStore } from '../../../stores/settings'

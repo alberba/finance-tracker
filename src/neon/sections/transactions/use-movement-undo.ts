@@ -1,6 +1,6 @@
 import { ref, watch } from 'vue'
 
-import type { Transaction } from '../../../scripts/types'
+import type { Transaction } from '../../../domain/model'
 import { useMovementsStore } from '../../../stores/movements'
 import { useStockEventsStore } from '../../../stores/stockevents'
 

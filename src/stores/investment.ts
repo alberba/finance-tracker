@@ -11,7 +11,7 @@ import {
   isValidInvestmentOperation,
   normalizeInvestmentSide,
   normalizeInvestmentSymbol,
-} from '../scripts/investment-movements'
+} from '../domain/investment/investment-movement'
 import {
   findInstrumentByIdentity,
   inferInstrumentType,
@@ -23,11 +23,12 @@ import { importedTwin } from '../domain/reconciliation'
 import { unitShortfall, type UnitShortfall } from '../domain/investment/unit-shortfall'
 import { readExchangeInput, type ExchangeInput } from '../domain/investment/operation-exchange'
 import { useMarketStore } from './market'
-import { categoriesOfKind } from '../lib/categories'
+import { categoriesOfKind } from '../domain/categories/categories'
 import { publishMovementCreate } from '../lib/client/movement-commands'
-import type { Transaction } from '../scripts/types'
+import type { Transaction } from '../domain/model'
 import { isTrade } from '../domain/transactions/movement-types'
-import { monthFromISO, todayISO, uid } from '../scripts/utils'
+import { monthFromISO, todayISO } from '../lib/dates'
+import { uid } from '../lib/ids'
 import { confirmSaved } from './confirm-saved'
 import { useFinancialStateStore } from './financial-state'
 import { useSyncStore } from './sync'

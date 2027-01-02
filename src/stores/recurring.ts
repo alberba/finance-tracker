@@ -27,7 +27,7 @@ import { publishCategoryCreate, reuseOrCreateCategory } from '../lib/client/cate
 import {
   openPendingMovements as openPendingMovementsOf,
   pendingMovementsOfRule,
-} from '../lib/recurring'
+} from '../domain/recurring/rules-and-pendings'
 import {
   confirmPendingMovement as confirmPendingMovementWrite,
   discardPendingConfirmation,
@@ -54,8 +54,9 @@ import type {
   RecurringRule,
   Transaction,
   TransactionType,
-} from '../scripts/types'
-import { monthFromISO, todayISO, uid } from '../scripts/utils'
+} from '../domain/model'
+import { monthFromISO, todayISO } from '../lib/dates'
+import { uid } from '../lib/ids'
 import { useFinancialStateStore } from './financial-state'
 import { useSyncStore } from './sync'
 import { useStockEventsStore } from './stockevents'

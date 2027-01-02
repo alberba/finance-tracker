@@ -1,11 +1,11 @@
 import { buildSavingGoals } from '../../../domain/goals/view-model'
 import { movementType } from '../../../domain/transactions/movement-types'
-import { categoryById } from '../../../lib/categories'
-import { savingGoals } from '../../../lib/goals'
+import { categoryById } from '../../../domain/categories/categories'
+import { savingGoals } from '../../../domain/goals/goals'
 import { formatMoney, formatMonthName, formatNumber, formatWholeMoney } from '../../../lib/format'
 import { asMonth } from '../../../lib/month'
 import { round2 } from '../../../lib/number'
-import type { State } from '../../../scripts/types'
+import type { State } from '../../../domain/model'
 
 // Objetivos (artboard «Objetivos · 2560 px», #441): one
 // column per savings goal, filled with what it has saved, and when it arrives

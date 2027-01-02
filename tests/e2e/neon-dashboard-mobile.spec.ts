@@ -3,7 +3,7 @@ import { test, expect } from './fixtures'
 import { expectItemsFit, expectNotCut, expectOnScreen, useLargeText } from './pages/controls'
 import { expectSyncCommand } from './pages/sync'
 import { editScenarioState, readScenarioState } from './seed-sync'
-import type { RecurringRule } from '../../src/scripts/types'
+import type { RecurringRule } from '../../src/domain/model'
 
 /**
  * Recorridos del dashboard en el marco móvil (#430), en el proyecto

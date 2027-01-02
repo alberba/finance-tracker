@@ -1,11 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import {
-  getSnapshotValue,
-  movementBelongsToInvestmentAsset,
-  type Entity,
-  type Snapshot,
-  type Transaction,
-} from '../../src/lib/finance-core'
+import { getSnapshotValue, type MonthSnapshotBalances } from '../../src/domain/wealth/snapshots'
+import { movementBelongsToInvestmentAsset } from '../../src/domain/accounts/accounts'
+import type { Account, Transaction } from '../../src/domain/model'
 
 const accounts = [
   { id: 'revolut', kind: 'cash', name: 'Revolut', openingBalance: 1000 },
@@ -13,7 +9,7 @@ const accounts = [
   { id: 'fondos-indexados', kind: 'investment', name: 'Fondos Indexados', openingBalance: 2000 },
   { id: 'crypto', kind: 'investment', name: 'Crypto', openingBalance: 300 },
   { id: 'hipoteca', kind: 'liability', name: 'Hipoteca', openingBalance: 90000 },
-] satisfies Entity[]
+] satisfies Account[]
 
 const investments = accounts.filter((account) => account.kind === 'investment')
 
@@ -26,17 +22,18 @@ const trade: Transaction = {
   destinationAccountId: 'fondos-indexados',
   // La categoría no atribuye la cuenta (#622): esta dice otra cosa a propósito.
   categoryId: 'Crypto',
+  description: '',
   amount: 500,
 }
 
-const snapshots: Record<string, Snapshot> = {
+const snapshots: Record<string, MonthSnapshotBalances> = {
   '2': {
     month: 2,
     balances: { revolut: 1800, 'fondos-indexados': 2800, hipoteca: 89000 },
   },
 }
 
-describe('finance-core helpers', () => {
+describe('saldos y cuenta de un movimiento', () => {
   it('resuelve snapshots y la cuenta del movimiento desde los helpers compartidos', () => {
     expect(getSnapshotValue(snapshots, 2, 'revolut')).toBe(1800)
     expect(getSnapshotValue(snapshots, 1, 'revolut')).toBeNull()

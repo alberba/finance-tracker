@@ -11,7 +11,7 @@ import {
 } from "./_helpers";
 import { users } from "./users";
 import { accounts } from "./accounts";
-import type { CloseParts } from "../../lib/wealth-snapshots";
+import type { CloseParts } from "../../domain/wealth/snapshots";
 
 /** A monthly wealth snapshot header; per-account balances live in `snapshotBalances`. */
 export const wealthSnapshots = sqliteTable(

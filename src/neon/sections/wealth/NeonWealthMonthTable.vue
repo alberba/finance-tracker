@@ -4,7 +4,7 @@ import { computed, nextTick, useTemplateRef, watch } from 'vue'
 import { useMoneyFormatter } from '../../../composables/useMoneyFormatter'
 import { currencyName } from '../../../lib/format'
 import type { Month } from '../../../lib/month'
-import type { AccountKind } from '../../../scripts/types'
+import type { AccountKind } from '../../../domain/model'
 import NeonScrollArea from '../../ui/NeonScrollArea.vue'
 import type { FigureTone, MonthTableRow, TableMonth } from './view-model'
 

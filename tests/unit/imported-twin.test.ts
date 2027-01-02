@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { connectionsToAttend } from '../../src/domain/integrations/attention'
 import { importedTwin, LINK_REASON } from '../../src/domain/reconciliation'
-import type { Transaction } from '../../src/scripts/types'
+import type { Transaction } from '../../src/domain/model'
 
 const typed = {
   type: 'investment' as const,

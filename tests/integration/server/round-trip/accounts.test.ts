@@ -9,7 +9,7 @@
 import { Effect } from 'effect'
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { startRoundTrip, type RoundTrip } from './harness'
-import { accountsOfKind } from '../../../../src/lib/accounts'
+import { accountsOfKind } from '../../../../src/domain/accounts/accounts'
 
 describe('round trip: cuentas por id', () => {
   let trip: RoundTrip

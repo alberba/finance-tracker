@@ -8,7 +8,7 @@ import {
 } from '../../src/composables/useSnapshotEdit'
 import { buildWealthViewModel } from '../../src/domain/wealth/view-model'
 import type { Month } from '../../src/lib/month'
-import type { State } from '../../src/scripts/types'
+import type { State } from '../../src/domain/model'
 
 /** Banco opens at 1.000 and has 1.200 saved for February. */
 function initialState(): State {

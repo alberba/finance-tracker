@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
 
 import NeonGoalsSection from '../../src/neon/sections/goals/NeonGoalsSection.vue'
-import type { Goal } from '../../src/scripts/types'
+import type { Goal } from '../../src/domain/model'
 import { useFinancialStateStore } from '../../src/stores/financial-state'
 import { useSyncStore } from '../../src/stores/sync'
 import { makeState } from '../helpers/state'

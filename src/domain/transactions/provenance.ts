@@ -1,4 +1,4 @@
-import type { MovementProvenance } from '../../lib/integration-types'
+import type { MovementProvenance } from '../integrations/types'
 
 /**
  * Whether a movement's financial fields are governed by an external provider

@@ -3,7 +3,7 @@ import { computed, ref } from 'vue'
 
 import { useMediaQuery } from '../../../composables/useMediaQuery'
 import type { ReturnMode } from '../../../domain/investment/view-model'
-import type { InvestmentGrouping } from '../../../lib/investment-grouping'
+import type { InvestmentGrouping } from '../../../domain/investment/grouping-preference'
 import NeonChoiceMenu, { type ChoiceGroup } from '../../ui/NeonChoiceMenu.vue'
 import NeonDetailPanel from '../../ui/NeonDetailPanel.vue'
 import NeonEmptyState from '../../ui/NeonEmptyState.vue'

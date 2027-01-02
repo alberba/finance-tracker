@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import { computed } from 'vue'
 
-import { type InvestmentGrouping } from '../../../lib/investment-grouping'
+import { type InvestmentGrouping } from '../../../domain/investment/grouping-preference'
 import { useFinancialStateStore } from '../../../stores/financial-state'
 import { useSettingsStore } from '../../../stores/settings'
 

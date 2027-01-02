@@ -6,6 +6,9 @@ updates:
       interval: weekly
     # Five affinity groups plus individual major PRs; at 5 the groups alone fill the queue.
     open-pull-requests-limit: 10
+    # Explicit, so Dependabot does not add its own per-ecosystem labels.
+    labels:
+      - dependencies
     groups:
       # Vulnerability fixes, separate from maintenance and outside the PR limit. A fix that
       # needs a major arrives as its own PR.
@@ -89,6 +92,8 @@ updates:
       - /.github/actions/*
     schedule:
       interval: weekly
+    labels:
+      - dependencies
     groups:
       actions:
         patterns:

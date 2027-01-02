@@ -1,5 +1,4 @@
-import { pageTitle } from '../../config/app-sections'
-import { type SectionId } from '../types'
+import { pageTitle, type SectionId } from '../../config/app-sections'
 import {
   getPathFromSection,
   getSectionFromPath,

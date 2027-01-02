@@ -27,7 +27,7 @@ import {
   type SyncEntityType,
 } from '../server/sync/command-schemas'
 import { safeParse } from '../schema'
-import { applyBalanceChanges, type BalanceChange } from '../wealth-snapshots'
+import { applyBalanceChanges, type BalanceChange } from '../../domain/wealth/snapshots'
 import {
   ClientStorage,
   deleteStorageDatabase,

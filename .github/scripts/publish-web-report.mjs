@@ -11,15 +11,15 @@ export const MAX_LABELS = 50
 export const LABEL_PATTERN = /^[A-Za-z0-9][A-Za-z0-9 ._:/+-]{0,49}$/
 
 /** Ejes documentados en docs/agents/triage-labels.md y create-issue. */
-export const TRIAGE_LABELS = [
-  'needs-triage',
-  'needs-info',
-  'ready-for-agent',
-  'ready-for-human',
-  'wontfix',
-]
-export const TYPE_LABELS = ['bug', 'feature', 'task', 'epic', 'enhancement']
-export const ALLOWED_LABELS = new Set([...TRIAGE_LABELS, ...TYPE_LABELS, 'ui-change'])
+export const TRIAGE_LABELS = ['needs-triage', 'needs-info', 'ready-for-agent', 'ready-for-human']
+export const TYPE_LABELS = ['bug', 'feature', 'task']
+export const PRIORITY_LABELS = ['P1', 'P2']
+export const ALLOWED_LABELS = new Set([
+  ...TRIAGE_LABELS,
+  ...TYPE_LABELS,
+  ...PRIORITY_LABELS,
+  'ui-change',
+])
 
 export function parseLabelChanges(text) {
   const add = []
@@ -49,13 +49,22 @@ function keepLastAxis(labels, rejected) {
   return [kept]
 }
 
-/** Filtra la allowlist y sustituye el estado/tipo anterior del mismo eje. */
+/**
+ * Filtra la allowlist y sustituye el estado/tipo anterior del mismo eje. La prioridad solo se
+ * propone: la que ya tenga la issue la puso una persona y no se cambia ni se quita.
+ */
 export function planLabelChanges({ changes, current, existing }) {
   const rejected = []
   const knownLabels = existing instanceof Set ? existing : new Set(existing)
   const validAdd = []
+  const prioritized = current.some((label) => PRIORITY_LABELS.includes(label))
   for (const label of changes.add) {
-    if (LABEL_PATTERN.test(label) && ALLOWED_LABELS.has(label) && knownLabels.has(label)) {
+    if (
+      LABEL_PATTERN.test(label) &&
+      ALLOWED_LABELS.has(label) &&
+      knownLabels.has(label) &&
+      !(prioritized && PRIORITY_LABELS.includes(label))
+    ) {
       validAdd.push(label)
     } else {
       rejected.push(label)
@@ -70,16 +79,27 @@ export function planLabelChanges({ changes, current, existing }) {
     validAdd.filter((label) => TYPE_LABELS.includes(label)),
     rejected,
   )
+  const priority = keepLastAxis(
+    validAdd.filter((label) => PRIORITY_LABELS.includes(label)),
+    rejected,
+  )
+  const axes = [...TRIAGE_LABELS, ...TYPE_LABELS, ...PRIORITY_LABELS]
   const finalLabels = new Set([
-    ...validAdd.filter((label) => !TRIAGE_LABELS.includes(label) && !TYPE_LABELS.includes(label)),
+    ...validAdd.filter((label) => !axes.includes(label)),
     ...triage,
     ...type,
+    ...priority,
   ])
   const added = validAdd.filter((label) => finalLabels.has(label))
 
   const removed = new Set()
   for (const label of changes.remove) {
-    if (!LABEL_PATTERN.test(label) || !ALLOWED_LABELS.has(label) || !current.includes(label)) {
+    if (
+      !LABEL_PATTERN.test(label) ||
+      !ALLOWED_LABELS.has(label) ||
+      PRIORITY_LABELS.includes(label) ||
+      !current.includes(label)
+    ) {
       rejected.push(label)
     } else {
       removed.add(label)
@@ -212,11 +232,11 @@ export function sanitizeMarkdown(text, { originalBody = '', repository = '' } = 
   return result
 }
 
-function mergeAttachments(body, originalBody, repository) {
-  const original = extractSection(originalBody, '### Adjuntos')
+function mergeAttachments(body, originalBody, repository, heading) {
+  const original = extractSection(originalBody, heading)
   if (!original) return body
   const safeOriginal = sanitizeMarkdown(original, { originalBody, repository })
-  const current = extractSection(body, '### Adjuntos')
+  const current = extractSection(body, heading)
   if (!current) return appendSection(body, safeOriginal)
 
   const present = new Set(imageSnippets(current))
@@ -224,7 +244,7 @@ function mergeAttachments(body, originalBody, repository) {
   if (missing.length === 0) return body
 
   const lines = body.split(/\r?\n/)
-  const start = lines.findLastIndex((line) => line.trim() === '### Adjuntos')
+  const start = lines.findLastIndex((line) => line.trim() === heading)
   const end = sectionEnd(lines, start)
   const missingLines = missing.flatMap((snippet) => {
     const line = safeOriginal.split(/\r?\n/).find((candidate) => candidate.includes(snippet))
@@ -241,20 +261,28 @@ function mergeContext(body, originalBody, repository) {
   return appendSection(body, sanitizeMarkdown(original, { originalBody, repository }))
 }
 
+/** Cierre de los reportes con diagnóstico privado: la app lo reconoce al final del cuerpo. */
+const CASE_FOOTER =
+  /\s*(Referencia del caso: [0-9a-f-]{36}\r?\n\r?\n<!-- web-report-private -->)\s*$/i
+
 /**
  * Compone el cuerpo publicado: quita cualquier ### Reportero que venga del
  * agente o del texto del reporte, conserva adjuntos/contexto del original y
- * añade al final el bloque ### Reportero auténtico (el último de la issue).
+ * añade al final el bloque ### Reportero auténtico o la referencia del caso.
  */
-export function composeEnrichedBody(body, originalBody, repository = '') {
+export function composeEnrichedBody(body, publishedBody, repository = '') {
+  const footer = CASE_FOOTER.exec(publishedBody)?.[1]
+  const originalBody = publishedBody.replace(CASE_FOOTER, '')
   let result = stripSection(body, '### Reportero')
   const marker = /^\s*<!-- web-report-enriched -->\s*$/m.exec(originalBody)?.[0]?.trim()
   if (marker && !result.includes(marker)) result = `${marker}\n\n${result}`
 
-  result = mergeAttachments(result, originalBody, repository)
+  result = mergeAttachments(result, originalBody, repository, '### Adjuntos')
+  result = mergeAttachments(result, originalBody, repository, '### Capturas')
   result = mergeContext(result, originalBody, repository)
   const reporter = extractSection(originalBody, '### Reportero')
   if (reporter) result = appendSection(result, reporter)
+  if (footer) result = appendSection(result, footer)
   return result
 }
 
@@ -400,8 +428,8 @@ function main() {
     result.labels.length === 0 &&
     result.removed.length === 0
   ) {
-    console.log('[publish] sin resultados que publicar.')
-    return
+    // Sin esto, la issue se queda sin evaluar y la ejecución sale en verde.
+    throw new Error('El agente no ha dejado nada que publicar.')
   }
   console.log(
     `[publish] body=${result.body} bodyAsComment=${result.bodyAsComment} comment=${result.comment} labels=${result.labels.length} removed=${result.removed.length}`,

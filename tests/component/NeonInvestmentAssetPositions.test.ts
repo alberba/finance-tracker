@@ -9,7 +9,7 @@ import type { Month } from '../../src/lib/month'
 import { assetDetail } from '../../src/neon/sections/investment/asset-view-model'
 import NeonInvestmentAssetPositions from '../../src/neon/sections/investment/NeonInvestmentAssetPositions.vue'
 import { makeState } from '../helpers/state'
-import type { Instrument, Transaction } from '../../src/scripts/types'
+import type { Instrument, Transaction } from '../../src/domain/model'
 
 function buy(
   id: string,

@@ -10,9 +10,9 @@ import { runWithDb } from '../../../../src/db/database'
 import * as accounts from '../../../../src/db/repositories/accounts'
 import { startRoundTrip, type RoundTrip } from './harness'
 import { operationDefaults } from '../../../../src/domain/investment/operation-defaults'
-import { accountsOfKind } from '../../../../src/lib/accounts'
-import { categoriesOfKind } from '../../../../src/lib/categories'
-import { plannedAmount } from '../../../../src/lib/budget-cells'
+import { accountsOfKind } from '../../../../src/domain/accounts/accounts'
+import { categoriesOfKind } from '../../../../src/domain/categories/categories'
+import { plannedAmount } from '../../../../src/domain/budget/cells'
 
 describe('round trip: categorías por id', () => {
   let trip: RoundTrip

@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as accountsRepository from '../../../../src/db/repositories/accounts'
 import * as marketRepository from '../../../../src/db/repositories/market'
-import type { Instrument, Quote } from '../../../../src/scripts/types'
+import type { Instrument, Quote } from '../../../../src/domain/model'
 import { useInvestmentStore } from '../../../../src/stores/investment'
 import { useMarketStore } from '../../../../src/stores/market'
 import { useFinancialStateStore } from '../../../../src/stores/financial-state'

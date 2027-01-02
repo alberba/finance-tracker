@@ -9,8 +9,8 @@ import {
 import { ALL_MONTHS, asMonth, atMonth, type Month } from '../../../lib/month'
 import { round2 } from '../../../lib/number'
 import { dailyCumulative, recordedBy } from '../../../domain/transactions/registry'
-import type { Transaction } from '../../../scripts/types'
-import { todayISO } from '../../../scripts/utils'
+import type { Transaction } from '../../../domain/model'
+import { todayISO } from '../../../lib/dates'
 
 // «Este mes», the cover of Presupuesto (artboard «Presupuesto · 2560 px»,
 // #433): what is left of each expense budget this month and at what pace, the

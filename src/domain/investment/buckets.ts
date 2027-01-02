@@ -1,12 +1,12 @@
 import type { Month } from '../../lib/month'
-import type { Entity } from '../../scripts/types'
+import type { Account } from '../model'
 
 export interface InvestmentBuckets {
   fundsValue: number
   cryptoValue: number
 }
 
-type InvestmentAsset = Pick<Entity, 'id' | 'name'>
+type InvestmentAsset = Pick<Account, 'id' | 'name'>
 
 export function getInvestmentBuckets(
   assets: readonly InvestmentAsset[],

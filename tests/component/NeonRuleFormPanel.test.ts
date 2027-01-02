@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, it } from 'vitest'
 import { h, ref } from 'vue'
 
 import NeonRuleFormPanel from '../../src/neon/sections/settings/NeonRuleFormPanel.vue'
-import type { Instrument } from '../../src/scripts/types'
+import type { Instrument } from '../../src/domain/model'
 import { useFinancialStateStore } from '../../src/stores/financial-state'
 import { useSyncStore } from '../../src/stores/sync'
 

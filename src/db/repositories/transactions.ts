@@ -20,7 +20,7 @@ import {
   toMinorUnits,
   toUnitPriceDecimal,
 } from '../../lib/money'
-import type { OperationExchange } from '../../lib/operation'
+import type { OperationExchange } from '../../domain/transactions/operation'
 import { uuidv7 } from '../../lib/server/uuidv7'
 import {
   categories,

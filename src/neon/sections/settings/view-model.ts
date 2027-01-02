@@ -5,12 +5,11 @@ import { isTrade, isTransfer, netSign } from '../../../domain/transactions/movem
 import type { AssetRowViewModel, StockEventsSyncSummary } from '../../../domain/settings/view-model'
 import type { PriceSourceTarget } from '../../../composables/usePriceSourceRequest'
 import type { NeonTheme } from '../../../lib/client/neon-theme'
-import { activeEntities } from '../../../lib/finance-core'
+import { activeEntities, accountsOfKind } from '../../../domain/accounts/accounts'
 import { formatMoney, formatShortDate, formatSignedMoney } from '../../../lib/format'
 import { parseMoneyInput, withoutCurrency } from '../../../lib/number'
-import { categoryNameOf } from '../../../lib/categories'
-import { accountsOfKind } from '../../../lib/accounts'
-import { rulesThatGeneratePendings } from '../../../lib/recurring'
+import { categoryNameOf } from '../../../domain/categories/categories'
+import { rulesThatGeneratePendings } from '../../../domain/recurring/rules-and-pendings'
 import { PROVIDERS } from '../../providers'
 import type {
   Account,
@@ -19,7 +18,7 @@ import type {
   RecurringRule,
   State,
   Transaction,
-} from '../../../scripts/types'
+} from '../../../domain/model'
 
 // Configuración (artboard «Configuración · 2560 px», #443):
 // the figures, states and labels its tables show. The components only paint

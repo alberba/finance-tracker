@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 import { runWithDb } from '../../../../src/db/database'
 import * as accounts from '../../../../src/db/repositories/accounts'
-import type { Transaction } from '../../../../src/scripts/types'
+import type { Transaction } from '../../../../src/domain/model'
 import { useMovementsStore } from '../../../../src/stores/movements'
 import { useUiStore } from '../../../../src/stores/ui'
 import { startRoundTrip, type RoundTrip } from './harness'

@@ -26,7 +26,7 @@ import type {
   IntegrationPreview,
   IntegrationSyncCounts,
   IntegrationSyncStatus,
-} from '../../integration-types'
+} from '../../../domain/integrations/types'
 import { DataEncryptionError, type DataEncryptionEnv } from '../crypto/data-encryption'
 import { listAutomaticSyncConnections } from '../integrations/automatic-sync'
 import {

@@ -1,7 +1,7 @@
 import { ref, shallowRef, watch } from 'vue'
 
 import type { OpeningBefore } from '../domain/investment/opening'
-import type { InvestmentSide, PendingMovement } from '../scripts/types'
+import type { InvestmentSide, PendingMovement } from '../domain/model'
 
 /** What an investment opened from an asset starts with: its operation and the asset's last one. */
 export interface InvestmentEntryPreset {

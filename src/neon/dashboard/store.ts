@@ -2,7 +2,7 @@ import { defineStore } from 'pinia'
 import { computed, shallowRef } from 'vue'
 
 import { useSectionNavigation } from '../../composables/useSectionNavigation'
-import type { SectionId } from '../../scripts/types'
+import type { SectionId } from '../../config/app-sections'
 import { useFinancialStateStore } from '../../stores/financial-state'
 import { useMarketStore } from '../../stores/market'
 import { useRecurringStore } from '../../stores/recurring'

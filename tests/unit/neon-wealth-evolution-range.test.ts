@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import type { Month } from '../../src/lib/month'
-import type { State } from '../../src/scripts/types'
+import type { State } from '../../src/domain/model'
 import { wealthTimeline } from '../../src/neon/sections/wealth/evolution-range'
 
 describe('wealthTimeline con años anteriores', () => {

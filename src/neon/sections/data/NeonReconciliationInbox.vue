@@ -3,7 +3,7 @@ import { storeToRefs } from 'pinia'
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 
 import { recoverFocus } from '../../../lib/client/focus'
-import type { ReconciliationReviewDecision } from '../../../lib/integration-types'
+import type { ReconciliationReviewDecision } from '../../../domain/integrations/types'
 import { useFinancialStateStore } from '../../../stores/financial-state'
 import { useMovementsStore } from '../../../stores/movements'
 import { useReconciliationStore } from '../../../stores/reconciliation'

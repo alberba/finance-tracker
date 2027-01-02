@@ -22,7 +22,7 @@ import {
   buildInvestmentDashboardViewModel,
   type ReturnMode,
 } from '../../../domain/investment/view-model'
-import { todayISO } from '../../../scripts/utils'
+import { todayISO } from '../../../lib/dates'
 import { useFinancialStateStore } from '../../../stores/financial-state'
 import { useInvestmentStore } from '../../../stores/investment'
 import { useMarketStore } from '../../../stores/market'

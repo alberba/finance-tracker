@@ -2,7 +2,7 @@
 import { computed, ref } from 'vue'
 
 import { useMoneyFormatter } from '../../../composables/useMoneyFormatter'
-import type { Entity } from '../../../scripts/types'
+import type { Account } from '../../../domain/model'
 import { useSettingsStore } from '../../../stores/settings'
 import NeonButton from '../../ui/NeonButton.vue'
 import type { PendingDeletion } from './deletion'
@@ -25,15 +25,15 @@ const actions = useEntityActions('liability')
 const commonDate = computed(() => actions.commonBalanceDate(props.table.rows))
 const COLUMNS = 'grid-cols-[minmax(0,2fr)_190px_44px]'
 
-function rename(row: Entity, name: string): Promise<boolean> {
+function rename(row: Account, name: string): Promise<boolean> {
   return settingsStore.saveEntity(row.id, name, row.openingBalance)
 }
 
-function rebalance(row: Entity, text: string): Promise<boolean> {
+function rebalance(row: Account, text: string): Promise<boolean> {
   return actions.save(row, row.name, text)
 }
 
-function askDelete(row: Entity): void {
+function askDelete(row: Account): void {
   emit('ask', actions.deletion(row))
 }
 

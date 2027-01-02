@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { getCategoriesForType } from '../../../domain/transactions/categories'
+import { getCategoriesForType } from '../../../domain/categories/categories'
 import { useScreenDiagnostic } from '../../reports/use-report-diagnostic'
 import { computed, nextTick, ref, shallowRef, useTemplateRef, watch } from 'vue'
 
@@ -7,8 +7,8 @@ import { useMoneyFormatter } from '../../../composables/useMoneyFormatter'
 import { useMediaQuery } from '../../../composables/useMediaQuery'
 import { useToday } from '../../../composables/useToday'
 import { formatWholeMoney } from '../../../lib/format'
-import { savingGoals } from '../../../lib/goals'
-import type { Goal } from '../../../scripts/types'
+import { savingGoals } from '../../../domain/goals/goals'
+import type { Goal } from '../../../domain/model'
 import { useFinancialStateStore } from '../../../stores/financial-state'
 import { useGoalsStore } from '../../../stores/goals'
 import NeonButton from '../../ui/NeonButton.vue'
