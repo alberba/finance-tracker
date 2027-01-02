@@ -634,21 +634,25 @@ describe('round trip: empezar de cero', () => {
 
     it('una intención guardada antes se descarta entera, y la de después se conserva', async () => {
       const accept = (id: string) =>
-        trip.syncStore.acceptIntent({
-          id,
-          kind: 'instrumentLink',
-          ownerUserId: trip.userId,
-          targetIds: [id],
-          waitingFor: 'catalog',
-        })
+        trip.syncStore.runEffect(
+          trip.syncStore.acceptIntentEffect({
+            id,
+            kind: 'instrumentLink',
+            ownerUserId: trip.userId,
+            targetIds: [id],
+            waitingFor: 'catalog',
+          }),
+        )
       trip.setOffline(true)
       await accept('vieja')
       await wipeElsewhere()
       await accept('nueva')
       // Recovery may queue an old intent's command again, with today's date.
-      await trip.syncStore.publishIntentCommands('vieja', [
-        { step: 'vieja', command: { action: 'noop' } },
-      ])
+      await trip.syncStore.runEffect(
+        trip.syncStore.publishIntentCommandsEffect('vieja', [
+          { step: 'vieja', command: { action: 'noop' } },
+        ]),
+      )
       expect(await trip.pending()).toHaveLength(1)
       const storage = await openStorage(trip.userId)
       await discardWorkBefore(storage, Date.now() - MINUTE)

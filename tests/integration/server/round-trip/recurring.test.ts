@@ -7,6 +7,7 @@ import { confirmFieldsFromPending } from '../../../../src/domain/recurring/pendi
 import { assertBackupRestorable } from '../../../../src/lib/server/data-backup'
 import type { TestDatabase } from '../setup'
 import { startRoundTrip, type RoundTrip } from './harness'
+import { enqueueCommand } from '../../../helpers/sync-store'
 import { pendingMovements as pendingRows } from '../../../../src/db/schema'
 import { runWithDb } from '../../../../src/db/database'
 import * as pendingMovements from '../../../../src/db/repositories/pending-movements'
@@ -619,7 +620,7 @@ describe('round trip: recurring rules and pending movements', () => {
     const rule = useRecurringStore().rules[0]
     const account = useFinancialStateStore().state.accounts[0]
     const category = useFinancialStateStore().state.categories[0]
-    await syncStore.enqueueCommand({
+    await enqueueCommand(syncStore, {
       action: 'create',
       entityType: 'pendingMovement',
       data: {
@@ -705,9 +706,11 @@ describe('round trip: recurring rules and pending movements', () => {
       )!
       if (discarded) await useRecurringStore().discardConfirmation('pending-rent')
       else {
-        await stuckTrip.syncStore.failIntent(
-          intent.id,
-          'Ya existe una ocurrencia para esa regla y fecha.',
+        await stuckTrip.syncStore.runEffect(
+          stuckTrip.syncStore.failIntentEffect(
+            intent.id,
+            'Ya existe una ocurrencia para esa regla y fecha.',
+          ),
         )
       }
       return Object.assign(stuckTrip, { stuck: String(intent.payload.transactionId) })
@@ -839,10 +842,15 @@ describe('round trip: recurring rules and pending movements', () => {
         (view) => view.intent.kind === 'pendingConfirmation',
       )!
       // This device sees the other's confirmation while its own is refused for something else.
-      await trip.syncStore.failIntent(intent.id, 'Otro motivo.')
+      await trip.syncStore.runEffect(trip.syncStore.failIntentEffect(intent.id, 'Otro motivo.'))
       await confirmElsewhere(trip)
       await trip.reload()
-      await trip.syncStore.failIntent(intent.id, 'Ya existe una ocurrencia para esa regla y fecha.')
+      await trip.syncStore.runEffect(
+        trip.syncStore.failIntentEffect(
+          intent.id,
+          'Ya existe una ocurrencia para esa regla y fecha.',
+        ),
+      )
       await trip.asOtherDevice([
         {
           commandId: 'corrected-removed',

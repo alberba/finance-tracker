@@ -8,6 +8,7 @@ import { useMarketStore } from '../../../../src/stores/market'
 import { useFinancialStateStore } from '../../../../src/stores/financial-state'
 import { useSettingsStore } from '../../../../src/stores/settings'
 import { startRoundTrip, type RoundTrip } from './harness'
+import { enqueueCommand } from '../../../helpers/sync-store'
 import { runWithDb } from '../../../../src/db/database'
 
 describe('configuración de cotizaciones persistente', () => {
@@ -270,7 +271,7 @@ describe('una edición que choca con otro instrumento del catálogo', () => {
     useFinancialStateStore().commitState((draft) => {
       Object.assign(draft.instruments[0], { type: 'crypto', quoteSymbol: 'BTC-EUR' })
     })
-    await trip.syncStore.enqueueCommand({
+    await enqueueCommand(trip.syncStore, {
       action: 'update',
       entityType: 'userInstrument',
       entityId: 'mine',

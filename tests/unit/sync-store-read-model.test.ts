@@ -3,6 +3,7 @@ import { Effect } from 'effect'
 import { setActivePinia } from 'pinia'
 import { memoryStorage } from '../helpers/memory-storage'
 import { createTestPinia } from '../helpers/pinia'
+import { enqueueCommand } from '../helpers/sync-store'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('../../src/scripts/demo-mode', () => ({ isDemoMode: () => false }))
@@ -363,7 +364,7 @@ describe('una visita de vuelta', () => {
     const sync = useSyncStore()
     const financial = useFinancialStateStore()
     await sync.init('returning-own-change')
-    await sync.enqueueCommand({
+    await enqueueCommand(sync, {
       action: 'update',
       entityType: 'account',
       entityId: edited.id,
