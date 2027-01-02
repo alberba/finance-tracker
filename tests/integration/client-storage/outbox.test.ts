@@ -115,6 +115,35 @@ describe('outbox', () => {
     expect(await count(db)).toBe(0)
   })
 
+  it('rechaza una confirmación con un campo que el servidor no conoce', async () => {
+    const movement = {
+      id: 'tx-1',
+      accountId: 'acc-1',
+      categoryId: 'cat-1',
+      type: 'expense',
+      date: '2026-02-01',
+      description: 'Alquiler',
+      amount: 900,
+      currency: 'EUR',
+    }
+    const confirmation = (transaction: Record<string, unknown>) =>
+      enqueue(db, {
+        action: 'confirmOccurrence',
+        occurrenceId: 'occ-1',
+        recurringRuleId: 'rule-1',
+        dueDate: '2026-02-01',
+        occurrence: {},
+        transaction,
+      })
+
+    await expect(confirmation({ ...movement, bogusField: 'x' })).rejects.toBeInstanceOf(
+      InvalidCommandError,
+    )
+    expect(await count(db)).toBe(0)
+    await confirmation(movement)
+    expect(await count(db)).toBe(1)
+  })
+
   it('pliega el contenido nuevo en un create que aún no se ha enviado', async () => {
     const first = await enqueue(db, {
       action: 'create',
@@ -124,7 +153,13 @@ describe('outbox', () => {
     const folded = await enqueue(db, {
       action: 'create',
       entityType: 'account',
-      data: { id: 'acc-fold', name: 'Cuenta renombrada', kind: 'cash', currency: 'EUR', openingBalance: 0 },
+      data: {
+        id: 'acc-fold',
+        name: 'Cuenta renombrada',
+        kind: 'cash',
+        currency: 'EUR',
+        openingBalance: 0,
+      },
     })
 
     expect(folded.seq).toBe(first.seq)
@@ -149,7 +184,13 @@ describe('outbox', () => {
     const changed = await enqueue(db, {
       action: 'create',
       entityType: 'account',
-      data: { id: 'acc-sent', name: 'Cuenta corregida', kind: 'cash', currency: 'EUR', openingBalance: 0 },
+      data: {
+        id: 'acc-sent',
+        name: 'Cuenta corregida',
+        kind: 'cash',
+        currency: 'EUR',
+        openingBalance: 0,
+      },
     })
 
     expect(changed.seq).not.toBe(first.seq)

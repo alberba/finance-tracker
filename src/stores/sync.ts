@@ -690,31 +690,6 @@ export const useSyncStore = defineStore('sync', () => {
     })
   }
 
-  /**
-   * Drops a ghost row replaced by a canonical resolution from the read model
-   * and cache before re-rendering (#658). The server row, when it existed, is
-   * removed by the transaction remove command queued with the resolution.
-   */
-  function dropServerEntityEffect(
-    entityType: 'transaction' | 'pendingMovement',
-    id: string,
-  ): SyncEffect<void, ClientStorageError> {
-    return Effect.gen(function* () {
-      if (!readModel) return
-      const rows =
-        entityType === 'transaction' ? readModel.transactions : readModel.pendingMovements
-      if (!rows.some((row) => row.id === id)) return
-      const next = applyRemoteChanges(
-        readModel,
-        [{ entityType, entityId: id, changeType: 'remove', payload: null }],
-        readModel.revision,
-      )
-      readModel = yield* saveReadModel(next)
-      setReadModelEtag(null)
-      yield* renderReadModel()
-    })
-  }
-
   /** Re-renders the State from the current read model and outbox overlay. */
   function renderReadModelEffect(): SyncEffect<void, ClientStorageError> {
     return renderReadModel()
@@ -1708,8 +1683,8 @@ export const useSyncStore = defineStore('sync', () => {
   }
 
   /**
-   * Cuts the batch before a change to a charge, budget cell or snapshot created in it: the server
-   * may answer that create with the row another device stored, and the change must go to that one.
+   * Cuts the batch before a change to a charge, confirmed movement, budget cell or snapshot created
+   * in it: the server may answer with the row another device stored, and the change goes to that one.
    * Also before a second change to the same row, which goes on top of the first
    * (`appliedEdits`), and before a second one to the settings, compared with what the first left.
    */
@@ -1718,6 +1693,7 @@ export const useSyncStore = defineStore('sync', () => {
     const edited = new Set<string>()
     const cut = entries.findIndex((entry) => {
       const { command } = entry
+      if (command.action === 'confirmOccurrence') created.add(command.transaction.id)
       if (
         command.action === 'create' &&
         (isSubscriptionCharge(entry) || NATURAL_KEYS[command.entityType])
@@ -1783,7 +1759,9 @@ export const useSyncStore = defineStore('sync', () => {
           intent.kind === 'pendingConfirmation' &&
           intent.targetIds.includes(entityId) &&
           steps.some(
-            ({ step, state }) => step === 'movement' && !['failed', 'cancelled'].includes(state),
+            ({ step, state }) =>
+              (step === 'confirm' || step === 'movement') &&
+              !['failed', 'cancelled'].includes(state),
           ),
       )
     })
@@ -2460,7 +2438,6 @@ export const useSyncStore = defineStore('sync', () => {
     cancelPendingCreateEffect,
     serverPendingMovementEffect,
     serverTransactionEffect,
-    dropServerEntityEffect,
     renderReadModelEffect,
     repaintSaved,
     adoptIntentResolutionEffect,

@@ -537,6 +537,33 @@ export const settingsStillHold = (model: SyncBootstrap, seen: Record<string, unk
   sameContent(heldSettings(model, seen), seen)
 
 /**
+ * Shows an occurrence confirmed with its movement. One that is not open any more stays as the
+ * server holds it, without a second movement: the server will not write this one either.
+ */
+function overlayConfirmation(
+  model: SyncBootstrap,
+  command: Extract<SyncCommandInput, { action: 'confirmOccurrence' }>,
+): void {
+  const key = `${command.recurringRuleId}:${command.dueDate}`
+  const occurrence =
+    model.pendingMovements.find((row) => row.id === command.occurrenceId) ??
+    model.pendingMovements.find((row) => row.occurrenceKey === key)
+  if (occurrence?.status !== 'pending') return
+  const transactionId = String(command.transaction.id)
+  const confirmed = overlayEntity('pendingMovement', occurrence as Record<string, unknown>, {
+    ...command.occurrence,
+    status: 'confirmed',
+    transactionId,
+  })
+  model.pendingMovements = model.pendingMovements.map((row) =>
+    row === occurrence ? (confirmed as typeof row) : row,
+  )
+  if (model.transactions.some((row) => row.id === transactionId)) return
+  const movement = overlayEntity('transaction', { id: transactionId }, command.transaction)
+  model.transactions = [...model.transactions, movement as (typeof model.transactions)[number]]
+}
+
+/**
  * Returns a copy of `model` with every pending command applied in queue
  * order. Never mutates its arguments; unknown command shapes are skipped.
  */
@@ -560,6 +587,10 @@ export function applyPendingCommands(
         ;(settings as Record<string, unknown>)[key] = value
       }
       next.settings = settings
+      continue
+    }
+    if (command.action === 'confirmOccurrence') {
+      overlayConfirmation(next, command)
       continue
     }
     if (!('entityType' in command)) {

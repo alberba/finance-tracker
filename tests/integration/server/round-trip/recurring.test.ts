@@ -7,6 +7,7 @@ import { confirmFieldsFromPending } from '../../../../src/domain/recurring/pendi
 import { assertBackupRestorable } from '../../../../src/lib/server/data-backup'
 import type { TestDatabase } from '../setup'
 import { startRoundTrip, type RoundTrip } from './harness'
+import { confirmInTwoSteps } from '../../../helpers/two-step-confirmation'
 import { enqueueCommand } from '../../../helpers/sync-store'
 import { pendingMovements as pendingRows } from '../../../../src/db/schema'
 import { runWithDb } from '../../../../src/db/database'
@@ -316,7 +317,10 @@ describe('round trip: recurring rules and pending movements', () => {
     ['editar', /^No se ha guardado un cambio: Alquiler/],
     ['saltar', /^$/],
     ['editar y saltar', /^$/],
-    ['editar y confirmar', /^$/],
+    [
+      'editar y confirmar',
+      /^No se ha guardado un movimiento: Alquiler \(el vencimiento ya no existe\)\.$/,
+    ],
     ['editar y borrar la regla de', /^$/],
   ])(
     'al %s un pendiente cuya regla borró otro dispositivo, avisa solo si se pierde algo',
@@ -694,7 +698,7 @@ describe('round trip: recurring rules and pending movements', () => {
           (command) => command.entityType === 'pendingMovement',
         ),
       )
-      await useRecurringStore().confirmPending('pending-rent', { date: '2026-03-01' })
+      await confirmInTwoSteps(stuckTrip.userId, 'pending-rent', { date: '2026-03-01' })
       void stuckTrip.syncStore.syncNow()
       await held.entered
       const [queued] = (await stuckTrip.pending()) as Array<{ command: { commandId: string } }>
@@ -807,6 +811,17 @@ describe('round trip: recurring rules and pending movements', () => {
       })
     }
 
+    /** Its movement is saved and its link is still to do. */
+    async function expectHalfDone(trip: RoundTrip): Promise<void> {
+      const { steps } = (await trip.intents()).find(
+        (view) => view.intent.kind === 'pendingConfirmation',
+      )!
+      expect(steps.map(({ step, state }) => [step, state === 'confirmed'])).toEqual([
+        ['movement', true],
+        ['pending', false],
+      ])
+    }
+
     async function serverVersion(trip: RoundTrip): Promise<number> {
       const row = await runWithDb(trip.testDb.db, pendingMovements.get(trip.userId, 'pending-rent'))
       return row!.version
@@ -908,7 +923,7 @@ describe('round trip: recurring rules and pending movements', () => {
           (command) => command.entityType === 'pendingMovement',
         )
 
-      await useRecurringStore().confirmPending('pending-rent')
+      await confirmInTwoSteps(opened.userId, 'pending-rent')
       await vi.waitFor(async () => {
         await opened.syncStore.syncNow()
         expect(opened.syncStore.failedIntentCount).toBe(1)
@@ -934,7 +949,7 @@ describe('round trip: recurring rules and pending movements', () => {
       const march = useRecurringStore().pendingMovements.find(
         (item) => item.occurrenceDate === '2026-03-01',
       )!
-      await useRecurringStore().confirmPending(march.id)
+      await confirmInTwoSteps(opened.userId, march.id)
       const created = (
         (await opened.pending()) as Array<{
           command: { commandId: string; action: string; entityType: string }
@@ -948,10 +963,7 @@ describe('round trip: recurring rules and pending movements', () => {
       await useRecurringStore().discardConfirmation(march.id)
       await opened.reboot()
 
-      expect(await useRecurringStore().pendingConfirmationStatus(march.id)).toMatchObject({
-        movementConfirmed: true,
-        pendingLinked: false,
-      })
+      await expectHalfDone(opened)
     })
 
     it('una a medias cuya regla rechazó el servidor no se cierra: su movimiento está guardado', async () => {
@@ -972,7 +984,7 @@ describe('round trip: recurring rules and pending movements', () => {
       const gym = useRecurringStore().pendingMovements.find(
         (item) => item.description === 'Gimnasio',
       )!
-      await useRecurringStore().confirmPending(gym.id)
+      await confirmInTwoSteps(opened.userId, gym.id)
       const created = (
         (await opened.pending()) as Array<{ command: { commandId: string; entityType: string } }>
       ).find(({ command }) => command.entityType === 'recurringRule')!
@@ -981,10 +993,7 @@ describe('round trip: recurring rules and pending movements', () => {
       await opened.reboot()
       await opened.reboot()
 
-      expect(await useRecurringStore().pendingConfirmationStatus(gym.id)).toMatchObject({
-        movementConfirmed: true,
-        pendingLinked: false,
-      })
+      await expectHalfDone(opened)
     })
 
     it.each([

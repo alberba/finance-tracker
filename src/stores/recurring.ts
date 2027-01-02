@@ -31,10 +31,8 @@ import {
 import {
   confirmPendingMovement as confirmPendingMovementWrite,
   discardPendingConfirmation,
-  pendingConfirmationStatus as readPendingConfirmationStatus,
   retryPendingConfirmation,
   type PendingConfirmationOutcome,
-  type PendingConfirmationStatus,
 } from '../lib/client/recurring-write'
 import {
   calendarChanged,
@@ -500,8 +498,6 @@ export const useRecurringStore = defineStore('recurring', () => {
         discarded: false,
         keptMovement: false,
       }),
-    pendingConfirmationStatus: (id: string): Promise<PendingConfirmationStatus | null> =>
-      syncStore.runIntention(readPendingConfirmationStatus(id), null),
     editPending,
     skipPending: (id: string) => changePendingStatus(id, 'pending', 'skipped'),
     /** The undo of a skip. */

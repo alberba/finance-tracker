@@ -373,6 +373,14 @@ describe('lo recién guardado sobrevive a un repintado', () => {
     const [due] = recurring.openPendingMovements
 
     expect(await recurring.confirmPending(due!.id)).toMatchObject({ accepted: true })
-    expect(await queuedCreates('transaction')).toMatchObject([{ description: 'Alquiler' }])
+    const sent = await queued()
+    const generated = sent.findIndex(
+      (command) => command.action === 'create' && command.entityType === 'pendingMovement',
+    )
+    const confirmation = sent.findIndex(({ action }) => action === 'confirmOccurrence')
+    expect(sent[confirmation]).toMatchObject({ transaction: { description: 'Alquiler' } })
+    // The server must receive the occurrence before its confirmation.
+    expect(generated).toBeGreaterThanOrEqual(0)
+    expect(confirmation).toBeGreaterThan(generated)
   })
 })

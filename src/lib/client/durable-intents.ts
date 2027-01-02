@@ -20,10 +20,10 @@
  *
  * This module is intentionally a storage protocol, not a flow executor: it
  * knows intent headers, named steps and command outcomes, while each caller
- * (`instrument-link.ts`, `recurring-write.ts` and `recurring-rule-write.ts`)
- * owns its own rules and rebuilds commands from live state. A step can carry a
- * `waitingFor` dependency (the catalog configuration of #491) and a
- * transactionally checked occurrence reservation (#493) without turning this
+ * (`instrument-link.ts`, `recurring-write.ts`, `two-step-confirmation.ts` and
+ * `recurring-rule-write.ts`) owns its own rules and rebuilds commands from
+ * live state. A step can carry a `waitingFor` dependency (the catalog
+ * configuration of #491) and a transactionally checked occurrence reservation (#493) without turning this
  * into a generic workflow grammar.
  */
 
@@ -123,19 +123,12 @@ export interface AcceptDurableIntentInput {
   adopt?: readonly AdoptIntentCommandInput[]
   /** Commands published in the acceptance transaction itself. */
   commands?: readonly IntentCommandInput[]
-  /**
-   * Movement generation records committed with the acceptance (#489/#492).
-   * A movement created by an accepted intent must carry the same publication
-   * record as one published through `publishMovementCommands`, so later link
-   * work reads one shape instead of treating it as an implicit generation 0.
-   */
-  publications?: readonly IntentPublicationInput[]
 }
 
 /**
- * A movement publication record to commit with an acceptance (generation 1):
- * the movement-publication record minus the two fields acceptance itself
- * stamps. One shape, defined there, so the two writers cannot drift apart.
+ * A movement publication record to commit with the command that creates its
+ * movement: the movement-publication record minus the two fields the
+ * transaction stamps. One shape, defined there, so the two writers cannot drift apart.
  */
 export type IntentPublicationInput = Omit<MovementPublicationRecord, 'generation' | 'updatedAt'>
 
@@ -158,6 +151,11 @@ export interface IntentCommandInput {
   occurrence?: { ruleId: string; dueDate: string }
   /** See `EditContext.automatic`. */
   automatic?: true
+  /**
+   * The generation record of the movement this command creates (#489): with it, a later edit or
+   * removal of that movement follows the command as one of its own.
+   */
+  publication?: IntentPublicationInput
 }
 
 export interface PublishIntentCommandsResult {
@@ -308,7 +306,7 @@ export function deriveIntentState(
   return confirmed > 0 ? 'partial' : 'discarded'
 }
 
-function refreshed(
+export function refreshed(
   intent: DurableIntentRecord,
   steps: IntentProgressRecord[],
 ): DurableIntentRecord {
@@ -332,7 +330,15 @@ function failureMessage(steps: readonly IntentProgressRecord[]): string | null {
   return steps.find((step) => step.state === 'failed' && step.lastError)?.lastError ?? null
 }
 
-function withQueueDb<A>(
+/** What accepting an intent or publishing its commands writes. */
+const INTENT_WRITE_STORES = [
+  COMMANDS_STORE,
+  INTENTS_STORE,
+  INTENT_PROGRESS_STORE,
+  MOVEMENT_PUBLICATIONS_STORE,
+]
+
+export function withQueueDb<A>(
   message: string,
   run: (db: IDBDatabase) => Promise<A>,
 ): Effect.Effect<A, ClientStorageError, ClientStorage> {
@@ -350,7 +356,7 @@ export const acceptDurableIntent = (
   input: AcceptDurableIntentInput,
 ): Effect.Effect<DurableIntentView, ClientStorageError, ClientStorage> =>
   withQueueDb('No se pudo guardar la vinculación en este dispositivo.', async (db) => {
-    const tx = db.transaction(acceptanceStores(input), 'readwrite')
+    const tx = db.transaction(INTENT_WRITE_STORES, 'readwrite')
     const done = txDone(tx)
     done.catch(() => undefined)
     try {
@@ -378,7 +384,7 @@ export const acceptOrReadDurableIntent = (
   input: AcceptDurableIntentInput & { id: string },
 ): Effect.Effect<AcceptOrReadDurableIntentResult, ClientStorageError, ClientStorage> =>
   withQueueDb('No se pudo guardar la confirmación en este dispositivo.', async (db) => {
-    const tx = db.transaction(acceptanceStores(input), 'readwrite')
+    const tx = db.transaction(INTENT_WRITE_STORES, 'readwrite')
     const done = txDone(tx)
     done.catch(() => undefined)
     try {
@@ -400,12 +406,6 @@ export const acceptOrReadDurableIntent = (
       throw error
     }
   })
-
-function acceptanceStores(input: AcceptDurableIntentInput): string[] {
-  const stores = [COMMANDS_STORE, INTENTS_STORE, INTENT_PROGRESS_STORE]
-  if (input.publications?.length) stores.push(MOVEMENT_PUBLICATIONS_STORE)
-  return stores
-}
 
 /**
  * Creates the intent header, its named steps and the commands/adoptions that
@@ -472,7 +472,6 @@ async function writeNewIntent(
   // both the intent and its first step are durable.
   if (input.adopt?.length) await adoptIntentCommands(tx, intent.id, input.adopt)
   if (input.commands?.length) await writeIntentCommands(tx, intent.id, input.commands)
-  if (input.publications?.length) writeAcceptancePublications(tx, input.publications)
 
   const recorded = await readIntentSteps(progressStore, intent.id)
   const byStep = new Map(recorded.map((step) => [step.step, step]))
@@ -488,32 +487,20 @@ async function writeNewIntent(
   return { intent: next, steps }
 }
 
-/**
- * Writes the movement generation records of the commands accepted in this
- * same transaction: the movement create exists and its generation is durable
- * together, so no later publication has to treat a confirmed movement as an
- * implicit generation 0.
- */
-function writeAcceptancePublications(
+/** Writes the generation record of a movement in the transaction of the command that creates it. */
+async function writePublication(
   tx: IDBTransaction,
-  publications: readonly IntentPublicationInput[],
-): void {
+  publication: IntentPublicationInput,
+): Promise<void> {
   const store = tx.objectStore(MOVEMENT_PUBLICATIONS_STORE)
-  const now = new Date().toISOString()
-  for (const publication of publications) {
-    store.put({
-      id: publication.id,
-      generation: 1,
-      status: publication.status,
-      type: publication.type,
-      instrumentId: publication.instrumentId,
-      unlinked: publication.unlinked,
-      writerId: publication.writerId,
-      origin: publication.origin,
-      fingerprint: publication.fingerprint,
-      updatedAt: now,
-    })
-  }
+  const existing = (await requestToPromise(
+    store.get(publication.id) as IDBRequest<MovementPublicationRecord | undefined>,
+  )) as MovementPublicationRecord | undefined
+  store.put({
+    ...publication,
+    generation: (existing?.generation ?? 0) + 1,
+    updatedAt: new Date().toISOString(),
+  } satisfies MovementPublicationRecord)
 }
 
 /** Reads the durable intents, oldest first, with their steps. */
@@ -571,7 +558,7 @@ async function runIntentPublication(
   intentId: string,
   commands: readonly IntentCommandInput[],
 ): Promise<PublishIntentCommandsResult> {
-  const tx = db.transaction([COMMANDS_STORE, INTENTS_STORE, INTENT_PROGRESS_STORE], 'readwrite')
+  const tx = db.transaction(INTENT_WRITE_STORES, 'readwrite')
   const done = txDone(tx)
   done.catch(() => undefined)
   try {
@@ -747,6 +734,7 @@ async function writeIntentCommands(
       claimedAt: null,
       updatedAt: now,
     } satisfies IntentProgressRecord)
+    if (input.publication) await writePublication(tx, input.publication)
     result.published.push({ step: input.step, seq, commandId: command.commandId })
   }
   if (result.published.length > 0 || completedOccurrence) {
@@ -956,6 +944,7 @@ interface ResolutionRecord {
 
 /** The occurrence a command addresses; null when it names none. */
 export function commandOccurrenceId(command: OutboxCommand): string | null {
+  if (command.action === 'confirmOccurrence') return command.occurrenceId
   if (!('entityType' in command) || command.entityType !== 'pendingMovement') return null
   if (command.action === 'create') {
     const id = (command.data as { id?: unknown }).id
@@ -969,6 +958,7 @@ export function commandOccurrenceId(command: OutboxCommand): string | null {
 
 /** The Movement a command creates, changes or links; null when it names none. */
 export function commandTransactionId(command: OutboxCommand): string | null {
+  if (command.action === 'confirmOccurrence') return String(command.transaction.id)
   if (!('entityType' in command)) return null
   if (command.entityType === 'transaction') {
     if (command.action === 'create') {
@@ -1311,13 +1301,7 @@ async function applyResolutionBatch(
       typeof payload.pendingId === 'string' && payload.pendingId ? payload.pendingId : null
     const effectivePending = rawPending ? (aliases.occurrences.get(rawPending) ?? rawPending) : null
     for (const record of records) {
-      if (
-        !record.resolution.transactionId ||
-        !('entityType' in record.command) ||
-        record.command.entityType !== 'pendingMovement'
-      ) {
-        continue
-      }
+      if (!record.resolution.transactionId || !commandOccurrenceId(record.command)) continue
       const matchesOccurrence =
         (effectivePending !== null && record.resolution.occurrenceId === effectivePending) ||
         rawPending === record.resolution.occurrenceId
@@ -2215,7 +2199,7 @@ export const deleteDurableIntent = (
     }
   })
 
-async function readIntentSteps(
+export async function readIntentSteps(
   store: IDBObjectStore,
   intentId: string,
 ): Promise<IntentProgressRecord[]> {
