@@ -106,11 +106,10 @@ narrativa.
     su único assert es un snapshot grande sin diff revisado.
 21. **Borrar un test de poco valor es una mejora.** Si un refactor sin cambio de comportamiento lo
     rompe, reescríbelo contra la vía pública o bórralo; no lo acoples a la implementación.
-22. **Una PR con tests escritos por IA indica qué queda sin cubrir y por qué.** Antes de entregarse,
-    un agente sin el contexto de quien los escribió clasifica cada test nuevo como esencial,
-    prescindible o borrar; se borran los dos últimos. Más de 3 tests nuevos exigen proponer antes la
-    lista (test y defecto que evita), salvo que el ticket ya la enumere. Sin humano al que
-    proponérsela (`/implement-spec`, agentes en segundo plano), va en el informe final y en la PR.
+22. **Una PR con tests escritos por IA indica qué queda sin cubrir y por qué.** Más de 3
+    tests nuevos exigen proponer antes la lista (test y defecto que evita), salvo que el ticket ya la
+    enumere. Sin humano al que proponérsela (`/implement-spec`, agentes en segundo plano), va en el
+    informe final y en la PR.
 
 ## Ejecución
 
@@ -147,8 +146,6 @@ narrativa.
 - [ ] Datos, ids, reloj y almacenamiento son deterministas y aislados.
 - [ ] No hay `skip`/`fixme`/timeouts/reintentos nuevos para tapar una carrera.
 - [ ] Los E2E usan Page Objects, esperan señales y no repiten contratos por viewport.
-- [ ] Los tests nuevos de IA están clasificados (esencial/prescindible/borrar) y se han podado los
-      dos últimos grupos.
 - [ ] La verificación final de _Ejecución_ está en verde.
 
 ## Fuentes
