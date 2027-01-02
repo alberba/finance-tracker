@@ -158,8 +158,12 @@ diagnóstico. Las capturas caducan a los 30 días. El equipo de soporte consulta
 desde `/soporte/reportes`, con un permiso explícito y registro de acceso. Consulta el
 [flujo y las operaciones de soporte](docs/context/tabs/reportes.md).
 
-El workflow **Analyze web report** se conserva para las issues históricas. Los reportes
-con referencia de caso quedan fuera de su análisis y publicación.
+El workflow **Triage issue** evalúa cada issue nueva que no tenga ya un estado decidido, también los
+reportes web: le pone tipo y estado, propone prioridad y deja un comentario con lo que falta. Vuelve a
+evaluarla cuando alguien responde mientras está en `needs-triage` o `needs-info`. Solo se dispara con
+issues y comentarios de quien mantiene el repositorio. No programa ni cierra nada. El diagnóstico y las
+aclaraciones de un reporte viven en la app y el análisis no los ve; sus comentarios tampoco se enseñan en
+«Mis reportes», así que una pregunta a quien reportó la tiene que trasladar quien mantiene el repositorio.
 
 La skill `create-issue` se instala con `bunx skills` en `.agents/skills/create-issue/` (fijada en
 `skills-lock.json`) y OpenCode la descubre desde ahí. Para adoptar cambios de la skill, actualízala
@@ -186,8 +190,8 @@ URL `user-attachments` o `assets` del repositorio, nunca referencias, y no reesc
 normales (incluidos `localhost`, enlaces del reportero y `user-attachments`). Las menciones se
 neutralizan en todo el texto, también en código: el coste es un U+200B invisible en identificadores
 como `@types/node`, mientras correos y URLs con host válido se respetan. `<details>` y
-`<https://...>` se muestran como texto. Los labels se limitan a la allowlist de triage, tipo y
-`ui-change`; `ready-for-agent` se mantiene porque es el resultado esperado del flujo, y el
+`<https://...>` se muestran como texto. Los labels se limitan a la allowlist de triage, tipo,
+prioridad (sin cambiar la que ya haya) y `ui-change`; `ready-for-agent` se mantiene porque es el resultado esperado del flujo, y el
 estado/tipo anterior del mismo eje se sustituye. El código del repositorio y el contenido del
 reporte se envían al proveedor al leerlos durante el análisis.
 
@@ -209,8 +213,9 @@ En GitHub → Settings → Secrets and variables → Actions:
 - El token para publicar lo proporciona GitHub con `issues: write`; no requiere otro secret.
 
 El workflow tiene que estar en la rama por defecto para recibir `issues.opened`. Para reintentar un
-fallo o procesar un reporte anterior, ejecuta **Analyze web report** con `issue_number` desde Actions,
-o `gh workflow run enrich-web-issue.yml --repo alberba/finance-tracker -f issue_number=123`.
+fallo o evaluar una issue anterior, ejecuta **Triage issue** con `issue_number` desde Actions,
+o `gh workflow run enrich-web-issue.yml --repo alberba/finance-tracker -f issue_number=123`. Con
+`-f dry_run=true` solo enseña el resultado en el log.
 Cada ejecución vuelve a analizar la issue con la skill; no hay un estado de «ya enriquecida» que
 omita el análisis. La versión de OpenCode está fijada en el workflow.
 
