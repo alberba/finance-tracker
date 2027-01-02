@@ -29,7 +29,7 @@ export function computeHasUpdates(input: HasUpdatesInput): boolean {
 
 export interface CommentWindow {
   /** Comentario del mantenedor más reciente posterior a `lastSeenAt`. */
-  latestMaintainerAt: string | null
+  latestMaintainer: RawComment | null
   /**
    * La página alcanzó un comentario anterior o igual a `lastSeenAt`, así que no
    * queda nada más nuevo por leer. Si es `false`, hay que pedir la página
@@ -50,9 +50,9 @@ export function scanCommentWindow(
   context: { userId: string; botLogin: string },
 ): CommentWindow {
   const seenAt = timestamp(lastSeenAt)
-  if (seenAt === null) return { latestMaintainerAt: null, covered: true }
+  if (seenAt === null) return { latestMaintainer: null, covered: true }
 
-  let latestMaintainerAt: string | null = null
+  let latestMaintainer: RawComment | null = null
   let covered = comments.length === 0
 
   for (const comment of comments) {
@@ -60,9 +60,9 @@ export function scanCommentWindow(
     if (createdAt !== null && createdAt <= seenAt) covered = true
     if (classifyComment(comment, context) !== 'maintainer') continue
     if (createdAt === null || createdAt <= seenAt) continue
-    const previous = timestamp(latestMaintainerAt)
-    if (previous === null || createdAt > previous) latestMaintainerAt = comment.createdAt
+    const previous = timestamp(latestMaintainer?.createdAt)
+    if (previous === null || createdAt > previous) latestMaintainer = comment
   }
 
-  return { latestMaintainerAt, covered: covered || latestMaintainerAt !== null }
+  return { latestMaintainer, covered: covered || latestMaintainer !== null }
 }

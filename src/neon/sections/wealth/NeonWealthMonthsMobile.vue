@@ -160,6 +160,7 @@ function open(entry: MonthEntry): void {
     </h1>
 
     <section
+      data-report-block="wealth-balance"
       aria-label="Balance del mes"
       class="border-line motion-safe:animate-rise gap-x-sibling gap-y-bond py-sibling flex flex-wrap items-baseline justify-between border-y motion-safe:[animation-delay:50ms]"
       data-wealth-equation
@@ -205,6 +206,7 @@ function open(entry: MonthEntry): void {
 
     <template v-if="monthsView === 'close'">
       <section
+        data-report-block="wealth-close"
         aria-labelledby="wealth-close-title"
         class="bg-panel border-line rounded-card gap-sibling px-sibling py-group grid min-w-0 border"
       >
@@ -331,6 +333,7 @@ function open(entry: MonthEntry): void {
 
     <section
       v-else
+      data-report-block="wealth-history"
       aria-labelledby="wealth-history-title"
       class="bg-panel border-line rounded-card px-sibling py-item min-w-0 border"
     >

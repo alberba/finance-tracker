@@ -66,7 +66,12 @@ const FADE = 'motion-safe:transition-opacity motion-safe:duration-160'
 </script>
 
 <template>
-  <NeonCard title="Inversiones" title-id="dashboard-investments-title" data-dashboard-investments>
+  <NeonCard
+    data-report-block="dashboard-investments"
+    title="Inversiones"
+    title-id="dashboard-investments-title"
+    data-dashboard-investments
+  >
     <template v-if="quotes && !investments.empty" #badge>
       <span class="text-meta" :class="quotes.late ? 'text-soft' : 'text-muted'">
         {{ quotes.short }}

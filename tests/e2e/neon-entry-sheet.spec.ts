@@ -381,18 +381,17 @@ test.describe('Atajo de nuevo movimiento', () => {
     }
   })
 
-  test('en «Mis reportes» abre un movimiento, también al llegar desde Inversión', async ({
+  test('en «Tus reportes» abre un movimiento, también al llegar desde Inversión', async ({
     page,
     tracker,
   }) => {
     await page.setViewportSize(DESKTOP)
     await tracker.goto()
     await tracker.openInvestment()
-    await tracker.openGlobalReportDialog()
-    await tracker.issueReportDialog.getByRole('link', { name: /reportes/i }).click()
-    await expect(tracker.issueReportDialog).toBeHidden()
+    await page.getByRole('button', { name: 'Abrir menú de usuario' }).click()
+    await page.getByRole('button', { name: 'Tus reportes' }).click()
     await expect(
-      tracker.reportsPage.getByRole('heading', { name: 'Mis reportes', exact: true }),
+      tracker.reportsPage.getByRole('heading', { name: 'Tus reportes', exact: true }),
     ).toBeVisible()
     await page.keyboard.press(SHORTCUT)
     await expect(sheet(page)).toBeVisible()

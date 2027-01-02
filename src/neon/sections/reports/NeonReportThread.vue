@@ -7,26 +7,26 @@ import type { ThreadItem } from '../../../domain/reports/report-entry'
 import { REPORTER_COMMENT_MAX_LENGTH } from '../../../domain/reports/reporter-comment'
 import type { ReportAttachment } from '../../../services/issue-report-api'
 import type { ReportCommentUpdateInput } from '../../../services/reports-api'
+import { formatStamp } from '../../../lib/format'
 import { useReportsStore } from '../../../stores/reports'
 import NeonButton from '../../ui/NeonButton.vue'
 import NeonPopover from '../../ui/NeonPopover.vue'
 import { encodeAttachmentFile, readImageType, TEXTAREA_CLASS } from './attachment-files'
 import NeonAttachmentChip from './NeonAttachmentChip.vue'
 import NeonAttachmentPicker from './NeonAttachmentPicker.vue'
-import NeonReportCard from './NeonReportCard.vue'
 import NeonReportMarkdown from './NeonReportMarkdown.vue'
-import { threadPerson } from './view-model'
 
-// «Hilo» of a report (artboard «Mis reportes · 2560 px»): what the maintainer
-// answered and what the person added, oldest first. Only the person's own
-// replies can be edited (in place) or deleted (after an inline confirmation),
-// from the «⋯» menu; its card rises over the next one while the menu is open.
+// The conversation of a report, oldest first: what the person sent, what was
+// answered and what they added. A tile tells the maintainer's apart. Only the
+// person's own replies can be edited (in place) or deleted (after an inline
+// confirmation), from the «⋯» menu.
 const props = defineProps<{
   issueNumber: number
+  /** What the person sent, if it was kept. */
+  opening: string | null
+  openingDate: string
   items: readonly ThreadItem[]
   canComment: boolean
-  /** The thread is closed to new replies (and the demo, which shows a disabled form instead). */
-  readOnly: boolean
   pending: boolean
   failure: ThreadFailure | null
 }>()
@@ -51,7 +51,6 @@ const confirmingId = ref<number | null>(null)
 const cancelDeleteButton = useTemplateRef<InstanceType<typeof NeonButton>[]>('cancelDelete')
 let nextFileId = Math.max(-1, ...(edit.value?.files ?? []).map((item) => item.id)) + 1
 
-const people = computed(() => new Map(props.items.map((item) => [item.id, threadPerson(item)])))
 const editingItem = computed(() => props.items.find((item) => item.id === editingId.value) ?? null)
 /** A kept attachment shows the name GitHub gave it. */
 const keptRows = computed(
@@ -129,11 +128,11 @@ async function save(): Promise<void> {
   const { commentId, kept, files } = edit.value
   const value = edit.value.text.trim()
   if (!value) {
-    localError.value = 'Escribe una aclaración.'
+    localError.value = 'Escribe una respuesta.'
     return
   }
   if (value.length > REPORTER_COMMENT_MAX_LENGTH) {
-    localError.value = `La aclaración supera el límite de ${REPORTER_COMMENT_MAX_LENGTH} caracteres.`
+    localError.value = `La respuesta supera el límite de ${REPORTER_COMMENT_MAX_LENGTH} caracteres.`
     return
   }
   localError.value = ''
@@ -173,46 +172,39 @@ function confirmDelete(item: ThreadItem): void {
 </script>
 
 <template>
-  <NeonReportCard
-    class="motion-safe:animate-rise gap-sibling relative [animation-delay:70ms] has-[[data-thread-menu][aria-expanded=true]]:z-10"
-    aria-labelledby="reports-thread-title"
-  >
-    <h3 id="reports-thread-title" class="text-block-title font-extrabold">Hilo</h3>
-
+  <div class="gap-sibling grid min-w-0 grid-cols-[minmax(0,1fr)]">
     <p
       v-if="failure?.action === 'remove'"
-      class="bg-panel2 text-loss text-note px-group py-sibling rounded-[14px] font-bold"
+      class="bg-panel2 text-loss text-note px-group py-sibling rounded-tile font-bold"
       role="alert"
     >
       {{ failure.message }}
     </p>
 
-    <p v-if="items.length === 0" class="border-line text-muted text-note py-sibling border-t">
-      Aún no hay respuestas.
-    </p>
-
-    <ol class="flex flex-col">
+    <ol class="gap-card grid min-w-0 grid-cols-[minmax(0,1fr)]" aria-label="Conversación">
+      <li v-if="opening" class="gap-item grid min-w-0" data-report-opening>
+        <p class="gap-item flex items-baseline">
+          <span class="text-[15px] font-extrabold">Tú</span>
+          <time class="text-muted text-meta" :datetime="openingDate">{{
+            formatStamp(openingDate)
+          }}</time>
+        </p>
+        <NeonReportMarkdown :source="opening" />
+      </li>
       <li
         v-for="item in items"
         :key="item.id"
-        class="border-line gap-item py-group flex min-w-0 flex-col border-t"
+        class="gap-item grid min-w-0 has-[[data-thread-menu][aria-expanded=true]]:z-10"
         :data-thread-item="item.id"
       >
-        <div class="gap-sibling flex min-w-0 items-center">
-          <span
-            aria-hidden="true"
-            class="text-meta grid size-10 shrink-0 place-items-center rounded-full font-extrabold"
-            :class="people.get(item.id)?.own ? 'bg-sel-bg text-sel-text' : 'bg-panel2 text-soft'"
-            >{{ people.get(item.id)?.initial }}</span
-          >
-          <p class="flex min-w-0 flex-1 flex-col">
+        <div class="gap-sibling flex min-w-0 items-center justify-between">
+          <p class="gap-x-item flex min-w-0 flex-wrap items-baseline">
             <span class="text-[15px] font-extrabold wrap-anywhere">{{ item.author }}</span>
             <span class="text-muted text-meta">
-              {{ people.get(item.id)?.role }} ·
-              <time :datetime="item.createdAt">{{ people.get(item.id)?.when }}</time><template
+              <time :datetime="item.createdAt">{{ formatStamp(item.createdAt) }}</time><template
                 v-if="item.editedAt"
               >
-                · editado</template
+                (editado)</template
               >
             </span>
           </p>
@@ -224,13 +216,13 @@ function confirmDelete(item: ThreadItem): void {
               confirmingId !== item.id
             "
             class="[&>[role=dialog]]:p-item shrink-0 [&>[role=dialog]]:w-max"
-            label="Acciones de la aclaración"
+            label="Acciones de la respuesta"
           >
             <template #trigger="{ toggle, expanded, panelId }">
               <button
                 type="button"
                 class="text-soft outline-accent grid size-11 place-items-center rounded-full focus-visible:outline-2 disabled:cursor-not-allowed disabled:opacity-50"
-                aria-label="Acciones de la aclaración"
+                aria-label="Acciones de la respuesta"
                 aria-haspopup="dialog"
                 :aria-expanded="expanded"
                 :aria-controls="expanded ? panelId : undefined"
@@ -254,7 +246,8 @@ function confirmDelete(item: ThreadItem): void {
 
         <div
           v-if="editingId !== item.id"
-          class="gap-sibling flex min-w-0 flex-col ps-13 @max-lg:ps-0"
+          class="gap-sibling grid min-w-0"
+          :class="item.kind === 'maintainer' ? 'bg-panel2 rounded-tile px-group py-sibling' : ''"
         >
           <NeonReportMarkdown :source="item.text" />
           <ul
@@ -284,12 +277,12 @@ function confirmDelete(item: ThreadItem): void {
 
         <div
           v-if="confirmingId === item.id"
-          class="bg-panel2 gap-sibling px-group py-sibling ms-13 flex flex-col rounded-[18px] @max-lg:ms-0"
+          class="bg-panel2 gap-sibling px-group py-sibling flex flex-col rounded-[18px]"
           role="alertdialog"
           :aria-labelledby="`reports-delete-${item.id}`"
         >
           <p :id="`reports-delete-${item.id}`" class="text-[16px] font-extrabold">
-            ¿Borrar esta aclaración?
+            ¿Borrar esta respuesta?
           </p>
           <p class="text-soft text-note">
             {{
@@ -303,19 +296,19 @@ function confirmDelete(item: ThreadItem): void {
           <div class="gap-item flex flex-wrap justify-end">
             <NeonButton ref="cancelDelete" @click="cancelDelete(item)">Cancelar</NeonButton>
             <NeonButton danger :disabled="pending" @click="confirmDelete(item)">{{
-              item.deletable ? 'Borrar de GitHub' : 'Borrar aclaración'
+              item.deletable ? 'Borrar de GitHub' : 'Borrar respuesta'
             }}</NeonButton>
           </div>
         </div>
 
         <form
           v-if="edit?.commentId === item.id"
-          class="gap-sibling flex min-w-0 flex-col ps-13 @max-lg:ps-0"
+          class="gap-sibling flex min-w-0 flex-col"
           novalidate
           @submit.prevent="save"
         >
           <label class="gap-item flex flex-col">
-            <span class="text-muted text-meta font-bold">Editar aclaración</span>
+            <span class="text-muted text-meta font-bold">Editar respuesta</span>
             <textarea
               v-model="edit.text"
               :class="TEXTAREA_CLASS"
@@ -327,7 +320,7 @@ function confirmDelete(item: ThreadItem): void {
           <ul
             v-if="keptRows.length > 0 || edit.files.length > 0"
             class="gap-item flex flex-wrap"
-            aria-label="Capturas de la aclaración"
+            aria-label="Capturas de la respuesta"
           >
             <NeonAttachmentChip
               v-for="row in keptRows"
@@ -374,23 +367,10 @@ function confirmDelete(item: ThreadItem): void {
     </ol>
 
     <p
-      v-if="readOnly"
-      class="bg-panel2 gap-sibling px-group py-sibling flex items-start rounded-[18px] text-[15px] font-bold"
-      role="note"
+      v-if="canComment && !items.some((item) => item.kind === 'maintainer')"
+      class="text-muted text-note"
     >
-      <svg
-        class="text-muted mt-px size-5 shrink-0"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="2"
-        stroke-linecap="round"
-        stroke-linejoin="round"
-        aria-hidden="true"
-      >
-        <path d="M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3" />
-      </svg>
-      Este reporte está cerrado: el hilo es de solo lectura.
+      Aún no hay respuesta.
     </p>
-  </NeonReportCard>
+  </div>
 </template>

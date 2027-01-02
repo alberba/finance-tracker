@@ -30,7 +30,7 @@
   share; ask for every route in one call) writes
   PNGs to `.scratch/shots/`. For a sheet or dialog, open it with `--click "<button name>"` or
   repeatable `--step` (`click:<nombre>`, `drag:x1,y1>x2,y2`, `wait:<ms>`); for interaction evidence
-  record `--video captures/x.webm`. Before/after for a PR: recipe in
+  record `--video captures/x.webm`. To compare several, add `--sheet` and read only `hoja.png`. Before/after for a PR: recipe in
   [TESTING](docs/TESTING.md#ver-una-pantalla-en-local).
   Don't write ad-hoc Playwright scripts for screenshots.
 - Prototype of an existing page: a variant over the real page, with the demo data, captured with `shot`
@@ -78,9 +78,9 @@ During `/implement`, run typecheck and targeted tests often; the final verificat
 - Targeted loop: `bunx vitest run <file>`, `bun run test:changed`, `bun run check:vue`; one E2E spec:
   `bun run test:e2e tests/e2e/<spec>.spec.ts --project=chromium --reporter=line` (~10 s; `*-mobile`
   specs use `--project=mobile-chrome`). After a failure add `--last-failed`, and run the whole spec
-  once when it passes. The full gate or E2E suite only at the end, never two at once.
-- Full E2E at the end: `bun run test:e2e:final` runs every case and lists the failures (`test:e2e` stops
-  at the first one).
+  once when it passes. In each round of changes, run only the specs of what you touched.
+- Before the PR, once the user has approved the result: `bun run gate` and then `bun run test:e2e:final`
+  (every case, and it lists the failures; `test:e2e` stops at the first one). Never two suites at once.
 - Dev server: run by an agent, `bun run dev:worktree` returns once the server is up and leaves it in
   the background. No `&`, `nohup` or `until curl` loops; stop it with `bunx astro dev stop`. In T3 it
   dies when your turn ends: for the user, ask them to start it.

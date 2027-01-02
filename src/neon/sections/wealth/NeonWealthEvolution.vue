@@ -165,6 +165,7 @@ onBeforeUnmount(() => {
 
 <template>
   <section
+    data-report-block="wealth-evolution"
     class="bg-panel border-line rounded-card frame:gap-group frame:px-card frame:pbs-card frame:pbe-card gap-sibling p-group @container/evolution grid min-w-0 content-start border"
     aria-labelledby="wealth-evolution-title"
   >

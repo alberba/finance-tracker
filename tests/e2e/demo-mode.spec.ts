@@ -55,14 +55,24 @@ test.describe('Modo demo', () => {
 
     await tracker.submitIssueReport({
       type: 'bug',
-      summary: 'Reporte desde demo',
-      description: 'Este reporte debe permanecer únicamente en el navegador.',
+      text: 'Este reporte debe permanecer únicamente en el navegador.',
     })
     await expect(tracker.issueReportStatus()).toContainText(
       'Los reportes no se envían desde el modo demo.',
     )
 
     expect(remoteRequests).toEqual([])
+  })
+
+  test('un reporte de la demo enseña la captura que se envió', async ({ page }) => {
+    await page.goto('/reportes?demo=1')
+    await page.getByRole('link', { name: /El total no cuadra/ }).click()
+
+    const picture = page.locator('[data-report-pictures] img')
+    await expect(picture).toBeVisible()
+    await expect
+      .poll(() => picture.evaluate((image: HTMLImageElement) => image.naturalWidth))
+      .toBeGreaterThan(0)
   })
 
   test('la copia JSON lleva la fecha del día', async ({ page }) => {

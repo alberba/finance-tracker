@@ -264,6 +264,7 @@ const BLEED = '-mx-gutter'
       class="motion-safe:animate-rise px-item pbs-bond pointer-events-none relative z-10 grid grid-cols-[minmax(0,1fr)_auto]"
     >
       <div
+        data-report-block="investment-figures"
         class="gap-bond col-span-full row-start-1 grid"
         role="group"
         aria-label="Cifras del periodo"
@@ -351,6 +352,7 @@ const BLEED = '-mx-gutter'
     </div>
 
     <section
+      data-report-block="investment-accounts"
       class="bg-panel rounded-t-sheet motion-safe:animate-rise px-group pbe-group flex min-h-0 flex-1 flex-col motion-safe:[animation-delay:100ms]"
       :class="BLEED"
       aria-labelledby="investment-accounts-title"

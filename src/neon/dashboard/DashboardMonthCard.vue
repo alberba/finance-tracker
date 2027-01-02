@@ -41,6 +41,7 @@ const TONE_TEXT = { gain: 'text-gain', loss: 'text-loss', neutral: 'text-text' }
 
 <template>
   <NeonCard
+    data-report-block="dashboard-month"
     :title="month.leftLabel"
     title-id="dashboard-month-title"
     class="@container/month"

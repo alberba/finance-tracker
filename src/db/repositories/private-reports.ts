@@ -1,4 +1,4 @@
-import { and, asc, eq, exists, gt, lte, sql } from 'drizzle-orm'
+import { and, asc, eq, exists, gt, inArray, lte, sql } from 'drizzle-orm'
 import type { BatchItem } from 'drizzle-orm/batch'
 
 import { lift } from '../database'
@@ -135,6 +135,21 @@ async function readContentSql(db: Db, reportId: string, open: boolean) {
       toComment(row, files.filter((file) => file.commentId === row.id).map(attachmentLink), open),
     ),
   }
+}
+
+/** La aclaración más reciente de cada reporte, para su fila de la lista. */
+async function latestCommentsSql(db: Db, reportIds: string[]) {
+  if (reportIds.length === 0) return []
+  // SQLite takes the other columns from the row that holds the maximum.
+  return db
+    .select({
+      reportId: reportPrivateComments.reportId,
+      text: reportPrivateComments.text,
+      createdAt: sql<string>`max(${reportPrivateComments.createdAt})`,
+    })
+    .from(reportPrivateComments)
+    .where(inArray(reportPrivateComments.reportId, reportIds))
+    .groupBy(reportPrivateComments.reportId)
 }
 
 // Keep local comment IDs in a separate range from GitHub's GraphQL databaseId (32-bit).
@@ -396,6 +411,7 @@ async function purgeExpiredSql(db: Db, now: string) {
 
 export const saveSubmission = lift(saveSubmissionSql)
 export const readContent = lift(readContentSql)
+export const latestComments = lift(latestCommentsSql)
 export const addComment = lift(addCommentSql)
 export const updateComment = lift(updateCommentSql)
 export const removeComment = lift(removeCommentSql)

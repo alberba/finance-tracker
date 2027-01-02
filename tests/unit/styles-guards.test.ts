@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 
 /**
@@ -14,9 +14,6 @@ const readSrc = (path: string) =>
 
 const neonCss = readSrc('neon/styles/neon.css')
 
-const srcDir = new URL('../../src/', import.meta.url)
-const sourcePaths = readdirSync(srcDir, { recursive: true }) as string[]
-
 function relativeLuminance(hex: string): number {
   const [r, g, b] = [1, 3, 5].map((offset) => {
     const channel = Number.parseInt(hex.slice(offset, offset + 2), 16) / 255
@@ -31,47 +28,6 @@ function contrastRatio(foreground: string, background: string): number {
   )
   return (lighter + 0.05) / (darker + 0.05)
 }
-
-const sourceFiles = sourcePaths
-  .filter((path) => /\.(vue|astro|ts|js|css)$/.test(path))
-  .map((path) => ({ path, text: readFileSync(new URL(path, srcDir), 'utf8') }))
-
-/**
- * Spacing (DESIGN.md, Espaciado): a margin, padding, gap or offset names the
- * relation it expresses with a token, so the same relation never gets two
- * sizes. Bare steps are left for the room an overlaid control takes (40px or
- * more) and `px` for overlapping a hairline.
- */
-describe('spacing', () => {
-  const SPACING =
-    /(?<=^|[\s"'`:!])-?(?:gap(?:-[xy])?|space-[xy]|(?:scroll-)?[pm](?:[xytrblse]|bs|be)?|(?:top|right|bottom|left|start|end|inset)(?:-(?:x|y|s|e|bs|be))?)-(\d[\d.]*|\[[^\]\s]+\])(?=!?(?:["'`\s]|$))/g
-
-  /** Fractions of a rem step and raw lengths; `em` follows the type and variables carry a token. */
-  function isLoose(utility: string, value: string): boolean {
-    if (value.startsWith('[')) {
-      const lengths = [...value.matchAll(/([\d.]+)(px|rem)\b/g)].map(
-        ([, size, unit]) => Number(size) * (unit === 'rem' ? 16 : 1),
-      )
-      // An arrow's half side and the like are geometry, only as an offset.
-      if (/^-?(?:top|right|bottom|left|start|end|inset)/.test(utility)) return false
-      return lengths.some((size) => size > 1 && size % 4 !== 0) || /\dv[wh]|\dcq|%/.test(value)
-    }
-    const step = Number(value)
-    return step !== 0 && (step < 10 || !Number.isInteger(step))
-  }
-
-  it('names a relation in every spacing utility', () => {
-    const loose = sourceFiles
-      .filter(({ path }) => /\.(vue|astro|ts)$/.test(path))
-      .flatMap(({ path, text }) =>
-        [...text.matchAll(SPACING)]
-          .filter(([utility, value]) => isLoose(utility, value))
-          .map(([utility]) => `${path}: ${utility}`),
-      )
-
-    expect(loose).toEqual([])
-  })
-})
 
 const AA_NORMAL_TEXT = 4.5
 

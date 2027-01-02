@@ -32,7 +32,7 @@ function createDefaultUiState(): UiState {
 
 export const useUiStore = defineStore('ui', () => {
   const ui = reactive<UiState>(createDefaultUiState())
-  /** Página montada por el shell: una sección normal o «Mis reportes» (#340). */
+  /** Página montada por el shell: una sección normal o «Tus reportes» (#340). */
   const page = ref<'section' | 'reports'>('section')
   /** The setup wizard (#452) is on screen. */
   const setupOpen = ref(false)

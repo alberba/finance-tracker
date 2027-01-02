@@ -63,11 +63,11 @@ export function resolveFollowed<T extends IssueNode>(
   }
 }
 
-/** Palabra corta del estado de una issue (sin el prefijo «Cerrado ·»). */
+/** Palabra corta del estado de una issue. */
 export function issueStateWord(issue: ReportIssueRef): string {
   if (issue.state === 'OPEN') return 'Abierto'
-  if (issue.stateReason === 'COMPLETED') return 'Completado'
-  if (issue.stateReason === 'NOT_PLANNED') return 'No planificado'
+  if (issue.stateReason === 'COMPLETED') return 'Resuelto'
+  if (issue.stateReason === 'NOT_PLANNED') return 'Descartado'
   if (issue.stateReason === 'DUPLICATE') return 'Cerrado como duplicado'
   return 'Cerrado'
 }
@@ -109,7 +109,7 @@ function describeIssue(issue: ReportIssueRef): ReportStatusDescription {
   }
   if (reason === 'COMPLETED') {
     return {
-      headline: 'Cerrado · Completado',
+      headline: 'Resuelto',
       state: issue,
       tone: 'gain',
       warning: null,
@@ -117,7 +117,7 @@ function describeIssue(issue: ReportIssueRef): ReportStatusDescription {
   }
   if (reason === 'NOT_PLANNED') {
     return {
-      headline: 'Cerrado · No planificado',
+      headline: 'Descartado',
       state: issue,
       tone: 'neutral',
       warning: null,
@@ -153,7 +153,7 @@ export function describeReportStatus(entry: ReportEntry): ReportStatusDescriptio
   if (entry.followed) {
     const followed: ReportIssueRef = entry.followed
     return {
-      headline: `Se sigue en #${followed.number}`,
+      headline: 'Unido a otro',
       state: followed,
       tone: toneFor(followed.state === 'OPEN' ? 'OPEN' : followed.stateReason),
       warning: entry.duplicateLinkUnavailable

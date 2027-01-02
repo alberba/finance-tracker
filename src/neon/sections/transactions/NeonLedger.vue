@@ -114,6 +114,7 @@ const CHIP_TONE: Record<string, string> = {
     <section
       v-for="month in months"
       :key="month.key"
+      data-report-block="transactions-ledger"
       class="min-w-0"
       :class="flat ? '-mx-group' : 'bg-panel border-line rounded-card overflow-hidden border'"
       :aria-labelledby="`tx-month-${month.key}`"

@@ -1,5 +1,6 @@
 import { Effect } from 'effect'
-import type { ReportDiagnostic, ReportTopic } from '../domain/reports/diagnostic'
+import type { ReportDiagnostic } from '../domain/reports/diagnostic'
+import type { ReportBlock } from '../domain/reports/report-blocks'
 import { REPORT_MAYBE_CREATED_MESSAGE } from '../domain/reports/submission'
 
 import { requestApiJson } from '../lib/client/api-client'
@@ -23,13 +24,14 @@ export interface ReportPayload {
   description?: string
   publishText?: boolean
   section: string
+  /** El bloque señalado en la pantalla; sin él, el reporte es de toda la pantalla. */
+  block?: ReportBlock
   context?: {
     userAgent: string
     pathname: string
     timestamp: string
   }
   diagnostic?: ReportDiagnostic
-  topic?: ReportTopic
   receipt?: string
   /** Opcional: se omite del payload cuando no hay capturas. */
   attachments?: ReportAttachment[]
@@ -39,7 +41,7 @@ interface ReportResponseOk {
   ok: true
   issueNumber: number
   issueUrl: string
-  /** `false` si la issue se creó pero no se pudo registrar en «Mis reportes». */
+  /** `false` si la issue se creó pero no se pudo registrar en «Tus reportes». */
   tracked: boolean
   receipt?: string
 }

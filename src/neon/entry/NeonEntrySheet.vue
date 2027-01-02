@@ -507,7 +507,7 @@ function present(): void {
   fromInvestment.value =
     !pending.value &&
     (investmentPreset.value !== null ||
-      // «Mis reportes» keeps the section it was opened from as the active one.
+      // «Tus reportes» keeps the section it was opened from as the active one.
       (uiStore.page === 'section' && uiStore.ui.activeSection === 'investment'))
   narrow.value = !window.matchMedia('(width >= 61.3125rem)').matches
   openings.value++

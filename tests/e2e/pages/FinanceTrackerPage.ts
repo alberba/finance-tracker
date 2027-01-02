@@ -118,7 +118,7 @@ export class FinanceTrackerPage {
   }
 
   get issueReportDialog(): Locator {
-    return this.page.getByRole('dialog', { name: 'Crear reporte' })
+    return this.page.getByRole('dialog', { name: 'Reportar' })
   }
 
   /** What a screen reader hears on entering a page from the menu. */
@@ -240,12 +240,12 @@ export class FinanceTrackerPage {
     return this.page.getByRole('dialog', { name: description })
   }
 
-  /** Abre «Mis reportes» por su ruta real (fuera de las secciones). */
+  /** Abre «Tus reportes» por su ruta real (fuera de las secciones). */
   async openReports(issueNumber?: number) {
     await this.page.goto(`/reportes${issueNumber ? `?reporte=${issueNumber}` : ''}`)
     await expect(this.page.locator('html[data-finance-ready="true"]')).toBeVisible()
     await expect(
-      this.reportsPage.getByRole('heading', { name: 'Mis reportes', exact: true }),
+      this.reportsPage.getByRole('heading', { name: 'Tus reportes', exact: true }),
     ).toBeVisible()
   }
 
@@ -363,35 +363,34 @@ export class FinanceTrackerPage {
   }
 
   /** The frame's «Reportar» from the frame breakpoint up; the «Más» sheet below it. */
-  async openGlobalReportDialog() {
+  async startReport() {
     if ((this.page.viewportSize()?.width ?? 0) >= FRAME_BREAKPOINT_PX) {
-      await this.page.locator('#global-report-trigger').click()
+      await this.page.getByRole('button', { name: 'Reportar', exact: true }).click()
     } else {
       await this.page.getByRole('button', { name: 'Más secciones' }).click()
       await this.page
         .getByRole('dialog', { name: 'Más secciones' })
-        .getByRole('button', { name: 'Crear reporte' })
+        .getByRole('button', { name: 'Reportar esta pantalla' })
         .click()
     }
-    await expect(this.issueReportDialog).toBeVisible()
+    await expect(this.reportPicker).toBeVisible()
   }
 
-  async submitIssueReport(params: {
-    type: 'bug' | 'feature'
-    summary: string
-    description?: string
-  }) {
-    await this.openGlobalReportDialog()
-    const panel = this.issueReportDialog
-    await panel
-      .getByRole('group', { name: 'Tipo' })
-      .getByRole('button', { name: params.type === 'bug' ? 'Error' : 'Mejora' })
+  /** What is being pointed at, «Toda la pantalla» and «Cancelar». */
+  get reportPicker(): Locator {
+    return this.page.getByRole('group', { name: 'Elegir qué reportar' })
+  }
+
+  /** Reports the whole screen. */
+  async submitIssueReport(params: { type: 'bug' | 'feature'; text: string }) {
+    await this.startReport()
+    await this.reportPicker.getByRole('button', { name: 'Toda la pantalla' }).click()
+    const form = this.issueReportDialog
+    await form
+      .getByRole('button', { name: params.type === 'bug' ? 'Algo falla' : 'Una mejora' })
       .click()
-    await panel.getByLabel('Resumen').fill(params.summary)
-    if (params.description !== undefined) {
-      await panel.getByLabel('Descripción').fill(params.description)
-    }
-    await panel.getByRole('button', { name: 'Crear reporte' }).click()
+    await form.getByRole('textbox').fill(params.text)
+    await form.getByRole('button', { name: 'Enviar' }).click()
   }
 
   issueReportStatus(): Locator {

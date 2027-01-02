@@ -1,6 +1,6 @@
 /**
- * Sincroniza los avisos de «Mis reportes» (#340) con el markup estático de
- * Astro: contador en la hoja «Más» y punto sobre su botón.
+ * Sincroniza los avisos de «Tus reportes» (#340) con el markup estático de
+ * Astro: contador en la hoja «Más» y en el menú de usuario, y punto sobre el botón de cada uno.
  */
 
 import { watch } from 'vue'
@@ -19,8 +19,8 @@ export function initReportsBadge(): void {
       document.querySelectorAll<HTMLElement>('[data-reports-badge-dot]').forEach((dot) => {
         dot.hidden = count === 0
       })
-      // The «Más» sheet: a pill holding the visible count and its spoken
-      // sentence, and a description of the «Más» button for the news.
+      // In each menu, a pill with the visible count and its spoken sentence;
+      // the button that opens it is described by the same sentence.
       document.querySelectorAll<HTMLElement>('[data-reports-count-badge]').forEach((pill) => {
         pill.hidden = badge === null
       })

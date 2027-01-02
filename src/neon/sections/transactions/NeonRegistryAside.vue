@@ -82,6 +82,7 @@ const arrowClass =
 
 <template>
   <aside
+    data-report-block="transactions-summary"
     aria-label="Resumen del filtro"
     class="bg-panel border-line rounded-card gap-card p-card grid self-start border"
     data-registry-aside

@@ -1,9 +1,9 @@
-/** Store de «Mis reportes» (#340): lista paginada, novedades y marca local de lectura. */
+/** Store de «Tus reportes» (#340): lista paginada, novedades y marca local de lectura. */
 
 import { defineStore } from 'pinia'
 import { reactive, ref, shallowRef } from 'vue'
 
-import type { ReportEntry } from '../domain/reports/report-entry'
+import type { ReportEntry, ReportMessage } from '../domain/reports/report-entry'
 import { newId } from '../lib/ids'
 import { ApiClientError } from '../lib/client/api-error'
 import { runClientHttp } from '../lib/client/runtime'
@@ -137,6 +137,13 @@ export const useReportsStore = defineStore('reports', () => {
     )
   }
 
+  /** Lo escrito, editado o borrado con el reporte abierto se ve en su fila al cerrarlo. */
+  function setLastMessage(issueNumber: number, lastMessage: ReportMessage | null): void {
+    reports.value = reports.value.map((report) =>
+      report.number === issueNumber && !report.unavailable ? { ...report, lastMessage } : report,
+    )
+  }
+
   function draftFor(issueNumber: number): ReportDraft {
     if (!drafts.has(issueNumber)) drafts.set(issueNumber, emptyDraft())
     return drafts.get(issueNumber)!
@@ -166,6 +173,7 @@ export const useReportsStore = defineStore('reports', () => {
     refresh,
     loadMore,
     markSeenLocally,
+    setLastMessage,
     draftFor,
     clearDraft,
     edits,

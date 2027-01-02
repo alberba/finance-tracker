@@ -124,7 +124,7 @@ it('keeps the original text private when the client did not show the publication
   expect(published).toEqual({
     title: 'Datos ausentes en Movimientos',
     body: expect.stringMatching(
-      /^## Reporte desde la web\n\nDatos ausentes en Movimientos\n\nReferencia del caso: [0-9a-f-]{36}\n\n<!-- web-report-private -->$/,
+      /^## Reporte desde la web\n\nDatos ausentes en Movimientos\n\nPantalla: Movimientos\n\nReferencia del caso: [0-9a-f-]{36}\n\n<!-- web-report-private -->$/,
     ),
     labels: ['source:web-report', 'needs-triage', 'bug'],
     type: 'Bug',
@@ -144,7 +144,7 @@ it('publishes only the report text and reference after the publication notice', 
   expect(published).toEqual({
     title: 'Falta el movimiento importado',
     body: expect.stringMatching(
-      /^## Reporte desde la web\n\nEl registro no muestra el movimiento\.\n\nSigue oculto al limpiar filtros\.\n\n### Capturas\n- captura-privada\.png: no se pudo subir a GitHub\.\n\nReferencia del caso: [0-9a-f-]{36}\n\n<!-- web-report-private -->$/,
+      /^## Reporte desde la web\n\nEl registro no muestra el movimiento\.\n\nSigue oculto al limpiar filtros\.\n\n### Capturas\n- captura-privada\.png: no se pudo subir a GitHub\.\n\nPantalla: Movimientos\n\nReferencia del caso: [0-9a-f-]{36}\n\n<!-- web-report-private -->$/,
     ),
     labels: ['source:web-report', 'needs-triage', 'bug'],
     type: 'Bug',

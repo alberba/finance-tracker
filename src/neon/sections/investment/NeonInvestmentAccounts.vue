@@ -80,6 +80,7 @@ function onSort(_group: string, value: SortKey | SortDirection): void {
 
 <template>
   <section
+    data-report-block="investment-accounts"
     class="flex min-w-0 flex-col"
     aria-labelledby="investment-accounts-title"
     data-investment-accounts

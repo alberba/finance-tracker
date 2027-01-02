@@ -88,6 +88,7 @@ watch(
   <section
     id="data-import-flow"
     ref="flow"
+    data-report-block="data-import"
     aria-labelledby="data-flow-title"
     class="bg-panel2 motion-safe:animate-sheet-in gap-group p-group flex min-w-0 flex-col rounded-[18px]"
     data-import-flow

@@ -23,6 +23,7 @@ const open = inject(OPEN_BLOCK, null)
     :aria-label="title"
     class="gap-sibling grid min-w-0"
     :data-settings-part="id"
+    :data-report-block="`settings-${id}`"
   >
     <slot />
   </section>
@@ -33,6 +34,7 @@ const open = inject(OPEN_BLOCK, null)
     :aria-labelledby="`cfg-${id}-title`"
     class="gap-group pbs-group pbe-sibling grid"
     :data-settings-part="id"
+    :data-report-block="`settings-${id}`"
   >
     <div class="text-block-title gap-item flex items-center font-sans font-extrabold">
       <template v-if="parent">

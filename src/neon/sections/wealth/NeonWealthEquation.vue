@@ -14,6 +14,7 @@ const { formatMoney } = useMoneyFormatter()
 
 <template>
   <section
+    data-report-block="wealth-balance"
     aria-label="Ecuación del balance"
     class="border-line text-muted gap-x-sibling gap-y-item py-group flex flex-wrap items-baseline border-y text-[16px]"
     data-wealth-equation

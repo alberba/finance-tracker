@@ -467,6 +467,7 @@ function sortBy(key: SortKey, direction: SortDirection): void {
       <template v-else>
         <div class="gap-card grid min-w-0">
           <NeonInvestmentScore
+            data-report-block="investment-figures"
             class="motion-safe:animate-rise motion-safe:[animation-delay:50ms]"
             :lead="lead"
             :value-label="valueLabel(when)"
@@ -483,6 +484,7 @@ function sortBy(key: SortKey, direction: SortDirection): void {
           <NeonInvestmentChart
             v-if="chartReady"
             v-model:hot="hot"
+            data-report-block="investment-chart"
             class="motion-safe:animate-rise motion-safe:[animation-delay:150ms]"
             :chart="chart"
             :when="lead.when"

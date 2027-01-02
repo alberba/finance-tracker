@@ -1,5 +1,5 @@
 /**
- * El contador de «Mis reportes» con novedades que pintan los marcos móviles
+ * El contador de «Tus reportes» con novedades que pintan los marcos móviles
  * (hoja «Más»): la cifra visible, que llega a «9+», y la frase que lee un lector
  * de pantalla, con la cuenta exacta. `null` cuando no hay novedades.
  */

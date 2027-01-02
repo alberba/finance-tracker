@@ -76,7 +76,7 @@ export const TOUR_STEPS: Record<TourPlatform, TourStep[]> = {
     {
       target: '#global-report-trigger',
       title: 'Reportar',
-      text: 'Si algo falla o echas algo en falta, escríbelo aquí.',
+      text: 'Si algo falla o echas algo en falta, pulsa aquí y señálalo. Las respuestas llegan al menú de usuario.',
       side: 'top',
     },
   ],

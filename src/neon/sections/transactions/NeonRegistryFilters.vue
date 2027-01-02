@@ -63,6 +63,7 @@ const fieldClass =
 
 <template>
   <section
+    data-report-block="transactions-filters"
     aria-label="Buscar y filtrar"
     class="gap-sibling flex min-w-0 flex-wrap items-center"
     data-registry-filters

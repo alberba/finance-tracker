@@ -125,6 +125,7 @@ const TONE = { gain: 'text-gain', loss: 'text-loss', muted: 'text-muted' } as co
       <section
         v-for="group in groups"
         :key="group.kind"
+        data-report-block="wealth-holdings"
         :aria-labelledby="`wealth-group-${group.kind}`"
         class="motion-safe:animate-rise gap-sibling grid min-w-0 motion-safe:[animation-delay:100ms]"
       >

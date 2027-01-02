@@ -11,6 +11,7 @@ import tseslint from 'typescript-eslint'
 import { bannedTerms } from './scripts/lib/eslint-banned-terms'
 import { designBoundary } from './scripts/lib/eslint-design-boundary'
 import { domainBoundary } from './scripts/lib/eslint-domain-boundary'
+import { spacing } from './scripts/lib/eslint-spacing'
 import { movementType } from './scripts/lib/eslint-transaction-type'
 import { withVueStyleBlocks } from './scripts/lib/eslint-vue-style-blocks'
 import { typedLintFiles, typedLintProgram } from './scripts/lib/typed-lint-files.mjs'
@@ -133,6 +134,13 @@ export default defineConfig([
     ignores: ['**/*.astro/**'],
     plugins: { 'movement-type': movementType },
     rules: { 'movement-type/no-type-literal-comparison': 'error' },
+  },
+  {
+    // Margins, paddings, gaps and offsets name a token (DESIGN.md, Espaciado).
+    files: ['src/**/*.{ts,vue,astro}'],
+    ignores: ['**/*.astro/**'],
+    plugins: { spacing },
+    rules: { 'spacing/no-loose-spacing': 'error' },
   },
   {
     // The rule reads types only to compare with 'investment', so only the TypeScript files that do

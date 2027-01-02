@@ -1,5 +1,5 @@
 /**
- * Cliente de «Mis reportes» (#340).
+ * Cliente de «Tus reportes» (#340).
  *
  * Mismo patrón que `issue-report-api.ts`: Effect sobre `ClientHttp`, un mensaje
  * castellano por flujo. En demo devuelve las fixtures y nunca llama a la API.
@@ -42,7 +42,7 @@ function detailPath(issueNumber: number): string {
   return `${LIST_ENDPOINT}/${issueNumber}`
 }
 
-/** Lista de la cuenta; en demo, las dos entradas ficticias. */
+/** Lista de la cuenta; en demo, las entradas ficticias. */
 export const fetchReports = (
   options: { cursor?: string | null } = {},
 ): Effect.Effect<ReportsListResponse, ApiClientError, ClientHttp> => {

@@ -54,6 +54,7 @@ const yearArrow =
 
 <template>
   <section
+    data-report-block="transactions-summary"
     aria-label="Resumen del filtro"
     class="gap-x-sibling gap-y-item flex items-center justify-between @max-[16rem]:flex-wrap"
     data-registry-aside

@@ -9,18 +9,12 @@ import type { ReportAttachment } from '../../../services/issue-report-api'
 import type { NewReportCommentInput } from '../../../services/reports-api'
 import { useReportsStore } from '../../../stores/reports'
 import NeonButton from '../../ui/NeonButton.vue'
-import {
-  ATTACHMENT_LIMITS,
-  encodeAttachmentFile,
-  readImageType,
-  TEXTAREA_CLASS,
-} from './attachment-files'
+import { ATTACHMENT_LIMITS, encodeAttachmentFile, readImageType } from './attachment-files'
 import NeonAttachmentChip from './NeonAttachmentChip.vue'
 import NeonAttachmentPicker from './NeonAttachmentPicker.vue'
-import NeonReportCard from './NeonReportCard.vue'
 
-// «Nueva aclaración» (artboard «Mis reportes · 2560 px»): a reply on the
-// report's thread, with up to three screenshots. The draft lives in the store and
+// The reply box of a report, with up to three screenshots. The draft lives in the
+// store and
 // is cleared when it went through; the parent then bumps `savedSignal`. In the
 // demo it is disabled: nothing is sent.
 const props = withDefaults(
@@ -71,11 +65,11 @@ async function onSubmit(): Promise<void> {
   if (busy.value) return
   const value = draft.text.trim()
   if (!value) {
-    localError.value = 'Escribe una aclaración.'
+    localError.value = 'Escribe una respuesta.'
     return
   }
   if (value.length > REPORTER_COMMENT_MAX_LENGTH) {
-    localError.value = `La aclaración supera el límite de ${REPORTER_COMMENT_MAX_LENGTH} caracteres.`
+    localError.value = `La respuesta supera el límite de ${REPORTER_COMMENT_MAX_LENGTH} caracteres.`
     return
   }
   localError.value = ''
@@ -112,88 +106,76 @@ watch(
 </script>
 
 <template>
-  <NeonReportCard
-    class="motion-safe:animate-rise gap-group [animation-delay:140ms]"
-    aria-labelledby="reports-composer-title"
-  >
-    <div class="gap-bond flex flex-col">
-      <h3 id="reports-composer-title" class="text-block-title font-extrabold">Nueva aclaración</h3>
-      <p id="reports-composer-note" class="text-muted text-note">
+  <form class="gap-item grid min-w-0" aria-label="Responder" novalidate @submit.prevent="onSubmit">
+    <div
+      class="border-ctrl-line rounded-field focus-within:outline-accent p-bond ps-group flex items-end border focus-within:outline-2"
+    >
+      <textarea
+        v-model="draft.text"
+        rows="1"
+        class="placeholder:text-muted py-sibling field-sizing-content max-h-60 min-h-11 min-w-0 flex-1 resize-none bg-transparent text-[16px] outline-none"
+        name="text"
+        aria-label="Respuesta"
+        aria-describedby="reports-composer-note"
+        :maxlength="REPORTER_COMMENT_MAX_LENGTH"
+        :disabled="busy"
+        placeholder="Responder"
+      ></textarea>
+      <NeonAttachmentPicker icon :disabled="busy" @pick="onFilesPicked" />
+      <NeonButton type="submit" :disabled="busy" :aria-busy="busy && !demo">
+        {{ busy && !demo ? 'Enviando…' : 'Enviar' }}
+      </NeonButton>
+    </div>
+
+    <ul
+      v-if="draft.files.length > 0"
+      class="gap-item flex flex-wrap"
+      aria-label="Capturas adjuntas"
+    >
+      <NeonAttachmentChip
+        v-for="item in draft.files"
+        :key="item.id"
+        :name="item.file.name"
+        @remove="removeFile(item.id)"
+      />
+    </ul>
+
+    <div class="gap-x-group flex flex-wrap items-center justify-between">
+      <p id="reports-composer-note" class="text-muted text-meta">
         {{
-          demo ? 'En la demo no se envían comentarios.' : 'Solo la ves tú y quien mantiene la app.'
+          demo ? 'En la demo no se envían respuestas.' : 'Solo la ves tú y quien mantiene la app.'
         }}
+        <template v-if="draft.files.length > 0">{{ ATTACHMENT_LIMITS }}</template>
+      </p>
+      <p
+        v-if="draft.text.length >= COUNTER_FROM"
+        class="font-display text-muted text-[12px] font-semibold"
+        aria-hidden="true"
+      >
+        {{ draft.text.length }}/{{ REPORTER_COMMENT_MAX_LENGTH }}
       </p>
     </div>
 
-    <form class="gap-group flex flex-col" novalidate @submit.prevent="onSubmit">
-      <div class="gap-item flex flex-col">
-        <textarea
-          v-model="draft.text"
-          :class="TEXTAREA_CLASS"
-          class="min-h-30"
-          name="text"
-          aria-labelledby="reports-composer-title"
-          aria-describedby="reports-composer-note"
-          :maxlength="REPORTER_COMMENT_MAX_LENGTH"
-          :disabled="busy"
-          placeholder="Amplía, corrige o detalla lo que enviaste."
-        ></textarea>
-        <p
-          v-if="draft.text.length >= COUNTER_FROM"
-          class="font-display text-muted self-end text-[12px] font-semibold"
-          aria-hidden="true"
-        >
-          {{ draft.text.length }}/{{ REPORTER_COMMENT_MAX_LENGTH }}
-        </p>
-      </div>
-
-      <ul
-        v-if="draft.files.length > 0"
-        class="gap-item flex flex-wrap"
-        aria-label="Capturas adjuntas"
+    <p
+      v-if="localError || error"
+      class="bg-panel2 text-loss gap-sibling px-group py-sibling flex items-start rounded-[18px] text-[15px] font-bold"
+      role="alert"
+    >
+      <svg
+        class="mt-px size-5 shrink-0"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        aria-hidden="true"
       >
-        <NeonAttachmentChip
-          v-for="item in draft.files"
-          :key="item.id"
-          :name="item.file.name"
-          @remove="removeFile(item.id)"
-        />
-      </ul>
+        <path d="M12 3l9.5 17h-19zM12 10v4M12 17h.01" />
+      </svg>
+      {{ localError || error }}
+    </p>
 
-      <div class="gap-x-group gap-y-item flex flex-wrap items-center">
-        <NeonAttachmentPicker :disabled="busy" @pick="onFilesPicked" />
-        <p v-if="draft.files.length > 0" class="text-muted text-meta min-w-55 flex-1">
-          {{ ATTACHMENT_LIMITS }}
-        </p>
-      </div>
-
-      <p
-        v-if="localError || error"
-        class="bg-panel2 text-loss gap-sibling px-group py-sibling flex items-start rounded-[18px] text-[15px] font-bold"
-        role="alert"
-      >
-        <svg
-          class="mt-px size-5 shrink-0"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          aria-hidden="true"
-        >
-          <path d="M12 3l9.5 17h-19zM12 10v4M12 17h.01" />
-        </svg>
-        {{ localError || error }}
-      </p>
-
-      <p class="sr-only" role="status">{{ busy && !demo ? 'Enviando…' : announcement }}</p>
-
-      <div class="flex justify-end @max-lg:*:w-full">
-        <NeonButton type="submit" variant="primary" :disabled="busy" :aria-busy="busy && !demo">
-          {{ busy && !demo ? 'Enviando…' : 'Enviar aclaración' }}
-        </NeonButton>
-      </div>
-    </form>
-  </NeonReportCard>
+    <p class="sr-only" role="status">{{ busy && !demo ? 'Enviando…' : announcement }}</p>
+  </form>
 </template>

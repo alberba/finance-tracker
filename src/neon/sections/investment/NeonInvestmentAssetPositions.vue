@@ -35,6 +35,7 @@ const SUBGRID = 'col-span-full grid grid-cols-subgrid'
 
 <template>
   <section
+    data-report-block="investment-positions"
     class="gap-sibling @container/positions grid min-w-0"
     aria-labelledby="asset-positions-title"
     data-asset-positions

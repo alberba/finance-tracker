@@ -159,7 +159,7 @@ Un token por **relación**, no por tamaño. Se elige preguntando qué son dos el
 4. Un margen negativo lleva el mismo token que el relleno que cancela (`-mx-sibling` con `px-sibling`), para que el texto siga la misma línea (continuidad).
 5. La misma relación lleva el mismo token en todas las pantallas (similitud): todas las tarjetas, `p-card`; todas las rejillas de tarjetas, `gap-card`.
 
-**Fuera de la escala.** Los pasos numéricos, desde 40px, reservan el sitio de un control superpuesto (`pe-12` con un icono dentro del campo, `inset-e-24` junto al botón de reportes). `px` solapa un filete. `em` separa cifras según su tipografía. La posición de una flecha o un punto es geometría. Los tamaños (alto de fila, de control, radios) no son espaciado. `tests/unit/styles-guards.test.ts` falla con cualquier otro valor.
+**Fuera de la escala.** Los pasos numéricos, desde 40px, reservan el sitio de un control superpuesto (`pe-12` con un icono dentro del campo, `inset-e-24` junto al botón de reportes). `px` solapa un filete. `em` separa cifras según su tipografía. La posición de una flecha o un punto es geometría. Los tamaños (alto de fila, de control, radios) no son espaciado. El lint (`spacing/no-loose-spacing`) rechaza cualquier otro valor y los nombres que no son un token.
 
 Dos clases de la misma propiedad en un elemento no se corrigen entre sí: gana el orden de la hoja, no el de la clase. Un componente base que admite otro espaciado lo recibe como variante.
 
@@ -237,7 +237,7 @@ Está en todas las secciones. Una pantalla que acopla su propia barra de acción
 
 **Role:** navegación de secciones en móvil
 
-Cápsula flotante de 64px de alto, a 12px de los lados y 16px del borde inferior, con fondo `--color-panel`, borde `--color-line`, radio completo y sombra `0 10px 24px oklch(0% 0 none / 0.35)`. Lleva las cuatro entradas (tres secciones y «Más») como iconos de 22px dentro de una píldora de 52×40px, repartidos a partes iguales; el nombre de cada sección va solo para lectores de pantalla. En reposo, icono `--color-muted`; el activo va en `--color-text` con `aria-current="page"` y su píldora se pinta con `color-mix(in oklch, var(--color-accent) 24%, transparent)`. Esa píldora es una sola marca que se desliza al ítem activo al cambiar de sección (`translate` en 420ms, `cubic-bezier(0.32, 0.72, 0, 1)`), mientras el icono pasa a `--color-text`; sin ítem activo (Mis reportes) se desvanece, y sin movimiento cambia de sitio en el acto. Los ítems se pulsan con `scale(0.97)`. La cápsula deja a su derecha el hueco del FAB; cuando el FAB se oculta, ocupa todo el ancho. Sus medidas no crecen con el tamaño de letra, para que las cuatro entradas quepan a 320px.
+Cápsula flotante de 64px de alto, a 12px de los lados y 16px del borde inferior, con fondo `--color-panel`, borde `--color-line`, radio completo y sombra `0 10px 24px oklch(0% 0 none / 0.35)`. Lleva las cuatro entradas (tres secciones y «Más») como iconos de 22px dentro de una píldora de 52×40px, repartidos a partes iguales; el nombre de cada sección va solo para lectores de pantalla. En reposo, icono `--color-muted`; el activo va en `--color-text` con `aria-current="page"` y su píldora se pinta con `color-mix(in oklch, var(--color-accent) 24%, transparent)`. Esa píldora es una sola marca que se desliza al ítem activo al cambiar de sección (`translate` en 420ms, `cubic-bezier(0.32, 0.72, 0, 1)`), mientras el icono pasa a `--color-text`; sin ítem activo (Tus reportes) se desvanece, y sin movimiento cambia de sitio en el acto. Los ítems se pulsan con `scale(0.97)`. La cápsula deja a su derecha el hueco del FAB; cuando el FAB se oculta, ocupa todo el ancho. Sus medidas no crecen con el tamaño de letra, para que las cuatro entradas quepan a 320px.
 
 La hoja «Más» dice el estado de la sincronización bajo su título solo si queda algo sin enviar o si ha fallado; en escritorio va siempre bajo el correo, con las mismas palabras (`src/lib/sync-status.ts`).
 
@@ -307,7 +307,7 @@ Todo es suave: superficies tonales, sin filetes marcados. Los campos van en `--c
 
 **Fila que se desliza** (`NeonSwipeRow`, en «Por confirmar»). A la derecha, «Confirmar» o «Revisar»; a la izquierda, «Saltar». Flojo, la fila se queda abierta con la acción como botón; pasada la mitad, o con un tirón, se hace al soltar, y volver atrás antes lo anula. El movimiento es un muelle que sigue al dedo y se puede agarrar a medias. Es solo un atajo: todo sigue estando al pulsar la fila. Saltar deja un **Aviso con deshacer**.
 
-**Cerrar sin querer con algo escrito.** En cualquier hoja con formulario, si se ha escrito algo, Escape, «Atrás», el velo y el arrastre preguntan antes de descartar. La X, «Cancelar» y guardar no preguntan, porque son intencionados. Tampoco el buscador, «Crear reporte» ni la puesta en marcha, que conservan el texto. Con un menú o un calendario abierto, Escape cierra primero ese. La regla vive en `useDiscardGuard`.
+**Cerrar sin querer con algo escrito.** En cualquier hoja con formulario, si se ha escrito algo, Escape, «Atrás», el velo y el arrastre preguntan antes de descartar. La X, «Cancelar» y guardar no preguntan, porque son intencionados. Tampoco el buscador ni la puesta en marcha, que conservan el texto. Con un menú o un calendario abierto, Escape cierra primero ese. La regla vive en `useDiscardGuard`.
 
 **Edición de un movimiento.** En móvil abre esta misma hoja como formulario; el detalle no se despliega en la lista. En una inversión, lo que se consulta poco (categoría, comisión, cambio, declarado) va en «Más datos», cerrado al abrir.
 
@@ -348,6 +348,20 @@ Diálogo a pantalla completa, sin velo, con una pantalla por paso: la lista de p
 **Role:** enseñar dónde está cada cosa, distinto en escritorio y en móvil
 
 Burbujas ancladas al control real, con el resto de la página bajo un velo y sin cambiar de sección. La burbuja lleva el estilo del **Popover**, una o dos frases y una flecha al control; si no cabe a un lado, pasa al otro. El foco va a cada burbuja y no sale de ella; Escape salta el recorrido y las flechas avanzan y retroceden. Un paso cuyo control no está en pantalla se salta.
+
+### Señalar y reportar
+
+**Role:** enviar un error o una mejora desde la pantalla donde se ve (`NeonReportPicker.vue`, `NeonReportForm.vue`)
+
+«Reportar» es una pastilla flotante abajo a la derecha en escritorio; en móvil, «Reportar esta pantalla» en la hoja «Más». Al pulsarla, el bloque bajo el puntero o el foco queda recortado con un filete de acento de 2px y el resto de la página se oscurece. Una pastilla arriba dice qué se está señalando y ofrece «Toda la pantalla» y «Cancelar». Pulsar un bloque lo elige y no lo usa; el menú sigue funcionando para ir a señalar a otra sección. Escape cancela.
+
+El formulario se abre al lado del bloque en escritorio, sin velo propio, y como hoja inferior en móvil. Es una nota: se escribe en la propia tarjeta, sin recuadro, con la captura del bloque ya puesta al lado. «Marcar» ensancha la misma tarjeta para rodear lo que falla o tapar lo que no se quiera enseñar; «Hecho» o Escape devuelven a la nota. Cada bloque nuevo de una página que se pueda señalar lleva `data-report-block` con un nombre fijo de `report-blocks.ts`: los reportes son públicos, así que nunca se manda el texto de la pantalla por sí solo. La captura se ve siempre antes de enviar, sale con las cifras tapadas y se puede quitar.
+
+### Tus reportes
+
+**Role:** seguimiento de lo enviado (`/reportes`), desde el menú de usuario o la hoja «Más»
+
+Una bandeja de solo texto: una columna centrada de filas separadas por filetes, sin tarjetas, miniaturas ni panel lateral, en los grupos «Novedades», «En marcha» y «Cerrados» (solo los que tienen algo), cada uno con lo último primero. La fila lleva un signo, el título, lo último que se dijo en una línea y su fecha. El signo es un punto `--color-accent` si hay novedades, un aro `--color-muted` en marcha, un visto `--color-gain` al resolverse y un aspa `--color-muted` al descartarse; la palabra va en su `title` y para lectores de pantalla. Cada fila se abre en su sitio y solo hay una abierta; leerla o contestar no la mueve. Abierta, la conversación empieza por lo que envió la persona y los mensajes del mantenedor van sobre `--color-panel2`; la captura enviada va a la derecha con el sitio debajo, y en móvil, encima.
 
 ### Chip de filtro
 

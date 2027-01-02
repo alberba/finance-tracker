@@ -9,8 +9,10 @@ import {
   type DiagnosticCode,
   type ReportTopic,
 } from '../../domain/reports/diagnostic'
+import { reportBlocks, type ReportBlock } from '../../domain/reports/report-blocks'
 
 export const reportScreenSchema = z.enum(REPORT_SCREENS)
+export const reportBlockSchema = z.enum(Object.keys(reportBlocks) as ReportBlock[])
 export const reportTopicSchema = z.enum(Object.keys(reportTopics) as ReportTopic[])
 const optionSchema = z.enum(DIAGNOSTIC_OPTIONS)
 const subviewSchema = z.enum(DIAGNOSTIC_SUBVIEWS)

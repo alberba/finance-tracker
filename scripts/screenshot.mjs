@@ -11,7 +11,7 @@ import {
   rmSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { basename, dirname, resolve } from 'node:path'
+import { basename, dirname, relative, resolve } from 'node:path'
 import { parseArgs, parseEnv } from 'node:util'
 import { pathToFileURL } from 'node:url'
 import { chromium } from '@playwright/test'
@@ -37,6 +37,8 @@ const USAGE = `Uso: bun run shot <ruta…> [opciones]
                      encadenar pasos. «a|b»: el que esté a la vista (el nombre cambia en móvil);
                      admite el contador del nombre accesible («Conexiones 2»)
   --step <acción>    repetible y en orden: click:<nombre>, drag:x1,y1>x2,y2 o wait:<ms>
+  --sheet            además, una hoja (hoja.png) con todas las capturas juntas y su nombre. Con
+                     ficheros .png en vez de rutas, junta los que ya hay
   --video <archivo>  graba un .webm de la interacción (exige una ruta y un --width)
   --empty            usuario nuevo sin cuentas ni movimientos, sin puesta en marcha ni visita
 
@@ -54,6 +56,22 @@ const THEMES = ['oscuro-suave', 'oscuro-fuerte', 'claro-hueso', 'claro-melocoton
 
 /** A prototype in a file of its own, not a page of the app. */
 export const isPrototype = (route) => route.endsWith('.html')
+
+/** A capture already taken, to put on the sheet. */
+const isCapture = (route) => route.endsWith('.png')
+
+/** The page that puts captures side by side, each under its name and all of one height. */
+export function sheetHtml(captures) {
+  const escape = (text) => text.replace(/[&<>"]/g, (char) => `&#${char.charCodeAt(0)};`)
+  const figures = captures.map(
+    ({ name, png }) =>
+      `<figure><figcaption>${escape(name)}</figcaption><img src="data:image/png;base64,${png.toString('base64')}"></figure>`,
+  )
+  return `<!doctype html><style>
+    body { margin: 0; padding: 16px; display: flex; flex-wrap: wrap; gap: 16px; background: #888; font: 16px sans-serif }
+    figure { margin: 0 } figcaption { padding-bottom: 4px } img { display: block; height: 560px }
+  </style>${figures.join('')}`
+}
 
 /** The window height that goes with a width when none is given. */
 export function defaultHeight(width) {
@@ -292,6 +310,7 @@ async function run(argv) {
       click: { type: 'string', multiple: true, default: [] },
       step: { type: 'string', multiple: true, default: [] },
       video: { type: 'string' },
+      sheet: { type: 'boolean', default: false },
       empty: { type: 'boolean', default: false },
       full: { type: 'boolean', default: false },
       out: { type: 'string', default: '.scratch/shots' },
@@ -307,7 +326,13 @@ async function run(argv) {
   const widths = values.width.split(',').map(Number)
   if (widths.some((width) => !Number.isInteger(width) || width < 200))
     throw new Error(`Anchos no válidos: ${values.width}.`)
-  const missing = positionals.find((route) => isPrototype(route) && !existsSync(route))
+  const taken = positionals.filter(isCapture)
+  const routes = positionals.filter((route) => !isCapture(route))
+  if (taken.length && !values.sheet) throw new Error('Un .png solo se usa con --sheet.')
+  if (values.sheet && values.video) throw new Error('--sheet y --video se excluyen.')
+  const missing = positionals.find(
+    (route) => (isPrototype(route) || isCapture(route)) && !existsSync(route),
+  )
   if (missing) throw new Error(`No existe ${missing}.`)
   const height = values.height === undefined ? null : Number(values.height)
   if (height !== null && (!Number.isInteger(height) || height < 200))
@@ -325,7 +350,7 @@ async function run(argv) {
   if (!targetVideo) mkdirSync(out, { recursive: true })
   const videoDir = targetVideo ? mkdtempSync(resolve(tmpdir(), 'finance-shot-')) : null
   const server =
-    values.base || positionals.every(isPrototype)
+    values.base || routes.every(isPrototype)
       ? { url: values.base ?? '', stop: () => {} }
       : await ensureServer()
   const base = server.url
@@ -335,6 +360,7 @@ async function run(argv) {
     throw error
   })
   try {
+    const shots = []
     // Each width has its own context: they are taken at once.
     const capture = async (width) => {
       const mobile = width < 600
@@ -382,7 +408,7 @@ async function run(argv) {
       page.on('console', (message) => {
         if (message.type() === 'error') errors.push(message.text())
       })
-      for (const route of positionals) {
+      for (const route of routes) {
         await page.goto(shotUrl(base, route, values))
         if (!isPrototype(route))
           await page.locator('html[data-finance-ready="true"]').waitFor({ timeout: 30_000 })
@@ -414,12 +440,24 @@ async function run(argv) {
             : undefined
           await page.screenshot({ path, fullPage: values.full, clip })
           console.log(path)
+          shots.push(path)
         }
       }
       if (errors.length) console.log(`Errores de consola a ${width}px:\n  ${errors.join('\n  ')}`)
       if (!targetVideo) await context.close()
     }
-    await Promise.all(widths.map(capture))
+    if (routes.length) await Promise.all(widths.map(capture))
+    if (values.sheet) {
+      const captures = [...taken, ...shots.sort()].map((path) => ({
+        name: relative(process.cwd(), path).replace('.scratch/shots/', ''),
+        png: readFileSync(path),
+      }))
+      const page = await browser.newPage({ viewport: { width: 1900, height: 600 } })
+      await page.setContent(sheetHtml(captures), { waitUntil: 'load' })
+      const path = resolve(out, 'hoja.png')
+      await page.screenshot({ path, fullPage: true })
+      console.log(path)
+    }
   } finally {
     await browser.close()
     if (videoDir) rmSync(videoDir, { recursive: true, force: true })

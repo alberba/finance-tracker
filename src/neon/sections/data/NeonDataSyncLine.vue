@@ -17,6 +17,7 @@ const queueOpen = ref(useMediaQuery(FRAME_QUERY).value)
 <template>
   <div class="gap-bond flex min-w-0 flex-col" data-data-sync>
     <section
+      data-report-block="data-sync"
       aria-labelledby="data-sync-title"
       class="bg-panel border-line motion-safe:animate-rise rounded-card gap-x-sibling py-item ps-group pe-item flex min-h-[62px] min-w-0 items-center border @max-[16rem]:gap-x-[12px]"
       :class="{ 'flex-wrap': demo }"

@@ -2,22 +2,21 @@
 import type { DiagnosticCode } from '../../../domain/reports/diagnostic'
 import { lastReportOutcome } from '../../../lib/client/report-observations'
 import { useScreenDiagnostic } from '../../reports/use-report-diagnostic'
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, shallowRef, watch } from 'vue'
 
 import { useReportsRoute } from '../../../composables/useReportsRoute'
 import { useReportThread } from '../../../composables/useReportThread'
-import { requestReportDialogOpen } from '../../../scripts/report-dialog'
 import type { NewReportCommentInput } from '../../../services/reports-api'
 import { useReportsStore } from '../../../stores/reports'
 import NeonButton from '../../ui/NeonButton.vue'
 import NeonReportCard from './NeonReportCard.vue'
 import NeonReportDetail from './NeonReportDetail.vue'
 import NeonReportList from './NeonReportList.vue'
+import { groupReports, noteArrivals, type ReportArrival } from './view-model'
 
-// «Mis reportes» (artboards «Mis reportes · 2560 px» and
-// «· estados en escritorio», #448): the list and the open report's thread side
-// by side. It is not a section of the menu: the shell mounts it at `/reportes`
-// and no entry is marked as current.
+// «Tus reportes» (DESIGN.md, Tus reportes): one column whose rows open in place.
+// It is not a section of the menu: the shell mounts it at `/reportes` and the way
+// in is the user menu, or «Más» on the mobile frame.
 withDefaults(defineProps<{ isActive?: boolean }>(), { isActive: true })
 
 const reportsStore = useReportsStore()
@@ -42,18 +41,62 @@ useScreenDiagnostic('reports', () => {
     checks: checks.length > 0 ? checks : ['insufficient'],
   }
 })
-/** In a narrow page the open report takes the place of the list and its header. */
-const detailOpen = computed(
-  () =>
-    selectedNumber.value !== null &&
-    reportsStore.status === 'ready' &&
-    reportsStore.reports.length > 0,
+const ready = computed(() => reportsStore.status === 'ready')
+/** Reading or answering a report does not move its row until the page is left. */
+const arrivals = shallowRef<ReadonlyMap<number, ReportArrival>>(new Map())
+watch(
+  () => reportsStore.reports,
+  (reports) => {
+    arrivals.value = noteArrivals(arrivals.value, reports)
+  },
+  { immediate: true },
 )
+const groups = computed(() => groupReports(reportsStore.reports, arrivals.value))
+/** The open report's row: null also while its report is not among the loaded ones. */
+const openRow = computed(() =>
+  ready.value && reportsStore.reports.some((report) => report.number === selectedNumber.value)
+    ? selectedNumber.value
+    : null,
+)
+/** Opened by a link and not in the list: too old for the loaded pages, or not on the account. */
+const standalone = computed(
+  () => ready.value && selectedNumber.value !== null && openRow.value === null,
+)
+const moreNews = computed(
+  () =>
+    reportsStore.unseenCount - reportsStore.reports.filter((report) => report.hasUpdates).length,
+)
+/** The row that was pressed keeps the focus by itself. */
+let pressed: number | null = null
+
+watch(
+  openRow,
+  async (number) => {
+    if (number === null) {
+      pressed = null
+      return
+    }
+    if (number !== pressed) await focusEntry(number)
+  },
+  { immediate: true, flush: 'post' },
+)
+
+async function toggle(number: number): Promise<void> {
+  if (selectedNumber.value === number) {
+    backToList()
+    return
+  }
+  pressed = number
+  select(number)
+  // Folding the report above pulls this row up, maybe out of sight.
+  await nextTick()
+  document.querySelector(`[data-report-entry="${number}"]`)?.scrollIntoView?.({ block: 'nearest' })
+}
 const composerSavedSignal = ref(0)
 
 watch(selectedNumber, (number) => {
-  // A report created from the panel while this page is open is not in the list
-  // yet: opening it (the «Ver en Mis reportes» link) reads the list again.
+  // A report created while this page is open is not in the list yet: opening it
+  // («Ver reporte») reads the list again.
   if (number !== null && !reportsStore.reports.some((report) => report.number === number)) {
     void reportsStore.refresh()
   }
@@ -70,55 +113,42 @@ function onEditChange(): void {
 
 onMounted(() => void reportsStore.refresh({ force: true }))
 
-async function back(): Promise<void> {
-  const previous = selectedNumber.value
-  backToList()
-  if (previous === null) return
-  await focusEntry(previous)
+const detailProps = computed(() => ({
+  issueNumber: selectedNumber.value ?? 0,
+  detail: detail.value,
+  status: status.value,
+  error: error.value,
+  failure: failure.value,
+  pending: pending.value,
+  composerSavedSignal: composerSavedSignal.value,
+}))
+const detailEvents = {
+  retry: load,
+  addComment: onAddComment,
+  updateComment,
+  removeComment,
+  editChange: onEditChange,
+  back: backToList,
 }
 </script>
 
 <template>
   <section
     id="reports"
-    class="gap-card @container mx-auto grid w-full max-w-[1640px] min-w-0 content-start"
+    class="gap-card @container mx-auto grid w-full max-w-220 min-w-0 grid-cols-[minmax(0,1fr)] content-start"
     aria-labelledby="reports-title"
   >
-    <div
-      class="gap-x-card gap-y-sibling flex flex-wrap items-center justify-between"
-      :class="detailOpen ? '@max-3xl:sr-only' : ''"
+    <h1
+      id="reports-title"
+      tabindex="-1"
+      class="font-display motion-safe:animate-rise text-[clamp(30px,3.2cqi,44px)] leading-[1.1] font-bold tracking-[-0.03em] outline-none"
     >
-      <h1
-        id="reports-title"
-        tabindex="-1"
-        class="font-display motion-safe:animate-rise text-[clamp(30px,3.2cqi,44px)] leading-[1.1] font-bold tracking-[-0.03em] outline-none"
-      >
-        Mis reportes
-      </h1>
-      <NeonButton
-        v-if="reportsStore.status !== 'ready' || reportsStore.reports.length > 0"
-        :class="detailOpen ? '@max-3xl:hidden' : '@max-lg:-ms-group'"
-        @click="requestReportDialogOpen()"
-      >
-        <svg
-          class="size-[18px] shrink-0"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          aria-hidden="true"
-        >
-          <path d="M12 5v14M5 12h14" />
-        </svg>
-        Crear reporte
-      </NeonButton>
-    </div>
+      Tus reportes
+    </h1>
 
     <NeonReportCard
       v-if="reportsStore.status === 'loading' || reportsStore.status === 'idle'"
-      class="gap-group w-full max-w-180"
+      class="gap-group w-full"
       aria-busy="true"
       aria-labelledby="reports-loading"
     >
@@ -143,7 +173,7 @@ async function back(): Promise<void> {
 
     <NeonReportCard
       v-else-if="reportsStore.status === 'error'"
-      class="gap-group w-full max-w-180 items-start"
+      class="gap-group w-full items-start"
       role="alert"
     >
       <p class="gap-sibling flex items-start text-[16px] font-bold">
@@ -167,58 +197,50 @@ async function back(): Promise<void> {
       >
     </NeonReportCard>
 
-    <section
-      v-else-if="reportsStore.reports.length === 0"
-      class="border-line rounded-card gap-group p-card flex w-full max-w-180 min-w-0 flex-col items-start border border-dashed"
-      aria-labelledby="reports-empty-title"
-      data-empty-state
-    >
-      <h2 id="reports-empty-title" class="text-block-title font-extrabold">
-        Aún no has enviado ningún reporte.
-      </h2>
-      <NeonButton variant="primary" @click="requestReportDialogOpen()">Crear reporte</NeonButton>
-    </section>
+    <template v-else>
+      <NeonReportDetail v-if="standalone" standalone v-bind="detailProps" v-on="detailEvents" />
 
-    <div v-else class="gap-card flex min-w-0 flex-wrap items-start">
-      <div
-        class="@3xl:top-card min-w-0 grow basis-105 self-start @3xl:sticky"
-        :class="selectedNumber !== null ? '@max-3xl:hidden' : ''"
+      <section
+        v-if="reportsStore.reports.length === 0 && !standalone"
+        class="border-line rounded-card gap-item p-card grid min-w-0 border border-dashed"
+        aria-labelledby="reports-empty-title"
+        data-empty-state
       >
-        <NeonReportList
-          :reports="reportsStore.reports"
-          :selected-number="selectedNumber"
-          :unseen-count="reportsStore.unseenCount"
-          :has-more="reportsStore.hasMore"
-          :loading-more="reportsStore.loadingMore"
-          :load-more-error="reportsStore.loadMoreError"
-          @select="select"
-          @load-more="reportsStore.loadMore()"
-        />
-      </div>
+        <h2 id="reports-empty-title" class="text-block-title font-extrabold">
+          Aún no has enviado ningún reporte.
+        </h2>
+        <p class="text-soft text-note">
+          Ve a la pantalla que falla o que mejorarías,
+          <span class="max-frame:hidden">pulsa «Reportar»</span
+          ><span class="frame:hidden">abre «Más»</span> y señálalo.
+        </p>
+      </section>
 
-      <div v-if="selectedNumber !== null" class="min-w-1/2 grow-999 basis-0 @max-3xl:min-w-full">
-        <NeonReportDetail
-          :issue-number="selectedNumber"
-          :detail="detail"
-          :status="status"
-          :error="error"
-          :failure="failure"
-          :pending="pending"
-          :composer-saved-signal="composerSavedSignal"
-          @retry="load"
-          @add-comment="onAddComment"
-          @update-comment="updateComment"
-          @remove-comment="removeComment"
-          @edit-change="onEditChange"
-          @back="back"
-        />
-      </div>
-      <div
-        v-else
-        class="border-line rounded-card p-card min-w-1/2 grow-999 basis-0 border border-dashed @max-3xl:hidden"
+      <NeonReportList
+        v-for="group in groups"
+        :key="group.title"
+        :group="group"
+        :selected-number="openRow"
+        @toggle="toggle"
       >
-        <p class="text-muted text-note">Selecciona un reporte para ver su estado y su hilo.</p>
+        <NeonReportDetail v-bind="detailProps" v-on="detailEvents" />
+      </NeonReportList>
+
+      <div v-if="reportsStore.hasMore" class="gap-item grid justify-items-start">
+        <p v-if="moreNews > 0" class="text-soft text-note">
+          {{ moreNews }} con novedades entre los anteriores.
+        </p>
+        <NeonButton
+          class="-ms-group"
+          :disabled="reportsStore.loadingMore"
+          @click="reportsStore.loadMore()"
+        >
+          {{ reportsStore.loadingMore ? 'Cargando…' : 'Cargar más reportes' }}
+        </NeonButton>
+        <p v-if="reportsStore.loadMoreError" class="text-loss text-note font-bold" role="alert">
+          {{ reportsStore.loadMoreError }}
+        </p>
       </div>
-    </div>
+    </template>
   </section>
 </template>

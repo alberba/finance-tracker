@@ -9,17 +9,16 @@ import { withdrawReportDiagnostic } from '../../../services/reports-api'
 import { isDemoMode } from '../../../scripts/demo-mode'
 import type { NewReportCommentInput, ReportCommentUpdateInput } from '../../../services/reports-api'
 import NeonButton from '../../ui/NeonButton.vue'
-import NeonReportCard from './NeonReportCard.vue'
+import NeonDisclosure from '../../ui/NeonDisclosure.vue'
 import NeonReportComposer from './NeonReportComposer.vue'
-import NeonReportDot from './NeonReportDot.vue'
+import NeonReportSign from './NeonReportSign.vue'
 import NeonReportMarkdown from './NeonReportMarkdown.vue'
 import NeonReportThread from './NeonReportThread.vue'
 import { detailStatus, sentLine } from './view-model'
 
-// The detail of one report (artboard «Mis reportes · 2560 px»): its title, its
-// status, the thread and the reply form. Loading, a failed load, a report that
-// is not on the account and one that is gone from GitHub each have their own
-// block (artboard «· estados en escritorio»).
+// One report open in its row: its status line, the conversation, which starts with
+// what the person sent, and the reply box. `standalone` when there is no row above
+// it to say its title and status.
 const props = defineProps<{
   issueNumber: number
   detail: ReportDetail | null
@@ -28,6 +27,7 @@ const props = defineProps<{
   failure: ThreadFailure | null
   pending: boolean
   composerSavedSignal: number
+  standalone?: boolean
 }>()
 
 defineEmits<{
@@ -51,7 +51,7 @@ async function withdrawDiagnostic(): Promise<void> {
     await runClientHttp(withdrawReportDiagnostic(number))
     withdrawn.value = number
     await nextTick()
-    heading.value?.focus()
+    root.value?.focus()
   } catch {
     withdrawError.value = 'No se pudo retirar el diagnóstico. Inténtalo de nuevo.'
   } finally {
@@ -61,6 +61,7 @@ async function withdrawDiagnostic(): Promise<void> {
 
 const demo = isDemoMode()
 const heading = useTemplateRef<HTMLElement>('heading')
+const root = useTemplateRef<HTMLElement>('root')
 
 const shown = computed(() =>
   (props.status === 'ready' || props.status === 'unavailable') && props.detail
@@ -75,15 +76,11 @@ const available = computed(() => shown.value !== null && !shown.value.report.una
 const diagnosticExpiresAt = computed(() =>
   withdrawn.value === props.issueNumber ? null : (shown.value?.diagnosticExpiresAt ?? null),
 )
-const hasSubmission = computed(() => {
-  const value = shown.value
-  return Boolean(
-    value?.original ||
-    value?.attachments?.length ||
-    value?.issueDescription ||
-    diagnosticExpiresAt.value,
-  )
-})
+/** What was sent with the report: the picture of what was pointed at comes first. */
+const pictures = computed(() => shown.value?.attachments ?? [])
+/** What opens the conversation; old reports only keep the text GitHub has. */
+const opening = computed(() => shown.value?.original ?? shown.value?.issueDescription ?? null)
+const currentText = computed(() => (shown.value?.original ? shown.value.issueDescription : null))
 /** A closed thread takes no replies; the demo shows the form, disabled. */
 const readOnly = computed(() => available.value && !shown.value?.canComment && !demo)
 
@@ -101,28 +98,19 @@ watch(
 </script>
 
 <template>
-  <div class="gap-card flex min-w-0 flex-col" data-report-detail>
-    <div class="@3xl:hidden">
-      <NeonButton class="-ms-group" data-report-back @click="$emit('back')"
-        >← Mis reportes</NeonButton
-      >
+  <div
+    ref="root"
+    class="gap-group grid min-w-0 grid-cols-[minmax(0,1fr)] outline-none"
+    tabindex="-1"
+    data-report-detail
+  >
+    <div v-if="status === 'loading' || status === 'idle'" class="gap-sibling grid" aria-busy="true">
+      <p class="text-muted text-note" role="status">Cargando el reporte…</p>
+      <span aria-hidden="true" class="bg-panel2 block h-3 w-1/3 rounded-full"></span>
+      <span aria-hidden="true" class="bg-panel2 rounded-tile block h-20"></span>
     </div>
 
-    <NeonReportCard
-      v-if="status === 'loading' || status === 'idle'"
-      class="gap-group"
-      aria-busy="true"
-    >
-      <p class="text-muted text-note" role="status">Cargando el reporte…</p>
-      <span aria-hidden="true" class="bg-panel2 block h-[22px] w-3/5 rounded-full"></span>
-      <span aria-hidden="true" class="bg-panel2 block h-3 w-1/3 rounded-full"></span>
-      <span aria-hidden="true" class="bg-panel2 block h-30 rounded-[18px]"></span>
-    </NeonReportCard>
-
-    <NeonReportCard v-else-if="status === 'error'" class="gap-group items-start" role="alert">
-      <p class="text-muted text-label tracking-label font-extrabold uppercase">
-        Reporte #{{ issueNumber }}
-      </p>
+    <div v-else-if="status === 'error'" class="gap-sibling grid justify-items-start" role="alert">
       <p class="gap-sibling flex items-start text-[16px] font-bold">
         <svg
           class="text-loss mt-px size-5 shrink-0"
@@ -139,126 +127,67 @@ watch(
         {{ error }}
       </p>
       <NeonButton variant="primary" @click="$emit('retry')">Reintentar</NeonButton>
-    </NeonReportCard>
+    </div>
 
-    <NeonReportCard v-else-if="status === 'notFound'" class="gap-group items-start">
-      <p class="text-muted text-label tracking-label font-extrabold uppercase">
-        Reporte #{{ issueNumber }}
+    <div v-else-if="status === 'notFound'" class="gap-sibling grid justify-items-start">
+      <p class="text-[16px] font-bold">
+        No encontramos el reporte #{{ issueNumber }} en tu cuenta.
       </p>
-      <p class="text-[16px] font-bold">No encontramos este reporte en tu cuenta.</p>
-      <NeonButton variant="primary" @click="$emit('back')">Volver a Mis reportes</NeonButton>
-    </NeonReportCard>
+      <NeonButton variant="primary" @click="$emit('back')">Ver tus reportes</NeonButton>
+    </div>
 
     <template v-else-if="shown && view">
-      <header class="gap-item flex min-w-0 flex-col">
-        <p class="text-muted text-label tracking-label font-extrabold uppercase">
-          Reporte #{{ issueNumber }}
-        </p>
-        <h2
-          ref="heading"
-          tabindex="-1"
-          class="font-display max-w-[34ch] text-[24px] leading-[1.15] font-bold tracking-[-0.03em] text-pretty outline-none"
+      <h2
+        v-if="standalone"
+        ref="heading"
+        tabindex="-1"
+        class="font-display max-w-[34ch] text-[24px] leading-[1.15] font-bold tracking-[-0.03em] text-pretty outline-none"
+      >
+        {{ title }}
+      </h2>
+      <div
+        class="gap-group grid grid-cols-[minmax(0,1fr)]"
+        :class="pictures.length ? 'frame:grid-cols-[minmax(0,1fr)_17rem] frame:gap-x-card' : ''"
+      >
+        <figure
+          v-if="pictures.length"
+          class="gap-item frame:col-start-2 grid content-start justify-items-start"
+          data-report-pictures
         >
-          {{ title }}
-        </h2>
-        <div class="text-muted text-note gap-x-sibling flex flex-wrap items-center">
-          <p class="gap-x-sibling flex flex-wrap items-center">
-            <template v-if="view.dot">
-              <span
-                class="text-text gap-item inline-flex items-center font-extrabold"
-                :data-report-status="issueNumber"
-              >
-                <NeonReportDot :tone="view.dot" size="md" />
-                {{ view.headline }}
-              </span>
-            </template>
-            {{ sentLine(shown.report) }}
-          </p>
           <a
-            v-if="view.link"
-            :href="view.link.href"
+            v-for="picture in pictures"
+            :key="picture.url"
+            :href="picture.url"
             target="_blank"
             rel="noopener noreferrer"
-            class="text-text outline-accent text-note -my-item gap-item inline-flex min-h-11 items-center rounded-full font-extrabold underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:transition-transform motion-safe:duration-160 motion-safe:ease-out motion-safe:active:scale-[0.97]"
+            class="outline-accent rounded-tile focus-visible:outline-2 focus-visible:outline-offset-2"
           >
-            <span
-              >Ver <span class="sr-only">#{{ view.link.number }}</span> en GitHub</span
-            >
-            <svg
-              class="size-4 shrink-0"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              aria-hidden="true"
-            >
-              <path
-                d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"
-              />
-            </svg>
+            <img
+              :src="picture.url"
+              :alt="picture.name"
+              class="border-line bg-panel2 rounded-tile max-h-64 max-w-full border"
+            />
           </a>
-        </div>
-        <p v-if="view.duplicateOf" class="text-soft text-note">
-          Cerrado como duplicado de «{{ view.duplicateOf }}».
-        </p>
-        <p
-          v-if="view.warning"
-          class="bg-panel2 gap-sibling px-group py-sibling flex items-start rounded-[18px] text-[15px] font-bold"
-          role="note"
+          <figcaption v-if="shown.place" class="text-muted text-meta">{{ shown.place }}</figcaption>
+        </figure>
+
+        <div
+          class="gap-group frame:col-start-1 frame:row-start-1 grid min-w-0 grid-cols-[minmax(0,1fr)] content-start"
         >
-          <svg
-            class="text-accent-text mt-px size-5 shrink-0"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
+          <p v-if="standalone" class="text-muted text-note gap-x-item flex flex-wrap items-center">
+            <NeonReportSign :sign="view.sign" :label="view.headline" />
+            {{ sentLine(shown.report) }}
+          </p>
+          <p v-if="view.duplicateOf" class="text-soft text-note">
+            Se sigue en «{{ view.duplicateOf }}».
+          </p>
+          <p
+            v-if="view.warning"
+            class="bg-panel2 gap-sibling px-group py-sibling flex items-start rounded-[18px] text-[15px] font-bold"
+            role="note"
           >
-            <path d="M12 3l9.5 17h-19zM12 10v4M12 17h.01" />
-          </svg>
-          {{ view.warning }}
-        </p>
-      </header>
-
-      <NeonReportThread
-        v-if="available || shown.thread.length > 0"
-        :issue-number="issueNumber"
-        :items="shown.thread"
-        :can-comment="shown.canComment"
-        :read-only="readOnly"
-        :pending="pending"
-        :failure="failure"
-        @edit-change="$emit('editChange')"
-        @update="(commentId, input) => $emit('updateComment', commentId, input)"
-        @delete="(commentId) => $emit('removeComment', commentId)"
-      />
-
-      <NeonReportComposer
-        v-if="shown.canComment || demo"
-        :key="issueNumber"
-        :issue-number="issueNumber"
-        :pending="pending"
-        :error="failure?.action === 'add' ? failure.message : ''"
-        :saved-signal="composerSavedSignal"
-        @submit="$emit('addComment', $event)"
-      />
-
-      <NeonReportCard
-        v-if="hasSubmission"
-        class="motion-safe:animate-rise [animation-delay:210ms]"
-        aria-label="Lo que enviaste"
-      >
-        <details class="group">
-          <summary
-            class="text-block-title outline-accent gap-item -my-item flex min-h-11 cursor-pointer list-none items-center rounded-xs font-extrabold focus-visible:outline-2 focus-visible:outline-offset-2 [&::-webkit-details-marker]:hidden"
-          >
-            Lo que enviaste
             <svg
-              class="text-muted size-5 group-open:rotate-180 motion-safe:transition-transform motion-safe:duration-160"
+              class="text-accent-text mt-px size-5 shrink-0"
               viewBox="0 0 24 24"
               fill="none"
               stroke="currentColor"
@@ -267,47 +196,91 @@ watch(
               stroke-linejoin="round"
               aria-hidden="true"
             >
-              <path d="m6 9 6 6 6-6" />
+              <path d="M12 3l9.5 17h-19zM12 10v4M12 17h.01" />
             </svg>
-          </summary>
-          <div class="gap-group pbs-group flex min-w-0 flex-col">
-            <NeonReportMarkdown v-if="shown.original" :source="shown.original" />
-            <ul v-if="shown.attachments?.length" aria-label="Capturas privadas">
-              <li v-for="attachment in shown.attachments" :key="attachment.url">
-                <a
-                  :href="attachment.url"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  class="text-accent-text text-note underline"
+            {{ view.warning }}
+          </p>
+          <NeonReportThread
+            :issue-number="issueNumber"
+            :opening="opening"
+            :opening-date="shown.report.submittedAt"
+            :items="shown.thread"
+            :can-comment="shown.canComment"
+            :pending="pending"
+            :failure="failure"
+            @edit-change="$emit('editChange')"
+            @update="(commentId, input) => $emit('updateComment', commentId, input)"
+            @delete="(commentId) => $emit('removeComment', commentId)"
+          />
+
+          <NeonReportComposer
+            v-if="shown.canComment || demo"
+            :key="issueNumber"
+            :issue-number="issueNumber"
+            :pending="pending"
+            :error="failure?.action === 'add' ? failure.message : ''"
+            :saved-signal="composerSavedSignal"
+            @submit="$emit('addComment', $event)"
+          />
+          <p v-else-if="readOnly" class="text-muted text-note" role="note">
+            {{ view.headline }}. Ya no admite respuestas.
+          </p>
+
+          <div class="gap-x-group flex flex-wrap items-start">
+            <a
+              v-if="view.link"
+              :href="view.link.href"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="outline-accent text-muted text-note gap-bond inline-flex min-h-11 items-center rounded-full font-bold underline underline-offset-4 focus-visible:outline-2"
+            >
+              <span
+                >Ver <span class="sr-only">#{{ view.link.number }}</span> en GitHub</span
+              >
+              <svg
+                class="size-4 shrink-0"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path
+                  d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"
+                />
+              </svg>
+            </a>
+            <NeonDisclosure
+              v-if="currentText || diagnosticExpiresAt"
+              label="Detalles"
+              class="flex-1"
+            >
+              <div class="gap-group grid min-w-0 grid-cols-[minmax(0,1fr)]">
+                <div v-if="currentText" class="gap-item grid min-w-0">
+                  <h3 class="text-muted text-note font-bold">Texto actual en GitHub</h3>
+                  <NeonReportMarkdown :source="currentText" />
+                </div>
+                <div
+                  v-if="diagnosticExpiresAt"
+                  class="gap-x-group flex flex-wrap items-center justify-between"
                 >
-                  {{ attachment.name }}
-                </a>
-              </li>
-            </ul>
-            <div
-              v-if="shown.issueDescription"
-              class="gap-item border-line pbs-group flex min-w-0 flex-col not-first:border-t first:pbs-0"
-            >
-              <h3 class="text-muted text-note font-bold">Texto actual en GitHub</h3>
-              <NeonReportMarkdown :source="shown.issueDescription" />
-            </div>
-            <div
-              v-if="diagnosticExpiresAt"
-              class="border-line gap-x-group pbs-item flex flex-wrap items-center justify-between not-first:border-t"
-            >
-              <p class="text-soft text-note">
-                Diagnóstico disponible hasta el {{ formatLongDate(diagnosticExpiresAt) }}.
-              </p>
-              <NeonButton class="-mx-group" :disabled="withdrawing" @click="withdrawDiagnostic">
-                Retirar diagnóstico
-              </NeonButton>
-              <p v-if="withdrawError" class="text-loss text-note basis-full" role="alert">
-                {{ withdrawError }}
-              </p>
-            </div>
+                  <p class="text-soft text-note">
+                    Diagnóstico disponible hasta el {{ formatLongDate(diagnosticExpiresAt) }}.
+                  </p>
+                  <NeonButton class="-mx-group" :disabled="withdrawing" @click="withdrawDiagnostic">
+                    Retirar diagnóstico
+                  </NeonButton>
+                  <p v-if="withdrawError" class="text-loss text-note basis-full" role="alert">
+                    {{ withdrawError }}
+                  </p>
+                </div>
+              </div>
+            </NeonDisclosure>
           </div>
-        </details>
-      </NeonReportCard>
+        </div>
+      </div>
     </template>
   </div>
 </template>

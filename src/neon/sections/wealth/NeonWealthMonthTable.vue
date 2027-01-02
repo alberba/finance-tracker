@@ -61,6 +61,7 @@ const TONE_CLASS: Record<FigureTone, string> = {
 
 <template>
   <section
+    data-report-block="wealth-history"
     aria-labelledby="wealth-history-title"
     class="bg-panel border-line rounded-card p-card flex min-w-0 flex-col border"
   >

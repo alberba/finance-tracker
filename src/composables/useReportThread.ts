@@ -203,6 +203,9 @@ export function useReportThread(issueNumber: Ref<number | null>) {
   }
 
   watch(issueNumber, () => void load(), { immediate: true })
+  watch(detail, (value) => {
+    if (value) reportsStore.setLastMessage(value.report.number, value.thread.at(-1) ?? null)
+  })
 
   return {
     detail,
