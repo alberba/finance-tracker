@@ -16,6 +16,7 @@ bun run test:all               # Vitest + funcional + sync + auth; máximo 360 s
 bun run test:e2e:install       # instala Chromium una vez
 bun run test:e2e:smoke         # recorridos críticos etiquetados @smoke
 bun run test:e2e               # funcional, con 2 navegadores; --workers=4 si la máquina está libre
+bun run test:e2e:final         # funcional, sin parar al primer fallo; resume los que hay
 bun run test:e2e:shuffle       # funcional, en orden aleatorio; imprime la semilla
 bun run test:e2e:install:all   # instala también Firefox y WebKit
 bun run test:e2e:cross-browser # smoke opcional en Firefox y WebKit

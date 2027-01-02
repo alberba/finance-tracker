@@ -1,3 +1,4 @@
+import { monthEnd, periodAt } from '../../../domain/investment/account-ledger'
 import { baseCurrencyOf } from '../../../domain/investment/exchange-rates'
 import { isTrade } from '../../../domain/transactions/movement-types'
 import { accountingYear } from '../../../domain/transactions/registry'
@@ -19,9 +20,9 @@ import {
   formatStamp,
   MINUS,
 } from '../../../lib/format'
-import type { InvestmentGrouping } from '../../../lib/investment-grouping'
 import { ALL_MONTHS, type Month } from '../../../lib/month'
 import { round8 } from '../../../lib/number'
+import { axisMonths, SHORT_MONTHS, shortMonthYear } from '../../ui/chart-range'
 import { niceStep } from '../../ui/line-chart'
 import type { State } from '../../../scripts/types'
 import { round2 } from '../../../scripts/utils'
@@ -119,84 +120,18 @@ function returnTone(gain: number, invested: number): Tone {
   return invested > 0 ? toneOf(gain) : 'neutral'
 }
 
-/** Under the simple return: the gain and what it is on, or the gain alone when nothing went in. */
-export function scoreCaption(gain: number, invested: number, currency: string): string {
-  const amount = formatSignedMoney(gain, currency)
-  if (invested > 0) return `${amount} sobre ${formatMoney(invested, currency)}`
-  return `${amount} de ${toneOf(gain) === 'loss' ? 'pérdida' : 'ganancia'}`
-}
-
 /** «Vale hoy», or «Valor a 31 dic 2024» when the figures are another year's (`when`, from `formatAsOf`). */
 export function valueLabel(when: string): string {
   return when === 'hoy' ? 'Vale hoy' : `Valor ${when}`
 }
 
-export interface PeriodFigure {
-  key: 'return' | 'value' | 'invested'
-  label: string
-  value: string
-  /** The gain in euros under the simple return; empty otherwise. */
-  sub: string
-  tone: Tone
-}
-
-/**
- * The chart summary: the return of the period (simple, with the gain in
- * euros, or TWR), what the portfolio is worth and what went into it.
- * `when` says when the value is from (`formatAsOf`);
- * `twr` is the cumulative TWR at its close, from `twrSeries`.
- */
-export function periodFigures(
-  vm: InvestmentDashboardViewModel,
-  method: ReturnMode,
-  { when, twr }: { when: string; twr: number },
-): PeriodFigure[] {
-  const isSimple = method === 'simple'
-  return [
-    {
-      key: 'return',
-      label: isSimple ? 'Rentabilidad' : 'Rentabilidad TWR',
-      value: isSimple ? returnText(vm.displayReturn, vm.investedCapital) : signedPct(twr),
-      sub: isSimple ? formatSignedMoney(vm.gain, vm.currency) : '',
-      tone: isSimple ? returnTone(vm.gain, vm.investedCapital) : toneOf(twr),
-    },
-    {
-      key: 'value',
-      label: valueLabel(when),
-      value: formatMoney(vm.portfolioValue, vm.currency),
-      sub: '',
-      tone: 'neutral',
-    },
-    {
-      key: 'invested',
-      label: 'Has puesto',
-      value: formatMoney(vm.investedCapital, vm.currency),
-      sub: '',
-      tone: 'neutral',
-    },
-  ]
-}
-
 const NBSP = '\u00a0'
-const MONTH_ABBR = [
-  'ene',
-  'feb',
-  'mar',
-  'abr',
-  'may',
-  'jun',
-  'jul',
-  'ago',
-  'sep',
-  'oct',
-  'nov',
-  'dic',
-]
-
 /** The chart's view box: wide and low, with room on the right for the end labels. */
 export const CHART_WIDTH = 1400
-export const CHART_HEIGHT = 400
+export const CHART_HEIGHT = 320
 const PAD = { left: 70, right: 150, top: 24, bottom: 30 }
+/** From this many points on, the axis skips months. */
+const CHART_MONTHS = 13
 /** End labels closer than this (view box units) are pushed apart. */
 const END_GAP = 46
 
@@ -224,6 +159,12 @@ export interface ChartBenchmark {
   values: readonly number[]
 }
 
+/** Where a point is, as shares (0–100) of the width and the height from above. */
+export interface ChartPoint {
+  left: number
+  top: number
+}
+
 export interface PortfolioChart {
   viewBox: string
   /** Back to front: the invested capital under the portfolio. */
@@ -232,16 +173,14 @@ export interface PortfolioChart {
   grid: Array<{ value: number; top: number; text: string }>
   /** The zero line of the TWR view; null in euros. */
   zero: string | null
-  /** Month under each month-end point; `left` is the share of the width (0–100). */
+  /** Months of the axis; `left` is the share of the width (0–100). */
   months: Array<{ left: number; text: string }>
-  /** What each line ends at, written after its last point. */
+  /** The portfolio line closed along the bottom, for the fading area. */
+  area: string
+  /** Every point of the portfolio line, as shares of the width and the height. */
+  points: ChartPoint[]
+  /** Each line's name after its last point, with what it ends at; the portfolio's is over the chart. */
   ends: Array<{ name: string; figure: string; top: number; tone: EndTone }>
-  /**
-   * The space between the portfolio and the index, drawn where the portfolio is
-   * ahead (`above`) and where it is behind (`below`): `between` is that space,
-   * and each clip keeps the side of the index line it names. Null without index.
-   */
-  gap: { between: string; above: string; below: string } | null
   /** Today's point of the portfolio line. */
   dot: { x: number; y: number }
   /** The trough of the worst fall, with the fall written under it. */
@@ -285,7 +224,7 @@ function chartSeries(
 /**
  * The evolution of the period. In euros, what the portfolio is worth against
  * what went into it (dashed); in TWR, the cumulative return (`twrSeries`) over
- * the zero line. One point per month close, after the year's opening one.
+ * the zero line. One point per month end of the period.
  */
 export function portfolioChart(
   vm: InvestmentDashboardViewModel,
@@ -331,7 +270,7 @@ export function portfolioChart(
   const ends: Array<{ name: string; figure: string; y: number; tone: EndTone }> = [
     {
       name: 'Tu cartera',
-      figure: isSimple ? formatMoney(vm.portfolioValue, vm.currency) : signedPct(value[last]),
+      figure: '',
       y: y(value[last]),
       tone: 'value',
     },
@@ -345,9 +284,9 @@ export function portfolioChart(
       tone: 'benchmark',
     })
   }
-  if (invested && !index) {
+  if (invested) {
     ends.push({
-      name: 'Has puesto',
+      name: 'Aportado',
       figure: formatMoney(vm.investedCapital, vm.currency),
       y: y(invested[last]),
       tone: 'invested',
@@ -357,29 +296,16 @@ export function portfolioChart(
   for (let index = 1; index < ends.length; index++) {
     if (ends[index].y - ends[index - 1].y < END_GAP) ends[index].y = ends[index - 1].y + END_GAP
   }
+  // Three labels near the bottom would run out of the chart: they stack up from it instead.
+  for (let index = ends.length - 1, limit = CHART_HEIGHT - PAD.bottom; index >= 0; index--) {
+    ends[index].y = Math.min(ends[index].y, limit)
+    limit = ends[index].y - END_GAP
+  }
 
   const lines: ChartLine[] = []
   if (invested) lines.push({ key: 'invested', d: path(invested), dashed: true })
   if (index) lines.push({ key: 'benchmark', d: path(index), dashed: false })
   lines.push({ key: 'value', d: path(value), dashed: false })
-
-  let gap: PortfolioChart['gap'] = null
-  if (index) {
-    const shared = Math.min(index.length, count)
-    const mine = path(value.slice(0, shared))
-    const theirs = path(index.slice(0, shared))
-    const back = index
-      .slice(0, shared)
-      .map((amount, at) => `L${x(at)} ${y(amount)}`)
-      .reverse()
-      .join(' ')
-    const end = x(shared - 1)
-    gap = {
-      between: `${mine} ${back} Z`,
-      above: `${theirs} L${end} ${-CHART_HEIGHT} L${x(0)} ${-CHART_HEIGHT} Z`,
-      below: `${theirs} L${end} ${2 * CHART_HEIGHT} L${x(0)} ${2 * CHART_HEIGHT} Z`,
-    }
-  }
 
   // The fall is measured on the TWR index: on the line in euros, contributions
   // would hide it, so only the TWR view marks it.
@@ -391,10 +317,14 @@ export function portfolioChart(
     lines,
     grid,
     zero: isSimple ? null : hLine(0),
-    gap,
-    months: value.slice(1).map((_, index) => ({
-      left: share(x(index + 1), CHART_WIDTH),
-      text: MONTH_ABBR[index] ?? '',
+    area: `${path(value)} L${x(last)} ${CHART_HEIGHT - PAD.bottom} L${x(0)} ${CHART_HEIGHT - PAD.bottom} Z`,
+    points: value.map((amount, index) => ({
+      left: share(x(index), CHART_WIDTH),
+      top: share(y(amount), CHART_HEIGHT),
+    })),
+    months: axisMonths(vm.chartPoints.map(periodAt), CHART_MONTHS).map(({ index, text }) => ({
+      left: share(x(index), CHART_WIDTH),
+      text,
     })),
     ends: ends.map((end) => ({
       name: end.name,
@@ -427,7 +357,7 @@ function chartLabel(
   when: string,
 ): string {
   return method === 'simple'
-    ? `Lo que vale tu cartera frente a lo que has puesto. ${when.charAt(0).toUpperCase()}${when.slice(1)} vale ${formatMoney(vm.portfolioValue, vm.currency)}.`
+    ? `Lo que vale tu cartera frente a lo que has puesto, ${formatMoney(vm.investedCapital, vm.currency)}. ${when.charAt(0).toUpperCase()}${when.slice(1)} vale ${formatMoney(vm.portfolioValue, vm.currency)}.`
     : `Rentabilidad TWR acumulada de tu cartera ${when}: ${signedPct(value[value.length - 1])}.`
 }
 
@@ -444,8 +374,8 @@ function chartLabel(
 export const COMPACT_WIDTH = 400
 export const COMPACT_HEIGHT = 266
 const COMPACT_PAD = { top: 40, bottom: 34, right: 12 }
-/** From this many months the axis writes every other one, so the labels don't touch. */
-const COMPACT_DENSE = 6
+/** From this many points on, the axis skips months, so the labels don't touch. */
+const COMPACT_MONTHS = 5
 
 export interface CompactChart {
   viewBox: string
@@ -455,8 +385,8 @@ export interface CompactChart {
   area: string
   /** Month labels; `left` is the share of the width. */
   months: Array<{ left: number; text: string }>
-  /** Every point of the portfolio line, as shares of the width and the height from above. */
-  points: Array<{ left: number; top: number }>
+  /** Every point of the portfolio line. */
+  points: ChartPoint[]
   /** What the chart says, for screen readers. */
   label: string
 }
@@ -489,7 +419,6 @@ export function compactChart(
     )
   const path = (values: readonly number[]) =>
     values.map((amount, index) => `${index ? 'L' : 'M'}${x(index)} ${y(amount)}`).join(' ')
-  const wide = last > COMPACT_DENSE
 
   const lines: ChartLine[] = []
   if (invested) lines.push({ key: 'invested', d: path(invested), dashed: true })
@@ -498,11 +427,10 @@ export function compactChart(
     viewBox: `0 0 ${COMPACT_WIDTH} ${COMPACT_HEIGHT}`,
     lines,
     area: `${path(value)} L${x(last)} ${COMPACT_HEIGHT} L0 ${COMPACT_HEIGHT} Z`,
-    months: value
-      .slice(1)
-      .map((_, index) => ({ index: index + 1, text: MONTH_ABBR[index] ?? '' }))
-      .filter(({ index }) => !wide || (last - index) % 2 === 0)
-      .map(({ index, text }) => ({ left: share(x(index), COMPACT_WIDTH), text })),
+    months: axisMonths(vm.chartPoints.map(periodAt), COMPACT_MONTHS).map(({ index, text }) => ({
+      left: share(x(index), COMPACT_WIDTH),
+      text,
+    })),
     points: value.map((amount, index) => ({
       left: share(x(index), COMPACT_WIDTH),
       top: share(y(amount), COMPACT_HEIGHT),
@@ -530,19 +458,36 @@ export interface LeadFigure {
 const wholeMoney = (value: number, currency: string) =>
   `${formatNumber(value, 0)}${NBSP}${currencySymbol(currency)}`
 
+/** What a gain is counted from: everything put in, or what there was when the period began. */
+export type GainBasis = 'total' | 'period'
+
 /**
- * The lead figure of the mobile cover: what the portfolio is worth, and its
- * gain and return. Idle (`index` null) it is the period's, as the figures of
- * the desktop cover say them; looking at a point of the chart (`index`) it is
- * that month's close: its value, and the return on what had gone in by then.
- * Point 0 is the opening of the year.
+ * What was won between the first point and `at`, once what went in or came out is discounted,
+ * and that as a percentage of `base`: what there was plus what went in.
+ */
+function periodGain(
+  values: readonly number[],
+  invested: readonly number[],
+  at = values.length - 1,
+): { gain: number; base: number; returnPct: number } {
+  const flows = invested[at] - invested[0]
+  const gain = values[at] - values[0] - flows
+  const base = values[0] + Math.max(0, flows)
+  return { gain, base, returnPct: base > 0 ? (gain / base) * 100 : 0 }
+}
+
+/**
+ * The figures over the chart: what the portfolio is worth, and its gain and
+ * return. Idle (`index` null) they are today's; looking at a point of the chart
+ * (`index`) they are that month's close: its value, and the return on what had
+ * gone in by then. With `basis` «period», the gain is the one since the period began.
  */
 export function leadFigure(
   vm: InvestmentDashboardViewModel,
   method: ReturnMode,
   twr: readonly number[],
-  year: number,
   index: number | null,
+  basis: GainBasis = 'total',
 ): LeadFigure {
   const isSimple = method === 'simple'
   const values = vm.valueSeries[0].values
@@ -556,6 +501,12 @@ export function leadFigure(
     gain = worth - invested
     ret = isSimple ? (invested > 0 ? (gain / invested) * 100 : 0) : (twr[at] ?? 0)
   }
+  if (isSimple && basis === 'period') {
+    const period = periodGain(values, vm.valueSeries[1].values, at ?? undefined)
+    gain = period.gain
+    invested = period.base
+    ret = period.returnPct
+  }
   const shown = isSimple ? gain : ret
   return {
     value: wholeMoney(worth, vm.currency),
@@ -566,8 +517,34 @@ export function leadFigure(
     tone: toneOf(shown),
     retTone: isSimple ? returnTone(gain, invested) : toneOf(ret),
     falling: shown < -0.005,
-    when: at === null ? null : at === 0 ? `Inicio de ${year}` : `${MONTH_ABBR[at - 1]} ${year}`,
+    when: at === null ? null : shortMonthYear(periodAt(vm.chartPoints[at])),
   }
+}
+
+/**
+ * How far the portfolio is from the index at a point of the chart (the last when `index` is
+ * null): in euros, or in points of TWR. Null without an index over the same points.
+ */
+export function benchmarkGap(
+  mine: readonly number[],
+  theirs: readonly number[],
+  method: ReturnMode,
+  currency: string,
+  index: number | null,
+): { text: string; tone: Tone } | null {
+  if (theirs.length < 2 || theirs.length !== mine.length) return null
+  const at = index === null ? mine.length - 1 : Math.max(0, Math.min(mine.length - 1, index))
+  const gap = mine[at] - theirs[at]
+  if (method === 'twr') {
+    // The tone is that of the figure as it reads: «0,0 pt» neither wins nor loses.
+    return {
+      text: signedPct(gap).replace(/\s%$/, `${NBSP}pt`),
+      tone: toneOf(Math.round(gap * 10) / 10),
+    }
+  }
+  const whole = Math.round(gap)
+  const sign = whole > 0 ? '+' : whole < 0 ? MINUS : ''
+  return { text: `${sign}${wholeMoney(Math.abs(whole), currency)}`, tone: toneOf(whole) }
 }
 
 /** A fall counts from 5 % down; smaller ones are noise. */
@@ -655,17 +632,15 @@ export interface HoldingFigures {
 export interface AccountRow extends HoldingFigures {
   id: string
   name: string
-  /** «2 posiciones»: what the account holds; null when it holds none. */
+  /** «2 posiciones»: how many the account holds; null when it holds none. */
   holdings: string | null
-  /** `d` of the sparkline: the gain of the period, in a 120×36 box. */
-  spark: string
-  /** The return of the period: the change once what went in is discounted. */
-  change: string
-  changeTone: Tone
+  /** «VWCE · BTC · +2»: which ones, by value; null when it holds none. */
+  contents: string | null
+  /** The gain of the period month by month; null with nothing to join. */
+  spark: GainSpark | null
+  /** The sparkline in words: the return of the period, once what went in is discounted. */
   sparkLabel: string
   openLabel: string
-  /** Null when there is no percentage: nothing was put in. */
-  changeValue: number | null
 }
 
 export const TONE_STROKE: Record<Tone, string> = {
@@ -690,47 +665,94 @@ export function sparkPath(values: readonly number[]): string {
     .join(' ')
 }
 
+export const GAIN_SPARK = { width: 140, height: 50 } as const
+
+/** A small line of a gain since its period began: always from zero, with the zero drawn. */
+export interface GainSpark {
+  line: string
+  /** The line closed along the zero. */
+  area: string
+  /** Where the zero falls, in the box of `GAIN_SPARK`. */
+  zero: number
+  end: { x: number; y: number }
+}
+
+/** `gains` may start anywhere: what counts is how much it moved since its first point. */
+export function gainSpark(gains: readonly number[]): GainSpark | null {
+  if (gains.length < 2) return null
+  // Room for the end dot on the right and for the stroke above and below.
+  const PAD = 4
+  const since = gains.map((gain) => gain - gains[0])
+  const top = Math.max(...since)
+  const range = top - Math.min(...since)
+  const right = GAIN_SPARK.width - PAD
+  const inner = GAIN_SPARK.height - PAD * 2
+  const y = (gain: number) =>
+    round1(range ? PAD + ((top - gain) / range) * inner : GAIN_SPARK.height / 2)
+  const points = since.map((gain, index) => ({
+    x: round1((index / (since.length - 1)) * right),
+    y: y(gain),
+  }))
+  const line = points.map((point, index) => `${index ? 'L' : 'M'}${point.x} ${point.y}`).join(' ')
+  const zero = y(0)
+  return {
+    line,
+    area: `${line} L${right} ${zero} L0 ${zero} Z`,
+    zero,
+    end: points[points.length - 1],
+  }
+}
+
+/** How many symbols an account's row names before it counts the rest. */
+const CONTENTS_SHOWN = 3
+
+function contentsText(positions: readonly AccountPosition[]): string | null {
+  if (!positions.length) return null
+  const symbols = positions.toSorted((a, b) => b.value - a.value).map(({ symbol }) => symbol)
+  const rest = symbols.length - CONTENTS_SHOWN
+  return [...symbols.slice(0, CONTENTS_SHOWN), ...(rest > 0 ? [`+${rest}`] : [])].join(' · ')
+}
+
 /**
  * The investment accounts of the analysed month, in the domain's order (by value). The
- * evolution is the period's: from the year's opening value, discounting what
+ * evolution is the period's: from what it was worth when it began, discounting what
  * went in since, so a purchase doesn't read as a gain.
  */
-export function accountRows(vm: InvestmentDashboardViewModel): AccountRow[] {
+export function accountRows(
+  vm: InvestmentDashboardViewModel,
+  basis: GainBasis = 'total',
+): AccountRow[] {
   return vm.accounts.map((account) => {
     const values = account.evolution.map((point) => point.value)
     const invested = account.evolution.map((point) => point.invested)
-    const last = values.length - 1
-    const flows = invested[last] - invested[0]
-    const base = values[0] + Math.max(0, flows)
-    const changeValue = base > 0 ? ((values[last] - values[0] - flows) / base) * 100 : null
-    const count = vm.positions.filter((held) => held.accountId === account.id).length
-    const change = returnText(changeValue ?? 0, base)
+    const period = periodGain(values, invested)
+    const change = period.base > 0 ? signedPct(period.returnPct) : 'sin porcentaje'
+    const result = basis === 'period' ? { ...period, invested: period.base } : account
+    const held = vm.positions.filter(({ accountId }) => accountId === account.id)
+    const count = held.length
     return {
       id: account.id,
       name: account.name,
       holdings: count ? `${count} ${count === 1 ? 'posición' : 'posiciones'}` : null,
+      contents: contentsText(held),
       weight: formatPercent(account.weight, { digits: 1 }),
       weightPct: account.weight,
       value: formatMoney(account.value, vm.currency),
-      ...resultFigures(account, vm.currency),
-      spark: sparkPath(values.map((value, index) => value - invested[index])),
-      change,
-      changeTone: toneOf(changeValue ?? 0),
-      sparkLabel: `${account.name}: ${base > 0 ? change : 'sin porcentaje'} en el periodo`,
+      ...resultFigures(result, vm.currency),
+      spark: gainSpark(values.map((value, index) => value - invested[index])),
+      sparkLabel: `${account.name}: ${change} en el periodo`,
       openLabel: `Ver ${account.name}`,
-      gainValue: account.gain,
-      changeValue,
+      gainValue: result.gain,
     }
   })
 }
 
-export type SortKey = 'weight' | 'gain' | 'change'
+export type SortKey = 'weight' | 'gain'
 export type SortDirection = 'desc' | 'asc'
 
 export const SORT_OPTIONS: ReadonlyArray<{ value: SortKey; label: string }> = [
   { value: 'weight', label: 'Peso' },
   { value: 'gain', label: 'Ganancia' },
-  { value: 'change', label: '% cambio' },
 ]
 export const DIRECTION_OPTIONS: ReadonlyArray<{ value: SortDirection; label: string }> = [
   { value: 'desc', label: 'De mayor a menor' },
@@ -743,66 +765,39 @@ export function sortLabel(key: SortKey, direction: SortDirection): string {
   return `${name} · ${direction === 'asc' ? 'menor a mayor' : 'mayor a menor'}`
 }
 
-/**
- * The period's change is the accounts' own: by instrument or by type it is
- * neither offered as a sort nor used as one. The one place that says so.
- */
-const hasPeriodChange = (grouping: InvestmentGrouping): boolean => grouping === 'account'
-
-/** The sorts the cover offers for a grouping. */
-export function sortOptionsFor(grouping: InvestmentGrouping): typeof SORT_OPTIONS {
-  return hasPeriodChange(grouping)
-    ? SORT_OPTIONS
-    : SORT_OPTIONS.filter((option) => option.value !== 'change')
-}
-
-/** The sort that applies to a grouping: the one asked for, or weight when it isn't offered. */
-export function sortKeyFor(grouping: InvestmentGrouping, key: SortKey): SortKey {
-  return key === 'change' && !hasPeriodChange(grouping) ? 'weight' : key
-}
-
-type Measured = Pick<HoldingFigures, 'weightPct' | 'gainValue'> & {
-  changeValue?: number | null
-}
-
-/**
- * Sorts rows, sections or anything measured by weight, gain or (accounts) period change.
- * What has no measure goes last in both directions.
- */
+/** Sorts rows, sections or anything measured by weight or gain. */
 export function sortByKey<T>(
   items: readonly T[],
   key: SortKey,
   direction: SortDirection,
-  measured: (item: T) => Measured,
+  measured: (item: T) => Pick<HoldingFigures, 'weightPct' | 'gainValue'>,
 ): T[] {
   const sign = direction === 'asc' ? 1 : -1
-  const measure = (item: T) => {
-    const figures = measured(item)
-    return key === 'gain'
-      ? figures.gainValue
-      : key === 'change'
-        ? (figures.changeValue ?? null)
-        : figures.weightPct
-  }
-  return items.toSorted((a, b) => {
-    const [left, right] = [measure(a), measure(b)]
-    if (left === null || right === null) return Number(left === null) - Number(right === null)
-    return sign * (left - right)
-  })
+  const measure = (item: T) => measured(item)[key === 'gain' ? 'gainValue' : 'weightPct']
+  return items.toSorted((a, b) => sign * (measure(a) - measure(b)))
 }
 
 /**
- * «Comisiones»: what the year's investment movements paid in fees up to the
- * analysed month, and that against what went in; empty when it was nothing.
+ * «Comisiones»: what the investment movements of the period paid in fees, from after the month
+ * end `from` up to the analysed month, and that against what went in; empty when it was nothing.
  */
-export function feeRows(state: State, month: Month, investedCapital: number): CardRow[] {
+export function feeRows(
+  state: State,
+  month: Month,
+  investedCapital: number,
+  { from, label }: { from: number; label: string },
+): CardRow[] {
+  const last = monthEnd(state.year, month)
   const fees = state.transactions
-    .filter((tx) => isTrade(tx.type) && accountingYear(tx) === state.year && tx.month <= month)
+    .filter((tx) => {
+      const at = monthEnd(accountingYear(tx) ?? state.year, tx.month)
+      return isTrade(tx.type) && at > from && at <= last
+    })
     .reduce((sum, tx) => sum + convertedFee(tx), 0)
   if (round2(fees) === 0) return []
   return [
     {
-      label: `Pagadas en ${state.year}`,
+      label: `Pagadas · ${label}`,
       value: formatMoney(round2(fees), baseCurrencyOf(state)),
       tone: 'neutral',
     },
@@ -814,30 +809,12 @@ export function feeRows(state: State, month: Month, investedCapital: number): Ca
   ]
 }
 
-/** The cards with something to tell, and one line for the ones without («Sin comisiones en 2026»). */
-export function coverCards(
-  drops: readonly CardRow[],
-  fees: readonly CardRow[],
-  year: number,
-): { cards: Card[]; quiet: string } {
-  const all = [
-    {
-      id: 'investment-drops',
-      title: 'Caídas máximas',
-      rows: drops,
-      none: 'Sin caídas de más del 5 %',
-    },
-    { id: 'investment-fees', title: 'Comisiones', rows: fees, none: `Sin comisiones en ${year}` },
-  ]
-  return {
-    cards: all
-      .filter((card) => card.rows.length)
-      .map(({ id, title, rows }) => ({ id, title, rows })),
-    quiet: all
-      .filter((card) => !card.rows.length)
-      .map((card) => card.none)
-      .join(' · '),
-  }
+/** The cards with something to tell. */
+export function coverCards(drops: readonly CardRow[], fees: readonly CardRow[]): Card[] {
+  return [
+    { id: 'investment-drops', title: 'Caídas máximas', rows: drops },
+    { id: 'investment-fees', title: 'Comisiones', rows: fees },
+  ].filter((card) => card.rows.length)
 }
 
 export interface QuoteNotice {
@@ -855,7 +832,7 @@ export interface QuoteNotice {
 function quoteStamp(instant: string, timeZone?: string): string {
   const match = formatStamp(instant, timeZone).match(/^(\d+)\/(\d+), (.+)$/)
   if (!match) return ''
-  return `${Number(match[1])} ${MONTH_ABBR[Number(match[2]) - 1]}, ${match[3]}`
+  return `${Number(match[1])} ${SHORT_MONTHS[Number(match[2]) - 1]}, ${match[3]}`
 }
 
 /**

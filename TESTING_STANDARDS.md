@@ -120,7 +120,8 @@ narrativa.
   (`bun run test:changed main`, lo cambiado en la rama); la suite completa, en el gate. El CI de la PR
   usa la misma selección; la regresión semanal pasa todo.
 - Verificación final, antes de la PR: `bun run gate` (dependencias, documentos, lint, tipos y suite) y
-  después las specs E2E que cubren lo que has tocado; el CI de la PR solo ejecuta el smoke de navegador.
+  después las specs E2E que cubren lo que has tocado (`bun run test:e2e:final <specs>`, o sin specs
+  para todas: no para al primer fallo y resume los que hay); el CI de la PR solo ejecuta el smoke de navegador.
   El gate va paso a paso, reutiliza el lint y los tipos de lo que no ha cambiado (`.scratch/cache/`) y
   solo enseña la cola de los que fallan (logs en `.scratch/gate/`):
   no lo cortes con `| tail` ni lo repitas para ver el error. Un cambio solo de Markdown no necesita

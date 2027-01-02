@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, ref, useId, useTemplateRef, watch } from 'vue'
 
-import { parseDashboardRange, type ChartRange, type NeonDashboardViewModel } from './view-model'
+import { parseChartRange, type ChartRange, type RangeBounds, type RangeOption } from './chart-range'
+
+// The period of a section's charts, inside its title (DESIGN.md, «Selector de periodo»).
 
 const props = defineProps<{
   label: string
-  options: NeonDashboardViewModel['rangeOptions']
-  rangeBounds: NeonDashboardViewModel['rangeBounds']
+  options: readonly RangeOption[]
+  rangeBounds: RangeBounds
   range: ChartRange
 }>()
 const emit = defineEmits<{ pick: [range: ChartRange] }>()
@@ -30,7 +32,7 @@ function pick(value: ChartRange): void {
 }
 
 function pickStart(): void {
-  const value = parseDashboardRange(start.value, props.rangeBounds)
+  const value = parseChartRange(start.value, props.rangeBounds)
   invalidStart.value = value === null
   if (value) pick(value)
 }
@@ -67,7 +69,7 @@ onBeforeUnmount(stopListening)
 </script>
 
 <template>
-  <div ref="root" class="relative" data-dashboard-range>
+  <div ref="root" class="relative" data-chart-range>
     <button
       ref="trigger"
       type="button"

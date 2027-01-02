@@ -1,5 +1,5 @@
 import { baseCurrencyOf } from './exchange-rates'
-import { ALL_MONTHS, YEAR_START, type Month, type MonthOrStart } from '../../lib/month'
+import { YEAR_START, type Month } from '../../lib/month'
 import { toSnapshotDate } from '../../scripts/contribution-workflow'
 import {
   type Entity,
@@ -14,7 +14,9 @@ import { twrSeries } from './contributions'
 import {
   accountLedgers,
   investedCapital,
+  investmentLedgers,
   monthEnd,
+  periodAt,
   totalInvestedCapital,
   type AccountLedgers,
 } from './account-ledger'
@@ -69,6 +71,8 @@ export interface InvestmentDashboardViewModel {
   positions: AccountPosition[]
   /** What accounts hold with no instrument, when it is not negligible (see `buildUninstrumentedHoldings`). */
   uninstrumented: UninstrumentedHolding[]
+  /** The `monthEnd` of each chart point, one month apart. */
+  chartPoints: number[]
   /** € view: portfolio value against contributed capital. */
   valueSeries: ChartSeries[]
   /** % view: cumulative return of the portfolio. */
@@ -101,8 +105,19 @@ function holdingsAt(
   }
 }
 
+/** The `monthEnd` of the first movement or close of an investment account; null without any. */
+export function firstInvestmentRecord(ledgers: AccountLedgers): number | null {
+  const first = Math.min(
+    ...investmentLedgers(ledgers).flatMap(([, { moves, closes }]) =>
+      [...moves, ...closes].map(({ at }) => at).filter(Number.isFinite),
+    ),
+  )
+  return Number.isFinite(first) ? first : null
+}
+
 /**
- * The portfolio at the close of `month`. With `today` (`buildInvestmentToday`),
+ * The portfolio at the close of `month`, its series from the month end `from` (the
+ * opening of the year unless told otherwise). With `today` (`buildInvestmentToday`),
  * the current month is worth what the market says; the others keep their closes.
  */
 export function buildInvestmentDashboardViewModel(
@@ -111,49 +126,53 @@ export function buildInvestmentDashboardViewModel(
   returnMode: ReturnMode,
   today?: InvestmentToday,
   ledgers: AccountLedgers = accountLedgers(state),
+  from = monthEnd(state.year, YEAR_START),
 ): InvestmentDashboardViewModel {
   const isTWR = returnMode === 'twr'
   const assets = accountsOfKind(state.accounts, 'investment')
   const valuesAt = accountValuesAt(ledgers, today)
-  const investedAt = (m: MonthOrStart) => totalInvestedCapital(ledgers, monthEnd(state.year, m))
   const liquidityAt = isTWR ? twrLiquidityAt(state) : null
-  const portfolioValueAt = (m: MonthOrStart) => {
-    const valueOf = valuesAt(state.year, m)
-    const investment = round2(assets.reduce((sum, { id }) => sum + valueOf(id), 0))
-    return liquidityAt ? round2(investment + liquidityAt(m)) : investment
+  const last = monthEnd(state.year, month)
+  const valueOfAt = (at: number) => {
+    const { year, month: m } = periodAt(at)
+    return valuesAt(year, m)
   }
-  const investedTotal = investedAt(month)
-  const portfolioValue = portfolioValueAt(month)
+  const portfolioValueAt = (at: number) => {
+    const valueOf = valueOfAt(at)
+    const { year, month: m } = periodAt(at)
+    const investment = round2(assets.reduce((sum, { id }) => sum + valueOf(id), 0))
+    return liquidityAt ? round2(investment + liquidityAt(m, year)) : investment
+  }
+  const investedTotal = totalInvestedCapital(ledgers, last)
+  const portfolioValue = portfolioValueAt(last)
 
-  const twr = isTWR ? twrSeries(state, month, today) : []
+  const twr = isTWR ? twrSeries(state, month, today, from) : []
 
   const simpleReturn =
     investedTotal <= 0 ? 0 : ((portfolioValue - investedTotal) / investedTotal) * 100
   const displayReturn = isTWR ? (twr.at(-1) ?? 0) : simpleReturn
 
-  const chartMonths = ALL_MONTHS.filter((m) => m <= month)
-  const chartPoints: MonthOrStart[] = [YEAR_START, ...chartMonths]
+  const chartPoints = Array.from({ length: last - from + 1 }, (_, index) => from + index)
 
   const portfolioTotalValues = chartPoints.map(portfolioValueAt)
-  const portfolioInvestedCapital = chartPoints.map(investedAt)
+  const portfolioInvestedCapital = chartPoints.map((at) => totalInvestedCapital(ledgers, at))
   const portfolioPercentages = isTWR
     ? twr
     : portfolioTotalValues.map((value, idx) => toGainPercent(value, portfolioInvestedCapital[idx]))
 
   const valued = assets
-    .map((asset) => ({ asset, value: valuesAt(state.year, month)(asset.id) }))
+    .map((asset) => ({ asset, value: valueOfAt(last)(asset.id) }))
     .filter(({ value }) => value > 0)
     .sort((a, b) => b.value - a.value)
   const positionTotal = valued.reduce((sum, { value }) => sum + value, 0)
 
   const accounts: InvestmentAccount[] = valued.map(({ asset, value }) => {
     const ledger = ledgers.get(asset.id)
-    const investedIn = (m: MonthOrStart) =>
-      ledger ? investedCapital(ledger, monthEnd(state.year, m)) : 0
-    const invested = investedIn(month)
-    const evolution = chartPoints.map((m) => ({
-      value: valuesAt(state.year, m)(asset.id),
-      invested: investedIn(m),
+    const investedIn = (at: number) => (ledger ? investedCapital(ledger, at) : 0)
+    const invested = investedIn(last)
+    const evolution = chartPoints.map((at) => ({
+      value: valueOfAt(at)(asset.id),
+      invested: investedIn(at),
     }))
     return {
       id: asset.id,
@@ -176,6 +195,7 @@ export function buildInvestmentDashboardViewModel(
     displayReturn,
     accounts,
     ...holdingsAt(state, month, today, ledgers),
+    chartPoints,
     valueSeries: [
       { name: 'Valor de cartera', values: portfolioTotalValues },
       {

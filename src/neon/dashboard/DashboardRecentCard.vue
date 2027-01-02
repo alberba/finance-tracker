@@ -8,8 +8,8 @@ import NeonFitList from '../ui/NeonFitList.vue'
 import { rowDelay, rowEnter, rowLeave } from '../ui/row-motion'
 import type { NeonDashboardViewModel } from './view-model'
 
-// Movimientos: the month's latest movements, read like a bank statement
-// (DESIGN.md, «Movimientos en el inicio»): the date sits in its own column once
+// Movimientos: the month's latest movements, read like a bank statement:
+// the date sits in its own column once
 // per day, and a gap separates days, not rows. No category icon: the category
 // is already in words. Filtering by type lives in the Movimientos section.
 defineProps<{ recent: NeonDashboardViewModel['recent'] }>()

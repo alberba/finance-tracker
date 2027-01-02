@@ -37,6 +37,7 @@
     "test:component:watch": "vitest --project 'component*'",
     "test:integration": "vitest run --project 'integration*'",
     "test:e2e": "playwright test",
+    "test:e2e:final": "node scripts/e2e-final.mjs",
     "test:e2e:smoke": "playwright test --grep @smoke",
     "test:e2e:shuffle": "playwright test --shuffle",
     "test:e2e:cross-browser": "playwright test --grep @smoke --project=firefox --project=webkit",

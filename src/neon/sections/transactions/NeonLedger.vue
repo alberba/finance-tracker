@@ -10,7 +10,7 @@ import NeonButton from '../../ui/NeonButton.vue'
 
 // The registry's ledger (DESIGN.md, «Fila de libro mayor»): one card per month
 // shown, its rows grouped by day, with the day's net where its rows do not say
-// it. `flat` is the phone (DESIGN.md, «Movimientos en móvil»): no card, edge to
+// it. `flat` is the phone: no card, edge to
 // edge, and each day's label stays under the top bar while its rows scroll,
 // without the net. Each row is a button that opens the movement's detail; the
 // open one carries the selected inset line.

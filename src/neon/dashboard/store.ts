@@ -8,7 +8,8 @@ import { useMarketStore } from '../../stores/market'
 import { useRecurringStore } from '../../stores/recurring'
 import { useUiStore } from '../../stores/ui'
 import { usePendingPurchasesStore } from '../layout/pending-purchases'
-import { buildNeonDashboardViewModel, type ChartRange } from './view-model'
+import type { ChartRange } from '../ui/chart-range'
+import { buildNeonDashboardViewModel } from './view-model'
 
 /**
  * Presentation state of the dashboard. A store rather than component

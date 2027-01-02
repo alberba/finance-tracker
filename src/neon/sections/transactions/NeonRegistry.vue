@@ -66,7 +66,7 @@ import {
 // after deleting one. «Seleccionar» turns the rows into checkboxes for the
 // bulk bar; «Exportar» opens the period report of what the filters leave.
 //
-// On the mobile frame (DESIGN.md, «Movimientos en móvil») the aside gives way
+// On the mobile frame the aside gives way
 // to the month line, first, as the page's summary, with the twelve months and
 // «Exportar» in its sheet; the filters go to one sheet opened from the top bar
 // (`barActions`: the registry is the page in sight), with the ones on as chips

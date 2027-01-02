@@ -64,3 +64,25 @@ export function cumulativeReturn(closes: readonly number[], start = 0): number[]
     ? closes.map((close, index) => (index <= start ? 0 : (close / base - 1) * 100))
     : []
 }
+
+/**
+ * An index's closes on `count` month ends, from several years' (each with its previous December
+ * first, oldest year first): `skip` is how many of the first year's to leave out. Each year goes on
+ * from the last close of the one before, for two answers can be on different scales. With
+ * `holdLast`, a last month with no session yet keeps the close before it. Empty when the index
+ * does not reach the whole stretch.
+ */
+export function closesOver(
+  years: ReadonlyArray<readonly number[]>,
+  { skip, count, holdLast }: { skip: number; count: number; holdLast: boolean },
+): number[] {
+  const all: number[] = []
+  for (const [position, closes] of years.entries()) {
+    if (!closes.length || all.length !== (position ? position * 12 + 1 : 0)) return []
+    const scale = position ? all[all.length - 1] / closes[0] : 1
+    all.push(...closes.slice(position ? 1 : 0).map((close) => close * scale))
+  }
+  const closes = all.slice(skip, skip + count)
+  if (holdLast && count > 1 && closes.length === count - 1) closes.push(closes[closes.length - 1])
+  return closes.length === count ? closes : []
+}

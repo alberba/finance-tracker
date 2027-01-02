@@ -4,14 +4,19 @@ import { computed } from 'vue'
 import type { Benchmark } from '../../../domain/investment/benchmarks'
 import type { ReturnMode } from '../../../domain/investment/view-model'
 import NeonChoiceMenu, { type ChoiceGroup } from '../../ui/NeonChoiceMenu.vue'
-import { TONE_TEXT, type Tone } from './view-model'
+import { TONE_TEXT, type LeadFigure, type Tone } from './view-model'
 
-// The line over the cover's chart: how the portfolio did, and how far it is
-// from the index the chart draws, each a figure with one line under it. The
-// index is picked from that line, in the lilac of its own line on the chart;
-// how the return is measured, from the segmented control on the right.
+// The figures over the cover's chart: what the portfolio is worth, what it has
+// won and how far it is from the index the chart draws, each under its label.
+// While the chart is walked they are that month's. The index is picked from its
+// label, in the lilac of its own line; how the return is measured, from the
+// segmented control on the right.
 const props = defineProps<{
-  result: { value: string; caption: string; tone: Tone }
+  lead: LeadFigure
+  /** What the value is «at» at rest: «Vale hoy». */
+  valueLabel: string
+  /** «último año»: what the gain and the TWR are of. */
+  period: string
   difference: { text: string; tone: Tone } | null
   options: readonly Benchmark[]
   selected: string
@@ -46,7 +51,9 @@ const groups = computed<ChoiceGroup<string>[]>(() => [
 ])
 
 const FIGURE =
-  'font-display motion-safe:animate-swap m-0 text-figure-lg leading-none font-semibold tracking-[-0.035em] whitespace-nowrap tabular-nums'
+  'font-display m-0 text-figure-lg leading-none font-semibold tracking-[-0.035em] whitespace-nowrap tabular-nums'
+const LABEL = 'text-muted text-base leading-snug font-semibold'
+const SPLIT = 'border-line ps-card @5xl:ps-page border-s'
 </script>
 
 <template>
@@ -54,32 +61,35 @@ const FIGURE =
     class="gap-x-region gap-y-card relative z-20 flex flex-wrap items-end justify-between"
     data-investment-figures
   >
-    <dl class="gap-y-card m-0 flex flex-wrap items-end" aria-live="polite">
-      <div class="gap-sibling pe-card @5xl:pe-page grid" data-investment-figure="return">
-        <dt class="sr-only">Rentabilidad</dt>
-        <dd :key="`${method}-${result.value}`" :class="[FIGURE, TONE_TEXT[result.tone]]">
-          {{ result.value }}
-        </dd>
-        <dd class="text-muted m-0 text-base leading-snug font-semibold tabular-nums">
-          {{ result.caption }}
-        </dd>
+    <dl class="gap-y-card m-0 flex flex-wrap items-end" :aria-live="lead.when ? 'off' : 'polite'">
+      <div class="gap-item pe-card @5xl:pe-page grid" data-investment-figure="value">
+        <dt :class="LABEL">{{ lead.when ?? valueLabel }}</dt>
+        <dd :class="FIGURE">{{ lead.value }}</dd>
       </div>
       <div
-        class="border-line gap-sibling ps-card @5xl:ps-page grid border-s"
-        data-investment-benchmark
+        class="gap-item pe-card @5xl:pe-page grid"
+        :class="SPLIT"
+        data-investment-figure="return"
       >
-        <dt class="sr-only">Diferencia con {{ selectedName }}</dt>
-        <dd
-          v-if="difference"
-          :key="`${selected}-${difference.text}`"
-          :class="[FIGURE, TONE_TEXT[difference.tone]]"
-        >
-          {{ difference.text }}
+        <dt :class="LABEL">
+          {{ method === 'simple' ? 'Ganancia' : 'Rentabilidad TWR' }} · {{ period }}
+        </dt>
+        <dd class="gap-x-sibling m-0 flex items-baseline">
+          <span v-if="lead.gain" :class="[FIGURE, TONE_TEXT[lead.tone]]">{{ lead.gain }}</span>
+          <span
+            :class="[
+              lead.gain
+                ? 'font-display text-figure-block font-semibold whitespace-nowrap tabular-nums'
+                : FIGURE,
+              TONE_TEXT[lead.retTone],
+            ]"
+            >{{ lead.ret }}</span
+          >
         </dd>
-        <dd
-          class="text-muted gap-x-item m-0 flex flex-wrap items-baseline text-base leading-snug font-semibold"
-        >
-          <template v-if="loading || available">frente al</template>
+      </div>
+      <div class="gap-item grid" :class="SPLIT" data-investment-benchmark>
+        <dt class="gap-x-item flex flex-wrap items-baseline" :class="LABEL">
+          Frente al
           <NeonChoiceMenu
             class="text-lilac"
             look="link"
@@ -90,8 +100,14 @@ const FIGURE =
             :groups="groups"
             @select="(_, id) => emit('select', id)"
           />
-          <span v-if="loading" aria-live="polite">· cargando…</span>
-          <span v-else-if="!available" class="-ms-item">, sin datos</span>
+        </dt>
+        <dd v-if="difference" :class="[FIGURE, TONE_TEXT[difference.tone]]">
+          {{ difference.text }}
+        </dd>
+        <dd v-else class="text-muted text-figure-lg m-0 leading-none">
+          <span class="text-base font-semibold tracking-normal">{{
+            loading ? 'Cargando…' : available ? '—' : 'Sin datos'
+          }}</span>
         </dd>
       </div>
     </dl>

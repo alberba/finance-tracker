@@ -45,11 +45,11 @@ export function twrLiquidityAccounts(state: State): Entity[] {
 }
 
 /** The liquidity the TWR portfolio adds to the investment, at any month end. */
-export function twrLiquidityAt(state: State): (month: MonthOrStart) => number {
+export function twrLiquidityAt(state: State): (month: MonthOrStart, year?: number) => number {
   const matched = twrLiquidityAccounts(state)
   const valuesAt = accountValuesAt(accountLedgers(state))
-  return (month) => {
-    const valueOf = valuesAt(state.year, month)
+  return (month, year = state.year) => {
+    const valueOf = valuesAt(year, month)
     return round2(matched.reduce((sum, { id }) => sum + valueOf(id), 0))
   }
 }

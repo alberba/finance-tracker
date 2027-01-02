@@ -1,4 +1,4 @@
-import type { MonthOrStart } from '../../lib/month'
+import type { Month, MonthOrStart } from '../../lib/month'
 import { round2, round8 } from '../../lib/number'
 import type { CloseParts } from '../../lib/wealth-snapshots'
 import { UNDATED_OPENING_YEAR } from '../../lib/year-in-spain'
@@ -18,6 +18,12 @@ import { exchangeRateOf } from './operation-exchange'
  */
 export function monthEnd(year: number, month: MonthOrStart): number {
   return year * 12 + month
+}
+
+/** The month of a `monthEnd`. */
+export function periodAt(at: number): { year: number; month: Month } {
+  const year = Math.floor((at - 1) / 12)
+  return { year, month: (at - year * 12) as Month }
 }
 
 /** When what the opening balance brings happened: before any month. */
