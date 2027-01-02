@@ -1,5 +1,5 @@
 /**
- * Geometry of the charts of the mobile home (DESIGN.md, «Inicio en móvil»):
+ * Geometry of the charts of the mobile home:
  * several series on one shared scale, as shares of the plot (x and top,
  * 0–100), so a dashed reference reads against the main line. The range leaves
  * 8 % of the span free above and below, as the evolution chart does.

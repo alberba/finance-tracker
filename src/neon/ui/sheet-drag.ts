@@ -1,5 +1,6 @@
 /**
- * Drag-to-close rules of the bottom sheets (DESIGN.md, «Hoja»): the sheet
+ * Drag-to-close rules of the bottom sheets (DESIGN.md, «Editar y
+ * confirmar un pendiente»): the sheet
  * follows the finger past the tap slop; upwards it yields less and less
  * (square root); on release it closes past 30 % of its height or with a flick
  * faster than 0,11 px/ms, and otherwise goes back.

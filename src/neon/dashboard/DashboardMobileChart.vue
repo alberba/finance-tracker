@@ -6,7 +6,7 @@ import { CHART_HEIGHT, CHART_WIDTH } from '../ui/line-chart'
 import { nearestPoint, readoutCovers, readoutLean, useChartScrub } from '../ui/chart-scrub'
 import { spreadLabels, type MobileLine } from './mobile-chart'
 
-// A chart of the mobile home (DESIGN.md, «Inicio en móvil»): edge to edge, no
+// A chart of the mobile home: edge to edge, no
 // gridlines and no values beside it, four labels on the axis and today's dot.
 // The first line is the main one, with the area under it; the others are
 // dashed references (last month, what was put in). It is read with a held
