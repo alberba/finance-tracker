@@ -7,7 +7,7 @@
  * (plain notation, no exponent), matching the #505 storage strategy.
  */
 
-import type { ReconciliationProposal } from '../domain/reconciliation/types'
+import type { ReconciliationProposal } from '../reconciliation/types'
 
 /** Outcome of the last connection attempt; adapters map their errors to these. */
 export const INTEGRATION_SYNC_STATUSES = ['success', 'warning', 'failed', 'attention'] as const

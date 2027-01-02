@@ -10,7 +10,7 @@ import type {
   RecurringFrequency,
   RecurringRule,
   TransactionType,
-} from '../../../scripts/types'
+} from '../../../domain/model'
 
 export function domainRuleOf(row: RecurringRuleRow): RecurringRule {
   return {

@@ -5,7 +5,7 @@ import { buildInvestmentDashboardViewModel } from '../../src/domain/investment/v
 import type { Month } from '../../src/lib/month'
 import { instrumentDetail } from '../../src/neon/sections/investment/instrument-view-model'
 import { makeState } from '../helpers/state'
-import type { Instrument, Quote, State, Transaction } from '../../src/scripts/types'
+import type { Instrument, Quote, State, Transaction } from '../../src/domain/model'
 
 function instrument(id: string, symbol: string): Instrument {
   return {

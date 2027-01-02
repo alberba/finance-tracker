@@ -11,7 +11,7 @@ import {
   getNextRuleDate,
   nextOccurrenceDate,
 } from '../../src/domain/recurring/occurrences'
-import type { RecurringRule, State } from '../../src/scripts/types'
+import type { RecurringRule, State } from '../../src/domain/model'
 import { useFinancialStateStore } from '../../src/stores/financial-state'
 import { useRecurringStore } from '../../src/stores/recurring'
 

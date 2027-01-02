@@ -16,7 +16,7 @@
 import { and, eq, inArray } from 'drizzle-orm'
 import { lift } from '../database'
 import { marketInstruments, userInstruments } from '../schema'
-import type { InstrumentType } from '../../scripts/types'
+import type { InstrumentType } from '../../domain/model'
 import { marketKeyFor, normalizeSymbol } from '../../domain/investment/symbol-matching'
 import {
   type Db,

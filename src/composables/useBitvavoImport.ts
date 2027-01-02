@@ -5,7 +5,7 @@ import type {
   IntegrationDuplicateResolution,
   IntegrationPreview,
   IntegrationSyncCounts,
-} from '../lib/integration-types'
+} from '../domain/integrations/types'
 import { runClientHttp } from '../lib/client/runtime'
 import { requestBitvavo } from '../lib/client/bitvavo-api'
 import { useReconciliationStore } from '../stores/reconciliation'

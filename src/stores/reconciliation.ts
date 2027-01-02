@@ -6,7 +6,10 @@ import {
   resolveReconciliationReview,
 } from '../lib/client/reconciliation-api'
 import { runClientHttp } from '../lib/client/runtime'
-import type { ReconciliationReview, ReconciliationReviewDecision } from '../lib/integration-types'
+import type {
+  ReconciliationReview,
+  ReconciliationReviewDecision,
+} from '../domain/integrations/types'
 import { isDemoMode } from '../scripts/demo-mode'
 import { useSyncStore } from './sync'
 

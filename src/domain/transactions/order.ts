@@ -1,4 +1,4 @@
-import type { Transaction } from '../../scripts/types'
+import type { Transaction } from '../model'
 
 /**
  * The order movements were written in within each date. One the server has not confirmed yet (no

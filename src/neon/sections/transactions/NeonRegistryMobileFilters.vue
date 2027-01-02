@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, useTemplateRef } from 'vue'
 
-import { categoryNameOf } from '../../../lib/categories'
+import { categoryNameOf } from '../../../domain/categories/categories'
 import { recoverFocus } from '../../../lib/client/focus'
 import { formatDayMonth } from '../../../lib/format'
 import { useFinancialStateStore } from '../../../stores/financial-state'

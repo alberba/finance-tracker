@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { buildWealthViewModel } from '../../src/domain/wealth/view-model'
 import type { SnapshotField } from '../../src/composables/useSnapshotEdit'
 import type { Month } from '../../src/lib/month'
-import type { State } from '../../src/scripts/types'
+import type { State } from '../../src/domain/model'
 import { closingEdits, evolution, monthTotals } from '../../src/neon/sections/wealth/view-model'
 
 /**

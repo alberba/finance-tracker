@@ -1,7 +1,7 @@
 import { round2, round8 } from '../../lib/number'
 import { asMonth, type Month, type MonthOrStart } from '../../lib/month'
-import type { CloseParts } from '../../lib/wealth-snapshots'
-import type { Instrument, InstrumentType, State, Transaction } from '../../scripts/types'
+import type { CloseParts } from '../wealth/snapshots'
+import type { Instrument, InstrumentType, State, Transaction } from '../model'
 import {
   ACCOUNT_START,
   accountLedgers,

@@ -1,5 +1,5 @@
 import { round2 } from '../../lib/number'
-import type { InstrumentType } from '../../scripts/types'
+import type { InstrumentType } from '../model'
 import type { AccountPosition } from './positions'
 import { returnPercent } from './return-percent'
 

@@ -9,7 +9,7 @@ import { createDb } from '../../../src/db/sqlite'
 import { projectSyncState } from '../../../src/lib/client/state-projection'
 import { parseSyncBootstrap } from '../../../src/lib/client/sync-read-model'
 import { buildBootstrapPayload } from '../../../src/lib/server/bootstrap-payload'
-import { materializeDueSubscriptions } from '../../../src/scripts/subscriptions'
+import { materializeDueSubscriptions } from '../../../src/domain/subscriptions/schedule'
 
 const NOW = '2026-09-14T08:00:00.000Z'
 const MIGRATION = '0014_cargo_de_suscripcion.sql'

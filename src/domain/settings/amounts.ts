@@ -1,4 +1,4 @@
-import type { State } from '../../scripts/types'
+import type { State } from '../model'
 
 /** Whether something saved carries an amount, which a change of currency would relabel. */
 export function hasAmounts(state: State): boolean {

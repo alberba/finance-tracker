@@ -3,7 +3,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import NeonBulkBar from '../../src/neon/sections/transactions/NeonBulkBar.vue'
-import type { Transaction } from '../../src/scripts/types'
+import type { Transaction } from '../../src/domain/model'
 import { useFinancialStateStore } from '../../src/stores/financial-state'
 import { useUiStore } from '../../src/stores/ui'
 import { buttonByText } from '../helpers/buttons'

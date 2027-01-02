@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { buildPositionEvolution } from '../../src/domain/investment/position-evolution'
 import type { Month } from '../../src/lib/month'
 import { makeState } from '../helpers/state'
-import type { Instrument, State, Transaction } from '../../src/scripts/types'
+import type { Instrument, State, Transaction } from '../../src/domain/model'
 
 function instrument(id: string, symbol: string, currency = 'EUR'): Instrument {
   return {

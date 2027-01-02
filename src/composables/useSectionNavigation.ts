@@ -1,5 +1,5 @@
 import { getPathFromSection } from '../scripts/app/dashboard-section-routing'
-import type { SectionId } from '../scripts/types'
+import type { SectionId } from '../config/app-sections'
 
 /**
  * Moves the app to another section the way a nav click does: pushes its

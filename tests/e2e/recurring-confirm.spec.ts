@@ -1,6 +1,6 @@
 import { editScenarioState, readScenarioState } from './seed-sync'
 import type { Page } from '@playwright/test'
-import type { RecurringRule } from '../../src/scripts/types'
+import type { RecurringRule } from '../../src/domain/model'
 import { test, expect } from './fixtures'
 import { FinanceTrackerPage } from './pages/FinanceTrackerPage'
 import { blockSyncApi, expectSyncCommand } from './pages/sync'

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { buildWealthViewModel } from '../../src/domain/wealth/view-model'
-import type { State } from '../../src/scripts/types'
+import type { State } from '../../src/domain/model'
 import { mobileAccountGroups, monthHistory } from '../../src/neon/sections/wealth/mobile-view-model'
 
 /**

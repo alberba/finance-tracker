@@ -1,4 +1,4 @@
-import type { Instrument } from '../../scripts/types'
+import type { Instrument } from '../model'
 import { normalizeSymbol } from '../investment/symbol-matching'
 import { CRYPTO_SUFFIX, isCoin, splitTicker } from './symbol-mapping'
 

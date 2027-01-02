@@ -16,7 +16,7 @@
 
 import { Effect } from 'effect'
 
-import { newId } from './ids'
+import { newId } from '../ids'
 import { parseCachedReadModel, READ_MODEL_SHAPE_VERSION } from './sync-read-model'
 import type { SyncBootstrap } from './state-projection'
 import {

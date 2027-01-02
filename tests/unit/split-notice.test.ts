@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { splitNotice } from '../../src/neon/sections/investment/split-notice'
-import type { Instrument, Transaction } from '../../src/scripts/types'
+import type { Instrument, Transaction } from '../../src/domain/model'
 
 const trade = (date: string, side: 'buy' | 'sell' = 'buy', accountId = 'broker'): Transaction => ({
   id: `${accountId}-${date}-${side}`,

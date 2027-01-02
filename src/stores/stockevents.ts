@@ -32,12 +32,12 @@ import {
   type StockEventsWatchlist,
 } from '../services/stockevents-api'
 import { isDemoMode } from '../scripts/demo-mode'
-import type { Instrument, StockEventsSymbolMapping, Transaction } from '../scripts/types'
+import type { Instrument, StockEventsSymbolMapping, Transaction } from '../domain/model'
 import { baseCurrencyOf } from '../domain/investment/exchange-rates'
 import { isTrade } from '../domain/transactions/movement-types'
-import { categoryNameOf } from '../lib/categories'
+import { categoryNameOf } from '../domain/categories/categories'
 import { syncSettingsUpdate } from '../lib/client/command-mapping'
-import { newId } from '../lib/client/ids'
+import { newId } from '../lib/ids'
 import {
   publishMappingCreate,
   publishMappingRemove,

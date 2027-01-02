@@ -8,8 +8,8 @@ import { Effect } from 'effect'
 import { Database, type DatabaseError, transaction } from '../../../db/database'
 import * as transactionsRepository from '../../../db/repositories/transactions'
 import { RejectedCommandError } from '../../../db/repositories/shared'
-import { isInvestmentSide } from '../../../scripts/types'
-import { nestOperation, tradeDetailOf } from '../../operation'
+import { isInvestmentSide } from '../../../domain/model'
+import { nestOperation, tradeDetailOf } from '../../../domain/transactions/operation'
 import { recordSyncChange } from '../sync/record-change'
 
 export function linkProviderMovementInstrument(

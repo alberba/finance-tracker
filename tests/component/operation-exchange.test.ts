@@ -6,7 +6,7 @@ import { useEntrySheet } from '../../src/composables/useEntrySheet'
 import NeonEntrySheet from '../../src/neon/entry/NeonEntrySheet.vue'
 import NeonMovementDetail from '../../src/neon/sections/transactions/NeonMovementDetail.vue'
 import { movementDetail } from '../../src/neon/sections/transactions/registry-view-model'
-import type { Transaction } from '../../src/scripts/types'
+import type { Transaction } from '../../src/domain/model'
 import { useFinancialStateStore } from '../../src/stores/financial-state'
 import { useUiStore } from '../../src/stores/ui'
 

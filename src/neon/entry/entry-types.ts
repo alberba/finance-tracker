@@ -4,7 +4,7 @@ import { ALL_MONTHS, type Month } from '../../lib/month'
 import { keepUntouched } from '../../lib/changed-fields'
 import type { OpeningBefore } from '../../domain/investment/opening'
 import { movementTypeOptions } from '../../domain/transactions/movement-types'
-import { monthFromISO } from '../../scripts/utils'
+import { monthFromISO } from '../../lib/dates'
 
 /** The movement types in the order the entry sheet offers them (DESIGN.md, Segmentado). */
 export const ENTRY_TYPES = movementTypeOptions({

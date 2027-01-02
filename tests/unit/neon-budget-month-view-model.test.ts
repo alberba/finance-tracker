@@ -15,7 +15,7 @@ import {
   paceMarkLabel,
   spendChart,
 } from '../../src/neon/sections/budget/month-view-model'
-import type { State, Transaction } from '../../src/scripts/types'
+import type { State, Transaction } from '../../src/domain/model'
 
 /** 10 October 2026: January to September are closed, October is in progress. */
 const NOW = new Date(2026, 9, 10)

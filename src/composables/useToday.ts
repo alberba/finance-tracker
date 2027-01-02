@@ -1,7 +1,7 @@
 import { readonly, shallowRef, type ShallowRef } from 'vue'
 
 import { watchPageReturn } from '../lib/client/sync-connection'
-import { todayISO } from '../scripts/utils'
+import { todayISO } from '../lib/dates'
 
 const CHECK_INTERVAL_MS = 60_000
 

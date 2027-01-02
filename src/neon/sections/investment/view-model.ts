@@ -21,11 +21,10 @@ import {
   MINUS,
 } from '../../../lib/format'
 import { ALL_MONTHS, type Month } from '../../../lib/month'
-import { round8 } from '../../../lib/number'
+import { round8, round2 } from '../../../lib/number'
 import { axisMonths, SHORT_MONTHS, shortMonthYear } from '../../ui/chart-range'
 import { niceStep } from '../../ui/line-chart'
-import type { State } from '../../../scripts/types'
-import { round2 } from '../../../scripts/utils'
+import type { State } from '../../../domain/model'
 
 // The cover of Inversión (artboard «Inversión · 2560 px», #437): what
 // the portfolio is worth and how it has done in the period, its evolution, each

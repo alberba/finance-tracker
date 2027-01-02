@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { importedPurchase, LINK_REASON } from '../../src/domain/reconciliation'
-import type { PendingMovement, Transaction } from '../../src/scripts/types'
+import type { PendingMovement, Transaction } from '../../src/domain/model'
 
 const pending: PendingMovement = {
   id: 'pending',

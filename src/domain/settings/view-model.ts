@@ -1,11 +1,10 @@
 import type { StatusTone } from '../investment/quote-status'
 import { isUnlinkedMovementForInstrument, normalizeSymbol } from '../investment/symbol-matching'
 import { isTrade } from '../transactions/movement-types'
-import { categoriesOfKind } from '../../lib/categories'
-import { activeEntities } from '../../lib/finance-core'
-import { getCategoryEmoji } from '../../scripts/category-emoji'
-import { accountsOfKind } from '../../lib/accounts'
-import type { BudgetType, Instrument, State } from '../../scripts/types'
+import { categoriesOfKind } from '../categories/categories'
+import { activeEntities, accountsOfKind } from '../accounts/accounts'
+import { getCategoryEmoji } from '../categories/emoji'
+import type { BudgetType, Instrument, State } from '../model'
 
 export interface CategoryTagViewModel {
   id: string

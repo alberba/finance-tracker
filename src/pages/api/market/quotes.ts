@@ -4,7 +4,7 @@ import { loadMarketQuote, type MarketDataEnv } from '../../../lib/server/market-
 import { createJsonResponse } from '../../../lib/server/json-response'
 import { runServer } from '../../../lib/server/runtime'
 import { getDb } from '../../../db/client'
-import type { Instrument, Quote } from '../../../scripts/types'
+import type { Instrument, Quote } from '../../../domain/model'
 import { requirePrincipal, withApiErrorHandling } from '../../../lib/server/api-auth'
 
 const json = createJsonResponse('private, max-age=30')

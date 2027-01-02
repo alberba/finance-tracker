@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { buildGoalsViewModel } from '../../src/domain/goals/view-model'
-import type { Goal, GoalKey, State } from '../../src/scripts/types'
+import type { Goal, GoalKey, State } from '../../src/domain/model'
 
 /** 3 October 2026: the deadlines are the end of each target year. */
 const NOW = new Date(2026, 9, 3)

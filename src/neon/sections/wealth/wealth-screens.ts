@@ -2,7 +2,7 @@ import { defineStore } from 'pinia'
 import { ref, shallowRef } from 'vue'
 
 import type { SnapshotDraft } from '../../../composables/useSnapshotEdit'
-import type { AccountKind } from '../../../scripts/types'
+import type { AccountKind } from '../../../domain/model'
 import type { EvolutionRange } from './evolution-range'
 
 // Presentation state of Patrimonio (#435, #436): which of its two

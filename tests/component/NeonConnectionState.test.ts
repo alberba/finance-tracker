@@ -1,7 +1,7 @@
 import { mount } from '@vue/test-utils'
 import { describe, expect, it } from 'vitest'
 
-import type { IntegrationConnectionState } from '../../src/lib/integration-types'
+import type { IntegrationConnectionState } from '../../src/domain/integrations/types'
 import NeonConnectionState from '../../src/neon/sections/settings/NeonConnectionState.vue'
 
 const base: IntegrationConnectionState = {

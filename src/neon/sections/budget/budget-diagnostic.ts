@@ -2,8 +2,8 @@ import type { BudgetViewModel } from '../../../domain/budget/view-model'
 import { inPeriod } from '../../../domain/transactions/registry'
 import type { DiagnosticCode, ScreenDiagnostic } from '../../../domain/reports/diagnostic'
 import type { Month } from '../../../lib/month'
-import type { BudgetType, Transaction } from '../../../scripts/types'
-import { monthFromISO } from '../../../scripts/utils'
+import type { BudgetType, Transaction } from '../../../domain/model'
+import { monthFromISO } from '../../../lib/dates'
 
 export function diagnoseBudget(
   view: BudgetViewModel,

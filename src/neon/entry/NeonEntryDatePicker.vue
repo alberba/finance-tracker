@@ -3,7 +3,7 @@ import { computed, nextTick, ref, useId, useTemplateRef, watch } from 'vue'
 
 import { formatLongDate } from '../../lib/format'
 import type { Month } from '../../lib/month'
-import { todayISO } from '../../scripts/utils'
+import { todayISO } from '../../lib/dates'
 import { accountingMonthOptions, ENTRY_FIELD_CLASS, ENTRY_LABEL_CLASS } from './entry-types'
 import NeonFieldError from '../ui/NeonFieldError.vue'
 import NeonEntryPicker from './NeonEntryPicker.vue'

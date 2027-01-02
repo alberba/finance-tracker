@@ -5,7 +5,7 @@ import type { ExchangeRate, ExchangeRates } from '../domain/investment/exchange-
 import type { InstrumentCloses } from '../domain/investment/month-end-prices'
 import type { PriceHistory, PriceRange } from '../domain/investment/price-history'
 import type { SymbolCandidate } from '../domain/investment/ticker-suggestion'
-import type { Instrument, InstrumentQuoteSource, Quote } from '../scripts/types'
+import type { Instrument, InstrumentQuoteSource, Quote } from '../domain/model'
 import { isDemoMode } from '../scripts/demo-mode'
 import { requestApiJson } from '../lib/client/api-client'
 import { ApiClientError } from '../lib/client/api-error'

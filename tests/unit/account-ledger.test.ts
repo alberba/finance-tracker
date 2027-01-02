@@ -10,7 +10,7 @@ import type { Month } from '../../src/lib/month'
 import { buildNeonDashboardViewModel } from '../../src/neon/dashboard/view-model'
 import { wealthTimeline } from '../../src/neon/sections/wealth/evolution-range'
 import { evolution, monthTotals } from '../../src/neon/sections/wealth/view-model'
-import type { Instrument, Quote, State, Transaction } from '../../src/scripts/types'
+import type { Instrument, Quote, State, Transaction } from '../../src/domain/model'
 import { makeState } from '../helpers/state'
 
 // El saldo de una cuenta no se corta entre años (ADR 0013). Hoy es 1 de enero de 2027.

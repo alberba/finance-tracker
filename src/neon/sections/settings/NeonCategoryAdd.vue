@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, useTemplateRef } from 'vue'
 
-import type { BudgetType } from '../../../scripts/types'
+import type { BudgetType } from '../../../domain/model'
 import { useSettingsStore } from '../../../stores/settings'
 import NeonButton from '../../ui/NeonButton.vue'
 import { useFormDraft } from './form-draft'

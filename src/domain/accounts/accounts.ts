@@ -1,4 +1,4 @@
-import type { Account, AccountKind } from '../scripts/types'
+import type { Account, AccountKind, Transaction } from '../model'
 
 /**
  * Derived readings of the account collection (#608, following the pattern
@@ -32,4 +32,22 @@ export function accountNameOf(accounts: readonly Account[], id: string | null | 
 
 export function accountIndex(accounts: readonly Account[]): Map<string, Account> {
   return new Map(accounts.map((account) => [account.id, account]))
+}
+
+/** The accounts still offered for new movements: the archived ones stay out. */
+export function activeEntities<T extends Pick<Account, 'archived'>>(entities: readonly T[]): T[] {
+  return entities.filter((entity) => !entity.archived)
+}
+
+/**
+ * Whether an investment movement belongs to an investment account. The
+ * account is the movement's own destination (#622, ADR 0012): mandatory on
+ * every operation, and the only rule — the instrument's former fixed
+ * account and the category (ADR 0011's order) no longer attribute anything.
+ */
+export function movementBelongsToInvestmentAsset(
+  tx: Pick<Transaction, 'destinationAccountId'>,
+  asset: Pick<Account, 'id'>,
+): boolean {
+  return Boolean(tx.destinationAccountId) && tx.destinationAccountId === asset.id
 }

@@ -5,7 +5,7 @@ import {
   SETTINGS_BOOLEAN_FIELDS,
   settingsFlagToStored,
 } from '../../lib/server/sync/command-schemas'
-import type { InvestmentGrouping } from '../../lib/investment-grouping'
+import type { InvestmentGrouping } from '../../domain/investment/grouping-preference'
 
 import { and, eq } from 'drizzle-orm'
 import { lift } from '../database'

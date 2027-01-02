@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { buildInvestmentToday } from '../../src/domain/investment/positions'
 import { buildInvestmentDashboardViewModel } from '../../src/domain/investment/view-model'
-import { accountsOfKind } from '../../src/lib/accounts'
+import { accountsOfKind } from '../../src/domain/accounts/accounts'
 import { projectSyncState, type SyncBootstrap } from '../../src/lib/client/state-projection'
 
 function bootstrap(): SyncBootstrap {

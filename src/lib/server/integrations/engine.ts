@@ -34,7 +34,7 @@ import type {
   IntegrationPreviewOperation,
   IntegrationSyncCounts,
   IntegrationSyncStatus,
-} from '../../integration-types'
+} from '../../../domain/integrations/types'
 import type {
   AnyProviderAdapter,
   IntegrationServices,

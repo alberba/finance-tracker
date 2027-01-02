@@ -6,7 +6,7 @@ import {
   monthlyEquivalent,
   projectSubscriptionCharges,
 } from '../../src/domain/subscriptions/analysis'
-import type { Subscription } from '../../src/scripts/types'
+import type { Subscription } from '../../src/domain/model'
 
 function subscription(overrides: Partial<Subscription> = {}): Subscription {
   return {

@@ -9,7 +9,7 @@ import { usePriceSourceRequest } from '../../../composables/usePriceSourceReques
 import { useSecuritySettings } from '../../../composables/useSecuritySettings'
 import { useSettingsAssets } from '../../../composables/useSettingsAssets'
 import { buildAccountRows } from '../../../domain/settings/view-model'
-import { accountsOfKind } from '../../../lib/accounts'
+import { accountsOfKind } from '../../../domain/accounts/accounts'
 import { useFinancialStateStore } from '../../../stores/financial-state'
 import { useRecurringStore } from '../../../stores/recurring'
 import { useStockEventsStore } from '../../../stores/stockevents'

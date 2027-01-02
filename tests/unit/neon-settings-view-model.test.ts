@@ -8,7 +8,7 @@ import {
   ruleHistoryView,
   rulesTable,
 } from '../../src/neon/sections/settings/view-model'
-import type { RecurringRule } from '../../src/scripts/types'
+import type { RecurringRule } from '../../src/domain/model'
 
 function rule(overrides: Partial<RecurringRule>): RecurringRule {
   return {

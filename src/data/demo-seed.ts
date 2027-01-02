@@ -6,7 +6,7 @@ import type {
   Subscription,
   Transaction,
   WealthSnapshot,
-} from '../scripts/types'
+} from '../domain/model'
 import { round2, round8 } from '../lib/number'
 
 /**

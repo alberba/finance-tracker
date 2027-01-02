@@ -4,7 +4,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, wa
 import { useEntrySheet } from '../../composables/useEntrySheet'
 import { useInvestmentRequirement } from '../../composables/useInvestmentRequirement'
 import { useMoneyFormatter } from '../../composables/useMoneyFormatter'
-import type { InvestmentSide } from '../../scripts/types'
+import type { InvestmentSide } from '../../domain/model'
 import { useUiStore } from '../../stores/ui'
 import { categoryIcon } from '../ui/category-icons'
 import { ACCOUNT_ICON, ENTRY_FIELD_CLASS, ENTRY_LABEL_CLASS, ENTRY_TYPES } from './entry-types'

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { buildInvestmentDashboardViewModel } from '../../src/domain/investment/view-model'
 import type { Month } from '../../src/lib/month'
 import { makeState } from '../helpers/state'
-import type { State, Transaction } from '../../src/scripts/types'
+import type { State, Transaction } from '../../src/domain/model'
 
 function buy(
   id: string,

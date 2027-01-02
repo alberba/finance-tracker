@@ -22,9 +22,9 @@ import {
 import { fetchExchangeRates, fetchMarketQuotes } from '../services/market-api'
 import { runClientHttp } from '../lib/client/runtime'
 import { recallRates, rememberQuotes, rememberRates } from '../lib/client/market-memory'
-import type { Instrument, InstrumentType, Quote, State } from '../scripts/types'
-import { todayISO } from '../scripts/utils'
-import { newId } from '../lib/client/ids'
+import type { Instrument, InstrumentType, Quote, State } from '../domain/model'
+import { todayISO } from '../lib/dates'
+import { newId } from '../lib/ids'
 import { syncCreate, syncUpdate, syncRemove } from '../lib/client/command-mapping'
 import { isReadOnlyDemoActive } from '../lib/client/demo-source'
 import {

@@ -8,12 +8,12 @@ import {
 import { periodError, previousMonthPeriod } from '../../src/domain/monthly-report/period'
 import type { RegistryFilters } from '../../src/domain/transactions/registry'
 import type { Month } from '../../src/lib/month'
-import type { Entity, Transaction, TransactionType } from '../../src/scripts/types'
+import type { Account, Transaction, TransactionType } from '../../src/domain/model'
 
 const NO_FILTERS: RegistryFilters = { search: '', types: [], accountIds: [] }
 const TODAY = '2026-10-29'
 
-function entity(id: string, name: string): Entity {
+function entity(id: string, name: string): Account {
   return { id, kind: 'cash', name, openingBalance: 0 }
 }
 
@@ -200,7 +200,7 @@ describe('buildMonthlyReportViewModel', () => {
   it('takes the position from today, whatever the period and the filters', () => {
     const state: MonthlyReportState = {
       ...stateOf([tx('nomina', '2026-09-01', 'income', 1000)]),
-      accounts: [{ ...entity('bbva', 'BBVA'), openingBalance: 500 } as Entity],
+      accounts: [{ ...entity('bbva', 'BBVA'), openingBalance: 500 } as Account],
     }
     const report = buildMonthlyReportViewModel({
       state,

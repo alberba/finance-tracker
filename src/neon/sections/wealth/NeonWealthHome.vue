@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { AccountKind } from '../../../scripts/types'
+import type { AccountKind } from '../../../domain/model'
 import NeonButton from '../../ui/NeonButton.vue'
 import NeonEmptyState from '../../ui/NeonEmptyState.vue'
 import NeonWealthAccountPopover from './NeonWealthAccountPopover.vue'

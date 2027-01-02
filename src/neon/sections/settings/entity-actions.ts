@@ -9,7 +9,7 @@ import {
 } from '../../../domain/investment/symbol-matching'
 import { useFinancialStateStore } from '../../../stores/financial-state'
 import { useMarketStore } from '../../../stores/market'
-import type { AccountKind, Instrument } from '../../../scripts/types'
+import type { AccountKind, Instrument } from '../../../domain/model'
 import { useSettingsStore } from '../../../stores/settings'
 import { blockedDeletion, type PendingDeletion } from './deletion'
 import { movementCount, openingBalanceText, parseAmount, type AssetRow } from './view-model'

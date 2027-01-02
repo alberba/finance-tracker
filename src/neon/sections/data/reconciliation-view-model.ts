@@ -10,10 +10,10 @@ import type {
   ReconciliationReview,
   ReconciliationReviewDecision,
   ProviderOperation,
-} from '../../../lib/integration-types'
+} from '../../../domain/integrations/types'
 import { mergedDescription, RECONCILIATION_REASONS } from '../../../domain/reconciliation'
 import type { ReconciliationProposal } from '../../../domain/reconciliation/types'
-import type { State } from '../../../scripts/types'
+import type { State } from '../../../domain/model'
 import { providerDisplayName } from '../../providers'
 
 // Presentation of the reconciliation inbox (#664): each pending external

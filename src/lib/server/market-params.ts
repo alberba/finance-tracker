@@ -1,4 +1,4 @@
-import { isInstrumentType, type InstrumentQuoteSource } from '../../scripts/types'
+import { isInstrumentType, type InstrumentQuoteSource } from '../../domain/model'
 
 /** The longest symbol the market lookups accept. */
 const MAX_SYMBOL_LENGTH = 40

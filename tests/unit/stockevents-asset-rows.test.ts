@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 
 import { stockEventsAssetRows } from '../../src/domain/stockevents/asset-rows'
-import type { Instrument, Transaction } from '../../src/scripts/types'
+import type { Instrument, Transaction } from '../../src/domain/model'
 import { makeState } from '../helpers/state'
 
 const instrument = (id: string, patch: Partial<Instrument> = {}): Instrument => ({

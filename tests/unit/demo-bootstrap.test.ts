@@ -6,8 +6,8 @@ import { demoBootstrapAt } from '../../src/lib/client/demo-bootstrap'
 import { parseSyncBootstrap } from '../../src/lib/client/sync-read-model'
 import { projectSyncState } from '../../src/lib/client/state-projection'
 import { buildSavingGoals } from '../../src/domain/goals/view-model'
-import { materializeDueSubscriptions } from '../../src/scripts/subscriptions'
-import type { State } from '../../src/scripts/types'
+import { materializeDueSubscriptions } from '../../src/domain/subscriptions/schedule'
+import type { State } from '../../src/domain/model'
 
 /**
  * El bootstrap de ejemplo del demo debe proyectar los mismos datos visibles

@@ -1,22 +1,4 @@
-import { asMonth, type Month } from '../lib/month'
-import { round2 } from '../lib/number'
-
-export { round2 }
-
-export function uid(prefix: string): string {
-  return `${prefix}-${Math.random().toString(36).slice(2, 9)}-${Date.now().toString(36)}`
-}
-
-/** Whether two names say the same: only case and spaces do not tell them apart. */
-export function isSameName(a: string, b: string): boolean {
-  const written = (name: string) => name.normalize('NFC').trim().replace(/\s+/g, ' ').toLowerCase()
-  return written(a) === written(b)
-}
-
-export function parseFloatSafe(value: unknown, fallback: number): number {
-  const n = parseFloat(String(value ?? '').replace(',', '.'))
-  return Number.isFinite(n) ? n : fallback
-}
+import { asMonth, type Month } from './month'
 
 export function monthFromISO(value: unknown): Month | null {
   if (!value || typeof value !== 'string') {

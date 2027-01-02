@@ -8,9 +8,9 @@
  */
 import { buildDemoSeed } from '../../src/data/demo-seed'
 import { ALL_MONTHS, monthIndex } from '../../src/lib/month'
-import { monthFromISO } from '../../src/scripts/utils'
-import { nestOperation, tradeDetailOf } from '../../src/lib/operation'
-import type { BudgetType, State } from '../../src/scripts/types'
+import { monthFromISO } from '../../src/lib/dates'
+import { nestOperation, tradeDetailOf } from '../../src/domain/transactions/operation'
+import type { BudgetType, State } from '../../src/domain/model'
 
 /** El último día de la plantilla, para que traiga entero su último año. */
 export const DEMO_BOOTSTRAP_DATE = '2026-12-31T10:00:00.000Z'

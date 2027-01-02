@@ -6,7 +6,7 @@ import NeonTransactionsSection from '../../src/neon/sections/transactions/NeonTr
 import { useFinancialStateStore } from '../../src/stores/financial-state'
 import { useSyncStore } from '../../src/stores/sync'
 import { useUiStore } from '../../src/stores/ui'
-import type { Subscription } from '../../src/scripts/types'
+import type { Subscription } from '../../src/domain/model'
 import { createTestPinia } from '../helpers/pinia'
 import { makeState } from '../helpers/state'
 

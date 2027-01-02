@@ -7,7 +7,7 @@ import {
   needsResolution,
   previewCandidateText,
 } from '../../providers/preview'
-import type { IntegrationPreviewOperation } from '../../../lib/integration-types'
+import type { IntegrationPreviewOperation } from '../../../domain/integrations/types'
 import { dateInZone, formatLongDate, formatShortDate } from '../../../lib/format'
 import { getPathFromSection } from '../../../scripts/app/dashboard-section-routing'
 import NeonButton from '../../ui/NeonButton.vue'

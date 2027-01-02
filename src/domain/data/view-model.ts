@@ -1,7 +1,7 @@
-import { accountNameOf } from '../../lib/accounts'
-import { categoryNameOf } from '../../lib/categories'
+import { accountNameOf } from '../accounts/accounts'
+import { categoryNameOf } from '../categories/categories'
 import { toCanonicalDecimal } from '../../lib/money'
-import type { InvestmentSide, State, Transaction, TransactionType } from '../../scripts/types'
+import type { InvestmentSide, State, Transaction, TransactionType } from '../model'
 
 const CSV_HEADER = [
   'Fecha',

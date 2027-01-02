@@ -11,7 +11,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { startRoundTrip, type RoundTrip } from "./harness";
 import { runWithDb } from '../../../../src/db/database'
-import { wealthSnapshotOf } from '../../../../src/lib/wealth-snapshots'
+import { wealthSnapshotOf } from '../../../../src/domain/wealth/snapshots'
 
 describe("round trip: patrimonio", () => {
   let trip: RoundTrip;

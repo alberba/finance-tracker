@@ -20,7 +20,7 @@ import {
 } from '../../../lib/format'
 import { atMonth, type Month } from '../../../lib/month'
 import { round2 } from '../../../lib/number'
-import type { AccountKind } from '../../../scripts/types'
+import type { AccountKind } from '../../../domain/model'
 
 // Patrimonio (artboard «Patrimonio · 2560 px», #435): the
 // cover (balance equation, month close, how it went, where it is, what you

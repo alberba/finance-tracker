@@ -1,7 +1,7 @@
 import type { Rule } from 'eslint'
 import ts from 'typescript'
 
-import { ACCOUNT_KINDS, TRANSACTION_TYPES } from '../../src/scripts/types'
+import { ACCOUNT_KINDS, TRANSACTION_TYPES } from '../../src/domain/model'
 import { SHARED_LITERAL } from './typed-lint-files.mjs'
 
 /**

@@ -46,7 +46,7 @@ import {
   distinctAccountingMonth,
   type ResolvedPendingEdit,
 } from '../../domain/recurring/pending'
-import type { InvestmentSide, Transaction } from '../../scripts/types'
+import type { InvestmentSide, Transaction } from '../../domain/model'
 import { carriesDestination, isTrade } from '../../domain/transactions/movement-types'
 import { useFinancialStateStore } from '../../stores/financial-state'
 import { useSyncStore } from '../../stores/sync'

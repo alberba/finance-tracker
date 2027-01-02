@@ -1,6 +1,6 @@
 import { Cause, Data, Deferred, Effect } from 'effect'
 import type { PricePoint } from '../../domain/investment/price-history'
-import type { Instrument, Quote, QuoteDataType, QuoteProvider } from '../../scripts/types'
+import type { Instrument, Quote, QuoteDataType, QuoteProvider } from '../../domain/model'
 import { COINGECKO_IDS, yahooQuoteSymbol } from '../../domain/investment/symbol-matching'
 import { Http } from './http'
 import { fetchMorningstarCloses, morningstarId } from './morningstar'

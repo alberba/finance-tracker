@@ -1,4 +1,4 @@
-import type { Instrument, Quote, State, Transaction } from '../../scripts/types'
+import type { Instrument, Quote, State, Transaction } from '../model'
 import { round2, round8 } from '../../lib/number'
 import { priceCurrencyOf } from './operation-exchange'
 import { isTrade } from '../transactions/movement-types'

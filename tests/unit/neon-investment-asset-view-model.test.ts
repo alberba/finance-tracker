@@ -6,7 +6,7 @@ import { buildInvestmentDashboardViewModel } from '../../src/domain/investment/v
 import type { Month } from '../../src/lib/month'
 import { assetDetail } from '../../src/neon/sections/investment/asset-view-model'
 import { makeState } from '../helpers/state'
-import type { State, Transaction } from '../../src/scripts/types'
+import type { State, Transaction } from '../../src/domain/model'
 
 function operation(
   id: string,

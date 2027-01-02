@@ -6,7 +6,7 @@ import {
 } from '../../../domain/investment/grouping'
 import type { InvestmentDashboardViewModel } from '../../../domain/investment/view-model'
 import { formatMoney, formatPercent } from '../../../lib/format'
-import type { InvestmentGrouping } from '../../../lib/investment-grouping'
+import type { InvestmentGrouping } from '../../../domain/investment/grouping-preference'
 import type { ChoiceGroup } from '../../ui/NeonChoiceMenu.vue'
 import {
   accountRows,

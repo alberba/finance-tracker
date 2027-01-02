@@ -2,8 +2,8 @@
 import { computed } from 'vue'
 
 import { useSetup } from '../../../composables/useSetup'
-import { accountsOfKind } from '../../../lib/accounts'
-import type { BudgetType } from '../../../scripts/types'
+import { accountsOfKind } from '../../../domain/accounts/accounts'
+import type { BudgetType } from '../../../domain/model'
 import { useFinancialStateStore } from '../../../stores/financial-state'
 import NeonButton from '../../ui/NeonButton.vue'
 

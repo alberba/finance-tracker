@@ -4,7 +4,7 @@ import { cumulativeReturn } from '../../src/domain/investment/benchmarks'
 import { twrSeries, twrStart } from '../../src/domain/investment/contributions'
 import type { Month } from '../../src/lib/month'
 import { dropRows, maxDrawdown } from '../../src/neon/sections/investment/view-model'
-import type { Contribution, State, Transaction } from '../../src/scripts/types'
+import type { Contribution, State, Transaction } from '../../src/domain/model'
 import { makeState } from '../helpers/state'
 
 describe('TWR desde snapshots guardados', () => {

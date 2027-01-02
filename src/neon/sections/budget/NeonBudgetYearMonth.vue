@@ -3,7 +3,7 @@ import { ref } from 'vue'
 
 import { useMoneyFormatter } from '../../../composables/useMoneyFormatter'
 import type { Month } from '../../../lib/month'
-import type { BudgetType } from '../../../scripts/types'
+import type { BudgetType } from '../../../domain/model'
 import NeonBudgetPlanEditor from './NeonBudgetPlanEditor.vue'
 import NeonBudgetYearBar from './NeonBudgetYearBar.vue'
 import {

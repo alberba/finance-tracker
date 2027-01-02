@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { buildNeonDashboardViewModel } from '../../src/neon/dashboard/view-model'
 import { parseChartRange } from '../../src/neon/ui/chart-range'
 import type { Month } from '../../src/lib/month'
-import type { PendingMovement, State, Transaction } from '../../src/scripts/types'
+import type { PendingMovement, State, Transaction } from '../../src/domain/model'
 
 /** Thursday 9 October 2026: a month of 31 days, 9 of them gone. */
 const TODAY = '2026-10-09'

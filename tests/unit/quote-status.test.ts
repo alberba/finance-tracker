@@ -5,7 +5,7 @@ import {
   buildPortfolioValuation,
   type InstrumentValuation,
 } from '../../src/domain/investment/valuation'
-import type { Quote } from '../../src/scripts/types'
+import type { Quote } from '../../src/domain/model'
 
 function quote(timestamp: string): Quote {
   return {

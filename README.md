@@ -22,7 +22,8 @@ En iPhone y iPad hace falta iOS 17 o posterior: los selectores usan `popover`, q
 
 - `src/pages/index.astro`: página principal de Astro
 - `src/scripts/app.ts`: runtime del tracker (TypeScript)
-- `src/lib/finance-core.ts`: lógica financiera tipada (TypeScript)
+- `src/domain/`: modelo financiero (`model.ts`) y sus reglas, una carpeta por concepto
+- `src/lib/`: piezas sin negocio (números, dinero, fechas) y entrada/salida de cliente y servidor
 - `tests/fixtures/seed.json`: fixture de tests con datos semilla sintéticos y neutros (la app no lo importa)
 - `src/data/demo-seed.ts` y `src/data/demo-bootstrap.json`: datos del modo demo
 - `src/styles/`: `global.css` (entrada) y `common.css` (fuentes, reset); los tokens, en `src/neon/styles/neon.css`

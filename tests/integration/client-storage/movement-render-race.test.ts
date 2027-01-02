@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { listAll, openStorage } from '../../helpers/client-storage'
 import { createTestPinia } from '../../helpers/pinia'
-import { todayISO } from '../../../src/scripts/utils'
+import { todayISO } from '../../../src/lib/dates'
 import { useBudgetStore } from '../../../src/stores/budget'
 import { useFinancialStateStore } from '../../../src/stores/financial-state'
 import { useGoalsStore } from '../../../src/stores/goals'

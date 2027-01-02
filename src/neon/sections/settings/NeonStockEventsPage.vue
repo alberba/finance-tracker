@@ -4,7 +4,7 @@ import { computed, inject, nextTick, onMounted, ref, shallowRef, useTemplateRef,
 import { useToday } from '../../../composables/useToday'
 import { stockEventsAssetRows } from '../../../domain/stockevents/asset-rows'
 import { recoverFocus } from '../../../lib/client/focus'
-import { todayISO } from '../../../scripts/utils'
+import { todayISO } from '../../../lib/dates'
 import { useFinancialStateStore } from '../../../stores/financial-state'
 import { useStockEventsStore } from '../../../stores/stockevents'
 import { DATA_IMPORT_PROVIDERS } from '../../providers'

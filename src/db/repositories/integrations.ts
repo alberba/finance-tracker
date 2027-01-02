@@ -26,7 +26,7 @@ import type {
   MovementLinkRole,
   ProviderOperationCompatibility,
   ProviderOperationSide,
-} from '../../lib/integration-types'
+} from '../../domain/integrations/types'
 import { toCanonicalDecimal, toUnitPriceDecimal } from '../../lib/money'
 import {
   type Db,

@@ -2,7 +2,7 @@
 import { computed } from 'vue'
 
 import { AUTOMATIC_SYNC_MINUTES } from '../../../config/automatic-sync'
-import type { IntegrationConnectionState } from '../../../lib/integration-types'
+import type { IntegrationConnectionState } from '../../../domain/integrations/types'
 import { getPathFromSection } from '../../../scripts/app/dashboard-section-routing'
 import { reviewsText } from '../../providers/attention'
 import NeonButton from '../../ui/NeonButton.vue'

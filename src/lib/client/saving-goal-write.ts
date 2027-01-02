@@ -1,6 +1,6 @@
 import { Effect } from 'effect'
 
-import type { Goal } from '../../scripts/types'
+import type { Goal } from '../../domain/model'
 import { changedFields } from '../changed-fields'
 import { useFinancialStateStore } from '../../stores/financial-state'
 import {

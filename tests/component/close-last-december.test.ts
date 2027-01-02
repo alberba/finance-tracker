@@ -4,7 +4,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 import NeonWealthMonths from '../../src/neon/sections/wealth/NeonWealthMonths.vue'
-import type { WealthSnapshot } from '../../src/scripts/types'
+import type { WealthSnapshot } from '../../src/domain/model'
 import { fetchInstrumentCloses } from '../../src/services/market-api'
 import { useFinancialStateStore } from '../../src/stores/financial-state'
 import { useWealthStore } from '../../src/stores/wealth'

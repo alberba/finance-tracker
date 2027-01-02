@@ -9,9 +9,9 @@ import {
   buildMonthlyReportViewModel,
   type MonthlyReportViewModel,
 } from '../../src/domain/monthly-report/view-model'
-import type { Entity, Transaction } from '../../src/scripts/types'
+import type { Account, Transaction } from '../../src/domain/model'
 
-const accounts = [{ id: 'bbva', name: 'BBVA', openingBalance: 0 } as Entity]
+const accounts = [{ id: 'bbva', name: 'BBVA', openingBalance: 0 } as Account]
 
 function report(transactions: Transaction[], search = ''): MonthlyReportViewModel {
   return buildMonthlyReportViewModel({

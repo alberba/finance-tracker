@@ -1,12 +1,12 @@
 import { randomUUID } from 'node:crypto'
 import { createRequire } from 'node:module'
 import { expect, type APIRequestContext, type Page } from '@playwright/test'
-import { DEFAULT_INVESTMENT_GROUPING } from '../../src/lib/investment-grouping'
-import type { State } from '../../src/scripts/types'
+import { DEFAULT_INVESTMENT_GROUPING } from '../../src/domain/investment/grouping-preference'
+import type { State } from '../../src/domain/model'
 import { parseSyncBootstrap } from '../../src/lib/client/sync-read-model'
 import { projectSyncState } from '../../src/lib/client/state-projection'
 import { FinanceTrackerPage } from './pages/FinanceTrackerPage'
-import { monthFromISO } from '../../src/scripts/utils'
+import { monthFromISO } from '../../src/lib/dates'
 
 const require = createRequire(import.meta.url)
 const seedJson = require('../fixtures/seed.json') as Partial<State> & {

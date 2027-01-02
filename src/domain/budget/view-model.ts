@@ -6,15 +6,15 @@ import {
   monthFromDate,
   monthIndex,
   type Month,
+  MONTHS,
 } from '../../lib/month'
-import { plannedAmount } from '../../lib/budget-cells'
-import { categoryById } from '../../lib/categories'
+import { plannedAmount } from './cells'
+import { categoryById, getCategoriesForType } from '../categories/categories'
 import { everyMovementType, MOVEMENT_TYPES } from '../transactions/movement-types'
 import type { Tone } from '../../lib/tone'
-import { decorateCategoryLabel } from '../../scripts/category-emoji'
-import { MONTHS, type BudgetType, type State } from '../../scripts/types'
-import { round2 } from '../../scripts/utils'
-import { getCategoriesForType } from '../transactions/categories'
+import { decorateCategoryLabel } from '../categories/emoji'
+import { type BudgetType, type State } from '../model'
+import { round2 } from '../../lib/number'
 import { accountingYear } from '../transactions/registry'
 
 /** How many months the table shows at once. */
