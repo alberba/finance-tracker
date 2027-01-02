@@ -44,7 +44,9 @@ contienen nombres ni tipos de proveedores concretos; las pruebas de frontera
   `src/db/repositories/integrations.ts`, `src/db/repositories/integration-credentials.ts`):
   conexiones, vistas previas, registros externos, vínculos de procedencia y auditoría.
 - **Conciliación** (`src/domain/reconciliation/` para el emparejamiento y la política puros;
-  `src/lib/server/reconciliation/service.ts` para la aplicación): no conoce proveedores ni reloj.
+  `src/lib/server/reconciliation/plan.ts` para decidir qué hacer con un registro según lo guardado,
+  también puro; `src/lib/server/reconciliation/service.ts` para leer y aplicar): no conoce proveedores ni
+  reloj. La vista previa describe el plan y la importación lo aplica, cada una con su propia lectura.
 - **Ocurrencias** (`src/lib/server/recurring/occurrences.ts`,
   `src/lib/server/recurring/resolve-occurrence.ts` y el calendario puro en
   `src/domain/recurring/`): identidad, materialización y resolución idempotente compartida entre

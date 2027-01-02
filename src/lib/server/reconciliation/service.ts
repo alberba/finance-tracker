@@ -18,19 +18,18 @@
  * Movement fields and preserve local metadata; an incompatible correction
  * moves to review without breaking the link.
  *
- * Preview, confirmation and incremental sync call this same module. Occurs
+ * Preview, confirmation and incremental sync call this same module: `plan.ts`
+ * decides, the preview describes that plan and the others apply it. Occurs
  * materialization is the caller's boundary (#656 server service); occurrence
  * fulfilment inside this service goes through #657's canonical resolver so
  * command, confirm and provider paths leave the same occurrence+Movement rows
  * and changes.
  */
 
-import Decimal from 'decimal.js'
 import { Effect } from 'effect'
 
 import { Database, DatabaseError, transaction } from '../../../db/database'
 import * as accountsRepository from '../../../db/repositories/accounts'
-import type { AccountRow } from '../../../db/repositories/accounts'
 import * as integrationsRepository from '../../../db/repositories/integrations'
 import type {
   IntegrationConnectionRow,
@@ -45,7 +44,6 @@ import { RejectedCommandError } from '../../../db/repositories/shared'
 import * as transactionsRepository from '../../../db/repositories/transactions'
 import type {
   InvestmentTradeDetailRow,
-  MovementOperationInput,
   TransactionRow,
   UpdateProviderFinancialsInput,
 } from '../../../db/repositories/transactions'
@@ -58,7 +56,6 @@ import {
   matchesManualMovement,
   mayFulfilOccurrence,
   mergedDescription,
-  localExecutionDateTime,
   matchProviderOperation,
   normalizeReconciliationSymbol,
   type ManualMovementCandidate,
@@ -79,6 +76,23 @@ import { toCanonicalDecimal, toMinorUnits, toUnitPriceDecimal } from '../../mone
 import { recordReadOnlyChanges, type ReadOnlyChangeInput } from '../sync/read-only-changes'
 import { recordSyncChange } from '../sync/record-change'
 import { resolveOccurrenceWithinTransaction } from '../recurring/resolve-occurrence'
+import {
+  cleanText,
+  findManualProposal,
+  planReconciliation,
+  providerFieldsChanged,
+  providerFinancials,
+  type Evaluation,
+  type LinkedRecord,
+  type NormalizedInput,
+  type OperationFields,
+  type PlanningContext,
+  type ReconciledMovement,
+  type ReconciliationDecision,
+  type ReconciliationPlan,
+  type ReconciliationReading,
+  type Resolution,
+} from './plan'
 import { fulfilDelivery, mergeDeliveries, queueImportedTrade } from '../stockevents-deliveries'
 
 export interface ReconcileProviderOperationInput {
@@ -100,20 +114,12 @@ export interface ReconcileProviderOperationInput {
   compatibilityReason?: string | null
 }
 
-export type ReconciliationDecision =
-  | { kind: 'automatic' }
-  | { kind: 'create' }
-  | { kind: 'linkOccurrence'; occurrenceId: string }
-  | { kind: 'linkMovement'; transactionId: string }
-
 export interface ReconcileOptions {
   /** Explicit resolution for preview/review flows; omitted means automatic policy. */
   decision?: ReconciliationDecision
 }
 
-export type ReconciledMovement = TransactionRow & {
-  tradeDetail: InvestmentTradeDetailRow | null
-}
+export type { ReconciledMovement, ReconciliationDecision } from './plan'
 
 export type ReconciliationOutcome = 'proposal' | 'linked' | 'created' | 'review' | 'incompatible'
 
@@ -133,52 +139,18 @@ export interface ReconciliationResult {
   suggestion?: 'linked' | 'link_occurrence' | 'create' | 'review' | 'incompatible'
 }
 
-interface OperationFields {
-  executedAt: string | null
-  timeZone: string | null
-  side: ProviderOperationSide | null
-  instrumentId: string | null
-  symbol: string | null
-  quantity: string | null
-  unitPrice: string | null
-  fee: string | null
-  amount: string | null
-  currency: string | null
-}
-
-interface NormalizedInput {
-  fields: OperationFields
-  adapterCompatibility: ProviderOperationCompatibility
-  adapterReason: string | null
-  invalidDecimal: boolean
-}
-
-interface Resolution {
-  fields: OperationFields
-  incompatibleReason: string | null
-  reviewReason: string | null
-}
-
-interface Evaluation {
-  fields: OperationFields
-  kind: 'incompatible' | 'link_occurrence' | 'create' | 'review'
-  reason: string | null
-  proposals: ReconciliationProposal[]
-  proposal?: RecurringOccurrenceProposal
-}
-
-interface ReconciliationContext {
-  accountsById: Map<string, AccountRow>
+/** The person's data: what the rules look at, plus what resolves and matches the record. */
+interface ReconciliationContext extends PlanningContext {
   instrumentsById: Map<string, MarketInstrumentRow>
   instrumentsBySymbol: Map<string, MarketInstrumentRow[]>
   instrumentsByQuoteSymbol: Map<string, MarketInstrumentRow[]>
-  occurrencesById: Map<string, PendingMovementRow>
   occurrenceByTransactionId: Map<string, PendingMovementRow>
-  transactionsById: Map<string, TransactionRow>
-  detailsByTransactionId: Map<string, InvestmentTradeDetailRow>
-  linksByTransactionId: Map<string, MovementLinkRow>
   matcherOccurrences: RecurringOccurrenceCandidate[]
   matcherManualMovements: ManualMovementCandidate[]
+}
+
+interface ServiceReading extends ReconciliationReading {
+  context: ReconciliationContext
 }
 
 interface ReconcileScope {
@@ -203,12 +175,6 @@ interface AppliedLink {
   movement: ReconciledMovement
   occurrence?: PendingMovementRow
   movementUpdated: boolean
-}
-
-function cleanText(value: string | number | null | undefined): string | null {
-  if (value === null || value === undefined) return null
-  const text = String(value).trim()
-  return text === '' ? null : text
 }
 
 function canonicalDecimal(
@@ -443,86 +409,27 @@ function evaluateOperation(
   context: ReconciliationContext,
 ): Evaluation {
   if (resolution.incompatibleReason) {
-    return {
-      fields: resolution.fields,
-      kind: 'incompatible',
-      reason: resolution.incompatibleReason,
-      proposals: [],
-    }
+    return { kind: 'incompatible', reason: resolution.incompatibleReason, proposals: [] }
   }
   const match = matchProviderOperation({
     operation: matchOperationOf(resolution.fields, connection),
     occurrences: context.matcherOccurrences,
     manualMovements: context.matcherManualMovements,
   })
+  const proposals = 'proposals' in match ? [...match.proposals] : []
   if (resolution.reviewReason) {
-    const proposals = 'proposals' in match ? [...match.proposals] : []
-    return {
-      fields: resolution.fields,
-      kind: 'review',
-      reason: resolution.reviewReason,
-      proposals,
-    }
+    return { kind: 'review', reason: resolution.reviewReason, proposals }
   }
-  if (match.kind === 'incompatible') {
-    return {
-      fields: resolution.fields,
-      kind: 'incompatible',
-      reason: match.reason,
-      proposals: [],
-    }
+  switch (match.kind) {
+    case 'incompatible':
+      return { kind: 'incompatible', reason: match.reason, proposals: [] }
+    case 'link_occurrence':
+      return { kind: 'link_occurrence', reason: null, proposal: match.proposal, proposals }
+    case 'create':
+      return { kind: 'create', reason: null, proposals: [] }
+    case 'review':
+      return { kind: 'review', reason: match.reason, proposals }
   }
-  if (match.kind === 'link_occurrence') {
-    return {
-      fields: resolution.fields,
-      kind: 'link_occurrence',
-      reason: null,
-      proposals: [...match.proposals],
-      proposal: match.proposal,
-    }
-  }
-  if (match.kind === 'create') {
-    return { fields: resolution.fields, kind: 'create', reason: null, proposals: [] }
-  }
-  return {
-    fields: resolution.fields,
-    kind: 'review',
-    reason: match.reason,
-    proposals: [...match.proposals],
-  }
-}
-
-function sameField(left: string | null | undefined, right: string | null | undefined): boolean {
-  return (left ?? null) === (right ?? null)
-}
-
-function providerFieldsChanged(existing: ProviderOperationRow, fields: OperationFields): boolean {
-  return (
-    !sameField(existing.executedAt, fields.executedAt) ||
-    !sameField(existing.timeZone, fields.timeZone) ||
-    !sameField(existing.side, fields.side) ||
-    !sameField(existing.instrumentId, fields.instrumentId) ||
-    normalizeReconciliationSymbol(existing.symbol) !==
-      normalizeReconciliationSymbol(fields.symbol) ||
-    !sameField(existing.quantity, fields.quantity) ||
-    !sameField(existing.unitPrice, fields.unitPrice) ||
-    !sameField(existing.fee, fields.fee) ||
-    !sameField(existing.amount, fields.amount) ||
-    cleanText(existing.currency)?.toUpperCase() !== cleanText(fields.currency)?.toUpperCase()
-  )
-}
-
-function isCorrection(
-  existing: ProviderOperationRow,
-  normalized: NormalizedInput,
-  fields: OperationFields,
-): boolean {
-  if (providerFieldsChanged(existing, fields)) return true
-  if (normalized.adapterCompatibility === 'compatible') return false
-  return (
-    existing.compatibility !== normalized.adapterCompatibility ||
-    (existing.compatibilityReason ?? null) !== normalized.adapterReason
-  )
 }
 
 /** Whether a new reading says nothing the stored record did not already say. */
@@ -537,49 +444,6 @@ export function isStoredReading(
 function defaultDescription(fields: OperationFields, symbol: string | null): string {
   const action = fields.side === 'sell' ? 'Venta' : 'Compra'
   return `${action} ${fields.quantity ?? ''} ${symbol ?? ''}`.trim()
-}
-
-function providerFinancials(
-  fields: OperationFields,
-  instrumentId: string,
-): UpdateProviderFinancialsInput | null {
-  if (!instrumentId) return null
-  if (fields.side !== 'buy' && fields.side !== 'sell') return null
-  if (!fields.quantity || !fields.unitPrice || !fields.fee || !fields.amount || !fields.currency) {
-    return null
-  }
-  const local = localExecutionDateTime(fields.executedAt, fields.timeZone)
-  if (!local) return null
-  let units: number
-  let unitPrice: number
-  let fee: number
-  let amountMagnitude: number
-  try {
-    units = Number(new Decimal(fields.quantity))
-    unitPrice = Number(new Decimal(fields.unitPrice))
-    fee = Number(new Decimal(fields.fee))
-    amountMagnitude = Math.abs(Number(new Decimal(fields.amount)))
-  } catch {
-    return null
-  }
-  if (![units, unitPrice, fee, amountMagnitude].every(Number.isFinite)) return null
-  const amount = fields.side === 'sell' ? -amountMagnitude : amountMagnitude
-  const operation: MovementOperationInput = {
-    instrumentId,
-    side: fields.side,
-    units,
-    unitPrice,
-    fee,
-    // The provider's record replaces the whole operation.
-    exchange: null,
-  }
-  return {
-    date: local.date,
-    time: local.time,
-    amount,
-    currency: fields.currency,
-    operation,
-  }
 }
 
 function movementFinancialsMatch(
@@ -620,67 +484,6 @@ function loadMovementView(
     const detail = yield* transactionsRepository.getTradeDetailByTransaction(userId, transactionId)
     return { ...row, tradeDetail: detail ?? null }
   })
-}
-
-function resolveDestinationAccount(
-  context: ReconciliationContext,
-  connection: IntegrationConnectionRow,
-  instrumentId: string | null,
-): string | null {
-  const configuredId = connection.accountId
-  const configured = configuredId ? context.accountsById.get(configuredId) : undefined
-  if (configured?.kind === 'investment') return configured.id
-  if (instrumentId) {
-    const held = [...context.transactionsById.values()]
-      .filter((transaction) => {
-        const detail = context.detailsByTransactionId.get(transaction.id)
-        const destination = transaction.destinationAccountId
-          ? context.accountsById.get(transaction.destinationAccountId)
-          : undefined
-        return (
-          detail?.instrumentId === instrumentId &&
-          destination?.kind === 'investment' &&
-          Boolean(transaction.destinationAccountId)
-        )
-      })
-      .sort((left, right) => right.date.localeCompare(left.date))
-    if (held[0]?.destinationAccountId) return held[0].destinationAccountId
-  }
-  const investments = [...context.accountsById.values()].filter(
-    (account) => account.kind === 'investment' && !account.isArchived,
-  )
-  const sameName = investments.find(
-    (account) =>
-      account.name.trim().toLowerCase() ===
-      String(configured?.name ?? '')
-        .trim()
-        .toLowerCase(),
-  )
-  if (sameName) return sameName.id
-  if (investments.length === 1) return investments[0].id
-  return null
-}
-
-function occurrenceLinkConflictReason(
-  context: ReconciliationContext,
-  occurrenceId: string,
-  operationId: string | undefined,
-): string | null {
-  const occurrence = context.occurrencesById.get(occurrenceId)
-  if (!occurrence) return 'La ocurrencia ya no está disponible.'
-  if (occurrence.transactionId) {
-    const link = context.linksByTransactionId.get(occurrence.transactionId)
-    if (link && link.providerOperationId !== operationId) {
-      return 'El movimiento de la ocurrencia ya está vinculado a otro registro externo.'
-    }
-  } else if (
-    !occurrence.accountId ||
-    !occurrence.destinationAccountId ||
-    !occurrence.instrumentId
-  ) {
-    return 'La ocurrencia no tiene una plantilla completa para crear el movimiento.'
-  }
-  return null
 }
 
 function flushReadOnlyChanges(
@@ -810,15 +613,13 @@ function createLink(
   })
 }
 
-/** Choosing something else for the operation says that these movements are not it. */
+/** The decision says that these movements are not the operation. */
 function markNotImported(
   scope: ReconcileScope,
-  proposals: readonly ReconciliationProposal[],
+  transactionIds: readonly string[],
 ): Effect.Effect<void, DatabaseError | RejectedCommandError, Database> {
   return Effect.gen(function* () {
-    for (const proposal of proposals) {
-      if (proposal.kind !== 'manualMovement') continue
-      const { transactionId } = proposal
+    for (const transactionId of transactionIds) {
       if (scope.context.transactionsById.get(transactionId)?.notImported) continue
       const row = yield* transactionsRepository.update(scope.userId, transactionId, {
         notImported: true,
@@ -1035,34 +836,11 @@ function applyManualMovementLink(
 function applyCreateMovement(
   scope: ReconcileScope,
   operation: ProviderOperationRow,
-  confidence: 'explicit' | 'high',
+  plan: Extract<ReconciliationPlan, { kind: 'create' }>,
 ): Effect.Effect<AppliedLink, DatabaseError | RejectedCommandError, Database> {
   return Effect.gen(function* () {
-    const accountId = scope.connection.accountId
-    if (!accountId) {
-      return yield* Effect.fail(
-        new RejectedCommandError('La conexión no tiene una cuenta local disponible.'),
-      )
-    }
     const fields = scope.fields
-    const instrumentId = fields.instrumentId
-    if (!instrumentId) {
-      return yield* Effect.fail(
-        new RejectedCommandError('La operación necesita un instrumento del catálogo.'),
-      )
-    }
-    const destinationAccountId = resolveDestinationAccount(
-      scope.context,
-      scope.connection,
-      instrumentId,
-    )
-    if (!destinationAccountId) {
-      return yield* Effect.fail(
-        new RejectedCommandError(
-          'No hay una cuenta de inversión disponible para registrar la operación.',
-        ),
-      )
-    }
+    const { accountId, destinationAccountId, instrumentId } = plan
     const financials = providerFinancials(fields, instrumentId)
     if (!financials) {
       return yield* Effect.fail(
@@ -1089,7 +867,13 @@ function applyCreateMovement(
       movement.id,
     )
     yield* recordMovementChange(scope, 'create', movement, detail ?? null)
-    const link = yield* createLink(scope, operation, movement.id, LINK_REASON.imported, confidence)
+    const link = yield* createLink(
+      scope,
+      operation,
+      movement.id,
+      LINK_REASON.imported,
+      plan.declinedOccurrences.length > 0 ? 'explicit' : 'high',
+    )
     return {
       outcome: 'created',
       link,
@@ -1099,187 +883,12 @@ function applyCreateMovement(
   })
 }
 
-function decisionMatchesExistingLink(
-  decision: ReconciliationDecision,
-  link: MovementLinkRow,
-  context: ReconciliationContext,
-): boolean {
-  switch (decision.kind) {
-    case 'automatic':
-    case 'create':
-      return true
-    case 'linkMovement':
-      return decision.transactionId === link.transactionId
-    case 'linkOccurrence': {
-      const occurrence = context.occurrencesById.get(decision.occurrenceId)
-      return occurrence?.transactionId === link.transactionId
-    }
-  }
-}
-
-type LinkedPlan =
-  | { kind: 'unchanged' }
-  | { kind: 'review'; reason: string }
-  | { kind: 'update'; financials: UpdateProviderFinancialsInput }
-
-/**
- * What a new reading of an already linked record asks for; preview and
- * execution share it. A linked row stored as `incompatible` is one whose
- * Movement the person kept from the inbox: it stays settled while the
- * provider's values and the reason are the ones they saw.
- */
-function planLinkedRecord(
-  existing: ProviderOperationRow,
-  normalized: NormalizedInput,
-  resolution: Resolution,
-  evaluation: Evaluation,
-  movement: ReconciledMovement,
-): LinkedPlan {
-  const unchanged = !providerFieldsChanged(existing, resolution.fields)
-  if (
-    unchanged &&
-    existing.compatibility === 'compatible' &&
-    normalized.adapterCompatibility === 'compatible'
-  ) {
-    return { kind: 'unchanged' }
-  }
-  const instrumentId = movement.tradeDetail?.instrumentId ?? resolution.fields.instrumentId
-  const financials = instrumentId ? providerFinancials(resolution.fields, instrumentId) : null
-  const reason =
-    resolution.incompatibleReason ??
-    (evaluation.kind === 'incompatible' ? evaluation.reason : null) ??
-    resolution.reviewReason ??
-    (instrumentId ? null : 'El movimiento vinculado necesita su instrumento local.')
-  if (reason === null && financials) return { kind: 'update', financials }
-  const reviewReason = reason ?? 'Los valores de la operación están fuera de rango.'
-  return unchanged &&
-    existing.compatibility === 'incompatible' &&
-    existing.compatibilityReason === reviewReason
-    ? { kind: 'unchanged' }
-    : { kind: 'review', reason: reviewReason }
-}
-
-function findOccurrenceProposal(
-  proposals: readonly ReconciliationProposal[],
-  occurrenceId: string,
-): RecurringOccurrenceProposal | undefined {
-  return proposals.find(
-    (proposal): proposal is RecurringOccurrenceProposal =>
-      proposal.kind === 'recurringOccurrence' && proposal.occurrenceId === occurrenceId,
-  )
-}
-
-function findManualProposal(
-  proposals: readonly ReconciliationProposal[],
-  transactionId: string,
-): ReconciliationProposal | undefined {
-  return proposals.find(
-    (proposal) => proposal.kind === 'manualMovement' && proposal.transactionId === transactionId,
-  )
-}
-
-type Action =
-  | { kind: 'review'; reason: string; proposals: ReconciliationProposal[] }
-  | { kind: 'incompatible'; reason: string }
-  | { kind: 'linkOccurrence'; proposal: RecurringOccurrenceProposal }
-  | { kind: 'linkMovement'; transactionId: string }
-  | { kind: 'create' }
-
-function planAutomaticAction(
-  scope: ReconcileScope,
-  evaluation: Evaluation,
-  operationId: string | undefined,
-): Action {
-  if (evaluation.kind === 'review') {
-    return {
-      kind: 'review',
-      reason: evaluation.reason ?? 'Pendiente de revisión.',
-      proposals: evaluation.proposals,
-    }
-  }
-  if (evaluation.kind === 'link_occurrence' && evaluation.proposal) {
-    const conflict = occurrenceLinkConflictReason(
-      scope.context,
-      evaluation.proposal.occurrenceId,
-      operationId,
-    )
-    if (conflict) {
-      return { kind: 'review', reason: conflict, proposals: evaluation.proposals }
-    }
-    return { kind: 'linkOccurrence', proposal: evaluation.proposal }
-  }
-  if (evaluation.kind === 'create') {
-    if (
-      !resolveDestinationAccount(scope.context, scope.connection, evaluation.fields.instrumentId)
-    ) {
-      return {
-        kind: 'incompatible',
-        reason: 'No hay una cuenta de inversión disponible para registrar la operación.',
-      }
-    }
-    return { kind: 'create' }
-  }
-  return { kind: 'incompatible', reason: evaluation.reason ?? 'Operación incompatible.' }
-}
-
-function planExplicitAction(
-  scope: ReconcileScope,
-  evaluation: Evaluation,
-  decision: Exclude<ReconciliationDecision, { kind: 'automatic' }>,
-  existingOperation?: ProviderOperationRow,
-): Effect.Effect<Action, RejectedCommandError, Database> {
-  return Effect.gen(function* () {
-    if (decision.kind === 'linkOccurrence') {
-      const proposal = findOccurrenceProposal(evaluation.proposals, decision.occurrenceId)
-      if (!proposal) {
-        return yield* Effect.fail(
-          new RejectedCommandError(
-            'La ocurrencia indicada no es un candidato válido para este registro externo.',
-          ),
-        )
-      }
-      const conflict = occurrenceLinkConflictReason(
-        scope.context,
-        proposal.occurrenceId,
-        existingOperation?.id,
-      )
-      if (conflict) return yield* Effect.fail(new RejectedCommandError(conflict))
-      return { kind: 'linkOccurrence', proposal }
-    }
-    if (decision.kind === 'linkMovement') {
-      const proposal = findManualProposal(evaluation.proposals, decision.transactionId)
-      if (!proposal) {
-        return yield* Effect.fail(
-          new RejectedCommandError(
-            'El movimiento indicado no es un candidato válido para este registro externo.',
-          ),
-        )
-      }
-      return { kind: 'linkMovement', transactionId: decision.transactionId }
-    }
-    if (!scope.fields.instrumentId) {
-      return yield* Effect.fail(
-        new RejectedCommandError('La operación necesita un instrumento del catálogo.'),
-      )
-    }
-    if (!resolveDestinationAccount(scope.context, scope.connection, scope.fields.instrumentId)) {
-      return yield* Effect.fail(
-        new RejectedCommandError(
-          'No hay una cuenta de inversión disponible para registrar la operación.',
-        ),
-      )
-    }
-    return { kind: 'create' }
-  })
-}
-
-function reconcileInTransaction(
+/** What the record says now and what is stored about it; preview and import start from it. */
+function loadReading(
   userId: string,
   input: ReconcileProviderOperationInput,
-  options: ReconcileOptions,
-): Effect.Effect<ReconciliationResult, DatabaseError | RejectedCommandError, Database> {
+): Effect.Effect<ServiceReading, DatabaseError | RejectedCommandError, Database> {
   return Effect.gen(function* () {
-    const decision = options.decision ?? { kind: 'automatic' }
     const connection = yield* integrationsRepository.getConnection(userId, input.connectionId)
     if (!connection) {
       return yield* Effect.fail(
@@ -1293,83 +902,103 @@ function reconcileInTransaction(
     }
     const normalized = normalizeInput(input)
     const context = yield* loadContext(userId)
-    const existingOperation = yield* integrationsRepository.findProviderOperationByExternalId(
+    const operation = yield* integrationsRepository.findProviderOperationByExternalId(
       userId,
       input.connectionId,
       input.externalId,
     )
-    const existingLink = existingOperation
-      ? yield* integrationsRepository.getMovementLinkByProviderOperationId(
-          userId,
-          existingOperation.id,
-        )
+    const link = operation
+      ? yield* integrationsRepository.getMovementLinkByProviderOperationId(userId, operation.id)
       : undefined
     const resolution = resolveFields(normalized, connection, context)
     const evaluation = evaluateOperation(resolution, connection, context)
-    const scope: ReconcileScope = {
-      userId,
-      input,
-      connection,
-      context,
-      fields: resolution.fields,
-      readOnlyChanges: [],
-    }
+    const movement = link ? yield* loadMovementView(userId, link.transactionId) : undefined
+    return { connection, context, normalized, resolution, evaluation, operation, link, movement }
+  })
+}
 
-    if (existingOperation && existingLink) {
-      if (!decisionMatchesExistingLink(decision, existingLink, context)) {
-        return yield* Effect.fail(
-          new RejectedCommandError('El registro externo ya está vinculado a otro movimiento.'),
-        )
-      }
-      const movement = yield* loadMovementView(userId, existingLink.transactionId)
-      if (!movement) {
-        return yield* Effect.fail(new RejectedCommandError('El movimiento vinculado ya no existe.'))
-      }
-      const linked = {
-        proposals: [],
-        link: existingLink,
-        occurrence: context.occurrenceByTransactionId.get(existingLink.transactionId),
-      }
-      const plan = planLinkedRecord(existingOperation, normalized, resolution, evaluation, movement)
-      if (plan.kind === 'unchanged') {
+/** Stores the record in the given state and publishes it. */
+function settleOperation(
+  scope: ReconcileScope,
+  existing: ProviderOperationRow | undefined,
+  compatibility: ProviderOperationCompatibility,
+  reason: string,
+) {
+  return Effect.gen(function* () {
+    const state = { fields: scope.fields, compatibility, reason }
+    const operation = yield* persistOperation(scope, existing, state)
+    return { operation, revision: yield* flushReadOnlyChanges(scope) }
+  })
+}
+
+function applyPlan(
+  scope: ReconcileScope,
+  existing: ProviderOperationRow | undefined,
+  plan: ReconciliationPlan,
+): Effect.Effect<ReconciliationResult, DatabaseError | RejectedCommandError, Database> {
+  return Effect.gen(function* () {
+    const linkedResult = ({ link, movement }: LinkedRecord) => ({
+      proposals: [],
+      link,
+      movement,
+      occurrence: scope.context.occurrenceByTransactionId.get(link.transactionId),
+    })
+    switch (plan.kind) {
+      case 'reject':
+        return yield* Effect.fail(new RejectedCommandError(plan.message))
+      case 'linkedUnchanged':
         return {
-          ...linked,
+          ...linkedResult(plan.linked),
           outcome: 'linked',
           reason: null,
-          operation: existingOperation,
-          movement,
+          operation: plan.linked.operation,
           movementUpdated: false,
         }
-      }
-      if (plan.kind === 'review') {
-        // An explicit decision keeps the linked Movement as it is and settles the
-        // reason the person saw in the inbox.
-        const kept = decision.kind !== 'automatic'
-        const seenReason =
-          existingOperation.compatibility === 'pending_review'
-            ? existingOperation.compatibilityReason
-            : null
-        const operation = yield* persistOperation(scope, existingOperation, {
-          fields: resolution.fields,
-          compatibility: kept ? 'incompatible' : 'pending_review',
-          reason: kept ? (seenReason ?? plan.reason) : plan.reason,
-        })
-        const revision = yield* flushReadOnlyChanges(scope)
+      case 'reviewLinked':
         return {
-          ...linked,
-          outcome: kept ? 'linked' : 'review',
-          reason: kept ? null : plan.reason,
-          operation,
-          movement,
-          revision,
-          ...(kept ? { movementUpdated: false } : {}),
+          ...linkedResult(plan.linked),
+          outcome: 'review',
+          reason: plan.reason,
+          ...(yield* settleOperation(scope, existing, 'pending_review', plan.reason)),
         }
-      }
-      const operation = yield* persistOperation(scope, existingOperation, {
-        fields: resolution.fields,
-        compatibility: 'compatible',
-        reason: null,
-      })
+      case 'keepLinked':
+        return {
+          ...linkedResult(plan.linked),
+          outcome: 'linked',
+          reason: null,
+          ...(yield* settleOperation(scope, existing, 'incompatible', plan.reason)),
+          movementUpdated: false,
+        }
+      case 'reviewUnchanged':
+        return {
+          outcome: 'review',
+          proposals: plan.proposals,
+          reason: plan.reason,
+          operation: plan.operation,
+        }
+      case 'review':
+        return {
+          outcome: 'review',
+          proposals: plan.proposals,
+          reason: plan.reason,
+          ...(yield* settleOperation(scope, existing, 'pending_review', plan.reason)),
+        }
+      case 'incompatible':
+        return {
+          outcome: 'incompatible',
+          proposals: [],
+          reason: plan.reason,
+          ...(yield* settleOperation(scope, existing, 'incompatible', plan.reason)),
+        }
+    }
+
+    const operation = yield* persistOperation(scope, existing, {
+      fields: scope.fields,
+      compatibility: 'compatible',
+      reason: null,
+    })
+    if (plan.kind === 'updateLinked') {
+      const { movement } = plan.linked
       const updated = yield* updateMovementFinancials(
         scope,
         movement,
@@ -1378,7 +1007,7 @@ function reconcileInTransaction(
       )
       const revision = yield* flushReadOnlyChanges(scope)
       return {
-        ...linked,
+        ...linkedResult(plan.linked),
         outcome: 'linked',
         reason: null,
         operation,
@@ -1388,125 +1017,24 @@ function reconcileInTransaction(
       }
     }
 
-    const unchanged = existingOperation
-      ? !isCorrection(existingOperation, normalized, resolution.fields)
-      : false
-    // A stored `incompatible` is never final by itself: the adapter declares its
-    // own incompatibilities on every read, and a local cause (no investment
-    // account, no Instrument…) may be solved since the last one.
-    if (existingOperation && unchanged && existingOperation.compatibility === 'pending_review') {
-      if (decision.kind === 'automatic') {
-        return {
-          outcome: 'review',
-          proposals: evaluation.proposals,
-          reason:
-            existingOperation.compatibilityReason ??
-            evaluation.reason ??
-            'Operación pendiente de revisión.',
-          operation: existingOperation,
-        }
-      }
-    }
-
-    const explicit = decision.kind !== 'automatic'
-    if (evaluation.kind === 'incompatible' || resolution.incompatibleReason) {
-      const reason = resolution.incompatibleReason ?? evaluation.reason ?? 'Operación incompatible.'
-      const operation = yield* persistOperation(scope, existingOperation, {
-        fields: resolution.fields,
-        compatibility: 'incompatible',
-        reason,
-      })
-      const revision = yield* flushReadOnlyChanges(scope)
-      return {
-        outcome: 'incompatible',
-        proposals: [],
-        reason,
-        operation,
-        revision: revision ?? scope.revision,
-      }
-    }
-
-    let action: Action
-    if (decision.kind === 'automatic') {
-      action = planAutomaticAction(scope, evaluation, existingOperation?.id)
-    } else {
-      if (decision.kind === 'create') {
-        if (!resolution.fields.instrumentId) {
-          return yield* Effect.fail(
-            new RejectedCommandError('La operación necesita un instrumento del catálogo.'),
-          )
-        }
-      }
-      action = yield* planExplicitAction(scope, evaluation, decision, existingOperation)
-    }
-
-    if (action.kind === 'incompatible') {
-      const operation = yield* persistOperation(scope, existingOperation, {
-        fields: resolution.fields,
-        compatibility: 'incompatible',
-        reason: action.reason,
-      })
-      const revision = yield* flushReadOnlyChanges(scope)
-      return {
-        outcome: 'incompatible',
-        proposals: [],
-        reason: action.reason,
-        operation,
-        revision: revision ?? scope.revision,
-      }
-    }
-    if (action.kind === 'review') {
-      const operation = yield* persistOperation(scope, existingOperation, {
-        fields: resolution.fields,
-        compatibility: 'pending_review',
-        reason: action.reason,
-      })
-      const revision = yield* flushReadOnlyChanges(scope)
-      return {
-        outcome: 'review',
-        proposals: action.proposals,
-        reason: action.reason,
-        operation,
-        revision: revision ?? scope.revision,
-      }
-    }
-
-    const operation = yield* persistOperation(scope, existingOperation, {
-      fields: resolution.fields,
-      compatibility: 'compatible',
-      reason: null,
-    })
-    let applied: AppliedLink
-    let declined: string[] = []
-    if (action.kind === 'linkOccurrence') {
-      applied = yield* applyOccurrenceLink(scope, operation, action.proposal, explicit)
-    } else if (action.kind === 'linkMovement') {
-      applied = yield* applyManualMovementLink(scope, operation, action.transactionId)
-    } else {
-      // Creating one with an occurrence proposed says that it is not the planned purchase.
-      declined = evaluation.proposals.flatMap((proposal) =>
-        explicit && proposal.kind === 'recurringOccurrence' ? [proposal.occurrenceId] : [],
-      )
-      applied = yield* applyCreateMovement(
-        scope,
-        operation,
-        declined.length > 0 ? 'explicit' : 'high',
-      )
-    }
+    const applied =
+      plan.kind === 'linkOccurrence'
+        ? yield* applyOccurrenceLink(scope, operation, plan.proposal, plan.explicit)
+        : plan.kind === 'linkMovement'
+          ? yield* applyManualMovementLink(scope, operation, plan.transactionId)
+          : yield* applyCreateMovement(scope, operation, plan)
     if (applied.outcome === 'created') {
       yield* queueImportedTrade(
-        userId,
+        scope.userId,
         {
           transactionId: applied.movement.id,
           occurrenceId: applied.occurrence?.id ?? null,
-          executedAt: resolution.fields.executedAt,
+          executedAt: scope.fields.executedAt,
         },
-        declined,
+        plan.kind === 'create' ? plan.declinedOccurrences : [],
       )
     }
-    if (explicit && action.kind !== 'linkMovement') {
-      yield* markNotImported(scope, evaluation.proposals)
-    }
+    if (plan.kind !== 'linkMovement') yield* markNotImported(scope, plan.notImported)
     const revision = yield* flushReadOnlyChanges(scope)
     return {
       outcome: applied.outcome,
@@ -1519,6 +1047,27 @@ function reconcileInTransaction(
       movementUpdated: applied.movementUpdated,
       revision: revision ?? scope.revision,
     }
+  })
+}
+
+/** Reads, plans and applies in the same transaction: nothing of a preview is reused. */
+function reconcileInTransaction(
+  userId: string,
+  input: ReconcileProviderOperationInput,
+  options: ReconcileOptions,
+): Effect.Effect<ReconciliationResult, DatabaseError | RejectedCommandError, Database> {
+  return Effect.gen(function* () {
+    const reading = yield* loadReading(userId, input)
+    const scope: ReconcileScope = {
+      userId,
+      input,
+      connection: reading.connection,
+      context: reading.context,
+      fields: reading.resolution.fields,
+      readOnlyChanges: [],
+    }
+    const plan = planReconciliation(reading, options.decision ?? { kind: 'automatic' })
+    return yield* applyPlan(scope, reading.operation, plan)
   })
 }
 
@@ -1959,6 +1508,49 @@ export function mergeImportedTwin(
   return transaction(merge)
 }
 
+/** What the preview says of the plan the automatic policy makes. */
+function describePlan(reading: ServiceReading, plan: ReconciliationPlan): ReconciliationResult {
+  const { operation, link, movement } = reading
+  if (link) {
+    // One whose Movement is missing is refused by the import, but still shown as linked here.
+    return {
+      outcome: 'proposal',
+      proposals: [],
+      reason: plan.kind === 'reviewLinked' ? plan.reason : null,
+      operation,
+      link,
+      movement,
+      occurrence: reading.context.occurrenceByTransactionId.get(link.transactionId),
+      suggestion: plan.kind === 'reviewLinked' ? 'review' : 'linked',
+    }
+  }
+  const proposal = { outcome: 'proposal', proposals: [], reason: null, operation } as const
+  switch (plan.kind) {
+    case 'reviewUnchanged':
+    case 'review':
+      return {
+        ...proposal,
+        proposals: plan.proposals,
+        reason: plan.reason,
+        suggestion: 'review',
+      }
+    case 'incompatible':
+      return { ...proposal, proposals: [], reason: plan.reason, suggestion: 'incompatible' }
+    case 'linkOccurrence':
+      return { ...proposal, proposals: [plan.proposal], suggestion: 'link_occurrence' }
+    // What only the import refuses is still announced as a creation. The last five never get here:
+    // the automatic policy links none written by hand, and the linked ones are described above.
+    case 'create':
+    case 'reject':
+    case 'linkMovement':
+    case 'linkedUnchanged':
+    case 'updateLinked':
+    case 'reviewLinked':
+    case 'keepLinked':
+      return { ...proposal, proposals: [], suggestion: 'create' }
+  }
+}
+
 /**
  * Read-only preview of the decision the policy would take for a record (#663
  * will use it from the preview surface). Never writes rows or sync changes.
@@ -1968,119 +1560,7 @@ export function proposeProviderOperation(
   input: ReconcileProviderOperationInput,
 ): Effect.Effect<ReconciliationResult, DatabaseError | RejectedCommandError, Database> {
   return Effect.gen(function* () {
-    const connection = yield* integrationsRepository.getConnection(userId, input.connectionId)
-    if (!connection) {
-      return yield* Effect.fail(
-        new RejectedCommandError('La conexión indicada no existe o no pertenece al usuario.'),
-      )
-    }
-    if (connection.provider !== input.provider) {
-      return yield* Effect.fail(
-        new RejectedCommandError('El proveedor del registro no coincide con la conexión.'),
-      )
-    }
-    const normalized = normalizeInput(input)
-    const context = yield* loadContext(userId)
-    const existingOperation = yield* integrationsRepository.findProviderOperationByExternalId(
-      userId,
-      input.connectionId,
-      input.externalId,
-    )
-    const existingLink = existingOperation
-      ? yield* integrationsRepository.getMovementLinkByProviderOperationId(
-          userId,
-          existingOperation.id,
-        )
-      : undefined
-    const resolution = resolveFields(normalized, connection, context)
-    const evaluation = evaluateOperation(resolution, connection, context)
-    if (existingOperation && existingLink) {
-      const movement = yield* loadMovementView(userId, existingLink.transactionId)
-      const plan = movement
-        ? planLinkedRecord(existingOperation, normalized, resolution, evaluation, movement)
-        : undefined
-      return {
-        outcome: 'proposal',
-        proposals: [],
-        reason: plan?.kind === 'review' ? plan.reason : null,
-        operation: existingOperation,
-        link: existingLink,
-        movement,
-        occurrence: context.occurrenceByTransactionId.get(existingLink.transactionId),
-        suggestion: plan?.kind === 'review' ? 'review' : 'linked',
-      }
-    }
-    const unchanged = existingOperation
-      ? !isCorrection(existingOperation, normalized, resolution.fields)
-      : false
-    if (existingOperation && unchanged && existingOperation.compatibility === 'pending_review') {
-      return {
-        outcome: 'proposal',
-        proposals: evaluation.proposals,
-        reason:
-          existingOperation.compatibilityReason ??
-          evaluation.reason ??
-          'Operación pendiente de revisión.',
-        operation: existingOperation,
-        suggestion: 'review',
-      }
-    }
-    if (resolution.incompatibleReason || evaluation.kind === 'incompatible') {
-      return {
-        outcome: 'proposal',
-        proposals: [],
-        reason: resolution.incompatibleReason ?? evaluation.reason ?? 'Operación incompatible.',
-        operation: existingOperation,
-        suggestion: 'incompatible',
-      }
-    }
-    if (evaluation.kind === 'review') {
-      return {
-        outcome: 'proposal',
-        proposals: evaluation.proposals,
-        reason: evaluation.reason ?? 'Pendiente de revisión.',
-        operation: existingOperation,
-        suggestion: 'review',
-      }
-    }
-    if (evaluation.kind === 'link_occurrence' && evaluation.proposal) {
-      const conflict = occurrenceLinkConflictReason(
-        context,
-        evaluation.proposal.occurrenceId,
-        existingOperation?.id,
-      )
-      if (conflict) {
-        return {
-          outcome: 'proposal',
-          proposals: evaluation.proposals,
-          reason: conflict,
-          operation: existingOperation,
-          suggestion: 'review',
-        }
-      }
-      return {
-        outcome: 'proposal',
-        proposals: evaluation.proposals,
-        reason: null,
-        operation: existingOperation,
-        suggestion: 'link_occurrence',
-      }
-    }
-    if (!resolveDestinationAccount(context, connection, resolution.fields.instrumentId)) {
-      return {
-        outcome: 'proposal',
-        proposals: [],
-        reason: 'No hay una cuenta de inversión disponible para registrar la operación.',
-        operation: existingOperation,
-        suggestion: 'incompatible',
-      }
-    }
-    return {
-      outcome: 'proposal',
-      proposals: [],
-      reason: null,
-      operation: existingOperation,
-      suggestion: 'create',
-    }
+    const reading = yield* loadReading(userId, input)
+    return describePlan(reading, planReconciliation(reading, { kind: 'automatic' }))
   })
 }

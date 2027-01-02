@@ -1244,6 +1244,106 @@ describe('reconciliation service (#662)', () => {
     expect(await scenario.movements()).toEqual([])
   })
 
+  describe('what the preview announces is what the automatic import does', () => {
+    type Scenario = Awaited<ReturnType<typeof setup>>
+    type Reading = Partial<ReconcileProviderOperationInput>
+
+    async function writeByHand(scenario: Scenario) {
+      return runWithDb(
+        testDb.db,
+        transactionsRepository.create(scenario.user.id, {
+          accountId: scenario.investment.id,
+          destinationAccountId: scenario.investment.id,
+          type: 'investment',
+          date: '2026-03-12',
+          description: 'A mano',
+          amount: 101,
+          currency: 'EUR',
+          operation: {
+            instrumentId: scenario.instrument.id,
+            side: 'buy',
+            units: 2,
+            unitPrice: 50,
+            fee: 1,
+          },
+        }),
+      )
+    }
+
+    const cases: {
+      name: string
+      prepare?: (scenario: Scenario) => Promise<unknown>
+      reading?: Reading
+      announced: string
+      proposed?: object[]
+      done: string
+      reason?: string
+    }[] = [
+      {
+        name: 'a planned purchase is fulfilled',
+        prepare: async (scenario) => scenario.createOccurrence((await scenario.createRule()).id),
+        announced: 'link_occurrence',
+        proposed: [{ kind: 'recurringOccurrence' }],
+        done: 'created',
+      },
+      {
+        name: 'a planned purchase without its investment account is reviewed',
+        prepare: async (scenario) => {
+          await scenario.createOccurrence((await scenario.createRule()).id)
+          // The repositories refuse it now: the ones saved before are still in the database.
+          testDb.sqlite.prepare('UPDATE pending_movements SET destination_account_id = NULL').run()
+        },
+        announced: 'review',
+        done: 'review',
+        reason: 'La ocurrencia no tiene una plantilla completa para crear el movimiento.',
+      },
+      {
+        name: 'a record in review keeps its reason though its candidate is gone',
+        prepare: async (scenario) => {
+          const byHand = await writeByHand(scenario)
+          await scenario.reconcile()
+          await runWithDb(testDb.db, transactionsRepository.remove(scenario.user.id, byHand.id))
+        },
+        announced: 'review',
+        done: 'review',
+        reason: 'Coincide con un movimiento manual sin vínculo externo.',
+      },
+      {
+        name: 'a record in review is evaluated again once the provider corrects it',
+        prepare: async (scenario) => {
+          await writeByHand(scenario)
+          await scenario.reconcile()
+        },
+        reading: { quantity: '4', amount: '201' },
+        announced: 'create',
+        done: 'created',
+      },
+      {
+        name: 'a symbol out of the catalog is left out',
+        reading: { instrumentId: null, symbol: 'XYZ' },
+        announced: 'incompatible',
+        done: 'incompatible',
+        reason: 'No hay un Instrumento del catálogo para el símbolo «XYZ».',
+      },
+    ]
+
+    it.each(cases)('$name', async (example) => {
+      const { prepare, reading, announced, proposed, done, reason = null } = example
+      const scenario = await setup()
+      await prepare?.(scenario)
+      const settled = await scenario.changes()
+
+      const preview = await scenario.propose(reading)
+      expect(preview).toMatchObject({ outcome: 'proposal', suggestion: announced, reason })
+      if (proposed) expect(preview.proposals).toMatchObject(proposed)
+      expect(await scenario.changes()).toEqual(settled)
+
+      const imported = await scenario.reconcile(reading)
+      expect(imported).toMatchObject({ outcome: done, reason })
+      if (done === 'review') expect(imported.proposals).toEqual(preview.proposals)
+    })
+  })
+
   it('rolls back the whole batch on a write failure and completes idempotently on retry', async () => {
     const scenario = await setup()
     const rule = await scenario.createRule()
