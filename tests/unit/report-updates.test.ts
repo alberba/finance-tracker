@@ -55,7 +55,7 @@ describe('scanCommentWindow', () => {
       LAST_SEEN,
       CONTEXT,
     )
-    expect(window.latestMaintainerAt).toBe('2026-10-22T10:00:00.000Z')
+    expect(window.latestMaintainer?.createdAt).toBe('2026-10-22T10:00:00.000Z')
     expect(window.covered).toBe(true)
   })
 
@@ -71,7 +71,7 @@ describe('scanCommentWindow', () => {
       LAST_SEEN,
       CONTEXT,
     )
-    expect(window.latestMaintainerAt).toBeNull()
+    expect(window.latestMaintainer).toBeNull()
     expect(window.covered).toBe(false)
   })
 
@@ -91,6 +91,6 @@ describe('scanCommentWindow', () => {
       LAST_SEEN,
       CONTEXT,
     )
-    expect(window.latestMaintainerAt).toBeNull()
+    expect(window.latestMaintainer).toBeNull()
   })
 })

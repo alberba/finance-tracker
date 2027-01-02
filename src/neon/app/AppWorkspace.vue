@@ -169,7 +169,7 @@ async function retryData(): Promise<void> {
   <div class="contents" data-finance-workspace>
     <NeonSetup />
     <NeonTour />
-    <!-- «Mis reportes» reads nothing of the financial data: it does not wait for it. -->
+    <!-- «Tus reportes» reads nothing of the financial data: it does not wait for it. -->
     <ReportsPage v-if="isReportsPage" :key="attempt" @vue:mounted="onPageMounted" />
     <template v-else-if="!canShow" />
     <NeonLoadError

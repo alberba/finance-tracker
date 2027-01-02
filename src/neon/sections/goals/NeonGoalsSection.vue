@@ -237,6 +237,7 @@ function onFormClosed(): void {
       <!-- Never more tracks than goals, so the columns fill the row and the
            selected goal can span it. -->
       <ul
+        data-report-block="goals-columns"
         class="gap-card max-frame:grid-cols-[minmax(0,1fr)] grid grid-cols-[repeat(auto-fill,minmax(max(220px,calc((100%+var(--spacing-card))/var(--goals)-var(--spacing-card)-1px)),1fr))]"
         :style="{ '--goals': columns.length }"
         aria-label="Objetivos"

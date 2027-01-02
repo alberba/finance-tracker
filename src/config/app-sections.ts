@@ -18,6 +18,6 @@ export const APP_SECTIONS: AppSectionConfig[] = [
 
 /** The browser tab's title: «Movimientos · Finance Tracker». */
 export function pageTitle(page: SectionId | 'reports'): string {
-  const label = APP_SECTIONS.find((section) => section.id === page)?.label ?? 'Mis reportes'
+  const label = APP_SECTIONS.find((section) => section.id === page)?.label ?? 'Tus reportes'
   return `${label} · Finance Tracker`
 }

@@ -55,8 +55,7 @@ test.describe('Modo demo', () => {
 
     await tracker.submitIssueReport({
       type: 'bug',
-      summary: 'Reporte desde demo',
-      description: 'Este reporte debe permanecer únicamente en el navegador.',
+      text: 'Este reporte debe permanecer únicamente en el navegador.',
     })
     await expect(tracker.issueReportStatus()).toContainText(
       'Los reportes no se envían desde el modo demo.',

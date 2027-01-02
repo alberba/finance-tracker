@@ -244,6 +244,7 @@ const labelClass = 'text-muted grid min-w-0 gap-item text-[13px] font-bold'
       </div>
       <section
         v-if="rows.length"
+        data-report-block="transactions-subscriptions"
         aria-label="Tus suscripciones"
         :class="allMonthly && 'all-monthly'"
         class="subscriptions-table bg-panel border-line rounded-card min-w-0 overflow-hidden border"
@@ -342,6 +343,7 @@ const labelClass = 'text-muted grid min-w-0 gap-item text-[13px] font-bold'
 
       <aside
         v-if="hasActive && (desktopFrame || summary.months.length)"
+        data-report-block="transactions-subscriptions-summary"
         aria-label="Resumen de suscripciones"
         class="subscriptions-aside bg-panel border-line rounded-card gap-group p-group @min-[560px]/subscriptions:gap-card @min-[560px]/subscriptions:p-card grid self-start border"
       >

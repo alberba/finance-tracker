@@ -155,13 +155,18 @@ function initUserMenu(): void {
   const root = document.getElementById('sidebar-user-menu-root')
   const trigger = document.getElementById('sidebar-user-menu-toggle')
   const menu = document.getElementById('sidebar-user-menu')
-  const demoAction = root?.querySelector<HTMLElement>('[data-demo-mode-action]')
-  if (!root || !trigger || !menu || !demoAction) return
+  const firstAction = menu?.querySelector<HTMLElement>('button')
+  if (!root || !trigger || !menu || !firstAction) return
 
   trigger.addEventListener('click', () => {
     const nextOpen = Boolean(menu.hidden)
     setUserMenuOpen(menu, trigger, nextOpen)
-    if (nextOpen) demoAction.focus()
+    if (nextOpen) firstAction.focus()
+  })
+  menu.addEventListener('click', (event) => {
+    if (event.target instanceof Element && event.target.closest('[data-reports-open]')) {
+      setUserMenuOpen(menu, trigger, false)
+    }
   })
   document.addEventListener('click', (event) => {
     if (!root.contains(event.target as Node)) setUserMenuOpen(menu, trigger, false)

@@ -88,6 +88,7 @@ function keepBoth(event: MouseEvent, movementId: string): Promise<void> {
 <template>
   <NeonCard
     v-if="views.length || twins.length || message || notice || busy"
+    data-report-block="data-reconciliation"
     title="Conciliación"
     title-id="data-reconciliation-title"
     data-reconciliation

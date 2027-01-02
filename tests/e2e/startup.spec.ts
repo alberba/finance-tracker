@@ -33,7 +33,7 @@ test('opens without network after one visit, from the page the service worker st
 
   // A page that was never stored opens on the copy of `/`, with its own title.
   await page.goto('/reportes')
-  await expect(page).toHaveTitle(/^Mis reportes/)
+  await expect(page).toHaveTitle(/^Tus reportes/)
 })
 
 test('con el servidor caído, recargar una sección abierta desde el menú abre la app', async ({

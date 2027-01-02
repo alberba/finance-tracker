@@ -92,6 +92,7 @@ const linkButton =
 
 <template>
   <NeonCard
+    data-report-block="dashboard-pending"
     v-bind="$attrs"
     title="Por confirmar"
     title-id="dashboard-pending-title"

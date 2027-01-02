@@ -19,6 +19,7 @@ const emit = defineEmits<{ navigate: [section: SectionId] }>()
 
 <template>
   <NeonCard
+    data-report-block="dashboard-categories"
     title="Gasto por categoría"
     title-id="dashboard-categories-title"
     :to="{ section: 'budget', label: 'Ir a Presupuesto' }"

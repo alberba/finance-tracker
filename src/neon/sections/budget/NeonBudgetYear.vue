@@ -290,6 +290,7 @@ async function savePlan(plan: number[]): Promise<boolean> {
 
     <div
       :id="`budget-panel-${type}`"
+      data-report-block="budget-year"
       role="tabpanel"
       :aria-labelledby="`budget-tab-${type}-button`"
       class="gap-card grid min-w-0"

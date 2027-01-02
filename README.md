@@ -147,12 +147,12 @@ en [`docs/architecture/bitvavo.md`](docs/architecture/bitvavo.md).
 
 ## Reportes web
 
-Desde **Reportar** o desde la hoja «Más» en móvil se puede enviar un error o una mejora y
-revisar un diagnóstico opcional. El formulario avisa de que el resumen, la descripción y las
-capturas se publican en GitHub junto con una referencia opaca. El diagnóstico y las
+Desde **Reportar**, o desde la hoja «Más» en móvil, se señala el bloque de la pantalla que falla o
+que se mejoraría y se envía un error o una mejora, con un diagnóstico opcional. El formulario avisa
+de que el texto y las capturas se publican en GitHub junto con una referencia opaca. El diagnóstico y las
 aclaraciones se guardan en la app.
 
-**Mis reportes** (`/reportes`) conserva el seguimiento del estado de GitHub y permite retirar un
+**Tus reportes** (`/reportes`) conserva el seguimiento del estado de GitHub y permite retirar un
 diagnóstico. Las capturas caducan a los 30 días. El equipo de soporte consulta el caso por número
 desde `/soporte/reportes`, con un permiso explícito y registro de acceso. Consulta el
 [flujo y las operaciones de soporte](docs/context/tabs/reportes.md).

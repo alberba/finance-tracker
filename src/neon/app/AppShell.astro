@@ -15,7 +15,7 @@ export interface Props {
 
 const { page = 'section' } = Astro.props
 const canonicalUrl = new URL('/', Astro.url).toString()
-// «Mis reportes» no es una sección: ninguna entrada del menú queda activa.
+// «Tus reportes» no es una sección: ninguna entrada del menú queda activa.
 // Who this page was rendered for: the client opens their local data straight
 // away instead of asking `/api/session` first.
 const principal = Astro.locals.principal

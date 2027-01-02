@@ -3,7 +3,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 import NeonReportsSection from '../../src/neon/sections/reports/NeonReportsSection.vue'
-import { reportDetail, reportEntry, threadItem } from '../e2e/pages/reports-api'
+import { reportDetail, threadItem } from '../e2e/pages/reports-api'
 
 enableAutoUnmount(afterEach)
 
@@ -25,7 +25,7 @@ beforeEach(() => {
       if (url.endsWith('/901')) return Response.json({ ok: true, detail })
       return Response.json({
         ok: true,
-        reports: [reportEntry()],
+        reports: [detail.report],
         hasMore: false,
         nextCursor: null,
         unseenCount: 0,
@@ -44,11 +44,11 @@ it('enseña cada error una sola vez y en el formulario que falló', async () => 
   const wrapper = mount(NeonReportsSection, { attachTo: document.body })
   await flushPromises()
   const alerts = () => wrapper.findAll('[role="alert"]')
-  const composer = () => wrapper.get('[aria-labelledby="reports-composer-title"]')
+  const composer = () => wrapper.get('form[aria-label="Responder"]')
   const item = () => wrapper.get('[data-thread-item="555"]')
 
   await composer().get('textarea').setValue('Ocurre solo en móvil.')
-  await composer().get('form').trigger('submit')
+  await composer().trigger('submit')
   await flushPromises()
   expect(alerts()).toHaveLength(1)
   expect(composer().get('[role="alert"]').text()).toBe('No se pudo consultar GitHub.')
@@ -65,7 +65,7 @@ it('enseña cada error una sola vez y en el formulario que falló', async () => 
   expect(item().get('[role="alert"]').text()).toBe('No se pudo consultar GitHub.')
 })
 
-it('conserva la edición a medias al salir de «Mis reportes» y volver', async () => {
+it('conserva la edición a medias al salir de «Tus reportes» y volver', async () => {
   const first = mount(NeonReportsSection, { attachTo: document.body })
   await flushPromises()
   await first.get('[data-thread-menu]').trigger('click')
@@ -85,10 +85,10 @@ it('conserva la edición a medias al salir de «Mis reportes» y volver', async 
 it('reintentar la misma aclaración repite su identificador; cambiarla lo renueva', async () => {
   const wrapper = mount(NeonReportsSection, { attachTo: document.body })
   await flushPromises()
-  const composer = wrapper.get('[aria-labelledby="reports-composer-title"]')
+  const composer = wrapper.get('form[aria-label="Responder"]')
   const send = async (text: string) => {
     await composer.get('textarea').setValue(text)
-    await composer.get('form').trigger('submit')
+    await composer.trigger('submit')
     await flushPromises()
     const [, init] = vi.mocked(fetch).mock.lastCall!
     return JSON.parse(String(init?.body)).requestId as string
@@ -101,7 +101,7 @@ it('reintentar la misma aclaración repite su identificador; cambiarla lo renuev
 it('avisa al elegir un fichero que no es una imagen, aunque su extensión lo diga', async () => {
   const wrapper = mount(NeonReportsSection, { attachTo: document.body })
   await flushPromises()
-  const composer = wrapper.get('[aria-labelledby="reports-composer-title"]')
+  const composer = wrapper.get('form[aria-label="Responder"]')
   const input = composer.get<HTMLInputElement>('input[type="file"]')
   const files = [new File(['no soy una imagen'], 'captura.png', { type: 'image/png' })]
   Object.defineProperty(input.element, 'files', { value: files })
@@ -129,9 +129,9 @@ it('enseña el título y las aclaraciones de un reporte borrado en GitHub', asyn
   }
   const wrapper = mount(NeonReportsSection, { attachTo: document.body })
   await flushPromises()
-  const shown = wrapper.get('[data-report-detail]')
-  expect(shown.get('h2').text()).toBe('El gráfico no respeta el filtro')
+  const shown = wrapper.get('#reports')
+  expect(shown.get('[data-report-entry="901"]').text()).toContain('El gráfico no respeta el filtro')
   expect(shown.get('[data-thread-item="555"]').text()).toContain('Lo reproducimos')
   expect(shown.text()).toContain('ya no está disponible en GitHub')
-  expect(shown.text()).not.toContain('Este reporte está cerrado')
+  expect(shown.text()).not.toContain('ya no admite respuestas')
 })

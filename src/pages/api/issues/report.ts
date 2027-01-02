@@ -50,6 +50,7 @@ export const POST: APIRoute = async ({ request, locals }) =>
             {
               type: payload.type,
               screen,
+              block: payload.block,
               reference,
               topic: payload.topic,
               publicText: payload.publishText

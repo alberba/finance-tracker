@@ -1,5 +1,5 @@
 /**
- * Cliente de «Mis reportes» (#340).
+ * Cliente de «Tus reportes» (#340).
  *
  * Mismo patrón que `issue-report-api.ts`: Effect sobre `ClientHttp`, un mensaje
  * castellano por flujo. En demo devuelve las fixtures y nunca llama a la API.

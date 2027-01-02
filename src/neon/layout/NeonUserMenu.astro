@@ -8,7 +8,7 @@
 const ACTION =
   'bg-panel2 text-text rounded-field outline-accent min-h-9 px-sibling text-sm font-bold focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50 motion-safe:transition-transform motion-safe:duration-140 motion-safe:ease-out motion-safe:active:scale-[0.96]'
 const ITEM =
-  'rounded-field outline-accent flex min-h-11 w-full items-start gap-sibling p-sibling text-start focus-visible:outline-2 focus-visible:-outline-offset-2 pointer-fine:hover:bg-panel2 motion-safe:transition-[transform,background-color] motion-safe:duration-140 motion-safe:ease-out motion-safe:active:scale-[0.96]'
+  'rounded-field outline-accent flex min-h-11 w-full gap-sibling p-sibling text-start focus-visible:outline-2 focus-visible:-outline-offset-2 pointer-fine:hover:bg-panel2 motion-safe:transition-[transform,background-color] motion-safe:duration-140 motion-safe:ease-out motion-safe:active:scale-[0.96]'
 ---
 
 <div id="sidebar-user-menu-root" class="relative w-full">
@@ -19,12 +19,18 @@ const ITEM =
     aria-label="Abrir menú de usuario"
     aria-expanded="false"
     aria-controls="sidebar-user-menu"
+    aria-describedby="user-menu-reports-updates"
   >
     <span
-      class="bg-panel2 text-text grid size-9 shrink-0 place-items-center rounded-full text-sm font-extrabold"
+      class="bg-panel2 text-text relative grid size-9 shrink-0 place-items-center rounded-full text-sm font-extrabold"
       aria-hidden="true"
     >
       U
+      <span
+        class="bg-accent ring-side absolute inset-e-0 inset-bs-0 size-2.5 rounded-full ring-2"
+        data-reports-badge-dot
+        hidden
+      ></span>
     </span>
     <span class="grid min-w-0 flex-1">
       <span id="sidebar-user-email" class="text-text truncate text-sm font-bold">
@@ -47,6 +53,8 @@ const ITEM =
       <path d="m7 14 5-5 5 5"></path>
     </svg>
   </button>
+
+  <span id="user-menu-reports-updates" class="sr-only" data-reports-count-spoken></span>
 
   <div
     id="sidebar-user-menu"
@@ -79,7 +87,35 @@ const ITEM =
         </button>
       </div>
     </div>
-    <button id="demo-mode-menu-action" class={ITEM} data-demo-mode-action type="button">
+    <button class={`${ITEM} items-center`} data-reports-open type="button">
+      <svg
+        class="text-muted size-5 shrink-0"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        aria-hidden="true"
+      >
+        <path d="M5 3h14v18H5zM9 8h6M9 12h6M9 16h3"></path>
+      </svg>
+      <span class="text-text flex-1 text-[15px] font-bold">Tus reportes</span>
+      <span
+        class="bg-accent text-on-accent font-display grid h-6 min-w-6 shrink-0 place-items-center rounded-full px-item text-[12px] font-bold"
+        data-reports-count-badge
+        hidden
+      >
+        <span aria-hidden="true" data-reports-count></span>
+        <span class="sr-only" data-reports-count-spoken></span>
+      </span>
+    </button>
+    <button
+      id="demo-mode-menu-action"
+      class={`${ITEM} items-start`}
+      data-demo-mode-action
+      type="button"
+    >
       <svg
         class="text-muted mbs-bond size-5 shrink-0"
         viewBox="0 0 24 24"
@@ -102,7 +138,12 @@ const ITEM =
         </span>
       </span>
     </button>
-    <button id="sidebar-logout-action" class={ITEM} data-logout-action type="button">
+    <button
+      id="sidebar-logout-action"
+      class={`${ITEM} items-start`}
+      data-logout-action
+      type="button"
+    >
       <svg
         class="text-muted mbs-bond size-5 shrink-0"
         viewBox="0 0 24 24"

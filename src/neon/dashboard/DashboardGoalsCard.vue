@@ -14,6 +14,7 @@ const emit = defineEmits<{ navigate: [section: SectionId] }>()
 
 <template>
   <NeonCard
+    data-report-block="dashboard-goals"
     title="Objetivos"
     title-id="dashboard-goals-title"
     :to="{ section: 'goals', label: 'Ir a Objetivos' }"

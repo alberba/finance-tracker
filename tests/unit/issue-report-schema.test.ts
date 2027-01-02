@@ -14,6 +14,21 @@ describe('issue report schema', () => {
     expect(parsed.description).toBe('')
   })
 
+  it('conserva el bloque señalado si es de la lista y descarta cualquier otro texto', () => {
+    const blockOf = (block: string) =>
+      parseIssueReportPayload({
+        type: 'bug',
+        summary: 'El gráfico se corta',
+        description: '',
+        section: 'dashboard',
+        block,
+        context: {},
+      }).block
+
+    expect(blockOf('dashboard-wealth')).toBe('dashboard-wealth')
+    expect(blockOf('Efectivo 12.909 €')).toBeUndefined()
+  })
+
   it('descarta los campos retirados y cualquier dato de reportero que traiga el payload', () => {
     const parsed = parseIssueReportPayload({
       type: 'bug',

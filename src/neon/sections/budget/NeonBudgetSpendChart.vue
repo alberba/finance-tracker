@@ -29,6 +29,7 @@ const previousTitle = computed(() => {
 
 <template>
   <section
+    data-report-block="budget-spent"
     aria-labelledby="budget-spent-title"
     :class="
       bare

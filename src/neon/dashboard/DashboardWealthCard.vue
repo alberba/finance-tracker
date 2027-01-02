@@ -47,7 +47,12 @@ const exploring = computed(() => hovered.value !== null)
 </script>
 
 <template>
-  <NeonCard title="Patrimonio" title-id="dashboard-wealth-title" data-dashboard-wealth>
+  <NeonCard
+    data-report-block="dashboard-wealth"
+    title="Patrimonio"
+    title-id="dashboard-wealth-title"
+    data-dashboard-wealth
+  >
     <!-- The figure and its two changes on the left, the evolution beside them: the
          stretch the chart draws is what the changes summarise. In a narrow card the
          chart drops below. -->

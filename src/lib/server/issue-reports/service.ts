@@ -1,5 +1,5 @@
 /**
- * Casos de uso de «Mis reportes» (#340).
+ * Casos de uso de «Tus reportes» (#340).
  *
  * Sin `Response`: los endpoints traducen los errores. El `userId` siempre viene
  * del principal autenticado y la propiedad se comprueba fila a fila; el número
@@ -10,7 +10,7 @@ import { Effect } from 'effect'
 
 import type { RuntimeEnv } from '../runtime-env'
 import { Database, type DatabaseError } from '../../../db/database'
-import { describeReport } from '../../../domain/reports/report-description'
+import { describeReport, reportedPlace } from '../../../domain/reports/report-description'
 import * as issueReportsRepository from '../../../db/repositories/issue-reports'
 import * as privateReports from '../../../db/repositories/private-reports'
 import type { IssueReportRow } from '../../../db/repositories/issue-reports'
@@ -24,6 +24,7 @@ import type {
   AvailableReportEntry,
   ReportDetail,
   ReportEntry,
+  ReportMessage,
   ThreadItem,
 } from '../../../domain/reports/report-entry'
 import {
@@ -59,6 +60,9 @@ import type { CommentUpdateInput } from './comment-schema'
 
 /** Entradas por página de la lista; el resto se pide con `nextCursor`. */
 export const LIST_PAGE_SIZE = 20
+
+/** La lista enseña dos líneas de la respuesta; el texto completo llega con el detalle. */
+const MESSAGE_PREVIEW_LENGTH = 400
 
 export interface ReportsListCursor {
   submittedAt: string
@@ -114,7 +118,7 @@ interface EntryContext {
 }
 
 interface NotificationState {
-  latestMaintainerAt: string | null
+  latestMaintainer: RawComment | null
   /** La ventana leída ya llega a la última lectura: no hay más que pedir. */
   covered: boolean
   commentsIssue: number
@@ -131,7 +135,7 @@ function initialNotificationState(
   const threadNode = resolved.followed ?? node
   const window = scanCommentWindow(threadNode.recentComments, row.lastSeenAt, context)
   return {
-    latestMaintainerAt: window.latestMaintainerAt,
+    latestMaintainer: window.latestMaintainer,
     covered: window.covered || !threadNode.commentsPage.hasPreviousPage,
     commentsIssue: threadNode.number,
     before: threadNode.commentsPage.startCursor,
@@ -177,7 +181,8 @@ function collectNotificationStates(
           continue
         }
         const window = scanCommentWindow(page.comments, row.lastSeenAt, context)
-        state.latestMaintainerAt = latestIso(state.latestMaintainerAt, window.latestMaintainerAt)
+        // Las páginas van hacia atrás: el primero que aparece es el más reciente.
+        state.latestMaintainer ??= window.latestMaintainer
         state.covered =
           window.covered ||
           !page.hasPreviousPage ||
@@ -193,7 +198,7 @@ function collectNotificationStates(
 function buildEntry(
   node: GraphIssueNode,
   row: Pick<IssueReportRow, 'issueNumber' | 'submittedAt' | 'lastSeenAt' | 'privateTitle'>,
-  latestMaintainerCommentAt: string | null,
+  latestMaintainer: RawComment | null,
 ): AvailableReportEntry {
   const repository = node.repository?.nameWithOwner ?? ''
   const resolved = resolveFollowed(node, repository)
@@ -208,7 +213,7 @@ function buildEntry(
     hasUpdates: computeHasUpdates({
       lastSeenAt: row.lastSeenAt,
       statusChangedAt,
-      latestMaintainerCommentAt,
+      latestMaintainerCommentAt: latestMaintainer?.createdAt ?? null,
     }),
   }) as AvailableReportEntry
 }
@@ -260,6 +265,30 @@ function mapThread(
     items.push(threadItem(comment, kind, open))
   }
   return items
+}
+
+/**
+ * Lo último que se dijo en un reporte, con los comentarios que la lista ya ha leído: los
+ * recientes del hilo, el aviso encontrado más atrás y la aclaración guardada en la app.
+ */
+function lastMessage(
+  node: GraphIssueNode,
+  latestMaintainer: RawComment | null,
+  ownComment: ReportMessage | null,
+  context: EntryContext,
+): ReportMessage | null | undefined {
+  const threadNode = resolveFollowed(node, node.repository?.nameWithOwner ?? '').followed ?? node
+  const comments = [...threadNode.recentComments, ...(latestMaintainer ? [latestMaintainer] : [])]
+  const last = [...mapThread(comments, context, false), ...(ownComment ? [ownComment] : [])]
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+    .at(-1)
+  // Con comentarios anteriores sin leer no se puede decir que nadie haya escrito.
+  if (!last) return threadNode.commentsPage.hasPreviousPage ? undefined : null
+  return {
+    author: last.author,
+    text: last.text.slice(0, MESSAGE_PREVIEW_LENGTH),
+    createdAt: last.createdAt,
+  }
 }
 
 export const listReports = (
@@ -316,12 +345,25 @@ export const listReports = (
       entries.set(
         row.issueNumber,
         node
-          ? buildEntry(node, row, states.get(row.issueNumber)?.latestMaintainerAt ?? null)
+          ? buildEntry(node, row, states.get(row.issueNumber)?.latestMaintainer ?? null)
           : unavailableEntry(row),
       )
     }
 
-    const reports = pageRows.map((row) => entries.get(row.issueNumber) ?? unavailableEntry(row))
+    const ownComments = new Map(
+      (yield* privateReports.latestComments(pageRows.map((row) => row.id))).map((comment) => [
+        comment.reportId,
+        { author: 'Tú', text: comment.text, createdAt: comment.createdAt },
+      ]),
+    )
+    const reports = pageRows.map((row): ReportEntry => {
+      const entry = entries.get(row.issueNumber) ?? unavailableEntry(row)
+      const node = nodes.get(row.issueNumber)
+      if (entry.unavailable || !node) return entry
+      const latestMaintainer = states.get(row.issueNumber)?.latestMaintainer ?? null
+      const ownComment = ownComments.get(row.id) ?? null
+      return { ...entry, lastMessage: lastMessage(node, latestMaintainer, ownComment, context) }
+    })
     const unseenCount = options.cursor
       ? undefined
       : [...entries.values()].filter((entry) => entry.hasUpdates).length
@@ -507,6 +549,7 @@ export const getReportDetail = (
         ? { original: row.originalBody, issueDescription: null }
         : describeReport(row.originalBody, context.followed ? null : issueThread.body)),
       attachments: privateContent.attachments,
+      place: context.followed ? null : reportedPlace(issueThread.body),
       diagnosticExpiresAt,
       fetchedAt,
     }

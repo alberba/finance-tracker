@@ -103,6 +103,7 @@ function dash(fill: number): string {
 
   <section
     v-if="closing"
+    data-report-block="budget-review"
     aria-label="Cierre del mes"
     class="bg-panel border-line gap-group p-group grid min-w-0 grid-cols-[minmax(0,1fr)] rounded-[22px] border"
   >
@@ -188,7 +189,11 @@ function dash(fill: number): string {
     </button>
   </div>
 
-  <section :aria-label="`Lo que queda ${inMonth}`" class="grid min-w-0 grid-cols-2">
+  <section
+    data-report-block="budget-remaining"
+    :aria-label="`Lo que queda ${inMonth}`"
+    class="grid min-w-0 grid-cols-2"
+  >
     <!-- An amount too long for its column is set smaller, not over the one beside it. -->
     <div class="gap-bond pe-sibling @container grid min-w-0">
       <span class="text-muted text-[14px]">Libre hasta el {{ position.days }}</span>
@@ -212,7 +217,11 @@ function dash(fill: number): string {
     </div>
   </section>
 
-  <section aria-labelledby="budget-categories-title" class="gap-group grid min-w-0">
+  <section
+    data-report-block="budget-categories"
+    aria-labelledby="budget-categories-title"
+    class="gap-group grid min-w-0"
+  >
     <h2 id="budget-categories-title" class="text-[18px] font-extrabold">Por categoría</h2>
 
     <NeonEmptyState v-if="!categories.length">

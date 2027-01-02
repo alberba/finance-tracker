@@ -22,7 +22,11 @@ const COLUMNS =
 </script>
 
 <template>
-  <section class="gap-sibling grid min-w-0" aria-labelledby="instrument-positions-title">
+  <section
+    data-report-block="investment-positions"
+    class="gap-sibling grid min-w-0"
+    aria-labelledby="instrument-positions-title"
+  >
     <h2 id="instrument-positions-title" class="text-block-title m-0 font-extrabold">Posiciones</h2>
     <slot />
 

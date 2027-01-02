@@ -94,6 +94,7 @@ const PRESS =
     data-asset-summary
   >
     <section
+      data-report-block="investment-chart"
       class="gap-sibling grid min-w-0"
       :aria-label="instrument ? 'Cotización' : 'Evolución de la cuenta'"
     >
@@ -112,7 +113,11 @@ const PRESS =
       <NeonInvestmentAccountChart v-else :chart="detail.chart" touch />
     </section>
 
-    <section class="gap-sibling grid min-w-0" aria-labelledby="asset-position-title">
+    <section
+      data-report-block="investment-positions"
+      class="gap-sibling grid min-w-0"
+      aria-labelledby="asset-position-title"
+    >
       <h2 id="asset-position-title" class="text-block-title m-0 font-extrabold">Tu posición</h2>
       <NeonInvestmentSplitNotice v-if="split" :notice="split" />
       <ul class="m-0 list-none p-0" data-asset-position>
@@ -219,6 +224,7 @@ const PRESS =
     </div>
 
     <section
+      data-report-block="investment-movements"
       class="bg-panel rounded-t-sheet shadow-sheet gap-item px-group pbs-card grid flex-1 content-start pbe-24"
       :class="BLEED"
       aria-labelledby="asset-movements-title"

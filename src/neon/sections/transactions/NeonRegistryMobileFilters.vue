@@ -142,6 +142,7 @@ function clearAll({ currentTarget }: Event): void {
 
   <div
     v-if="active.length"
+    data-report-block="transactions-filters"
     class="gap-item flex flex-wrap"
     aria-label="Filtros activos"
     role="group"

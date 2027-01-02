@@ -90,6 +90,7 @@ const SWATCH: Record<AccountKind, string> = {
       class="motion-safe:animate-rise gap-card grid min-w-0 grid-cols-1 items-stretch motion-safe:[animation-delay:140ms] @min-[1300px]:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]"
     >
       <section
+        data-report-block="wealth-close"
         aria-labelledby="wealth-close-title"
         class="bg-panel border-line rounded-card p-card flex min-w-0 flex-col border"
       >

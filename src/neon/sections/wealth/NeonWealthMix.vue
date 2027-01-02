@@ -14,7 +14,7 @@ const TONE_CLASS: Record<MixTone, string> = {
 </script>
 
 <template>
-  <NeonCard title="Dónde está" title-id="wealth-mix-title">
+  <NeonCard data-report-block="wealth-mix" title="Dónde está" title-id="wealth-mix-title">
     <ul v-if="segments.length" role="list" :aria-label="label" class="grid min-w-0">
       <li
         v-for="segment in segments"

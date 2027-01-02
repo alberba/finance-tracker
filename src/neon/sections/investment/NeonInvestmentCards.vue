@@ -13,6 +13,7 @@ defineProps<{ cards: readonly Card[] }>()
     <NeonCard
       v-for="card in cards"
       :key="card.id"
+      data-report-block="investment-cards"
       class="only:max-w-[600px]"
       :title="card.title"
       :title-id="card.id"

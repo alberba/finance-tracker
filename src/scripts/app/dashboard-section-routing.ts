@@ -1,6 +1,6 @@
 import { ROUTE_SECTION_MAP, SECTION_ROUTE_MAP, isSectionId, type SectionId } from '../types'
 
-/** «Mis reportes» vive fuera de `APP_SECTIONS`: es una página propia (#340). */
+/** «Tus reportes» vive fuera de `APP_SECTIONS`: es una página propia (#340). */
 export const REPORTS_ROUTE = '/reportes'
 
 export function isReportsPath(pathname: string): boolean {

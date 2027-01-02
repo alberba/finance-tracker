@@ -1,5 +1,5 @@
 /**
- * Adaptador de `window` para la ruta de «Mis reportes» (#340): lee y escribe
+ * Adaptador de `window` para la ruta de «Tus reportes» (#340): lee y escribe
  * `?reporte=<n>` y escucha `popstate`. Es el único módulo de esta zona que toca
  * `location`/`history`.
  */

@@ -160,6 +160,7 @@ function syncNow(): void {
 
 <template>
   <NeonCard
+    data-report-block="data-transfer"
     title="Entrada y salida"
     title-id="data-transfer-title"
     class="motion-safe:animate-rise motion-safe:[animation-delay:70ms]"

@@ -21,7 +21,7 @@ export const reportScreenLabels: Record<ReportScreen, string> = {
   goals: 'Objetivos',
   settings: 'Configuración',
   data: 'Datos',
-  reports: 'Mis reportes',
+  reports: 'Tus reportes',
   unknown: 'Pantalla sin identificar',
 }
 

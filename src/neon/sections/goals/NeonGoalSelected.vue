@@ -23,6 +23,7 @@ function value(event: Event): number {
 
 <template>
   <section
+    data-report-block="goals-selected"
     class="bg-panel border-line rounded-card gap-x-page gap-y-item p-card max-frame:p-group frame:grid-cols-[minmax(200px,1fr)_minmax(0,1.5fr)_auto] grid grid-cols-[minmax(0,1fr)] items-center border"
     aria-label="Objetivo seleccionado"
     data-goal-selected

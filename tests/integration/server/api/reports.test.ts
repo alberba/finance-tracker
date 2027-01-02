@@ -339,9 +339,54 @@ describe('/api/reports', () => {
 
     const { GET } = await import('../../../../src/pages/api/reports/index')
     const body = (await (await GET(context(userA.id))).json()) as {
-      reports: Array<{ hasUpdates: boolean }>
+      reports: Array<{ hasUpdates: boolean; lastMessage?: unknown }>
     }
-    expect(body.reports[0]?.hasUpdates).toBe(true)
+    expect(body.reports[0]).toMatchObject({
+      hasUpdates: true,
+      lastMessage: {
+        author: 'ana',
+        text: 'Lo revisamos esta semana.',
+        createdAt: '2026-10-20T00:00:00.000Z',
+      },
+    })
+  })
+
+  it('dice lo último que se habló, también si es una aclaración guardada en la app', async () => {
+    for (const number of [10, 11, 12]) {
+      await record(userA.id, number)
+      state.issues.set(number, { number, title: 'A', state: 'OPEN', stateReason: null })
+    }
+    const comment = {
+      id: 1,
+      body: '¿En móvil?',
+      issueNumber: 10,
+      createdAt: '2026-10-02T00:00:00.000Z',
+      updatedAt: '2026-10-02T00:00:00.000Z',
+      login: 'ana',
+    }
+    state.issues.get(10)!.comments = [comment]
+    state.issues.get(11)!.comments = [
+      comment,
+      { ...comment, id: 2, body: 'De un desconocido', login: 'x', authorAssociation: 'NONE' },
+    ]
+    const { addComment } = await import('../../../../src/db/repositories/private-reports')
+    const { issueReportsRepository } = await import('../../../../src/db/repositories')
+    const { runWithDb } = await import('../../../../src/db/database')
+    const row = await runWithDb(currentDb, issueReportsRepository.getByUserAndNumber(userA.id, 10))
+    for (const [text, at] of [
+      ['Sí, solo ahí', '2026-10-04T00:00:00.000Z'],
+      ['Miro', '2026-10-03T00:00:00.000Z'],
+    ])
+      await runWithDb(currentDb, addComment(row!.id, text, [], at))
+
+    const { GET } = await import('../../../../src/pages/api/reports/index')
+    const body = (await (await GET(context(userA.id))).json()) as {
+      reports: Array<{ number: number; lastMessage: { author: string; text: string } | null }>
+    }
+    const said = body.reports
+      .sort((a, b) => a.number - b.number)
+      .map(({ lastMessage }) => lastMessage && `${lastMessage.author}: ${lastMessage.text}`)
+    expect(said).toEqual(['Tú: Sí, solo ahí', 'ana: ¿En móvil?', null])
   })
 
   it('devuelve 404 uniforme y sin llamar a GitHub al pedir el reporte de otra cuenta', async () => {

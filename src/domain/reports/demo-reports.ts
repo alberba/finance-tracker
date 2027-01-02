@@ -19,6 +19,11 @@ export const DEMO_REPORTS: ReportDetail[] = [
       lastSeenAt: '2026-10-24T11:00:00.000Z',
       hasUpdates: false,
       statusChangedAt: null,
+      lastMessage: {
+        author: 'Tú',
+        text: 'Ocurre solo en móvil, con el mes anterior seleccionado.',
+        createdAt: '2026-10-20T18:05:00.000Z',
+      },
     },
     threadIssue: {
       number: 901,
@@ -51,7 +56,7 @@ export const DEMO_REPORTS: ReportDetail[] = [
     ],
     canComment: false,
     original:
-      '### Resumen\nEl gráfico de gastos no respeta el filtro de mes\n\n### Problema o solicitud\nAl elegir octubre, el gráfico sigue sumando los gastos de septiembre.',
+      'El gráfico de gastos no respeta el filtro de mes. Al elegir octubre, el gráfico sigue sumando los gastos de septiembre.',
     issueDescription:
       '## Problema\nEl gráfico de gastos ignora el filtro de mes del Dashboard y suma también el mes anterior.\n\n## Resultado esperado\nQue el gráfico solo incluya los gastos del mes elegido.',
     fetchedAt: '2026-10-24T12:00:00.000Z',
@@ -74,6 +79,11 @@ export const DEMO_REPORTS: ReportDetail[] = [
         stateReason: null,
       },
       statusChangedAt: '2026-10-22T09:20:00.000Z',
+      lastMessage: {
+        author: 'ana-mantenimiento',
+        text: 'Unificado en esta petición: PDF y CSV saldrán del mismo exportador.',
+        createdAt: '2026-10-23T10:15:00.000Z',
+      },
     },
     threadIssue: {
       number: 887,
@@ -96,7 +106,7 @@ export const DEMO_REPORTS: ReportDetail[] = [
     ],
     canComment: false,
     original:
-      '### Resumen\nAñadir exportación a PDF de los movimientos\n\n### Problema o solicitud\nMe gustaría descargar mis movimientos en PDF.',
+      'Añadir exportación a PDF de los movimientos. Me gustaría descargar mis movimientos en PDF.',
     issueDescription: null,
     fetchedAt: '2026-10-24T12:00:00.000Z',
   },

@@ -1,5 +1,5 @@
 /**
- * Descripciones de un reporte en el detalle de «Mis reportes» (#401).
+ * Descripciones de un reporte en el detalle de «Tus reportes» (#401).
  *
  * El enricher sobrescribe el cuerpo de la issue, así que el alta guarda el
  * cuerpo original. Aquí se decide qué parte de cada cuerpo puede verse: nunca el
@@ -10,7 +10,7 @@ import { sanitizeReporterText } from './reporter-comment'
 
 const PRIVATE_HEADINGS = new Set(['### Contexto de ejecución', '### Reportero'])
 const CASE_FOOTER =
-  /\r?\n\r?\nReferencia del caso: [0-9a-f-]{36}\r?\n\r?\n<!-- web-report-private -->\s*$/i
+  /(?:\r?\n\r?\nPantalla: [^\r\n]+)?\r?\n\r?\nReferencia del caso: [0-9a-f-]{36}\r?\n\r?\n<!-- web-report-private -->\s*$/i
 const TITLE_LINE = /^##\s+Reporte desde la web\s*$/
 const AUTOMATION_MARKER_LINE = /^\s*<!--\s*web-report-[\w-]+\s*-->\s*$/
 
@@ -30,6 +30,11 @@ function visibleBody(body: string): string {
     .join('\n')
     .replace(/\n{3,}/g, '\n\n')
     .trim()
+}
+
+/** Dónde se señaló, de la línea «Pantalla: …» que el alta escribe en la issue. */
+export function reportedPlace(issueBody: string): string | null {
+  return /^Pantalla: ([^\r\n]{1,80})$/m.exec(issueBody.replace(/\r/g, ''))?.[1] ?? null
 }
 
 export interface ReportDescriptions {

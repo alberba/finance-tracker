@@ -103,6 +103,7 @@ const sortedCategories = computed(() =>
     class="gap-card relative grid min-w-0 items-start @min-[1100px]:grid-cols-[minmax(0,1fr)_minmax(340px,420px)]"
   >
     <section
+      data-report-block="budget-categories"
       aria-labelledby="budget-categories-title"
       class="bg-panel border-line motion-safe:animate-rise gap-group p-card @container grid min-w-0 rounded-[22px] border motion-safe:[animation-delay:70ms]"
     >
@@ -195,6 +196,7 @@ const sortedCategories = computed(() =>
 
     <div class="gap-card grid min-w-0">
       <section
+        data-report-block="budget-remaining"
         :aria-label="`Lo que queda ${inMonth}`"
         class="bg-panel border-line motion-safe:animate-rise gap-group p-card grid min-w-0 rounded-[22px] border motion-safe:[animation-delay:140ms]"
       >

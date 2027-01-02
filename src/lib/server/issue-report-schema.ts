@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { diagnosticSchema, reportTopicSchema } from './report-diagnostic-schema'
+import { diagnosticSchema, reportBlockSchema, reportTopicSchema } from './report-diagnostic-schema'
 import {
   ISSUE_ATTACHMENT_MAX_BYTES,
   ISSUE_ATTACHMENT_MAX_COUNT,
@@ -74,6 +74,8 @@ export const issueReportSchema = z
     description: z.string().trim().max(8000).optional().default(''),
     publishText: z.boolean().optional(),
     section: z.string().trim().min(1).max(64),
+    // Un bloque que este servidor no conoce no impide el alta: solo se omite.
+    block: reportBlockSchema.optional().catch(undefined),
     diagnostic: diagnosticSchema.optional(),
     topic: reportTopicSchema.optional(),
     receipt: z.string().max(2048).optional(),

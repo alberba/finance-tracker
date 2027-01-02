@@ -320,6 +320,7 @@ const PRESS =
         <!-- This month -->
         <section
           id="dashboard-slide-month"
+          data-report-block="dashboard-month"
           class="gap-item flex min-w-0 snap-center snap-always flex-col items-center text-center"
           aria-roledescription="diapositiva"
           aria-labelledby="dashboard-title"
@@ -402,6 +403,7 @@ const PRESS =
         <!-- Net worth -->
         <section
           id="dashboard-slide-wealth"
+          data-report-block="dashboard-wealth"
           class="gap-item flex min-w-0 snap-center snap-always flex-col items-center text-center"
           aria-roledescription="diapositiva"
           aria-labelledby="dashboard-wealth-title"
@@ -465,6 +467,7 @@ const PRESS =
         <!-- The portfolio -->
         <section
           id="dashboard-slide-investments"
+          data-report-block="dashboard-investments"
           class="gap-item flex min-w-0 snap-center snap-always flex-col items-center text-center"
           aria-roledescription="diapositiva"
           aria-labelledby="dashboard-investments-title"
@@ -646,6 +649,7 @@ const PRESS =
       <div
         v-show="list === 0"
         id="dashboard-list-recent"
+        data-report-block="dashboard-recent"
         role="tabpanel"
         aria-labelledby="dashboard-tab-recent"
         data-dashboard-recent
@@ -717,6 +721,7 @@ const PRESS =
       <div
         v-show="list === 1"
         id="dashboard-list-categories"
+        data-report-block="dashboard-categories"
         role="tabpanel"
         aria-labelledby="dashboard-tab-categories"
         data-dashboard-categories
@@ -770,6 +775,7 @@ const PRESS =
       <div
         v-show="list === 2"
         id="dashboard-list-goals"
+        data-report-block="dashboard-goals"
         role="tabpanel"
         aria-labelledby="dashboard-tab-goals"
         data-dashboard-goals

@@ -97,6 +97,7 @@ function onBack(event: MouseEvent): void {
         </section>
 
         <section
+          data-report-block="investment-chart"
           :class="CARD"
           class="motion-safe:animate-rise motion-safe:[animation-delay:75ms]"
           aria-labelledby="asset-chart-title"
@@ -124,6 +125,7 @@ function onBack(event: MouseEvent): void {
         </section>
 
         <section
+          data-report-block="investment-movements"
           :class="CARD"
           class="motion-safe:animate-rise motion-safe:[animation-delay:100ms]"
           aria-labelledby="asset-movements-title"
@@ -173,6 +175,7 @@ function onBack(event: MouseEvent): void {
       </div>
 
       <section
+        data-report-block="investment-positions"
         :class="CARD"
         class="motion-safe:animate-rise @7xl:top-card motion-safe:[animation-delay:150ms] @7xl:sticky"
         aria-labelledby="asset-position-title"

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// A block of «Mis reportes» (DESIGN.md, Tarjeta): the panel with its 22px
+// A block of «Tus reportes» (DESIGN.md, Tarjeta): the panel with its 22px
 // radius and the card padding, narrower in a small container. The caller adds
 // the gap and the rest of its layout with `class`.
 </script>

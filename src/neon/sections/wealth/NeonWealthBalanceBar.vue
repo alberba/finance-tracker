@@ -30,6 +30,7 @@ const label = computed(
 
 <template>
   <section
+    data-report-block="wealth-balance"
     aria-label="Balance del mes"
     class="border-line gap-group py-card grid border-y"
     data-wealth-equation

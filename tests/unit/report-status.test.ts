@@ -76,7 +76,7 @@ describe('describeReportStatus', () => {
         },
       }),
     )
-    expect(description.headline).toBe('Se sigue en #20')
+    expect(description.headline).toBe('Unido a otro')
     expect(description.tone).toBe('warn')
     expect(description.warning).toBeNull()
   })

@@ -1,19 +1,26 @@
-# Contexto de «Mis reportes»
+# Contexto de «Tus reportes»
 
 ## Qué guarda cada lado
 
-«Mis reportes» (`/reportes`) convierte el acuse momentáneo del alta en una página de seguimiento.
+«Tus reportes» (`/reportes`) convierte el acuse momentáneo del alta en una página de seguimiento.
 GitHub es la fuente del estado y de las respuestas de mantenedores. La app conserva el contenido
 privado, la propiedad del reporte y la última lectura. Las reglas de estado, duplicadas, novedades
 y autoría de comentarios están documentadas en `src/domain/reports/`.
 
 ## Privacidad del alta
 
-- El formulario avisa de que el resumen, la descripción y las capturas se publican en GitHub. El
+- El formulario avisa de que el texto y las capturas se publican en GitHub. El
   servidor solo los envía cuando el cliente indica que mostró ese aviso; los clientes antiguos
   envían solo un resumen técnico y una referencia opaca.
 - Si una subida de captura falla, la issue lo indica y se crea igual. Las capturas también quedan
   copiadas en la app.
+- Al señalar un bloque solo se publica su nombre fijo, de la lista de
+  `src/domain/reports/report-blocks.ts`. El servidor descarta cualquier otro valor, porque el texto
+  de la pantalla puede llevar importes o cuentas.
+- El formulario se abre con una captura de lo señalado, que se puede quitar. Se dibuja en el
+  navegador a partir de la página, se enseña antes de enviar y tapa las cifras salvo que se
+  desmarque. Los nombres de cuentas y comercios no se tapan solos: se tapan a mano, y lo tapado
+  se borra de la imagen antes de enviarla.
 - El diagnóstico nunca sale de la app, y la casilla de adjuntarlo viene desmarcada.
 - Ante un corte o un 5xx de GitHub, o si el proxy corta antes de que responda la app, el alta no se
   repite y el formulario avisa de que el reporte pudo crearse. Solo se reintenta un 429.

@@ -6,6 +6,7 @@ import { runHttp } from '../../src/lib/server/runtime'
 const payload = {
   type: 'bug',
   screen: 'transactions',
+  block: 'transactions-ledger',
   reference: '00000000-0000-4000-8000-000000000100',
 } as const
 
@@ -129,7 +130,9 @@ describe('github issues service', () => {
     expect(body.type).toBe('Bug')
     expect(body).toMatchObject({
       title: 'Incidencia en Movimientos',
-      body: expect.stringContaining('Referencia del caso: 00000000-0000-4000-8000-000000000100'),
+      body: expect.stringContaining(
+        'Pantalla: Movimientos › Lista de movimientos\n\nReferencia del caso: 00000000-0000-4000-8000-000000000100',
+      ),
     })
   })
 

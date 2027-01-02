@@ -60,6 +60,7 @@ async function advance(): Promise<void> {
 
 <template>
   <section
+    data-report-block="data-danger"
     aria-labelledby="data-danger-title"
     class="border-line rounded-card motion-safe:animate-rise gap-group px-card py-sibling @max-lg:px-group flex min-w-0 items-center justify-between border border-dashed motion-safe:[animation-delay:210ms] @max-[16rem]:flex-wrap"
     data-data-danger

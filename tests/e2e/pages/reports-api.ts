@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test'
 
 import type { AvailableReportEntry } from '../../../src/domain/reports/report-entry'
 
-// Fake `/api/reports` shared by the «Mis reportes» specs of the old and the new
+// Fake `/api/reports` shared by the «Tus reportes» specs of the old and the new
 // design: the list, the detail and the reply calls, without GitHub.
 
 export type ReportEntryShape = AvailableReportEntry

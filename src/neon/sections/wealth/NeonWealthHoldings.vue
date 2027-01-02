@@ -13,7 +13,11 @@ const emit = defineEmits<{ open: [kind: AccountKind, id: string] }>()
 </script>
 
 <template>
-  <section aria-label="Lo que tienes" class="gap-sibling grid min-w-0">
+  <section
+    data-report-block="wealth-holdings"
+    aria-label="Lo que tienes"
+    class="gap-sibling grid min-w-0"
+  >
     <div
       class="gap-card grid min-w-0 grid-cols-1 items-start @min-[900px]:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,0.8fr)]"
     >

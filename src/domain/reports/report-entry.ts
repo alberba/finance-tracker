@@ -1,5 +1,5 @@
 /**
- * Contrato compartido de «Mis reportes» (#340), usado por el servidor, el
+ * Contrato compartido de «Tus reportes» (#340), usado por el servidor, el
  * cliente y la demo. Es puro: ni Effect, ni `window`, ni red.
  *
  * La identidad de una entrada es la issue **original** del reporte; cuando esa
@@ -38,6 +38,13 @@ interface ReportEntryBase {
   hasUpdates: boolean
 }
 
+export interface ReportMessage {
+  /** «Tú» para el reportero o el login del mantenedor. */
+  author: string
+  text: string
+  createdAt: string
+}
+
 export interface AvailableReportEntry extends ReportEntryBase, ReportIssueRef {
   unavailable?: false
   /** Presente solo cuando se sigue una principal (≥ 1 salto). */
@@ -46,6 +53,11 @@ export interface AvailableReportEntry extends ReportEntryBase, ReportIssueRef {
   duplicateLinkUnavailable?: boolean
   /** Último cierre o reapertura (original o seguida), ISO o `null`. */
   statusChangedAt: string | null
+  /**
+   * Lo último que se dijo, sin contar el texto del alta; solo en la lista. `null` si nadie
+   * ha escrito, y ausente si no se sabe.
+   */
+  lastMessage?: ReportMessage | null
 }
 
 export interface UnavailableReportEntry extends ReportEntryBase {
@@ -86,6 +98,8 @@ export interface ReportDetail {
   /** Lo que la persona envió al crear el reporte; `null` si no se conserva. */
   original: string | null
   attachments?: ThreadAttachment[]
+  /** «Dashboard › Patrimonio»: dónde se señaló; `null` si la issue ya no lo dice. */
+  place?: string | null
   diagnosticExpiresAt?: string | null
   /** Cuerpo actual de la issue propia, sin contexto ni reportero; `null` si no aporta nada. */
   issueDescription: string | null

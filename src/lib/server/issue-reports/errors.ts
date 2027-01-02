@@ -1,5 +1,5 @@
 /**
- * Errores de «Mis reportes» (#340) y su traducción a respuestas JSON.
+ * Errores de «Tus reportes» (#340) y su traducción a respuestas JSON.
  *
  * `reportsErrorResponse` es el único lugar que decide el código HTTP; lo que no
  * es un error de dominio cae en `withApiErrorHandling` (500 + Sentry).

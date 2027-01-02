@@ -11,6 +11,7 @@ import {
   type ReportScreen,
   type ReportTopic,
 } from '../../domain/reports/diagnostic'
+import { reportPlace, type ReportBlock } from '../../domain/reports/report-blocks'
 import { sanitizeReporterText } from '../../domain/reports/reporter-comment'
 import type { RuntimeEnv } from './runtime-env'
 import { Http } from './http'
@@ -135,6 +136,7 @@ export function createIssueFromWebReport(
   report: {
     type: ReportType
     screen: ReportScreen
+    block?: ReportBlock
     reference: string
     topic?: ReportTopic
     publicText?: { summary: string; description: string; attachments?: ResolvedAttachment[] }
@@ -156,7 +158,7 @@ export function createIssueFromWebReport(
     const attachmentSection = yield* publishAttachments(attachments, { token, owner, repo })
     const base = {
       title,
-      body: `## Reporte desde la web\n\n${description}\n\n${attachmentSection}Referencia del caso: ${report.reference}\n\n<!-- web-report-private -->`,
+      body: `## Reporte desde la web\n\n${description}\n\n${attachmentSection}Pantalla: ${reportPlace(report.screen, report.block)}\n\nReferencia del caso: ${report.reference}\n\n<!-- web-report-private -->`,
       labels: ['source:web-report', 'needs-triage', type.toLowerCase()],
     }
     let response = yield* postWithRetry(request, token, owner, repo, { ...base, type })

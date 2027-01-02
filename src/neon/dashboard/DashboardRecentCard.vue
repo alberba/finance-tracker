@@ -33,6 +33,7 @@ const AMOUNT_TEXT: Record<TransactionType, string> = {
 
 <template>
   <NeonCard
+    data-report-block="dashboard-recent"
     title="Movimientos"
     title-id="dashboard-recent-title"
     :to="{ section: 'transactions', label: 'Ir a Movimientos' }"

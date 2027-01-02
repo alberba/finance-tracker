@@ -54,7 +54,11 @@ function onBack(event: MouseEvent): void {
     class="-mt-gutter gap-card pbs-group grid min-w-0 content-start pbe-24"
     data-investment-instrument
   >
-    <section class="gap-sibling grid min-w-0" aria-label="Cotización">
+    <section
+      data-report-block="investment-quote"
+      class="gap-sibling grid min-w-0"
+      aria-label="Cotización"
+    >
       <NeonInvestmentQuote
         v-if="instrument"
         :instrument="instrument"
@@ -72,7 +76,11 @@ function onBack(event: MouseEvent): void {
       <NeonInvestmentSplitNotice v-if="split" :notice="split" />
     </NeonInvestmentInstrumentPositions>
 
-    <section class="gap-sibling grid min-w-0" aria-labelledby="instrument-movements-title">
+    <section
+      data-report-block="investment-movements"
+      class="gap-sibling grid min-w-0"
+      aria-labelledby="instrument-movements-title"
+    >
       <h2
         id="instrument-movements-title"
         class="text-block-title gap-sibling m-0 flex items-baseline font-extrabold"
@@ -96,6 +104,7 @@ function onBack(event: MouseEvent): void {
 
     <section
       v-if="instrument"
+      data-report-block="investment-quote"
       :class="CARD"
       class="motion-safe:animate-rise motion-safe:[animation-delay:50ms]"
       aria-labelledby="instrument-quote-title"
@@ -120,6 +129,7 @@ function onBack(event: MouseEvent): void {
     </section>
 
     <section
+      data-report-block="investment-movements"
       :class="CARD"
       class="motion-safe:animate-rise motion-safe:[animation-delay:150ms]"
       aria-labelledby="instrument-movements-title"
