@@ -55,6 +55,37 @@ export async function breakLocalWrites(page: Page): Promise<() => Promise<void>>
 }
 
 /**
+ * Keeps every write to the local queue waiting its turn, as on a busy disk, until the returned
+ * function is called: a transaction of its own stays open over the same stores.
+ */
+export async function holdLocalWrites(page: Page): Promise<() => Promise<void>> {
+  await page.evaluate(async () => {
+    const databases = await indexedDB.databases()
+    const { name } = databases.find((item) => item.name?.startsWith('finance-tracker-outbox:'))!
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open(name!)
+      request.onsuccess = () => resolve(request.result)
+      request.onerror = () => reject(request.error)
+    })
+    let held = true
+    const store = db.transaction([...db.objectStoreNames], 'readwrite').objectStore('commands')
+    await new Promise<void>((resolve) => {
+      const keepOpen = () => {
+        resolve()
+        if (held) store.count().onsuccess = keepOpen
+        else db.close()
+      }
+      store.count().onsuccess = keepOpen
+    })
+    Object.assign(window, { releaseLocalWrites: () => (held = false) })
+  })
+  return () =>
+    page.evaluate(() => {
+      ;(window as unknown as { releaseLocalWrites: () => void }).releaseLocalWrites()
+    })
+}
+
+/**
  * Makes the sync endpoints unreachable while the app shell keeps loading, so the
  * durable queue is the only source of truth across a reload (`context.setOffline`
  * cannot reload: there is no service worker). Returns the function that
