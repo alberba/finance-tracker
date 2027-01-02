@@ -311,10 +311,7 @@ export type Contribution = Writable<
  * UI shows it (uppercased by the projection).
  */
 export type StockEventsSymbolMapping = Writable<
-  Omit<
-    DecodedStockeventsMapping,
-    'id' | 'version' | 'categoryId' | 'stockeventsSymbol' | 'watchlistId'
-  >
+  Omit<DecodedStockeventsMapping, 'categoryId' | 'stockeventsSymbol' | 'watchlistId'>
 > & {
   symbol: string
   watchlistId: string
@@ -340,6 +337,8 @@ export interface StockEventsSettings {
   apiKey: string
   /** Buys/sells synced to Stock Events move the watchlist cash (`toCash`). */
   tradesToCash?: boolean
+  /** The server also sends the trades it imports from a provider. */
+  importedTrades?: boolean
   symbolMappings: StockEventsSymbolMapping[]
   cashMappings?: StockEventsCashMapping[]
   cashSyncEntries?: StockEventsCashSyncEntry[]

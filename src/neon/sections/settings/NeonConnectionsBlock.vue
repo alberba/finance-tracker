@@ -5,11 +5,16 @@ import { isDemoMode } from '../../../scripts/demo-mode'
 import { useFinancialStateStore } from '../../../stores/financial-state'
 import { PROVIDERS } from '../../providers'
 import { attentionText } from '../../providers/attention'
+import type { ProviderRegistryEntry } from '../../providers'
 import NeonSettingsBlock from './NeonSettingsBlock.vue'
+import type { SettingsPageId } from './view-model'
 
 // Conexiones: the services linked to the tracker, each card and panel coming
 // from the explicit provider registry. This block never knows a provider by
-// name; adding one is adding its registry entry.
+// name; adding one is adding its registry entry. One with a page of its own
+// opens that instead of a panel.
+const emit = defineEmits<{ open: [page: SettingsPageId] }>()
+
 const financialStateStore = useFinancialStateStore()
 const demo = isDemoMode()
 /** What each connection needs, by provider; nothing for one in order. */
@@ -36,12 +41,13 @@ const activePanel = computed(() =>
   activeId.value ? (panelComponents[activeId.value] ?? null) : null,
 )
 
-function launch(event: MouseEvent, id: string): void {
+function launch(event: MouseEvent, { info, page }: ProviderRegistryEntry): void {
+  if (page) return emit('open', page)
   // WebKit does not focus a button on a pointer click, and the panel hands the
   // focus back to what had it.
   launcher.value = event.currentTarget as HTMLButtonElement
   launcher.value.focus()
-  activeId.value = id
+  activeId.value = info.id
   panelOpen.value = true
 }
 
@@ -88,9 +94,9 @@ function onClosed(): void {
             class="text-text outline-accent -mx-group gap-item px-group inline-flex min-h-11 items-center self-start text-[15px] font-extrabold underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
             :disabled="demo"
             :aria-label="provider.info.name"
-            aria-haspopup="dialog"
+            :aria-haspopup="provider.page ? undefined : 'dialog'"
             :data-provider-open="provider.info.id"
-            @click="launch($event, provider.info.id)"
+            @click="launch($event, provider)"
           >
             {{ provider.info.action }}
             <span aria-hidden="true">→</span>

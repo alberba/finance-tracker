@@ -16,6 +16,7 @@ import { reportBackgroundFailure, withoutQueryParameters } from '../error-tracki
 import { isMaintenanceMode } from '../maintenance'
 import { runServer } from '../runtime'
 import type { RuntimeEnv } from '../runtime-env'
+import { deliverPendingTrades } from '../stockevents-deliveries'
 import type { IntegrationServices } from './contract'
 import { syncIntegration } from './engine'
 import {
@@ -128,6 +129,12 @@ export function startAutomaticSync({ env, dev, db }: AutomaticSyncOptions): () =
       await runServer(db(), runAutomaticSyncPass(env))
     } catch (error) {
       reportBackgroundFailure(error, 'automatic-sync')
+    }
+    try {
+      // What this pass has imported, and what earlier ones, or a restart, left unsent.
+      await runServer(db(), deliverPendingTrades(env))
+    } catch (error) {
+      reportBackgroundFailure(error, 'stockevents-deliveries')
     } finally {
       running = false
     }

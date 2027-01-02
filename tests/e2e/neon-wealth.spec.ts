@@ -30,6 +30,31 @@ function money(text: string): number {
 }
 
 test.describe('Patrimonio', () => {
+  test('el saldo se calcula en su campo a partir del que enseña', async ({ page, tracker }) => {
+    await tracker.openWealth()
+    await section(page).getByRole('button', { name: 'Cerrar marzo' }).click()
+    const field = section(page).getByRole('textbox', { name: 'Saldo de Revolut en marzo' })
+    const footer = section(page).locator('[data-close-status]')
+    const untouched = await footer.innerText()
+    const calculated = money((await field.getAttribute('placeholder')) ?? '')
+    const before = money(await net(page).innerText())
+
+    // It is all selected on entering: an operator goes on from it, a «-» starts a negative one.
+    await field.click()
+    await page.keyboard.type('+200-45,50')
+    await expect(section(page).locator('[data-close-sum]')).toBeVisible()
+    await expect.poll(async () => money(await net(page).innerText())).toBeCloseTo(before + 154.5, 2)
+    await page.keyboard.press('Enter')
+    await expect
+      .poll(async () => money(await field.inputValue()))
+      .toBeCloseTo(calculated + 154.5, 2)
+    await page.keyboard.press('Escape')
+    await expect(footer).toHaveText(untouched)
+    await page.keyboard.type('-50*2')
+    await field.blur()
+    await expect(field).toHaveValue('−100,00')
+  })
+
   test(
     'cierra marzo con un saldo apuntado y ve el patrimonio actualizado',
     { tag: '@smoke' },

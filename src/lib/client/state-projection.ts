@@ -4,6 +4,7 @@ import {
 } from '../../scripts/contribution-workflow'
 import { connectionsToAttend } from '../../domain/integrations/attention'
 import { getFirstUpcomingChargeDate } from '../../scripts/subscriptions'
+import { storedMapping } from '../../domain/stockevents/symbol-mapping'
 import { carriesDestination } from '../../domain/transactions/movement-types'
 import { oldestFirst } from '../../domain/transactions/order'
 import {
@@ -547,14 +548,9 @@ export function projectSyncState(bootstrap: SyncBootstrap, year = new Date().get
   )
   projected.stockEvents.enabled = settings?.stockeventsEnabled ?? false
   projected.stockEvents.tradesToCash = settings?.stockeventsTradesToCash ?? false
+  projected.stockEvents.importedTrades = settings?.stockeventsImportedTrades ?? false
   projected.stockEvents.symbolMappings = (bootstrap.stockeventsSymbolMappings || []).map(
-    (mapping) => ({
-      symbol: mapping.stockeventsSymbol.toUpperCase(),
-      sync: mapping.sync,
-      watchlistId: mapping.watchlistId ?? '',
-      targetSymbol: mapping.stockeventsSymbol.toUpperCase(),
-      hidden: mapping.hidden,
-    }),
+    storedMapping,
   )
   // Server rows (and queued `settingsUpdate` overlays) address accounts by
   // their server id, and so does the State now (#608).

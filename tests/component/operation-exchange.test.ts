@@ -37,7 +37,7 @@ beforeEach(() => {
   vi.useFakeTimers({ now: new Date('2026-03-20T12:00:00') })
   asked = []
   vi.stubGlobal('matchMedia', (media: string) => ({
-    matches: media.includes('width >='),
+    matches: /width >=|min-width/.test(media),
     media,
     addEventListener() {},
     removeEventListener() {},

@@ -568,7 +568,7 @@ describe('GET /api/data/export + POST /api/data/import', () => {
 
   describe('cada campo del bootstrap vuelve de la copia', () => {
     /** Written again by the restore, whose rows go past every version there was. */
-    const RENEWED = new Set(['version', 'updatedAt'])
+    const RENEWED = new Set(['version', 'updatedAt', 'stockeventsImportedSince'])
     /** Only a goal's enters a figure; the movements are created again in the same order. */
     const keepsCreatedAt = (path: string) => path === 'goals'
 
@@ -648,6 +648,7 @@ describe('GET /api/data/export + POST /api/data/import', () => {
       sqlite.exec(`
         UPDATE goals SET created_at = '2026-01-02T10:00:00.000Z';
         UPDATE user_settings SET investment_grouping = 'type', stockevents_trades_to_cash = 1,
+          stockevents_imported_trades = 1, stockevents_imported_since = '2026-01-02T10:00:00.000Z',
           tour_desktop_seen = 1, tour_mobile_seen = 1;
         UPDATE accounts SET is_manual_close = 1 WHERE name = 'Broker';
         UPDATE subscriptions SET frequency = 'yearly';
@@ -666,6 +667,8 @@ describe('GET /api/data/export + POST /api/data/import', () => {
         UPDATE movement_links SET role = 'mirror', confidence = 'high';
         UPDATE market_instruments SET name = 'Vanguard All-World';
         UPDATE user_instruments SET reviewed_split = '2025-06-10';
+        UPDATE stockevents_symbol_mappings
+          SET instrument_id = (SELECT id FROM market_instruments);
         -- Kept as text, whatever ids it names: the rule it describes may be gone.
         UPDATE pending_movements SET rule_snapshot = '{"name":"Aporte mensual"}';
       `)
@@ -710,6 +713,27 @@ describe('GET /api/data/export + POST /api/data/import', () => {
       const restored = await bootstrapOf(server.db, user.id)
       expect(comparableFields(restored, user.id)).toEqual(comparableFields(saved, principal.userId))
     })
+  })
+
+  it('una copia anterior a que los mapeos de Stock Events supieran su activo se restaura igual', async () => {
+    await seedFullDataset(testDb.db, principal.userId)
+    const { GET } = await import('../../../../src/pages/api/data/export')
+    const { POST } = await import('../../../../src/pages/api/data/import')
+    const copy = (await (await GET({ locals: { principal } } as never)).json()) as {
+      stockeventsSymbolMappings: Row[]
+    }
+    for (const mapping of copy.stockeventsSymbolMappings) delete mapping.instrumentId
+    const url = new URL('https://example.test/api/data/import?mode=replace')
+
+    await POST({ request: postJson(url.href, copy), locals: { principal }, url } as never)
+
+    const restored = await runWithDb(
+      testDb.db,
+      stockeventsSymbolMappingsRepository.listByUser(principal.userId),
+    )
+    expect(restored).toMatchObject([
+      { stockeventsSymbol: 'VWCE.DE', watchlistId: 'wl-1', instrumentId: null },
+    ])
   })
 
   it('ensayar la restauración no deja rastro, ni si sale bien ni si falla', async () => {

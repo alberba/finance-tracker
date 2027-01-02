@@ -105,7 +105,8 @@ _Avoid_: automatización, programación
 
 **Compra recurrente**:
 Una regla recurrente cuya plantilla lleva una operación de compra. Es el nombre que recibe en
-Inversión, no una entidad aparte.
+Inversión, no una entidad aparte. Dice cuánto se gasta; los títulos los escribe la persona al
+confirmar cada ocurrencia, y de ahí sale el precio.
 _Avoid_: DCA, plan automático
 
 **Ocurrencia recurrente**:

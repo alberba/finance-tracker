@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, it } from 'vitest'
 import { h, ref } from 'vue'
 
 import NeonRuleFormPanel from '../../src/neon/sections/settings/NeonRuleFormPanel.vue'
+import type { Instrument } from '../../src/scripts/types'
 import { useFinancialStateStore } from '../../src/stores/financial-state'
 import { useSyncStore } from '../../src/stores/sync'
 
@@ -24,11 +25,12 @@ beforeEach(() => {
 
 afterEach(() => unmount())
 
-function openPanel() {
+function openPanel(props: { ruleId?: string } = {}) {
   const open = ref(true)
   const wrapper = mount(
     () =>
       h(NeonRuleFormPanel, {
+        ...props,
         open: open.value,
         'onUpdate:open': (value: boolean) => (open.value = value),
       }),
@@ -119,4 +121,173 @@ it('lo escrito vuelve sin la cuenta que se borró mientras tanto, y pide otra', 
   expect(button('Crear regla').element.disabled).toBe(true)
   await field('accountId').setValue('nomina')
   expect(button('Crear regla').element.disabled).toBe(false)
+})
+
+it('un plan de compra guarda el importe y el instrumento, sin títulos ni precio', async () => {
+  useFinancialStateStore().commitState((draft) => {
+    draft.accounts.push({ id: 'broker', kind: 'investment', name: 'Broker', openingBalance: 0 })
+    draft.instruments = [
+      { id: 'aged', symbol: 'AGED', market: 'XETRA', type: 'etf', currency: 'EUR' },
+      { id: 'btc', symbol: 'BTC', market: 'cripto', type: 'crypto', currency: 'EUR' },
+    ].map((instrument) => ({ ...instrument, provider: 'yahoo', active: true }) as Instrument)
+  })
+  const { open, button, field, submit } = openPanel()
+  await button('Inversión').trigger('click')
+  await field('description').setValue('Plan mensual')
+  await field('instrumentId').setValue('aged')
+  await field('amount').setValue('55')
+  await submit()
+  await flushPromises()
+
+  expect(open.value).toBe(false)
+  const [rule] = rules()
+  expect(rule).toMatchObject({
+    type: 'investment',
+    side: 'buy',
+    instrumentId: 'aged',
+    amount: 55,
+    accountId: 'nomina',
+    destinationAccountId: 'broker',
+  })
+  expect(rule.units).toBeUndefined()
+  expect(rule.unitPrice).toBeUndefined()
+})
+
+it('al elegir qué se compra propone las cuentas y la categoría de su última compra', async () => {
+  const buy = (id: string, date: string, destinationAccountId: string, categoryId: string) => ({
+    id,
+    date,
+    month: 5 as const,
+    type: 'investment' as const,
+    accountId: 'hucha',
+    destinationAccountId,
+    categoryId,
+    description: 'Compra',
+    amount: 55,
+    instrumentId: 'aged',
+    side: 'buy' as const,
+    units: 5,
+    unitPrice: 11,
+  })
+  useFinancialStateStore().commitState((draft) => {
+    draft.accounts.push(
+      { id: 'oro', kind: 'investment', name: 'Oro', openingBalance: 0 },
+      { id: 'etf', kind: 'investment', name: 'ETF AGED', openingBalance: 0 },
+    )
+    draft.categories.push(
+      { id: 'c-oro', kind: 'investment', name: 'Oro', sortOrder: 0 },
+      { id: 'c-etf', kind: 'investment', name: 'ETF AGED', sortOrder: 1 },
+    )
+    draft.instruments = ['aaa', 'aged'].map((id) => ({
+      id,
+      symbol: id.toUpperCase(),
+      type: 'etf',
+      currency: 'EUR',
+      provider: 'yahoo',
+      active: true,
+    })) as Instrument[]
+    draft.transactions = [
+      buy('vieja', '2026-04-16', 'oro', 'c-oro'),
+      buy('nueva', '2026-05-16', 'etf', 'c-etf'),
+    ]
+  })
+  const { button, field, submit } = openPanel()
+  await button('Inversión').trigger('click')
+  await field('instrumentId').setValue('aged')
+  await field('description').setValue('Plan mensual')
+  await field('amount').setValue('55')
+  await submit()
+  await flushPromises()
+
+  expect(rules()).toMatchObject([
+    { accountId: 'hucha', destinationAccountId: 'etf', categoryId: 'c-etf' },
+  ])
+})
+
+it('una compra guardada sin cuenta de inversión la pide, y se edita sin sus títulos de antes', async () => {
+  useFinancialStateStore().commitState((draft) => {
+    draft.accounts.push({ id: 'broker', kind: 'investment', name: 'Broker', openingBalance: 0 })
+    draft.categories.push({ id: 'cripto', kind: 'investment', name: 'Cripto', sortOrder: 0 })
+    draft.recurringRules = [
+      {
+        id: 'btc',
+        type: 'investment',
+        side: 'buy',
+        accountId: 'nomina',
+        categoryId: 'cripto',
+        description: 'Compra BTC',
+        amount: 50,
+        units: 0.001,
+        unitPrice: 50000,
+        instrumentId: 'btc',
+        frequency: 'weekly',
+        interval: 1,
+        startDate: '2026-12-18',
+        endDate: null,
+        active: true,
+        lastExecutionDate: '2099-01-01',
+        nextOccurrenceDate: '2099-01-08',
+      },
+    ]
+  })
+  const { open, button, field, submit } = openPanel({ ruleId: 'btc' })
+  expect(button('Guardar').element.disabled).toBe(true)
+  await field('destinationAccountId').setValue('broker')
+  await field('amount').setValue('60')
+  await submit()
+  await flushPromises()
+
+  expect(open.value).toBe(false)
+  const [rule] = rules()
+  expect(rule).toMatchObject({
+    amount: 60,
+    destinationAccountId: 'broker',
+    startDate: '2026-12-18',
+  })
+  expect(rule.units).toBeUndefined()
+})
+
+function saveRent(): void {
+  useFinancialStateStore().commitState((draft) => {
+    draft.recurringRules = [
+      {
+        id: 'alquiler',
+        type: 'expense',
+        accountId: 'nomina',
+        categoryId: 'casa',
+        description: 'Alquiler',
+        amount: 800,
+        frequency: 'monthly',
+        interval: 1,
+        startDate: '2099-01-01',
+        endDate: null,
+        active: true,
+        lastExecutionDate: '2099-01-01',
+        nextOccurrenceDate: '2099-02-01',
+      },
+    ]
+  })
+}
+
+it('la próxima fecha no puede repetir un vencimiento ya generado', async () => {
+  saveRent()
+  const { button, field } = openPanel({ ruleId: 'alquiler' })
+  expect(button('Guardar').element.disabled).toBe(false)
+  await field('startDate').setValue('2099-01-01')
+  expect(button('Guardar').element.disabled).toBe(true)
+})
+
+it('si la regla avanza con el panel abierto, su próxima fecha la sigue y lo escrito se queda', async () => {
+  saveRent()
+  const { button, field } = openPanel({ ruleId: 'alquiler' })
+  await field('amount').setValue('850')
+  useFinancialStateStore().commitState((draft) => {
+    draft.recurringRules[0].lastExecutionDate = '2099-02-01'
+    draft.recurringRules[0].nextOccurrenceDate = '2099-03-01'
+  })
+  await flushPromises()
+
+  expect(field('startDate').element.value).toBe('2099-03-01')
+  expect(field('amount').element.value).toBe('850')
+  expect(button('Guardar').element.disabled).toBe(false)
 })

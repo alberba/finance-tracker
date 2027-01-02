@@ -41,6 +41,15 @@ function reducedMotion(): boolean {
   return typeof matchMedia !== 'function' || matchMedia('(prefers-reduced-motion: reduce)').matches
 }
 
+/** How long a row reads «Confirmado» before it leaves, so it is seen as moved rather than gone. */
+const DONE_HOLD = 450
+/** The same after a swipe, whose pill first has to fill the row. */
+export const SWIPED_HOLD = 850
+
+export function holdDone(hold = DONE_HOLD): Promise<void> {
+  return reducedMotion() ? Promise.resolve() : new Promise((resolve) => setTimeout(resolve, hold))
+}
+
 /** The row's height and the box around it, so folding takes all of it. */
 function box(element: HTMLElement): Keyframe {
   const style = getComputedStyle(element)

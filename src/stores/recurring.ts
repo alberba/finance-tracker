@@ -10,11 +10,18 @@ import {
   confirmFieldsFromPending,
   generatePendingMovements,
   isValidSaving,
+  recurringRuleChanges,
+  withRuleChanges,
   resolvePendingEdit,
   resumeRecurringRule,
   type PendingMovementEdit,
+  type RecurringRuleChanges,
+  type RecurringRuleEdit,
 } from '../domain/recurring/pending'
 import { carriesDestination, isTrade } from '../domain/transactions/movement-types'
+import { importedPurchase } from '../domain/reconciliation/imported-purchase'
+import { fulfilOccurrence } from '../lib/client/reconciliation-api'
+import { runClientHttp } from '../lib/client/runtime'
 import { Unattended } from '../lib/client/unattended'
 import { publishCategoryCreate, reuseOrCreateCategory } from '../lib/client/category-write'
 import {
@@ -45,9 +52,10 @@ import type {
   PendingMovement,
   RecurringFrequency,
   RecurringRule,
+  Transaction,
   TransactionType,
 } from '../scripts/types'
-import { todayISO, uid } from '../scripts/utils'
+import { monthFromISO, todayISO, uid } from '../scripts/utils'
 import { useFinancialStateStore } from './financial-state'
 import { useSyncStore } from './sync'
 import { useStockEventsStore } from './stockevents'
@@ -91,20 +99,31 @@ export const useRecurringStore = defineStore('recurring', () => {
     return { calendar: result.recurringRules[0] ?? rule, generated: result }
   }
 
+  /** What a rule just written has already due, and its calendar after that if it moves. */
+  function generateNew(rule: RecurringRule): [PendingMovement[], RecurringRule | null] {
+    const { calendar, generated } = generateFor(rule, pendingMovements.value, resolveToday())
+    const before = new Set(pendingMovements.value.map((item) => item.id))
+    return [
+      generated.pendingMovements.filter((item) => !before.has(item.id)),
+      calendarChanged(rule, calendar) ? calendar : null,
+    ]
+  }
+
   /**
    * Acceptance reports "guardada" only once the rule, its occurrences and the
    * calendar advance are reconstructible from local storage; the module owns
    * that order and the retries. No remote acknowledgement is awaited.
    */
   async function persistRuleWrite(
-    action: 'create' | 'update',
+    action: 'create' | 'edit',
     rule: RecurringRule,
     pendings: readonly PendingMovement[],
     calendar: RecurringRule | null,
     message: string,
+    changes?: RecurringRuleChanges,
   ): Promise<boolean> {
     const outcome = await syncStore.runIntention(
-      saveRecurringRule({ action, rule, pendings, calendar }),
+      saveRecurringRule({ action, rule, pendings, calendar, changes }),
       {
         accepted: false,
         ruleId: rule.id,
@@ -228,16 +247,22 @@ export const useRecurringStore = defineStore('recurring', () => {
       lastExecutionDate: null,
       nextOccurrenceDate: input.startDate,
     }
-    const { calendar, generated } = generateFor(rule, pendingMovements.value, resolveToday())
-    const beforePendingIds = new Set(pendingMovements.value.map((item) => item.id))
-    const pendings = generated.pendingMovements.filter((item) => !beforePendingIds.has(item.id))
-    return persistRuleWrite(
-      'create',
-      rule,
-      pendings,
-      calendarChanged(rule, calendar) ? calendar : null,
-      'Regla recurrente guardada.',
-    )
+    return persistRuleWrite('create', rule, ...generateNew(rule), 'Regla recurrente guardada.')
+  }
+
+  /** Changes a rule from its next date on: what it has already generated stays as it is. */
+  async function editRule(id: string, edit: RecurringRuleEdit): Promise<boolean> {
+    const current = rules.value.find((rule) => rule.id === id)
+    const changes =
+      current &&
+      recurringRuleChanges(current, {
+        ...edit,
+        amount: financialStateStore.roundAmount(edit.amount),
+      })
+    if (!changes) return false
+    if (Object.keys(changes).length === 0) return true
+    const rule = withRuleChanges(current, changes)
+    return persistRuleWrite('edit', rule, ...generateNew(rule), 'Cambios guardados.', changes)
   }
 
   /** Pausing or resuming only changes the rule; what fell due in the pause is not generated. */
@@ -273,17 +298,80 @@ export const useRecurringStore = defineStore('recurring', () => {
     }
   }
 
+  /** What a provider already brought for a pending, as it is about to be confirmed, or null. */
+  function importedPurchaseOf(
+    pending: PendingMovement,
+    edit: Partial<PendingMovementEdit> = {},
+  ): Transaction[] | null {
+    if (!isTrade(pending.type)) return null
+    // Of another account, asset or side, it is not what the rule planned.
+    const same = (['type', 'accountId', 'instrumentId', 'side'] as const).every(
+      (field) => edit[field] === undefined || edit[field] === pending[field],
+    )
+    if (!same) return null
+    return importedPurchase(
+      financialStateStore.transactions,
+      pendingMovements.value,
+      pending,
+      {
+        units: edit.units ?? pending.units ?? 0,
+        unitPrice: edit.unitPrice ?? pending.unitPrice ?? 0,
+        fee: edit.fee ?? pending.fee ?? 0,
+      },
+      financialStateStore.currency,
+    )
+  }
+
+  /**
+   * «Es la misma»: the server fulfils the pending with what was imported, so nothing is written
+   * here nor sent to Stock Events. Fails with what to tell the person.
+   */
+  async function confirmWithImported(
+    pending: PendingMovement,
+    imported: readonly Transaction[],
+    edit: Partial<PendingMovementEdit> = {},
+  ): Promise<void> {
+    // The server may not have the pending yet, or may know it by another id.
+    await syncStore.flush()
+    const current = openPendingMovements.value.find(
+      ({ id, ruleId, occurrenceDate }) =>
+        id === pending.id ||
+        (ruleId === pending.ruleId && occurrenceDate === pending.occurrenceDate),
+    )
+    const description = edit.description?.trim()
+    const month = pending.accountingMonth ?? monthFromISO(pending.occurrenceDate)
+    await runClientHttp(
+      fulfilOccurrence(
+        current?.id ?? pending.id,
+        imported.map(({ id }) => id),
+        {
+          ...(description && description !== pending.description ? { description } : {}),
+          ...(edit.categoryId && edit.categoryId !== pending.categoryId
+            ? { categoryId: edit.categoryId }
+            : {}),
+          ...(edit.accountingMonth && edit.accountingMonth !== month
+            ? { accountingMonth: edit.accountingMonth }
+            : {}),
+        },
+      ),
+    )
+    await syncStore.refreshFromServer().catch(() => undefined)
+  }
+
   /**
    * Confirms (optionally after editing) one pending. Resolves once the
    * reservation, the accepted edit and the single movement id are durable in
    * this browser and the optimistic confirmation is shown; the server
    * confirmation may still be in flight and is reported by the intent status.
-   * A repeat or a reload reuses the reservation instead of deciding again.
+   * A repeat or a reload reuses the reservation instead of deciding again. A
+   * purchase a provider already brought is not written again unless the person
+   * says it is another one (`apart`).
    */
   async function confirmPending(
     id: string,
     edit?: Partial<PendingMovementEdit>,
-  ): Promise<PendingConfirmationOutcome> {
+    { apart = false }: { apart?: boolean } = {},
+  ): Promise<PendingConfirmationOutcome | { accepted: false; reason: 'imported' }> {
     const pending = openPendingMovements.value.find((item) => item.id === id)
     if (!pending) {
       // Not open: either an accepted reservation is already projected, or the
@@ -293,6 +381,8 @@ export const useRecurringStore = defineStore('recurring', () => {
         reason: 'storage',
       })
     }
+    const imported = importedPurchaseOf(pending, edit)
+    if (imported && !apart) return { accepted: false, reason: 'imported' }
     const fields = edit
       ? resolvePendingEdit(pending, edit, financialStateStore.currency)
       : confirmFieldsFromPending(pending)
@@ -302,8 +392,15 @@ export const useRecurringStore = defineStore('recurring', () => {
     if (isTrade(fields.type) && (!fields.destinationAccountId || !fields.instrumentId)) {
       return { accepted: false, reason: 'invalid' }
     }
+    // A purchase by amount has no units until the person types them.
+    if (isTrade(fields.type) && !(fields.units && fields.unitPrice)) {
+      return { accepted: false, reason: 'invalid' }
+    }
     const now = new Date().toISOString()
-    const transaction = buildPendingTransaction(fields, uid('tx'), now)
+    const transaction = {
+      ...buildPendingTransaction(fields, uid('tx'), now),
+      ...(imported ? { notImported: true } : {}),
+    }
     if (transaction.instrumentId && !transaction.symbol) {
       const instrument = financialStateStore.state.instruments.find(
         (item) => item.id === transaction.instrumentId,
@@ -326,7 +423,7 @@ export const useRecurringStore = defineStore('recurring', () => {
     // Only the movement that was actually accepted is reported to Stock
     // Events; a repeat reuses the stored one and never re-fires the side effect.
     if (outcome.accepted && outcome.transactionId === transaction.id) {
-      void stockEventsStore.syncMovement(transaction)
+      void stockEventsStore.syncMovement(transaction, { occurrenceId: id })
     }
     return outcome
   }
@@ -347,18 +444,18 @@ export const useRecurringStore = defineStore('recurring', () => {
     return true
   }
 
-  async function changePendingStatus(id: string, status: 'skipped' | 'cancelled'): Promise<void> {
-    const pending = pendingMovements.value.find(
-      (item) => item.id === id && item.status === 'pending',
-    )
-    if (!pending) return
+  /** Skips an open pending, or opens again one just skipped. Returns whether it was saved. */
+  async function changePendingStatus(
+    id: string,
+    from: 'pending' | 'skipped',
+    status: 'pending' | 'skipped',
+  ): Promise<boolean> {
+    const pending = pendingMovements.value.find((item) => item.id === id && item.status === from)
+    if (!pending) return false
     const draft = { ...pending, status, updatedAt: new Date().toISOString() }
     const saved = await syncStore.runIntention(savePendingMovementWrite(draft), { accepted: false })
-    if (!saved.accepted) {
-      showToast('El cambio aún no está guardado.')
-      return
-    }
-    showToast(status === 'skipped' ? 'Vencimiento saltado.' : 'Pendiente descartado.')
+    if (!saved.accepted) showToast('El cambio aún no está guardado.')
+    return saved.accepted
   }
 
   /** Retries the failed/discarded durable writes of one rule. */
@@ -389,8 +486,11 @@ export const useRecurringStore = defineStore('recurring', () => {
     pendingCount,
     refreshPending,
     addRule,
+    editRule,
     toggleRule,
     removeRule,
+    importedPurchaseOf,
+    confirmWithImported,
     confirmPending,
     retryConfirmation: (id: string) =>
       syncStore.runIntention(retryPendingConfirmation(id), { accepted: false, reason: 'storage' }),
@@ -402,7 +502,9 @@ export const useRecurringStore = defineStore('recurring', () => {
     pendingConfirmationStatus: (id: string): Promise<PendingConfirmationStatus | null> =>
       syncStore.runIntention(readPendingConfirmationStatus(id), null),
     editPending,
-    skipPending: (id: string) => changePendingStatus(id, 'skipped'),
+    skipPending: (id: string) => changePendingStatus(id, 'pending', 'skipped'),
+    /** The undo of a skip. */
+    reopenPending: (id: string) => changePendingStatus(id, 'skipped', 'pending'),
     retryRuleWrite,
     discardRuleWrite,
     ruleWriteStatus,

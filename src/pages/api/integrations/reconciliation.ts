@@ -10,11 +10,13 @@ import type {
 } from '../../../lib/integration-types'
 import { jsonResponse, requirePrincipal, withApiErrorHandling } from '../../../lib/server/api-auth'
 import {
+  fulfilOccurrenceWithParts,
   listPendingReconciliationReviews,
   mergeImportedTwin,
   resolveReconciliationReview,
 } from '../../../lib/server/reconciliation/service'
 import { runServer } from '../../../lib/server/runtime'
+import { deliverInBackground } from '../../../lib/server/stockevents-background'
 
 const decisionSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('create') }).strict(),
@@ -23,13 +25,30 @@ const decisionSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('mergeTwin'), transactionId: z.string().min(1) }).strict(),
 ])
 
-const requestSchema = z
-  .object({
-    action: z.literal('resolve'),
-    operationId: z.string().min(1),
-    decision: decisionSchema,
-  })
-  .strict()
+const requestSchema = z.discriminatedUnion('action', [
+  z
+    .object({
+      action: z.literal('resolve'),
+      operationId: z.string().min(1),
+      decision: decisionSchema,
+    })
+    .strict(),
+  z
+    .object({
+      action: z.literal('fulfil'),
+      occurrenceId: z.string().min(1),
+      transactionIds: z.array(z.string().min(1)).min(1).max(100),
+      plan: z
+        .object({
+          description: z.string().trim().min(1),
+          categoryId: z.string().min(1),
+          accountingMonth: z.number().int().min(1).max(12).nullable(),
+        })
+        .partial()
+        .strict(),
+    })
+    .strict(),
+])
 
 function publicOperation(row: ProviderOperation & { userId?: string }): ProviderOperation {
   return {
@@ -73,6 +92,14 @@ export const POST: APIRoute = async ({ locals, request }) =>
     const principal = requirePrincipal(locals)
     try {
       const input = requestSchema.parse(await request.json())
+      if (input.action === 'fulfil') {
+        const { occurrenceId, transactionIds, plan } = input
+        const fulfilled = await runServer(
+          getDb(),
+          fulfilOccurrenceWithParts(principal.userId, occurrenceId, transactionIds, plan),
+        )
+        return jsonResponse(fulfilled, 200)
+      }
       const { operationId, decision } = input
       if (decision.kind === 'mergeTwin') {
         const { transactionId } = await runServer(
@@ -92,6 +119,7 @@ export const POST: APIRoute = async ({ locals, request }) =>
         getDb(),
         resolveReconciliationReview(principal.userId, operationId, decision),
       )
+      if (result.outcome === 'created') deliverInBackground(request, locals)
       const outcome: ReconciliationResolutionResult['outcome'] =
         result.outcome === 'created' ||
         result.outcome === 'linked' ||

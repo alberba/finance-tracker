@@ -52,7 +52,11 @@ import type {
 import {
   LINK_REASON,
   RECONCILIATION_REASONS,
+  importedForOccurrences,
+  isUnclaimedImport,
+  localDateOfOperation,
   matchesManualMovement,
+  mayFulfilOccurrence,
   mergedDescription,
   localExecutionDateTime,
   matchProviderOperation,
@@ -63,6 +67,7 @@ import {
   type RecurringOccurrenceCandidate,
   type RecurringOccurrenceProposal,
 } from '../../../domain/reconciliation'
+import { todayUTC } from '../../../domain/recurring/occurrences'
 import { isTrade } from '../../../domain/transactions/movement-types'
 import type {
   ProviderOperationCompatibility,
@@ -74,6 +79,7 @@ import { toCanonicalDecimal, toMinorUnits, toUnitPriceDecimal } from '../../mone
 import { recordReadOnlyChanges, type ReadOnlyChangeInput } from '../sync/read-only-changes'
 import { recordSyncChange } from '../sync/record-change'
 import { resolveOccurrenceWithinTransaction } from '../recurring/resolve-occurrence'
+import { fulfilDelivery, mergeDeliveries, queueImportedTrade } from '../stockevents-deliveries'
 
 export interface ReconcileProviderOperationInput {
   connectionId: string
@@ -1029,6 +1035,7 @@ function applyManualMovementLink(
 function applyCreateMovement(
   scope: ReconcileScope,
   operation: ProviderOperationRow,
+  confidence: 'explicit' | 'high',
 ): Effect.Effect<AppliedLink, DatabaseError | RejectedCommandError, Database> {
   return Effect.gen(function* () {
     const accountId = scope.connection.accountId
@@ -1082,7 +1089,7 @@ function applyCreateMovement(
       movement.id,
     )
     yield* recordMovementChange(scope, 'create', movement, detail ?? null)
-    const link = yield* createLink(scope, operation, movement.id, LINK_REASON.imported, 'high')
+    const link = yield* createLink(scope, operation, movement.id, LINK_REASON.imported, confidence)
     return {
       outcome: 'created',
       link,
@@ -1470,12 +1477,32 @@ function reconcileInTransaction(
       reason: null,
     })
     let applied: AppliedLink
+    let declined: string[] = []
     if (action.kind === 'linkOccurrence') {
       applied = yield* applyOccurrenceLink(scope, operation, action.proposal, explicit)
     } else if (action.kind === 'linkMovement') {
       applied = yield* applyManualMovementLink(scope, operation, action.transactionId)
     } else {
-      applied = yield* applyCreateMovement(scope, operation)
+      // Creating one with an occurrence proposed says that it is not the planned purchase.
+      declined = evaluation.proposals.flatMap((proposal) =>
+        explicit && proposal.kind === 'recurringOccurrence' ? [proposal.occurrenceId] : [],
+      )
+      applied = yield* applyCreateMovement(
+        scope,
+        operation,
+        declined.length > 0 ? 'explicit' : 'high',
+      )
+    }
+    if (applied.outcome === 'created') {
+      yield* queueImportedTrade(
+        userId,
+        {
+          transactionId: applied.movement.id,
+          occurrenceId: applied.occurrence?.id ?? null,
+          executedAt: resolution.fields.executedAt,
+        },
+        declined,
+      )
     }
     if (explicit && action.kind !== 'linkMovement') {
       yield* markNotImported(scope, evaluation.proposals)
@@ -1653,6 +1680,19 @@ export function reviewsProposing(
   })
 }
 
+/** Leaves things as they were if the data is refused, here or in a repository; a failing database fails. */
+function skipRejected<R>(
+  effect: Effect.Effect<unknown, DatabaseError | RejectedCommandError, R>,
+): Effect.Effect<void, DatabaseError, R> {
+  return Effect.asVoid(effect).pipe(
+    Effect.catch((error) =>
+      error instanceof RejectedCommandError || error.cause instanceof RejectedCommandError
+        ? Effect.void
+        : Effect.fail(error),
+    ),
+  )
+}
+
 /**
  * Imports the records whose last candidate the person has just deleted, if that likeness was all
  * that kept them in review. One that cannot be imported stays there.
@@ -1667,15 +1707,168 @@ export function importUnmatchedReviews(
     for (const { operation, proposals } of yield* listPendingReconciliationReviews(userId)) {
       if (!operationIds.includes(operation.id) || proposals.length > 0) continue
       if (!likeness.includes(operation.compatibilityReason)) continue
-      yield* resolveReconciliationReview(userId, operation.id, { kind: 'create' }).pipe(
-        Effect.catch((error) =>
-          error instanceof RejectedCommandError || error.cause instanceof RejectedCommandError
-            ? Effect.void
-            : Effect.fail(error),
-        ),
-      )
+      yield* skipRejected(resolveReconciliationReview(userId, operation.id, { kind: 'create' }))
     }
   })
+}
+
+/** The imported Movements still free to fulfil an occurrence, each with its record. */
+function unclaimedImports(userId: string, context: ReconciliationContext) {
+  return Effect.gen(function* () {
+    const operations = new Map(
+      (yield* integrationsRepository.listProviderOperationsByUser(userId)).map((row) => [
+        row.id,
+        row,
+      ]),
+    )
+    return [...context.linksByTransactionId.values()].flatMap((link) => {
+      const operation = operations.get(link.providerOperationId)
+      const movement = context.transactionsById.get(link.transactionId)
+      const settled =
+        !isUnclaimedImport(link) || context.occurrenceByTransactionId.has(link.transactionId)
+      if (!operation || !movement || settled || operation.compatibility !== 'compatible') return []
+      return [
+        {
+          transactionId: movement.id,
+          operation: { ...operation, accountId: movement.accountId },
+        },
+      ]
+    })
+  })
+}
+
+/**
+ * Fulfils the open occurrences whose purchase was imported before they existed (the rule was
+ * written later, or its day began elsewhere before in UTC), with that same Movement. It takes the
+ * plan's category, month and description where the person had written none. What is in doubt stays
+ * in «Por confirmar», and so does one the data does not allow.
+ */
+export function fulfilOccurrencesWithImports(
+  userId: string,
+  today: string = todayUTC(),
+): Effect.Effect<void, DatabaseError, Database> {
+  return Effect.gen(function* () {
+    // The context reads every movement of the user: only worth it with a purchase to confirm.
+    const open = (yield* pendingMovementsRepository.listByUser(userId)).some(
+      (row) => row.status === 'pending' && isTrade(row.type ?? ''),
+    )
+    if (!open) return
+    const context = yield* loadContext(userId)
+    const imports = yield* unclaimedImports(userId, context)
+    for (const pair of importedForOccurrences(imports, context.matcherOccurrences, today)) {
+      yield* skipRejected(transaction(fulfilWithImport(userId, context, pair)))
+    }
+  })
+}
+
+function fulfilWithImport(
+  userId: string,
+  context: ReconciliationContext,
+  { occurrenceId, transactionId }: { occurrenceId: string; transactionId: string },
+  plan: OccurrencePlan = {},
+): Effect.Effect<boolean, DatabaseError | RejectedCommandError, Database> {
+  return Effect.gen(function* () {
+    const occurrence = { ...context.occurrencesById.get(occurrenceId)!, ...plan }
+    const movement = context.transactionsById.get(transactionId)!
+    const link = context.linksByTransactionId.get(transactionId)!
+    const instrumentId = context.detailsByTransactionId.get(transactionId)?.instrumentId
+    const symbol = instrumentId ? context.instrumentsById.get(instrumentId)?.symbol : undefined
+    const resolved = yield* resolveOccurrenceWithinTransaction(userId, {
+      occurrenceId,
+      transactionId,
+      transactionPatch: {
+        // What the person has just changed wins over what the movement had.
+        description: plan.description ?? mergedDescription(movement, occurrence, symbol ?? '').kept,
+        categoryId: plan.categoryId ?? movement.categoryId ?? occurrence.categoryId,
+        accountingMonth:
+          plan.accountingMonth ?? movement.accountingMonth ?? occurrence.accountingMonth,
+      },
+      // One saved before investments required their destination account has none.
+      occurrencePatch: {
+        ...plan,
+        destinationAccountId: occurrence.destinationAccountId ?? movement.destinationAccountId,
+      },
+    })
+    if (resolved.status !== 'applied') return false
+    yield* fulfilDelivery(userId, { transactionId, occurrenceId })
+    const relinked = yield* integrationsRepository.relinkMovement(
+      userId,
+      link.id,
+      transactionId,
+      LINK_REASON.recurringOccurrence,
+      'high',
+    )
+    yield* recordReadOnlyChanges(userId, [
+      { entityType: 'movementLink', entityId: link.id, changeType: 'update', payload: relinked },
+    ])
+    return true
+  })
+}
+
+/** What the person changed of an occurrence while confirming it. */
+export type OccurrencePlan = Partial<
+  Pick<PendingMovementRow, 'description' | 'categoryId' | 'accountingMonth'>
+>
+
+/**
+ * «Es la misma» when confirming an occurrence: its purchase had been imported, perhaps in parts.
+ * An occurrence has one Movement, so the largest part fulfils it, as the sync does with a whole
+ * one; the others stay as they are and are not offered to another occurrence.
+ */
+export function fulfilOccurrenceWithParts(
+  userId: string,
+  occurrenceId: string,
+  transactionIds: readonly string[],
+  plan: OccurrencePlan = {},
+): Effect.Effect<{ transactionId: string }, DatabaseError | RejectedCommandError, Database> {
+  const reject = (message: string) => Effect.fail(new RejectedCommandError(message))
+  return transaction(
+    Effect.gen(function* () {
+      const context = yield* loadContext(userId)
+      const occurrence = context.occurrencesById.get(occurrenceId)
+      if (!occurrence) return yield* reject('Este movimiento ya no está por confirmar.')
+      // Already fulfilled with one of them, by the sync or because the answer was lost on the way.
+      if (occurrence.transactionId && transactionIds.includes(occurrence.transactionId)) {
+        return { transactionId: occurrence.transactionId }
+      }
+      const parts = (yield* unclaimedImports(userId, context))
+        .filter(
+          ({ transactionId, operation }) =>
+            transactionIds.includes(transactionId) &&
+            mayFulfilOccurrence(
+              { ...operation, date: localDateOfOperation(operation) ?? '' },
+              occurrenceId,
+              context.matcherOccurrences,
+            ),
+        )
+        .map(({ transactionId }) => context.transactionsById.get(transactionId)!)
+        .toSorted((left, right) => Math.abs(right.amount) - Math.abs(left.amount))
+      const [main, ...others] = parts
+      if (!main || parts.length !== transactionIds.length) {
+        return yield* reject('La compra importada ya no coincide con este movimiento.')
+      }
+      const fulfilled = yield* fulfilWithImport(
+        userId,
+        context,
+        { occurrenceId, transactionId: main.id },
+        plan,
+      )
+      if (!fulfilled) return yield* reject('Este movimiento ya no está por confirmar.')
+      for (const { id } of others) {
+        const link = context.linksByTransactionId.get(id)!
+        const payload = yield* integrationsRepository.relinkMovement(
+          userId,
+          link.id,
+          id,
+          LINK_REASON.imported,
+        )
+        yield* recordReadOnlyChanges(userId, [
+          { entityType: 'movementLink', entityId: link.id, changeType: 'update', payload },
+        ])
+      }
+      return { transactionId: main.id }
+    }),
+  )
 }
 
 /**
@@ -1754,6 +1947,7 @@ export function mergeImportedTwin(
       const stored = yield* transactionsRepository.getTradeDetailByTransaction(userId, kept.id)
       if (row) yield* recordMovementChange(scope, 'update', row, stored ?? null)
     }
+    yield* mergeDeliveries(userId, { removed: removed.id, kept: kept.id })
     yield* transactionsRepository.remove(userId, removed.id)
     yield* recordSyncChange(userId, {
       entityType: 'transaction',

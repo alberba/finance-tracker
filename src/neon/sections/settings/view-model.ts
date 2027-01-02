@@ -61,6 +61,15 @@ export const SETTINGS_PARTS = [
   },
 ] as const
 
+/** A connection with a page of its own, under Conexiones and not in the index. */
+export const STOCK_EVENTS_PAGE = {
+  id: 'stock-events',
+  label: 'Stock Events',
+  parent: { id: 'conexiones', label: 'Conexiones' },
+} as const
+
+export type SettingsPageId = (typeof STOCK_EVENTS_PAGE)['id']
+
 export type SettingsPartId = (typeof SETTINGS_PARTS)[number]['id']
 
 /** The lists of Categorías, in the order of the page. */
@@ -300,9 +309,11 @@ export interface InvestmentRuleRow {
   next: string
   amount: string
   active: boolean
+  /** Saved before a purchase needed its investment account: it does nothing until it has one. */
+  incomplete: boolean
 }
 
-/** Existing investment recurring rules: consumed read-only, with history access (#664). */
+/** The recurring purchases, listed apart from the rules that generate pending movements. */
 export function investmentRulesTable(
   rules: readonly RecurringRule[],
   accounts: readonly Account[],
@@ -324,7 +335,19 @@ export function investmentRulesTable(
             : 'En pausa',
       amount: formatMoney(rule.amount, currency),
       active: rule.active,
+      incomplete: !rule.destinationAccountId,
     }))
+}
+
+/** What the active purchases add up to in a month, and when the next one is. */
+export function investmentRulesSummary(rules: readonly RecurringRule[], currency: string): string {
+  const active = rules.filter((rule) => isTrade(rule.type) && rule.active)
+  if (!active.length) return 'Ninguna activa'
+  const month = active.reduce((sum, rule) => sum + ruleMonthlyEquivalent(rule), 0)
+  const next = active.flatMap((rule) => rule.nextOccurrenceDate ?? []).sort()[0]
+  return [`≈ ${formatMoney(month, currency)} al mes`, next && `próxima el ${formatShortDate(next)}`]
+    .filter(Boolean)
+    .join(' · ')
 }
 
 export interface OccurrenceHistoryRow {
@@ -420,7 +443,7 @@ export function partCounts(
     activos: activeEntities(accountsOfKind(state.accounts, 'investment')).length,
     pasivos: accountsOfKind(state.accounts, 'liability').length,
     categorias: state.categories.length,
-    recurrentes: rulesThatGeneratePendings(state.recurringRules).length,
+    recurrentes: state.recurringRules.length,
     preferencias: null,
     seguridad: null,
     conexiones: PROVIDERS.length,

@@ -3,7 +3,7 @@ import { test, expect } from './fixtures'
 import { connectStockEvents, editScenarioState, readScenarioState } from './seed-sync'
 import { breakLocalWrites, expectSyncCommand } from './pages/sync'
 import { typeOnKeypad } from './entry-keypad'
-import { expectNotCut, useLargeText } from './pages/controls'
+import { expectNotCut, fillFigure, useLargeText } from './pages/controls'
 
 /** Alta y revisión de pendientes. */
 const sheet = (page: Page) => page.getByRole('dialog', { name: 'Nuevo movimiento' })
@@ -65,8 +65,8 @@ test.describe('Mini modal de alta', () => {
         // It asks for the operation: an amount alone is not an investment (#622).
         const purchase = page.getByRole('dialog', { name: 'Nueva inversión' })
         await purchase.getByLabel('Símbolo').fill('VWCE')
-        await purchase.getByLabel('Títulos').fill('2')
-        await purchase.getByLabel('Precio', { exact: true }).fill('100')
+        await fillFigure(purchase, 'Títulos', '2')
+        await fillFigure(purchase, 'Precio', '100')
         const saved = expectSyncCommand(
           page,
           (command) =>
@@ -164,7 +164,7 @@ test.describe('Mini modal de alta', () => {
     const sent = page.waitForRequest('**/api/stockevents/transactions')
     await tracker.entrySaveButton.click()
     expect((await sent).postDataJSON().transaction).toMatchObject({
-      symbol: 'VWCE',
+      symbol: 'VWCE.XETRA',
       change: 2,
       toCash: true,
     })
@@ -210,6 +210,47 @@ test.describe('Mini modal de alta', () => {
       date: '2026-07-13',
       month: 6,
     })
+  })
+
+  test('el selector de categoría se abre listo para escribir e Intro elige la primera coincidencia', async ({
+    page,
+    tracker,
+  }) => {
+    await page.setViewportSize(DESKTOP)
+    await tracker.goto()
+    await tracker.dashboardEntryButton.click()
+    await tracker.entryAmount.fill('7')
+
+    const trigger = tracker.entryPickerTrigger('Categoría')
+    const picker = tracker.entryPicker('Categoría')
+    const search = picker.getByRole('searchbox', { name: 'Buscar categoría' })
+    await trigger.click()
+    await expect(search).toBeFocused()
+
+    // Nothing written, or nothing found: Intro neither picks nor saves.
+    await page.keyboard.press('Enter')
+    await expect(picker).toBeVisible()
+    await page.keyboard.type('zzzz')
+    await expect(picker.getByRole('status')).toHaveText('No hay categorías que coincidan.')
+    await page.keyboard.press('Enter')
+    await expect(picker).toBeVisible()
+
+    await search.clear()
+    await page.keyboard.type('om')
+    await expect(picker.getByRole('button', { name: /^Com/ })).toHaveText(['Comer fuera', 'Comida'])
+    await page.keyboard.press('Enter')
+    await expect(picker).toBeHidden()
+    await expect(trigger).toHaveAccessibleDescription('Comer fuera')
+    await expect(trigger).toBeFocused()
+    await expect(tracker.entrySheet).toBeVisible()
+
+    // From the keyboard too, and Escape closes only the picker.
+    await page.keyboard.press('ArrowDown')
+    await expect(search).toBeFocused()
+    await page.keyboard.press('Escape')
+    await expect(picker).toBeHidden()
+    await expect(trigger).toBeFocused()
+    await expect(tracker.entrySheet).toBeVisible()
   })
 
   test('un importe largo se encoge hasta caber entero en el móvil, con su moneda', async ({
@@ -302,6 +343,142 @@ test.describe('Mini modal de alta', () => {
     await expect(amount).toBeInViewport({ ratio: 1 })
     await amountIsAbovePad()
     await expect(sheet(page).getByLabel('Nota')).toHaveValue('Pan')
+  })
+})
+
+test.describe('Atajo de nuevo movimiento', () => {
+  test.use({ fixedTime: '2026-03-20T12:00:00Z' })
+  const SHORTCUT = 'ControlOrMeta+Enter'
+
+  test('abre el alta en todas las pantallas y devuelve el foco', async ({ page, tracker }) => {
+    await page.setViewportSize(DESKTOP)
+    await tracker.goto()
+
+    // Its own button takes the focus back; without one, whatever had it.
+    const screens = [
+      { section: 'dashboard', returnsTo: tracker.dashboardEntryButton },
+      { section: 'transactions', returnsTo: tracker.transactionsEntryButton },
+      { section: 'investment', returnsTo: tracker.investmentEntryButton },
+      { section: 'budget', returnsTo: tracker.navItem('budget') },
+      { section: 'wealth', returnsTo: tracker.navItem('wealth') },
+      { section: 'goals', returnsTo: tracker.navItem('goals') },
+      { section: 'settings', returnsTo: tracker.navItem('settings') },
+      { section: 'data', returnsTo: tracker.navItem('data') },
+    ] as const
+    for (const { section, returnsTo } of screens) {
+      await test.step(section, async () => {
+        await tracker.open(section)
+        await page.keyboard.down('ControlOrMeta')
+        await expect(tracker.entryShortcutNotice).toBeVisible()
+        await page.keyboard.press('Enter')
+        await page.keyboard.up('ControlOrMeta')
+        await expect(tracker.entrySheet).toBeVisible()
+        await expect(tracker.entryShortcutNotice).toBeHidden()
+        await page.keyboard.press('Escape')
+        await expect(tracker.entrySheet).toBeHidden()
+        await expect(returnsTo).toBeFocused()
+      })
+    }
+  })
+
+  test('en «Mis reportes» abre un movimiento, también al llegar desde Inversión', async ({
+    page,
+    tracker,
+  }) => {
+    await page.setViewportSize(DESKTOP)
+    await tracker.goto()
+    await tracker.openInvestment()
+    await tracker.openGlobalReportDialog()
+    await tracker.issueReportDialog.getByRole('link', { name: /reportes/i }).click()
+    await expect(tracker.issueReportDialog).toBeHidden()
+    await expect(
+      tracker.reportsPage.getByRole('heading', { name: 'Mis reportes', exact: true }),
+    ).toBeVisible()
+    await page.keyboard.press(SHORTCUT)
+    await expect(sheet(page)).toBeVisible()
+  })
+
+  test('con el foco en la gráfica de Patrimonio abre el alta', async ({ page, tracker }) => {
+    await page.setViewportSize(DESKTOP)
+    await tracker.goto()
+    await tracker.openWealth()
+    const chart = tracker.wealthSection.getByRole('slider')
+    await chart.focus()
+    await page.keyboard.press(SHORTCUT)
+    await expect(tracker.entrySheet).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(chart).toBeFocused()
+  })
+})
+
+test.describe('Nómina cobrada a final de año', () => {
+  test.use({ fixedTime: '2026-12-28T12:00:00Z' })
+
+  test('la que se apunta en «Enero 2027» cuenta allí y no en diciembre', async ({
+    page,
+    tracker,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    const entered = (amount: string) =>
+      tracker.dashboardSection
+        .locator('[data-dashboard-month]')
+        .getByText(`de los ${amount} que han entrado`)
+    const budgetedIncome = async () => {
+      await tracker.openBudget()
+      await tracker.budgetSection.getByRole('button', { name: 'Ver el año' }).click()
+      await tracker.budgetSection.getByRole('tab', { name: 'Ingresos' }).click()
+      return tracker.budgetSection
+        .getByRole('row')
+        .filter({ has: page.getByRole('rowheader', { name: 'Nómina' }) })
+        .getByRole('cell')
+    }
+
+    await tracker.openEntrySheet()
+    await tracker.pickEntryType('Ingreso')
+    await tracker.entryAmount.fill('1234')
+    await tracker.entryNote.fill('Nómina de enero')
+    const category = tracker.entryPickerTrigger('Categoría')
+    await category.click()
+    await tracker
+      .entryPicker('Categoría')
+      .getByRole('button', { name: 'Nómina', exact: true })
+      .last()
+      .click()
+    await tracker.selectEntryAccountingMonth('Enero 2027')
+    // The options change places with the date: the chosen month stays chosen.
+    const month = tracker.entrySheet.getByRole('combobox', { name: 'Cuenta en el mes' })
+    for (const [date, chosen] of [
+      ['10/06/2026', 'Enero'],
+      ['28/12/2026', 'Enero 2027'],
+    ]) {
+      await tracker.entryDate.fill(date)
+      await tracker.entryDate.press('Enter')
+      await expect(month.locator('option:checked')).toHaveText(chosen)
+    }
+    const saved = expectSyncCommand(
+      page,
+      (command) => command.action === 'create' && command.entityType === 'transaction',
+    )
+    await tracker.entrySaveButton.click()
+    await saved
+
+    await tracker.reload()
+    await tracker.openDashboard()
+    await expect(entered('0,00 €')).toBeVisible()
+    await expect((await budgetedIncome()).nth(11)).not.toContainText('1.234')
+    await tracker.openTransactions()
+    const months = tracker.transactionsSection
+    await expect(months.getByRole('region', { name: 'Diciembre 2026' })).toHaveCount(0)
+    await months.getByRole('button', { name: 'Mes siguiente' }).click()
+    await expect(
+      months.getByRole('region', { name: 'Enero 2027' }).getByText('Nómina de enero'),
+    ).toBeVisible()
+
+    await page.clock.setFixedTime(new Date('2027-01-05T12:00:00Z'))
+    await tracker.reload()
+    await tracker.openDashboard()
+    await expect(entered('1.234,00 €')).toBeVisible()
+    await expect((await budgetedIncome()).first()).toContainText('1.234')
   })
 })
 

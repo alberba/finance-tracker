@@ -4,7 +4,9 @@ import { useEntrySheet } from '../../composables/useEntrySheet'
 import { useToast } from '../../composables/useToast'
 import { useToday } from '../../composables/useToday'
 import {
+  formatDayMonth,
   formatMonthName,
+  formatShortMonthYear,
   formatShortDate,
   formatWeekdayDate,
   currencySymbol as symbolOf,
@@ -18,6 +20,7 @@ import {
   parseUnitPrice,
   withoutCurrency,
 } from '../../lib/number'
+import type { Operator } from '../../lib/sum-input'
 import { categoryNameOf } from '../../lib/categories'
 import { computeInvestmentMovement } from '../../scripts/investment-movements'
 import type { InvestmentSide, PendingMovement, TransactionType } from '../../scripts/types'
@@ -25,10 +28,19 @@ import { monthFromISO, todayISO } from '../../scripts/utils'
 import { useFinancialStateStore } from '../../stores/financial-state'
 import { useMovementsStore, type NewTransactionInput } from '../../stores/movements'
 import { useRecurringStore } from '../../stores/recurring'
+import { isRecurringPurchase } from '../../domain/recurring/purchase'
+import { instrumentOptions as instrumentOptionsOf } from '../../domain/investment/instrument-labels'
 import { baseCurrencyOf } from '../../domain/investment/exchange-rates'
 import { carriesDestination, isTrade } from '../../domain/transactions/movement-types'
+import { usePendingPurchasesStore } from '../layout/pending-purchases'
 import { categoryIcon } from '../ui/category-icons'
-import { ENTRY_TYPES, keepUntouchedDated, nextAccountingMonth } from './entry-types'
+import {
+  accountingMonthLabel,
+  ENTRY_TYPES,
+  keepUntouchedDated,
+  nextAccountingMonth,
+  otherAccountingYear,
+} from './entry-types'
 
 /**
  * Entry-form state and save dispatch, extracted from `NeonEntrySheet.vue`:
@@ -59,8 +71,6 @@ export interface EntryFormHooks {
   investmentOnly: () => boolean
 }
 
-const PAD_KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', ',', '0', '⌫'] as const
-
 const NO_AMOUNT = 'El importe debe ser mayor que 0.'
 
 const SAVE_LABEL: Record<TransactionType, string> = {
@@ -86,6 +96,7 @@ export function useEntryForm(hooks: EntryFormHooks) {
   const { open, pending, closeEntrySheet, trackOpening } = useEntrySheet()
   const movementsStore = useMovementsStore()
   const recurringStore = useRecurringStore()
+  const purchases = usePendingPurchasesStore()
   const financialStateStore = useFinancialStateStore()
   const { showToast } = useToast()
   const today = useToday()
@@ -123,21 +134,7 @@ export function useEntryForm(hooks: EntryFormHooks) {
   // time: the figure before it waits here (at most one), and the figure being
   // typed is `form.amount`. A second operator first settles the pending one
   // («36 × 4», then «+», gives «144 +»).
-  type CalcOp = '+' | '−' | '×' | '÷'
-  const CALC_OPS = [
-    { op: '+', label: 'Sumar' },
-    { op: '−', label: 'Restar' },
-    { op: '×', label: 'Multiplicar' },
-    { op: '÷', label: 'Dividir' },
-  ] as const satisfies ReadonlyArray<{ op: CalcOp; label: string }>
-  const KEY_OPS: Partial<Record<string, CalcOp>> = {
-    '+': '+',
-    '-': '−',
-    '*': '×',
-    x: '×',
-    '/': '÷',
-  }
-  const calcTerms = ref<Array<{ amount: string; op: CalcOp }>>([])
+  const calcTerms = ref<Array<{ amount: string; op: Operator }>>([])
   const calcShown = computed(() =>
     calcTerms.value.map((term) => `${grouped(term.amount)} ${term.op}`).join(' '),
   )
@@ -169,7 +166,7 @@ export function useEntryForm(hooks: EntryFormHooks) {
     return roundMoney(value, currency.value).toFixed(2).replace('.', ',').replace(/,00$/, '')
   }
 
-  function operate(op: CalcOp): void {
+  function operate(op: Operator): void {
     const pendingTerm = calcTerms.value[0]
     if (!form.amount) {
       if (pendingTerm) pendingTerm.op = op
@@ -227,18 +224,7 @@ export function useEntryForm(hooks: EntryFormHooks) {
     })),
   )
   const instrumentOptions = computed(() =>
-    financialStateStore.state.instruments
-      .filter((instrument) => instrument.active !== false)
-      .map((instrument) => ({
-        value: instrument.id,
-        label: instrument.market
-          ? `${instrument.symbol} · ${instrument.market}`
-          : instrument.symbol,
-      }))
-      .toSorted(
-        (left, right) =>
-          left.label.localeCompare(right.label, 'es') || left.value.localeCompare(right.value),
-      ),
+    instrumentOptionsOf(financialStateStore.state.instruments),
   )
   // The amount an investment operation records: gross for a purchase, net of
   // fees for a sale. The store recomputes it with the same function.
@@ -335,21 +321,31 @@ export function useEntryForm(hooks: EntryFormHooks) {
   const dateSummary = computed(() => {
     const date = form.date || todayISO()
     const label = date === todayISO(today.value) ? 'Hoy' : formatShortDate(date)
-    return monthFromISO(date) === form.month ? label : `${label} · ${formatMonthName(form.month)}`
+    return monthFromISO(date) === form.month
+      ? label
+      : `${label} · ${accountingMonthLabel(date, form.month)}`
   })
   // The phone pill always names the month it counts in, so the entry point to
   // «Cuenta en el mes» is visible before opening its panel (#573).
-  const dateChipText = computed(() =>
-    monthFromISO(form.date || todayISO()) === form.month
+  // With a year of its own, day and month go short: the note shares the row.
+  const dateChipText = computed(() => {
+    const date = form.date || todayISO()
+    const year = otherAccountingYear(date, form.month)
+    if (year !== null) {
+      const day = date === todayISO(today.value) ? 'Hoy' : formatDayMonth(date)
+      return `${day} · ${formatShortMonthYear(form.month, year)}`
+    }
+    return monthFromISO(date) === form.month
       ? `${dateSummary.value} · ${formatMonthName(form.month)}`
-      : dateSummary.value,
-  )
+      : dateSummary.value
+  })
   // The accounting month only needs saying when it is not the day's own.
-  const accountingMonthHint = computed(() =>
-    monthFromISO(form.date || todayISO()) === form.month
+  const accountingMonthHint = computed(() => {
+    const date = form.date || todayISO()
+    return monthFromISO(date) === form.month
       ? ''
-      : `Cuenta en ${formatMonthName(form.month).toLocaleLowerCase('es')}`,
-  )
+      : `Cuenta en ${accountingMonthLabel(date, form.month).toLocaleLowerCase('es')}`
+  })
 
   function pickDate(date: string): void {
     form.month = nextAccountingMonth(form.date, form.month, date)
@@ -435,6 +431,11 @@ export function useEntryForm(hooks: EntryFormHooks) {
 
   /** The form a pending movement fills. */
   function formOf(item: PendingMovement): typeof form {
+    // A recurring purchase brings the units typed in «Por confirmar» and the day the market opens.
+    const purchase = isRecurringPurchase(item) ? purchases.read(item).edit : null
+    const date = isRecurringPurchase(item) ? purchases.dayOf(item) : item.occurrenceDate
+    const units = purchase?.units ?? item.units
+    const unitPrice = purchase?.unitPrice ?? item.unitPrice
     return {
       type: item.type || 'expense',
       amount: formatDecimalInput(item.amount),
@@ -442,12 +443,12 @@ export function useEntryForm(hooks: EntryFormHooks) {
       categoryId: item.categoryId ?? '',
       accountId: item.accountId,
       destinationAccountId: item.destinationAccountId ?? '',
-      date: item.occurrenceDate,
-      month: item.accountingMonth ?? monthFromISO(item.occurrenceDate) ?? form.month,
+      date,
+      month: item.accountingMonth ?? monthFromISO(date) ?? form.month,
       side: item.side ?? 'buy',
       instrumentId: item.instrumentId ?? '',
-      units: String(item.units ?? 0),
-      unitPrice: toUnitPriceDecimal(item.unitPrice ?? 0),
+      units: units ? String(units) : '',
+      unitPrice: unitPrice ? toUnitPriceDecimal(unitPrice) : '',
       fee: formatDecimalInput(item.fee ?? 0),
       time: item.time ?? '',
     }
@@ -556,7 +557,7 @@ export function useEntryForm(hooks: EntryFormHooks) {
     }
     const edited = keepUntouchedDated(form, formOf(opened), formOf(current), [TEMPLATE_FIELDS])
     const amount = parseMoneyInput(edited.amount)
-    const outcome = await recurringStore.confirmPending(opened.id, {
+    const edit = {
       type: edited.type,
       date: edited.date,
       accountingMonth: edited.month,
@@ -571,6 +572,15 @@ export function useEntryForm(hooks: EntryFormHooks) {
       unitPrice: parseUnitPrice(edited.unitPrice) || 0,
       fee: parseMoneyInput(edited.fee) || 0,
       time: edited.time,
+    }
+    // What was imported already says its units and its price.
+    const missing = refusedField()?.[0]
+    const askable = !missing || missing === 'units' || missing === 'unitPrice'
+    const answer = askable ? await purchases.askImported(current, edit) : 'none'
+    if (!answer) return false
+    if (answer === 'same') return true
+    const outcome = await recurringStore.confirmPending(opened.id, edit, {
+      apart: answer === 'apart',
     })
     if (!outcome.accepted) {
       const refused = refusedField()
@@ -591,11 +601,8 @@ export function useEntryForm(hooks: EntryFormHooks) {
   return {
     form,
     editing,
-    PAD_KEYS,
     SAVE_LABEL,
     amountShown,
-    CALC_OPS,
-    KEY_OPS,
     calcTerms,
     calcShown,
     calcResultShown,

@@ -1,15 +1,17 @@
 import type { APIRoute } from 'astro'
-import {
-  createStockEventsTransaction,
-  type StockEventsTransactionPayload,
-} from '../../../lib/server/stockevents'
-import { errorResponse, json, readApiKey } from './_helpers'
+import { requirePrincipal, withApiErrorHandling } from '../../../lib/server/api-auth'
+import { sendRecordedTrade } from '../../../lib/server/stockevents-deliveries'
+import { createStockEventsTransaction } from '../../../lib/server/stockevents'
+import type { StockEventsTransactionPayload } from '../../../domain/stockevents/transaction-payload'
+import { errorResponse, json, providerHttp, readApiKey } from './_helpers'
 import { runServer } from '../../../lib/server/runtime'
 import { getDb } from '../../../db/client'
-import { withApiErrorHandling } from '../../../lib/server/api-auth'
 
 interface TransactionsBody {
   transaction?: unknown
+  /** The movement it is, so that it is sent once. Earlier versions of the app do not say it. */
+  movementId?: unknown
+  occurrenceId?: unknown
 }
 
 export const POST: APIRoute = async ({ request, locals }) =>
@@ -20,16 +22,26 @@ export const POST: APIRoute = async ({ request, locals }) =>
     const payload = normalizePayload(body.transaction)
     if (!payload) return json({ error: 'Transacción inválida para Stock Events' }, 400)
     try {
-      return json(
-        {
-          transaction: await runServer(getDb(), createStockEventsTransaction(apiKey, payload)),
-        },
-        201,
+      const movementId = optionalId(body.movementId)
+      const transaction = await runServer(
+        getDb(),
+        movementId
+          ? sendRecordedTrade(requirePrincipal(locals).userId, apiKey, payload, {
+              transactionId: movementId,
+              occurrenceId: optionalId(body.occurrenceId),
+            })
+          : createStockEventsTransaction(apiKey, payload),
+        providerHttp(request, locals),
       )
+      return transaction ? json({ transaction }, 201) : json({ alreadySent: true }, 200)
     } catch (error) {
       return errorResponse(error)
     }
   })
+
+function optionalId(value: unknown): string | null {
+  return typeof value === 'string' && value.length > 0 && value.length <= 200 ? value : null
+}
 
 function normalizePayload(value: unknown): StockEventsTransactionPayload | null {
   const raw = (value || {}) as Record<string, unknown>
@@ -69,6 +81,8 @@ function normalizePayload(value: unknown): StockEventsTransactionPayload | null 
       : {}),
     ...(notes ? { notes } : {}),
     ...(raw.toCash === true ? { toCash: true } : {}),
-    type: String(raw.type || (change < 0 ? 'sell' : 'buy')).trim(),
+    type: String(
+      raw.type || (change < 0 ? 'sell' : 'buy'),
+    ).trim() as StockEventsTransactionPayload['type'],
   }
 }

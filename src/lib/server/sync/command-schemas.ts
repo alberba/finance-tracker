@@ -164,6 +164,7 @@ export const SYNC_COLLECTIONS = {
 export const NATURAL_KEYS: Partial<Record<SyncEntityType, readonly string[]>> = {
   budgetEntry: ['categoryId', 'year', 'month'],
   wealthSnapshot: ['year', 'month'],
+  stockeventsMapping: ['instrumentId'],
 }
 
 /**
@@ -410,6 +411,7 @@ const entityCreateFields = {
   },
   stockeventsMapping: {
     categoryId: optionalText,
+    instrumentId: optionalText,
     stockeventsSymbol: nonEmpty,
     sync: optionalBoolean,
     watchlistId: optionalText,
@@ -487,6 +489,7 @@ const updateFields = {
   },
   stockeventsMapping: {
     categoryId: optionalText,
+    instrumentId: optionalText,
     stockeventsSymbol: Schema.optional(nonEmpty),
     sync: optionalBoolean,
     watchlistId: optionalText,
@@ -1138,6 +1141,7 @@ const wealthSnapshotRowCodec = rowCodec(wealthSnapshotRow, wealthSnapshotDecoded
 const stockeventsMappingRow = Schema.Struct({
   id: nonEmpty,
   categoryId: Schema.optional(nullableString),
+  instrumentId: Schema.optional(nullableString),
   stockeventsSymbol: nonEmpty,
   sync: optionalFlag,
   watchlistId: Schema.optional(nullableString),
@@ -1147,6 +1151,7 @@ const stockeventsMappingRow = Schema.Struct({
 const stockeventsMappingDecoded = Schema.Struct({
   id: nonEmpty,
   categoryId: Schema.NullOr(Schema.String),
+  instrumentId: Schema.NullOr(Schema.String),
   stockeventsSymbol: Schema.String,
   sync: Schema.Boolean,
   watchlistId: Schema.NullOr(Schema.String),
@@ -1159,6 +1164,7 @@ const stockeventsMappingRowCodec = rowCodec(
   (row) => ({
     id: row.id,
     categoryId: cleanId(row.categoryId),
+    instrumentId: cleanId(row.instrumentId),
     stockeventsSymbol: row.stockeventsSymbol,
     sync: flagToBool(row.sync),
     watchlistId: row.watchlistId ?? null,
@@ -1505,6 +1511,7 @@ const settingsRow = Schema.Struct({
   investmentGrouping: Schema.optional(Schema.NullOr(investmentGroupingSchema)),
   stockeventsEnabled: optionalFlag,
   stockeventsTradesToCash: optionalFlag,
+  stockeventsImportedTrades: optionalFlag,
   twrLiquidityAccountIds: Schema.optional(Schema.Array(nonEmpty)),
   /** Rows echoed back when a settings acknowledgement carries the TWR selection. */
   twrLiquidityAccounts: Schema.optional(Schema.Array(twrLiquidityAccountRow)),
@@ -1527,6 +1534,7 @@ const settingsDecoded = Schema.Struct({
   investmentGrouping: Schema.optional(Schema.NullOr(investmentGroupingSchema)),
   stockeventsEnabled: Schema.optional(Schema.Boolean),
   stockeventsTradesToCash: Schema.optional(Schema.Boolean),
+  stockeventsImportedTrades: Schema.optional(Schema.Boolean),
   twrLiquidityAccountIds: Schema.optional(Schema.Array(Schema.String)),
   twrLiquidityAccounts: Schema.optional(Schema.Array(twrLiquidityAccountRow)),
   stockeventsCashMappings: Schema.optional(
@@ -1563,6 +1571,9 @@ const settingsRowCodec = rowCodec(settingsRow, settingsDecoded, (row) => ({
     : {}),
   ...(row.stockeventsTradesToCash !== undefined
     ? { stockeventsTradesToCash: flagToBool(row.stockeventsTradesToCash) }
+    : {}),
+  ...(row.stockeventsImportedTrades !== undefined
+    ? { stockeventsImportedTrades: flagToBool(row.stockeventsImportedTrades) }
     : {}),
   ...(row.twrLiquidityAccountIds !== undefined
     ? { twrLiquidityAccountIds: row.twrLiquidityAccountIds }
@@ -1705,6 +1716,7 @@ export const SETTINGS_BOOLEAN_FIELDS = [
   'tourMobileSeen',
   'stockeventsEnabled',
   'stockeventsTradesToCash',
+  'stockeventsImportedTrades',
 ] as const
 
 /** A patch flag as its stored 0/1, or `undefined` when the patch carries no boolean. */
@@ -1746,6 +1758,8 @@ export const settingsUpdateCommandSchema = validator(
       stockeventsEnabled: optionalBoolean,
       /** Stock Events: buys/sells move the watchlist cash (`toCash`). */
       stockeventsTradesToCash: optionalBoolean,
+      /** Stock Events: the server also sends the trades it imports from a provider. */
+      stockeventsImportedTrades: optionalBoolean,
       /**
        * Whole Stock Events cash-mapping selection — replaces it. `accountId`
        * is the server `account` id (`null` clears that row's mapping only

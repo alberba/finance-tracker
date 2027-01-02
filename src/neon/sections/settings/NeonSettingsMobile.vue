@@ -3,8 +3,6 @@ import { storeToRefs } from 'pinia'
 import { computed, nextTick, onMounted, provide, ref, shallowRef, watch } from 'vue'
 
 import { useAccountRequirement } from '../../../composables/useAccountRequirement'
-import { useMovementDetailRequest } from '../../../composables/useMovementDetailRequest'
-import { useSectionNavigation } from '../../../composables/useSectionNavigation'
 import { baseCurrencyOf } from '../../../domain/investment/exchange-rates'
 import { useMoneyFormatter } from '../../../composables/useMoneyFormatter'
 import { isDemoMode } from '../../../scripts/demo-mode'
@@ -13,7 +11,7 @@ import { useFinancialStateStore } from '../../../stores/financial-state'
 import { useRecurringStore } from '../../../stores/recurring'
 import { useSettingsStore } from '../../../stores/settings'
 import NeonSwitch from '../../ui/NeonSwitch.vue'
-import { ruleDeletion, type PendingDeletion } from './deletion'
+import type { PendingDeletion } from './deletion'
 import { useEntityActions, type EntityKind } from './entity-actions'
 import NeonAccountBlock from './NeonAccountBlock.vue'
 import NeonCategoryList from './NeonCategoryList.vue'
@@ -22,8 +20,8 @@ import NeonEntitySheet from './NeonEntitySheet.vue'
 import NeonMobileRows from './NeonMobileRows.vue'
 import NeonPreferencesBlock from './NeonPreferencesBlock.vue'
 import NeonRuleFormPanel from './NeonRuleFormPanel.vue'
-import NeonRuleHistoryPanel from './NeonRuleHistoryPanel.vue'
 import NeonSecurityBlock from './NeonSecurityBlock.vue'
+import NeonStockEventsPage from './NeonStockEventsPage.vue'
 import { BARE_BLOCK } from './settings-layout'
 import { MOBILE_CARD, PRESS } from './table-styles'
 import {
@@ -32,11 +30,13 @@ import {
   investmentRulesTable,
   mobileIndex,
   ruleMeta,
+  STOCK_EVENTS_PAGE,
   type AccountsTable,
   type AssetsTable,
   type LiabilitiesTable,
   type MobilePartId,
   type RulesTable,
+  type SettingsPageId,
   type SettingsPartId,
 } from './view-model'
 
@@ -48,7 +48,7 @@ import {
 // are the desktop ones, without their own title.
 const props = defineProps<{
   /** The apartado open on its own screen; null shows the index. */
-  view: MobilePartId | null
+  view: MobilePartId | SettingsPageId | null
   isActive: boolean
   accounts: AccountsTable
   assets: AssetsTable
@@ -61,8 +61,8 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{
   ask: [deletion: PendingDeletion]
-  open: [part: MobilePartId]
-  close: []
+  open: [part: MobilePartId | SettingsPageId]
+  close: [to?: MobilePartId]
 }>()
 
 provide(BARE_BLOCK, true)
@@ -72,8 +72,6 @@ const financialStateStore = useFinancialStateStore()
 const recurringStore = useRecurringStore()
 const { formatMoney } = useMoneyFormatter()
 const { needsAccount } = useAccountRequirement()
-const { request: requestMovementDetail } = useMovementDetailRequest()
-const { navigateTo } = useSectionNavigation()
 
 const groups = computed(() =>
   mobileIndex({
@@ -85,8 +83,10 @@ const groups = computed(() =>
     account: !isDemoMode(),
   }),
 )
-const current = computed(() =>
-  groups.value.flatMap((group) => group.items).find((item) => item.id === props.view),
+const page = computed(() => (props.view === STOCK_EVENTS_PAGE.id ? STOCK_EVENTS_PAGE : undefined))
+const current = computed(
+  () =>
+    page.value ?? groups.value.flatMap((group) => group.items).find(({ id }) => id === props.view),
 )
 
 // Each screen starts at its top, with the focus on its title.
@@ -173,8 +173,7 @@ const ruleRows = computed(() =>
   })),
 )
 const ruleOpen = ref(false)
-const historyRuleId = ref<string | null>(null)
-const historyOpen = ref(false)
+const editedRuleId = ref<string | null>(null)
 const investmentRuleRows = computed(() =>
   investmentRulesTable(
     recurringStore.rules,
@@ -184,37 +183,21 @@ const investmentRuleRows = computed(() =>
   ).map((row) => ({
     id: row.id,
     title: row.name,
-    meta: ruleMeta(row),
+    meta: row.incomplete ? 'Falta la cuenta de inversión' : ruleMeta(row),
     amount: row.amount,
+    active: row.active,
     muted: !row.active,
   })),
 )
 
-function openHistory(id: string): void {
-  historyRuleId.value = id
-  historyOpen.value = true
-}
-
-// The detail stays open under the question: cancelling goes back to it.
-function askDeleteRule(id: string): void {
-  const row = props.rules.rows.find((candidate) => candidate.id === id)
-  if (!row) return
-  emit(
-    'ask',
-    ruleDeletion(row.name, () => {
-      recurringStore.removeRule(id)
-      historyOpen.value = false
-    }),
-  )
-}
-
-function openMovement(transactionId: string): void {
-  requestMovementDetail(transactionId)
-  navigateTo('transactions')
+/** The panel of a rule or, without `id`, of a new one. */
+function openRule(id: string | null): void {
+  editedRuleId.value = id
+  ruleOpen.value = true
 }
 
 function newRule(): void {
-  if (!needsAccount.value) ruleOpen.value = true
+  if (!needsAccount.value) openRule(null)
 }
 </script>
 
@@ -303,7 +286,7 @@ function newRule(): void {
         type="button"
         class="text-accent-text text-row gap-bond pe-sibling inline-flex min-h-11 items-center font-extrabold"
         :class="PRESS"
-        @click="emit('close')"
+        @click="emit('close', page?.parent.id)"
       >
         <svg
           class="size-5"
@@ -317,7 +300,7 @@ function newRule(): void {
         >
           <path d="M15 6l-6 6 6 6" />
         </svg>
-        Ajustes
+        {{ page?.parent.label ?? 'Ajustes' }}
       </button>
     </div>
     <header class="gap-item grid min-w-0">
@@ -400,9 +383,9 @@ function newRule(): void {
       <NeonMobileRows
         label="Reglas recurrentes"
         :rows="ruleRows"
-        :edit-label="(row) => `Ver ${row.name}`"
+        :edit-label="(row) => `Editar ${row.name}`"
         :add-label="needsAccount ? undefined : 'Nueva regla'"
-        @edit="openHistory($event.id)"
+        @edit="openRule($event.id)"
         @add="newRule"
       >
         <template #trailing="{ row }">
@@ -418,11 +401,19 @@ function newRule(): void {
         <NeonMobileRows
           label="Compras recurrentes"
           :rows="investmentRuleRows"
-          :edit-label="(row) => `Historial de la regla ${row.title}`"
-          @edit="openHistory($event.id)"
-        />
+          :edit-label="(row) => `Editar ${row.title}`"
+          @edit="openRule($event.id)"
+        >
+          <template #trailing="{ row }">
+            <NeonSwitch
+              :model-value="row.active"
+              :label="`Regla ${row.title} activa`"
+              @update:model-value="recurringStore.toggleRule(row.id, $event)"
+            />
+          </template>
+        </NeonMobileRows>
       </template>
-      <NeonRuleFormPanel v-model:open="ruleOpen" />
+      <NeonRuleFormPanel v-model:open="ruleOpen" :rule-id="editedRuleId" />
     </template>
 
     <div v-else-if="current.id === 'preferencias'" :class="MOBILE_CARD">
@@ -431,18 +422,14 @@ function newRule(): void {
     <div v-else-if="current.id === 'seguridad'" :class="MOBILE_CARD">
       <NeonSecurityBlock />
     </div>
-    <NeonConnectionsBlock v-else-if="current.id === 'conexiones'" />
+    <NeonConnectionsBlock v-else-if="current.id === 'conexiones'" @open="emit('open', $event)" />
+    <NeonStockEventsPage
+      v-else-if="current.id === STOCK_EVENTS_PAGE.id"
+      @ask="emit('ask', $event)"
+    />
     <div v-else-if="current.id === 'cuenta'" :class="MOBILE_CARD">
       <NeonAccountBlock />
     </div>
-
-    <NeonRuleHistoryPanel
-      v-model:open="historyOpen"
-      :rule-id="historyRuleId"
-      :removable="ruleRows.some((row) => row.id === historyRuleId)"
-      @remove="askDeleteRule"
-      @open-movement="openMovement"
-    />
 
     <NeonEntitySheet
       v-if="sheet"

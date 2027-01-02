@@ -5,8 +5,8 @@ import { getSectionFromPath } from '../../../scripts/app/dashboard-section-routi
 
 const inSettings = (): boolean => getSectionFromPath(window.location.pathname) === 'settings'
 const readHash = (): string => window.location.hash.slice(1)
-/** Marks in the history state an apartado opened from the index, which is the entry under it. */
-const FROM_INDEX = 'neon-settings-index'
+/** Marks in the history state what was opened from its parent, which is the entry under it. */
+const FROM_PARENT = 'neon-settings-parent'
 const titleOf = (id: string): HTMLElement | null => document.getElementById(`cfg-${id}-title`)
 const dialogOpen = (): boolean => document.querySelector('#settings dialog[open]') !== null
 
@@ -38,18 +38,27 @@ export function useSettingsPart<Id extends string>(
     titleOf(part.value)?.focus({ preventScroll: true })
   }
 
-  /** Opens an apartado from the mobile index, as an entry of its own. */
-  function open(id: Id): void {
-    window.history.pushState({ [FROM_INDEX]: true }, '', `#${id}`)
+  /** Opens an apartado from the mobile index, or a page from its apartado, as an entry of its own. */
+  async function open(id: Id): Promise<void> {
+    window.history.pushState({ [FROM_PARENT]: true }, '', `#${id}`)
     hash.value = id
+    await nextTick()
+    // The mobile frame takes the focus to its own title.
+    const title = titleOf(id)
+    if (!title) return
+    window.scrollTo({ top: 0, behavior: 'instant' })
+    title.focus({ preventScroll: true })
   }
 
-  /** Back to the mobile index: the entry under this one or, if a link led here, in its place. */
-  function close(): void {
+  /**
+   * Back to what it was opened from, the mobile index or the apartado `to`: the entry under this
+   * one or, if a link led here, in its place.
+   */
+  function close(to: Id | '' = ''): void {
     // At once: a second tap before the browser goes back would leave Configuración.
-    hash.value = ''
-    if (window.history.state?.[FROM_INDEX]) return window.history.back()
-    window.history.replaceState(null, '', window.location.pathname)
+    hash.value = to
+    if (window.history.state?.[FROM_PARENT]) return window.history.back()
+    window.history.replaceState(null, '', window.location.pathname + (to && `#${to}`))
   }
 
   onMounted(() => {

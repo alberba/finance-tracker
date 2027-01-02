@@ -1,12 +1,17 @@
 import type { Page } from '@playwright/test'
 import { test, expect } from './fixtures'
+import { StockEventsPage } from './pages/StockEventsPage'
+import { connectImports, cryptoBuy } from './provider-imports'
 import { FinanceTrackerPage } from './pages/FinanceTrackerPage'
 import { breakLocalWrites, expectSyncCommand } from './pages/sync'
 import { splitFundInstrument } from './seed-sync'
 
 /**
- * Configuración (#443), desktop. The seed brings its accounts, so the journeys edit those.
+ * Configuración (#443), desktop. The seed brings its accounts, so the journeys edit those. The clock
+ * sits in March 2026, the newest month of the seed: Movimientos opens on the current year.
  */
+test.use({ fixedTime: '2026-03-20T12:00:00Z' })
+
 const section = (page: Page) => page.locator('#settings')
 
 test.describe('Configuración', () => {
@@ -356,10 +361,7 @@ test.describe('Configuración', () => {
     await expect(tracker.syncStatus).toContainText('(1 pendiente)')
   })
 
-  test('crea una regla recurrente, la pausa y la elimina desde su historial', async ({
-    page,
-    tracker,
-  }) => {
+  test('crea una regla recurrente, la pausa, la edita y la elimina', async ({ page, tracker }) => {
     await tracker.openSettings()
     const created = expectSyncCommand(
       page,
@@ -382,16 +384,61 @@ test.describe('Configuración', () => {
     await tracker.openSettings()
     await expect(rule).toContainText('En pausa')
 
-    await rule.getByRole('button', { name: 'Ver Alquiler' }).click()
-    const history = page.getByRole('dialog', { name: 'Historial de la regla' })
-    await history.getByRole('button', { name: 'Eliminar regla' }).click()
+    await rule.getByRole('button', { name: 'Editar Alquiler' }).click()
+    const panel = page.getByRole('dialog', { name: 'Alquiler', exact: true })
+    await panel.getByLabel('Importe').fill('850')
+    await panel.getByRole('button', { name: 'Guardar' }).click()
+    await expect(panel).toBeHidden()
+    await expect(rule.locator('[data-settings-rule-amount]')).toContainText('850,00')
+    await tracker.waitForSync()
+    await tracker.reload()
+    await expect(rule.locator('[data-settings-rule-amount]')).toContainText('850,00')
+
+    await rule.getByRole('button', { name: 'Editar Alquiler' }).click()
+    await panel.getByRole('button', { name: 'Eliminar regla' }).click()
     const confirm = page.getByRole('alertdialog', { name: '¿Eliminar la regla Alquiler?' })
     await confirm.getByRole('button', { name: 'Cancelar' }).click()
-    await expect(history).toBeVisible()
-    await history.getByRole('button', { name: 'Eliminar regla' }).click()
+    await expect(panel).toBeVisible()
+    await panel.getByRole('button', { name: 'Eliminar regla' }).click()
     await confirm.getByRole('button', { name: 'Eliminar regla' }).click()
-    await expect(history).toBeHidden()
+    await expect(panel).toBeHidden()
     await expect(rule).toHaveCount(0)
+  })
+
+  test('crea un plan de compra por importe, lo pausa y lo elimina', async ({ page, tracker }) => {
+    await tracker.openSettings('Recurrentes')
+    await section(page).getByRole('button', { name: 'Añadir regla' }).click()
+    const form = page.getByRole('dialog', { name: 'Nueva regla' })
+    await form.getByRole('button', { name: 'Inversión' }).click()
+    await form.getByLabel('Descripción').fill('Plan mensual')
+    await form.getByLabel('Qué compras').selectOption({ label: 'FNDX · XETRA' })
+    await form.getByLabel('Importe').fill('55')
+    const created = expectSyncCommand(
+      page,
+      (command) =>
+        command.action === 'create' &&
+        command.entityType === 'recurringRule' &&
+        command.data.side === 'buy' &&
+        command.data.amount === 55 &&
+        command.data.units === null,
+    )
+    await form.getByRole('button', { name: 'Crear regla' }).click()
+    await expect(form).toBeHidden()
+    await created
+
+    const plan = section(page).locator('[data-settings-investment-rule]')
+    await expect(plan).toContainText('Plan mensual')
+    await plan.getByRole('switch', { name: 'Regla Plan mensual activa' }).click()
+    await expect(plan).toContainText('En pausa')
+    await tracker.waitForSync()
+    await tracker.reload()
+    await expect(plan).toContainText('En pausa')
+
+    await plan.getByRole('button', { name: 'Editar Plan mensual' }).click()
+    const panel = page.getByRole('dialog', { name: 'Plan mensual' })
+    await panel.getByRole('button', { name: 'Eliminar regla' }).click()
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Eliminar regla' }).click()
+    await expect(plan).toHaveCount(0)
   })
 
   test('enseña un bloque cada vez y no pierde lo que está a medio escribir', async ({
@@ -465,6 +512,173 @@ test.describe('Configuración', () => {
     await expect(panel.getByLabel('Nombre')).toHaveValue('Cuenta Vacaciones')
     await panel.getByRole('button', { name: 'Cancelar' }).click()
     await expect(section(page).getByRole('heading', { name: 'Activos', level: 2 })).toBeFocused()
+  })
+
+  test.describe('Stock Events', () => {
+    const TICKER = 'Ticker en Stock Events'
+
+    test('la clave se reconoce por su final, se cambia sin poder vaciarla y se quita tras confirmarlo', async ({
+      page,
+      tracker,
+    }) => {
+      const stockEvents = new StockEventsPage(page)
+      await stockEvents.simulate()
+      await tracker.openSettings('Conexiones')
+      await stockEvents.openFromCard()
+      await stockEvents.connect('se_live_inventada0000111122223f9a')
+      await expect(stockEvents.title).toBeFocused()
+      const masked = (end: string) => stockEvents.root.getByText(`se_live_••••${end}`)
+      await expect(masked('3f9a')).toBeVisible()
+      await expect(
+        stockEvents.root.getByRole('switch', { name: 'Enviar compras y ventas' }),
+      ).toBeChecked()
+
+      await tracker.reload()
+      await stockEvents.root.getByRole('button', { name: 'Cambiar' }).click()
+      await expect(stockEvents.keyField).toBeFocused()
+      await stockEvents.keyField.press('Enter')
+      await expect(stockEvents.root.getByText('Pega la clave de Stock Events.')).toBeVisible()
+      await stockEvents.keyField.fill('se_live_inventada00001111222277b0')
+      await stockEvents.keyField.press('Enter')
+      await expect(masked('77b0')).toBeVisible()
+
+      const remove = stockEvents.root.getByRole('button', { name: 'Quitar' })
+      const question = page.getByRole('alertdialog', { name: '¿Quitar la clave?' })
+      await remove.click()
+      await question.getByRole('button', { name: 'Cancelar' }).click()
+      await expect(masked('77b0')).toBeVisible()
+      await remove.click()
+      await question.getByRole('button', { name: 'Quitar' }).click()
+      await expect(stockEvents.root.getByRole('button', { name: 'Conectar' })).toBeVisible()
+      await expect(stockEvents.title).toBeFocused()
+      await tracker.reload()
+      await expect(stockEvents.root.getByRole('button', { name: 'Conectar' })).toBeVisible()
+    })
+
+    test('un activo se envía a la lista y con el ticker elegidos, también al recargar', async ({
+      page,
+      tracker,
+    }) => {
+      const stockEvents = new StockEventsPage(page)
+      await stockEvents.simulate(['FNDX.XETRA', 'FNDX.MI'])
+      await tracker.openSettings('Conexiones')
+      await stockEvents.openFromCard()
+      await stockEvents.connect()
+      const row = stockEvents.asset('FNDX')
+      await expect(row).toContainText('No se envía')
+
+      const editor = await stockEvents.openAsset('FNDX')
+      await expect(editor.getByRole('button', { name: 'No se envía' })).toBeFocused()
+      await editor.getByRole('button', { name: 'Seguimiento' }).click()
+      await expect(row).toContainText('FNDX.XETRA')
+      await editor.getByLabel(TICKER).fill('fndx.mi')
+      // Leaving by pressing elsewhere also keeps what was typed.
+      await stockEvents.status.click()
+      await expect(editor).toBeHidden()
+      await expect(row).toContainText('FNDX.MI')
+      await expect(stockEvents.status).toContainText('1 activo')
+
+      await tracker.waitForSync()
+      await tracker.reload()
+      await expect(row).toContainText('Seguimiento')
+      await expect(row).toContainText('FNDX.MI')
+    })
+
+    test('un ticker que Stock Events no reconoce no se guarda y ofrece el propuesto', async ({
+      page,
+      tracker,
+    }) => {
+      const stockEvents = new StockEventsPage(page)
+      await stockEvents.simulate(['FNDX.XETRA', 'FNDX.MI'])
+      await tracker.openSettings('Conexiones')
+      await stockEvents.openFromCard()
+      await stockEvents.connect()
+      const row = stockEvents.asset('FNDX')
+      const editor = await stockEvents.openAsset('FNDX')
+      await editor.getByRole('button', { name: 'Cartera' }).click()
+      await expect(row).toContainText('FNDX.XETRA')
+
+      const ticker = editor.getByLabel(TICKER)
+      await ticker.fill('OTRO')
+      await ticker.press('Enter')
+      await expect(editor.getByText('Stock Events no reconoce el ticker OTRO.')).toBeVisible()
+      await expect(ticker).toHaveValue('OTRO')
+      await expect(row).toContainText('FNDX.XETRA')
+      await editor.getByRole('button', { name: 'Usar FNDX.XETRA' }).click()
+      await expect(ticker).toHaveValue('FNDX.XETRA')
+      await expect(editor.getByText('Stock Events no reconoce')).toBeHidden()
+
+      // Escape drops what was being typed, and gives the focus back to the row.
+      await ticker.fill('FNDX.MI')
+      await ticker.press('Escape')
+      await expect(row).toBeFocused()
+      await tracker.waitForSync()
+      await tracker.reload()
+      await expect(row).toContainText('FNDX.XETRA')
+    })
+
+    test('si Stock Events no responde, lo que se envía no sale como «No se envía» y se puede reintentar', async ({
+      page,
+      tracker,
+    }) => {
+      const stockEvents = new StockEventsPage(page)
+      await stockEvents.simulate(['FNDX.XETRA'])
+      await tracker.openSettings('Conexiones')
+      await stockEvents.openFromCard()
+      await stockEvents.connect()
+      const row = stockEvents.asset('FNDX')
+      await (await stockEvents.openAsset('FNDX')).getByRole('button', { name: 'Cartera' }).click()
+      await expect(row).toContainText('Cartera')
+      await tracker.waitForSync()
+
+      stockEvents.up = false
+      await tracker.reload()
+      await expect(stockEvents.status).toContainText('Stock Events no responde.')
+      await expect(row).toContainText('Se envía')
+      await expect(row).not.toContainText('No se envía')
+
+      stockEvents.up = true
+      await stockEvents.status.getByRole('button', { name: 'Reintentar' }).click()
+      await expect(row).toContainText('Cartera')
+      await expect(stockEvents.status).toContainText('Conectado.')
+    })
+
+    test('lo que el servidor importa se envía solo con su interruptor, y lo que no llega se reintenta', async ({
+      page,
+      context,
+      tracker,
+      testUserEmail,
+    }) => {
+      const identity = { 'X-Test-User-Email': testUserEmail }
+      const importTrades = await connectImports(context.request, testUserEmail)
+      await importTrades([cryptoBuy('historial', '2020-01-01T00:00:00.000Z')])
+
+      const stockEvents = new StockEventsPage(page)
+      await stockEvents.simulate(['BTC.CRYPTO'])
+      await tracker.reload()
+      await tracker.openSettings('Conexiones')
+      await stockEvents.openFromCard()
+      await stockEvents.connect()
+      await (await stockEvents.openAsset('BTC')).getByRole('button', { name: 'Cartera' }).click()
+      await expect(stockEvents.asset('BTC')).toContainText('Cartera')
+      await expect(stockEvents.importedTrades).not.toBeChecked()
+      await stockEvents.importedTrades.click()
+      await tracker.waitForSync()
+
+      // Stock Events is down for the server while it imports.
+      await importTrades([cryptoBuy('nueva', new Date().toISOString())])
+      await expect
+        .poll(async () => (await context.request.get('/api/stockevents/deliveries')).json())
+        .toEqual({ undelivered: 1 })
+      await tracker.reload()
+      await expect(stockEvents.importedTrades).toBeChecked()
+      await expect(stockEvents.status).toContainText('1 compra o venta no ha llegado')
+
+      await page.setExtraHTTPHeaders({ ...identity, 'X-Test-Stock-Events-Status': '201' })
+      await stockEvents.status.getByRole('button', { name: 'Reintentar' }).click()
+      await expect(stockEvents.status).toContainText('Conectado.')
+      await expect(stockEvents.title).toBeFocused()
+    })
   })
 
   test('«Nueva categoría» la crea en el grupo elegido', async ({ page, tracker }) => {

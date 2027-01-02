@@ -49,6 +49,7 @@ import NeonInvestmentInstrument from './NeonInvestmentInstrument.vue'
 import NeonInvestmentChart from './NeonInvestmentChart.vue'
 import NeonInvestmentMobile from './NeonInvestmentMobile.vue'
 import NeonInvestmentAccounts from './NeonInvestmentAccounts.vue'
+import NeonInvestmentRecurring from './NeonInvestmentRecurring.vue'
 import NeonInvestmentScore from './NeonInvestmentScore.vue'
 import { splitNotice } from './split-notice'
 import { useAccountEvolution, useInstrumentCloses } from './use-account-evolution'
@@ -467,20 +468,23 @@ function sortBy(key: SortKey, direction: SortDirection): void {
           </p>
           <NeonInvestmentAttention />
         </div>
-        <NeonButton variant="primary" @click="openEntrySheet">
-          <svg
-            class="size-[18px]"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2.6"
-            stroke-linecap="round"
-            aria-hidden="true"
-          >
-            <path d="M12 5v14M5 12h14" />
-          </svg>
-          Nueva operación
-        </NeonButton>
+        <div class="gap-sibling flex flex-wrap items-center">
+          <NeonInvestmentRecurring />
+          <NeonButton variant="primary" data-investment-apuntar @click="openEntrySheet">
+            <svg
+              class="size-[18px]"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2.6"
+              stroke-linecap="round"
+              aria-hidden="true"
+            >
+              <path d="M12 5v14M5 12h14" />
+            </svg>
+            Nueva operación
+          </NeonButton>
+        </div>
       </header>
 
       <NeonEmptyState

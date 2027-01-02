@@ -19,6 +19,7 @@ vi.mock('../../src/lib/client/movement-commands', () => ({
 
 import { useEntrySheet } from '../../src/composables/useEntrySheet'
 import { useEntryForm } from '../../src/neon/entry/use-entry-form'
+import { usePendingPurchasesStore } from '../../src/neon/layout/pending-purchases'
 import { useFinancialStateStore } from '../../src/stores/financial-state'
 import type { PendingMovement } from '../../src/scripts/types'
 
@@ -156,6 +157,68 @@ describe('useEntryForm adaptation', () => {
     expect(form.destinationAccountId).toBe('corriente')
     expect(form.categoryId).toBe('Fondo de emergencia')
   })
+})
+
+describe('useEntryForm with a pending a provider already brought', () => {
+  it.each([
+    ['with its units', 2],
+    ['planned by its amount', 0],
+  ])(
+    'asks before confirming one %s and, without an answer, keeps what was typed',
+    async (_case, units) => {
+      const item = { ...pendingInvestment(), units, unitPrice: units && 100 }
+      useFinancialStateStore().commitState((draft) => {
+        draft.pendingMovements = [item]
+        draft.transactions = [
+          {
+            id: 'brought',
+            type: 'investment',
+            accountId: 'crypto',
+            categoryId: 'Crypto',
+            description: 'Compra ETH',
+            date: '2026-02-01',
+            month: 2,
+            amount: 200,
+            instrumentId: 'i-eth',
+            side: 'buy',
+            units: 2,
+            unitPrice: 100,
+            provenance: {
+              provider: 'broker-x',
+              reason: 'Importación',
+              compatibility: 'compatible',
+              recurring: false,
+            },
+          },
+        ]
+      })
+      useEntrySheet().openPendingEdit(item)
+      const { form, fillFromPending, save } = useEntryForm(hooks)
+      fillFromPending(item)
+      await nextTick()
+      form.description = 'Compra editada'
+
+      const saving = save()
+      await flushPromises()
+      const { question } = usePendingPurchasesStore()
+      expect(question?.imported.map(({ id }) => id)).toEqual(['brought'])
+      question?.answer(null)
+      await saving
+
+      expect(useEntrySheet().pending.value?.id).toBe(item.id)
+      expect(form.description).toBe('Compra editada')
+      expect(useFinancialStateStore().state.transactions).toHaveLength(1)
+
+      // Answered that it is another one, it asks for what it lacks and not again about that.
+      if (units) return
+      const again = save()
+      await flushPromises()
+      usePendingPurchasesStore().question?.answer('apart')
+      await again
+      expect(hooks.refuse).toHaveBeenCalledWith('units', 'Indica los títulos.')
+      await expect(usePendingPurchasesStore().askImported(item)).resolves.toBe('apart')
+    },
+  )
 })
 
 describe('useEntryForm amounts of a pending movement', () => {

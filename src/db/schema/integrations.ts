@@ -40,7 +40,10 @@ export const integrationCredentials = sqliteTable(
   ],
 )
 
-/** Maps a user's internal category to a Stock Events transaction symbol. */
+/**
+ * Which Stock Events ticker and list an instrument of the user is sent to. Without `instrumentId`
+ * (a row from before it existed and in doubt) the instrument is inferred from the ticker.
+ */
 export const stockeventsSymbolMappings = sqliteTable(
   'stockevents_symbol_mappings',
   {
@@ -49,6 +52,7 @@ export const stockeventsSymbolMappings = sqliteTable(
       .notNull()
       .references(() => users.id),
     categoryId: text('category_id').references(() => categories.id),
+    instrumentId: text('instrument_id').references(() => marketInstruments.id),
     stockeventsSymbol: text('stockevents_symbol').notNull(),
     sync: integer('sync').notNull().default(0),
     watchlistId: text('watchlist_id'),
@@ -62,6 +66,69 @@ export const stockeventsSymbolMappings = sqliteTable(
     uniqueIndex('stockevents_symbol_mappings_user_id_symbol_idx').on(
       table.userId,
       table.stockeventsSymbol,
+    ),
+    uniqueIndex('stockevents_symbol_mappings_user_id_instrument_id_idx')
+      .on(table.userId, table.instrumentId)
+      .where(sql`${table.instrumentId} IS NOT NULL`),
+  ],
+)
+
+/**
+ * What has been sent, or is to be sent, to Stock Events: one row per movement, whoever sends it.
+ * Without a foreign key to the movement: the browser sends it before its command arrives.
+ * It never holds the API key nor what Stock Events answers.
+ */
+export const stockeventsDeliveries = sqliteTable(
+  'stockevents_deliveries',
+  {
+    id: idColumn(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id),
+    transactionId: text('transaction_id').notNull(),
+    /** The recurring occurrence it fulfils: whoever confirms it, it is sent once. */
+    occurrenceId: text('occurrence_id'),
+    /** When the provider executed it; null in those the person records in the app. */
+    executedAt: text('executed_at'),
+    /** What the person chose for this one movement; null follows the setting. */
+    toCash: integer('to_cash', { mode: 'boolean' }),
+    /** Fixed at the first attempt, even if the movement is later merged into another. */
+    idempotencyKey: text('idempotency_key').notNull(),
+    /**
+     * Units by price of what was sent, less the parts of it imported as other movements. The
+     * movement does not tell: an import replaces its figures with those of one part.
+     */
+    grossMinor: integer('gross_minor'),
+    grossCurrency: text('gross_currency'),
+    status: text('status')
+      .notNull()
+      .default('pending')
+      .$type<'pending' | 'sending' | 'sent' | 'failed'>(),
+    attempts: integer('attempts').notNull().default(0),
+    /** Epoch ms. While it is being sent, when another process may take it over. */
+    nextAttemptAt: integer('next_attempt_at').notNull(),
+    lastError: text('last_error').$type<'unavailable' | 'key-rejected' | 'rejected'>(),
+    /** The HTTP status behind `lastError`. */
+    lastStatus: integer('last_status'),
+    createdAt: createdAtColumn(),
+    updatedAt: updatedAtColumn(),
+  },
+  (table) => [
+    uniqueIndex('stockevents_deliveries_user_id_transaction_id_idx').on(
+      table.userId,
+      table.transactionId,
+    ),
+    uniqueIndex('stockevents_deliveries_user_id_occurrence_id_idx')
+      .on(table.userId, table.occurrenceId)
+      .where(sql`${table.occurrenceId} IS NOT NULL`),
+    index('stockevents_deliveries_due_idx').on(table.status, table.nextAttemptAt),
+    check(
+      'stockevents_deliveries_status_check',
+      sql`${table.status} in ('pending', 'sending', 'sent', 'failed')`,
+    ),
+    check(
+      'stockevents_deliveries_last_error_check',
+      sql`${table.lastError} is null or ${table.lastError} in ('unavailable', 'key-rejected', 'rejected')`,
     ),
   ],
 )
