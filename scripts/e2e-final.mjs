@@ -1,6 +1,7 @@
 import { mkdirSync, readFileSync, rmSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { stripVTControlCharacters } from 'node:util'
 import { step } from './gate.mjs'
 
 // `bun run test:e2e:final [spec…]`: la pasada E2E de antes de la PR. `test:e2e` para al primer fallo,
@@ -25,7 +26,7 @@ export function summarize(report) {
           failed.push({
             where: `${spec.file}:${spec.line}`,
             title: spec.title,
-            error: error.replace(/\u001b\[[\d;]*m/g, '').split('\n')[0],
+            error: stripVTControlCharacters(error).split('\n')[0],
           })
         } else if (test.status === 'skipped' && !test.annotations?.length) notRun++
       }
