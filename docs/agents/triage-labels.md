@@ -1,15 +1,31 @@
-# Triage Labels
+# Labels
 
-The skills speak in terms of five canonical triage roles. This file maps those roles to the actual label strings used in this repo's issue tracker.
+These 12 labels are the whole vocabulary for issues and PRs. Don't create others.
 
-| Label in mattpocock/skills | Label in our tracker | Meaning                                  |
-| -------------------------- | -------------------- | ---------------------------------------- |
-| `needs-triage`             | `needs-triage`       | Maintainer needs to evaluate this issue  |
-| `needs-info`               | `needs-info`         | Waiting on reporter for more information |
-| `ready-for-agent`          | `ready-for-agent`    | Fully specified, ready for an AFK agent  |
-| `ready-for-human`          | `ready-for-human`    | Requires human implementation            |
-| `wontfix`                  | `wontfix`            | Will not be actioned                     |
+## Issues
 
-When a skill mentions a role (e.g. "apply the AFK-ready triage label"), use the corresponding label string from this table.
+Every issue has exactly one type. Every open issue also has exactly one state; replace the old one
+when it changes. A closed issue keeps the state it had.
 
-Edit the right-hand column to match whatever vocabulary you actually use.
+| Axis     | Label               | Meaning                                                |
+| -------- | ------------------- | ------------------------------------------------------ |
+| Type     | `bug`               | Something does not work as it should                   |
+| Type     | `feature`           | New capability or improvement for whoever uses the app |
+| Type     | `task`              | Technical, operations or research work                 |
+| State    | `needs-triage`      | Not evaluated yet                                      |
+| State    | `needs-info`        | Waiting on the reporter for a specific fact            |
+| State    | `ready-for-agent`   | Fully specified, an agent can start without asking     |
+| State    | `ready-for-human`   | A person has to do it                                  |
+| Priority | `P1`                | Next to be done                                        |
+| Priority | `P2`                | Important, can wait                                    |
+| Origin   | `source:web-report` | Sent from the app, which sets it                       |
+| UI       | `ui-change`         | Changes what is seen in the interface                  |
+
+Priority is optional. An issue that will not be done has no label: close it with
+`gh issue close <number> --reason "not planned"`. Close a duplicate with
+`--duplicate-of <number>`.
+
+## PRs
+
+Only `ui-change`, when the PR changes what is seen, and `dependencies`, which Dependabot sets. The
+type is in the title (`feat:`, `fix:`…).

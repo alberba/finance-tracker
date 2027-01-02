@@ -214,8 +214,7 @@ o `gh workflow run enrich-web-issue.yml --repo alberba/finance-tracker -f issue_
 Cada ejecución vuelve a analizar la issue con la skill; no hay un estado de «ya enriquecida» que
 omita el análisis. La versión de OpenCode está fijada en el workflow.
 
-### Labels recomendadas en GitHub
+### Labels en GitHub
 
-- `source:web-report`, `needs-triage`
-- `bug`, `feature`
-- `P1`, `P2`
+La app crea cada issue con `source:web-report`, `needs-triage` y `bug` o `feature`. La lista completa
+está en [`triage-labels.md`](docs/agents/triage-labels.md).

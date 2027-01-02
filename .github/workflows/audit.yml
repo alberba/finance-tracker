@@ -41,5 +41,5 @@ jobs:
               tail -n 60 audit.txt
               echo '```'
             } > body.md
-            gh issue create --title "$title" --body-file body.md --label needs-triage
+            gh issue create --title "$title" --body-file body.md --label task --label needs-triage
           fi

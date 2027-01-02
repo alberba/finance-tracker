@@ -11,14 +11,8 @@ export const MAX_LABELS = 50
 export const LABEL_PATTERN = /^[A-Za-z0-9][A-Za-z0-9 ._:/+-]{0,49}$/
 
 /** Ejes documentados en docs/agents/triage-labels.md y create-issue. */
-export const TRIAGE_LABELS = [
-  'needs-triage',
-  'needs-info',
-  'ready-for-agent',
-  'ready-for-human',
-  'wontfix',
-]
-export const TYPE_LABELS = ['bug', 'feature', 'task', 'epic', 'enhancement']
+export const TRIAGE_LABELS = ['needs-triage', 'needs-info', 'ready-for-agent', 'ready-for-human']
+export const TYPE_LABELS = ['bug', 'feature', 'task']
 export const ALLOWED_LABELS = new Set([...TRIAGE_LABELS, ...TYPE_LABELS, 'ui-change'])
 
 export function parseLabelChanges(text) {
