@@ -73,7 +73,7 @@ test('con la moneda base en dólares ninguna sección escribe euros', async ({ p
     await expectInDollars(tracker.section(id))
   }
   await tracker.openInvestment()
-  await expect(tracker.investmentSection.getByText('Pagadas en 2026')).toBeVisible()
+  await expect(tracker.investmentSection.getByText('Pagadas · último año')).toBeVisible()
 
   await tracker.openSettings()
   await expect(page.locator('[data-settings-rules-net]')).toContainText('US$')
