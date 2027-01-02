@@ -17,6 +17,8 @@ un cambio compila y las siguientes la reutilizan. Pide todas las rutas en una so
 - **Una interacción:** `--step`, repetible y en orden, y `--video captures/x.webm`, que exige una ruta
   y un `--width`. Las coordenadas de `drag` son píxeles CSS de la ventana. El vídeo lleva el puntero
   visible y empieza y acaba con una pausa.
+- **Varias a la vez:** `--sheet` las junta en `hoja.png`, cada una con su nombre, para compararlas de un
+  vistazo. También junta capturas ya hechas: `bun run shot antes.png despues.png --sheet`.
 - **Un prototipo:** `bun run shot .scratch/propuesta.html`. El de una página que ya existe se hace como
   variante sobre la página real, con los datos de la demo, y se captura a 1512: dibujado aparte no se
   parece a lo que luego se implementa.
@@ -26,21 +28,22 @@ Con `--account` salen datos de verdad: no lo uses para lo que se vaya a publicar
 ### Evidencia de una PR
 
 El después sale de este worktree y el antes, de uno temporal de la rama base, con las mismas rutas,
-anchos y pasos. Los dos dejan los ficheros en `captures/` de este repositorio, que git ignora:
+anchos y pasos: 1512 y 390, los de por defecto, también donde la skill `pr` pide 1920. Los dos dejan los
+ficheros en `captures/` de este repositorio, que git ignora:
 
 ```sh
-bun run shot /inversion --width 1920,390 --out captures/despues
+bun run shot /inversion --out captures/despues
 
 git worktree add --detach ../finance-antes origin/main
 (cd ../finance-antes && bun run setup:worktree &&
-  bun run shot /inversion --width 1920,390 --out "$OLDPWD/captures/antes")
+  bun run shot /inversion --out "$OLDPWD/captures/antes")
 git worktree remove ../finance-antes
 ```
 
-El alto por defecto es 1080 a 1920 y 844 a 390. Un cambio de interacción va con un vídeo por estado:
+El alto por defecto es 945 a 1512 y 844 a 390. Un cambio de interacción va con un vídeo por estado:
 
 ```sh
-bun run shot /configuracion --width 1920 \
+bun run shot /configuracion --empty --width 1512 \
   --step "click:Conexiones" --step "click:Bitvavo" --step "drag:1210,150>260,300" \
   --video captures/bitvavo-despues.webm
 ```
