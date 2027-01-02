@@ -68,3 +68,29 @@ export async function blockSyncApi(page: Page): Promise<() => Promise<void>> {
     for (const endpoint of endpoints) await page.unroute(endpoint, block)
   }
 }
+
+/**
+ * Waits until a matching command is in the local queue, which is what survives a reload. The screen
+ * shows the change before that: reloading at once would lose it.
+ */
+export async function expectQueued(page: Page, entityType: string): Promise<void> {
+  const queued = () =>
+    page.evaluate(async () => {
+      const result = <T>(request: IDBRequest<T>) =>
+        new Promise<T>((resolve, reject) => {
+          request.onsuccess = () => resolve(request.result)
+          request.onerror = () => reject(request.error)
+        })
+      const entries: unknown[] = []
+      for (const { name } of await indexedDB.databases()) {
+        const db = await result(indexedDB.open(name!))
+        if (db.objectStoreNames.contains('commands'))
+          entries.push(
+            ...(await result(db.transaction('commands').objectStore('commands').getAll())),
+          )
+        db.close()
+      }
+      return JSON.stringify(entries)
+    })
+  await expect.poll(queued).toContain(`"entityType":"${entityType}"`)
+}

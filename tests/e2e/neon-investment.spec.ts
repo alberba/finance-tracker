@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test'
 import { test, expect } from './fixtures'
 import type { FinanceTrackerPage } from './pages/FinanceTrackerPage'
-import { blockSyncApi, expectSyncCommand } from './pages/sync'
+import { blockSyncApi, expectQueued, expectSyncCommand } from './pages/sync'
 import { editScenarioState, holdQuotedAndUnquoted, holdVwceInFondos } from './seed-sync'
 
 /**
@@ -291,6 +291,7 @@ test.describe('Inversión', () => {
     const reconnect = await blockSyncApi(page)
     await tracker.splitNotice.getByRole('button', { name: 'Revisado' }).click()
     await expect(tracker.splitNotice).toHaveCount(0)
+    await expectQueued(page, 'userInstrument')
     const saved = expectSyncCommand(
       page,
       (command) => 'entityType' in command && command.entityType === 'userInstrument',
