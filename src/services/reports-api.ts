@@ -42,7 +42,7 @@ function detailPath(issueNumber: number): string {
   return `${LIST_ENDPOINT}/${issueNumber}`
 }
 
-/** Lista de la cuenta; en demo, las dos entradas ficticias. */
+/** Lista de la cuenta; en demo, las entradas ficticias. */
 export const fetchReports = (
   options: { cursor?: string | null } = {},
 ): Effect.Effect<ReportsListResponse, ApiClientError, ClientHttp> => {

@@ -64,6 +64,17 @@ test.describe('Modo demo', () => {
     expect(remoteRequests).toEqual([])
   })
 
+  test('un reporte de la demo enseña la captura que se envió', async ({ page }) => {
+    await page.goto('/reportes?demo=1')
+    await page.getByRole('link', { name: /El total no cuadra/ }).click()
+
+    const picture = page.locator('[data-report-pictures] img')
+    await expect(picture).toBeVisible()
+    await expect
+      .poll(() => picture.evaluate((image: HTMLImageElement) => image.naturalWidth))
+      .toBeGreaterThan(0)
+  })
+
   test('la copia JSON lleva la fecha del día', async ({ page }) => {
     await page.goto('/demo')
     await expect(page.locator('html[data-finance-ready="true"]')).toBeVisible()
