@@ -13,6 +13,7 @@ import { useRecurringStore } from '../../../../src/stores/recurring'
 import { useSettingsStore } from '../../../../src/stores/settings'
 import { useUiStore } from '../../../../src/stores/ui'
 import { startRoundTrip, type RoundTrip } from './harness'
+import { enqueueCommand } from '../../../helpers/sync-store'
 import { runWithDb } from '../../../../src/db/database'
 import {
   accountLedgers,
@@ -401,7 +402,7 @@ describe('round trip: shared movement commands (#263)', () => {
     it('una pestaña anterior al cambio no lo borra: se rechaza su comando entero, una sola vez', async () => {
       useInvestmentStore().addMovement(input())
       const { transactions: saved } = await trip.reload()
-      await trip.syncStore.enqueueCommand({
+      await enqueueCommand(trip.syncStore, {
         action: 'update',
         entityType: 'transaction',
         entityId: saved[0].id,

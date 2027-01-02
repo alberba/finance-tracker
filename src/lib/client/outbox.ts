@@ -166,7 +166,7 @@ export interface OutboxIntentRef {
  * discriminated union (built-in `Omit` isn't distributive over unions), so
  * this is written as an explicit distributive conditional type instead —
  * it preserves each of the five command shapes with `commandId` made
- * optional, which is what `enqueue`/`enqueueCommand` callers need.
+ * optional, which is what `enqueue`/`enqueueCommandEffect` callers need.
  */
 export type OutboxCommandInput = SyncCommandInput extends infer T
   ? T extends SyncCommandInput

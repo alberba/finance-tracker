@@ -1,6 +1,6 @@
 /**
- * Contrato por entidad (#621): el ejemplo fijo de cada entrada del registro
- * (`entity-registry.ts > example`) viaja Comando → aplicar → bootstrap →
+ * Contrato por entidad (#621): el ejemplo fijo de cada entidad
+ * (`entity-contract-examples.ts`) viaja Comando → aplicar → bootstrap →
  * decodificación → `State`, y cada campo llega igual, en el alta y en la
  * edición: un campo que solo viaje en el payload de `update` (o que el
  * `update` pierda yendo) hace fallar el test de su entidad. El alta pasa
@@ -33,6 +33,7 @@ import { buildBootstrapPayload } from '../../../../src/lib/server/bootstrap-payl
 import { parseSyncBootstrap, STATE_COLLECTIONS } from '../../../../src/lib/client/sync-read-model'
 import { projectSyncState } from '../../../../src/lib/client/state-projection'
 import { createTestDb, type TestDatabase } from '../setup'
+import { ENTITY_CONTRACT_EXAMPLES } from './entity-contract-examples'
 
 let currentDb: TestDatabase['db']
 vi.mock('../../../../src/db/client', () => ({
@@ -266,9 +267,8 @@ async function seedPrerequisites(testDb: TestDatabase, userId: string, entityTyp
 
 describe('contrato por entidad: cada campo cruza Comando → State (#621)', () => {
   for (const entityType of SYNC_ENTITY_TYPES) {
-    it(`${entityType}: el ejemplo del registro llega igual al State`, async () => {
-      const example = SYNC_ENTITY_REGISTRY[entityType].example
-      expect(example, `${entityType} sin ejemplo en el registro`).toBeDefined()
+    it(`${entityType}: el ejemplo llega igual al State`, async () => {
+      const example = ENTITY_CONTRACT_EXAMPLES[entityType]
       const testDb = createTestDb()
       currentDb = testDb.db
       try {
@@ -289,7 +289,7 @@ describe('contrato por entidad: cada campo cruza Comando → State (#621)', () =
               commandId: `contract-${entityType}`,
               action: 'create',
               entityType,
-              data: example.command as Record<string, unknown>,
+              data: example.command,
             },
           ]),
         )
@@ -304,7 +304,7 @@ describe('contrato por entidad: cada campo cruza Comando → State (#621)', () =
         )
         const collection = SYNC_ENTITY_REGISTRY[entityType].collection
         const rows = payload[collection as keyof typeof payload] as Array<Record<string, unknown>>
-        const bootstrapRow = rows.find((row) => row.id === (example.command as { id: string }).id)
+        const bootstrapRow = rows.find((row) => row.id === example.command.id)
         expect(bootstrapRow, `${entityType}: sin fila en el bootstrap`).toBeDefined()
         expectSubset(bootstrapRow, example.bootstrap, `${entityType} en el bootstrap`)
 
@@ -347,9 +347,9 @@ describe('contrato por entidad: cada campo cruza Comando → State (#621)', () =
               commandId: `contract-${entityType}-update`,
               action: 'update',
               entityType,
-              entityId: (example.command as { id: string }).id,
+              entityId: example.command.id as string,
               baseVersion: bootstrapRow?.version as number,
-              patch: example.update.command as Record<string, unknown>,
+              patch: example.update.command,
             },
           ]),
         )
@@ -365,9 +365,7 @@ describe('contrato por entidad: cada campo cruza Comando → State (#621)', () =
         const updatedRows = updatedPayload[collection as keyof typeof updatedPayload] as Array<
           Record<string, unknown>
         >
-        const updatedRow = updatedRows.find(
-          (row) => row.id === (example.command as { id: string }).id,
-        )
+        const updatedRow = updatedRows.find((row) => row.id === example.command.id)
         expect(updatedRow, `${entityType} (update): sin fila en el bootstrap`).toBeDefined()
         expectSubset(updatedRow, example.update.bootstrap, `${entityType} (update) en el bootstrap`)
 

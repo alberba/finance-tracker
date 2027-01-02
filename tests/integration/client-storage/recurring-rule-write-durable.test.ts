@@ -315,7 +315,7 @@ describe('regla recurrente — fases durables y reanudación (#493)', () => {
     const recurring = useRecurringStore()
     expect(await recurring.addRule(ruleInput())).toBe(true)
     const [created] = await readIntents()
-    await syncStore.completeIntentStep(created.intent.id, 'rule')
+    await syncStore.runEffect(syncStore.completeIntentStepEffect(created.intent.id, 'rule'))
     await syncStore.discardIntent(created.intent.id)
     expect((await readIntents())[0].intent.state).toBe('partial')
     expect(await readCommands()).toEqual([])
@@ -332,7 +332,7 @@ describe('regla recurrente — fases durables y reanudación (#493)', () => {
     expect(await useRecurringStore().addRule(ruleInput())).toBe(true)
     const [created] = await readIntents()
     for (const { step } of created.steps) {
-      await syncStore.completeIntentStep(created.intent.id, step)
+      await syncStore.runEffect(syncStore.completeIntentStepEffect(created.intent.id, step))
     }
 
     await syncStore.runEffect(resumeRecurringRuleWrites())

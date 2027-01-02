@@ -1262,12 +1262,6 @@ export const useSyncStore = defineStore('sync', () => {
     })
   }
 
-  /** Validates and appends a command to the cola de comandos, then attempts an immediate flush. */
-  async function enqueueCommand(command: OutboxCommandInput): Promise<OutboxEntry | null> {
-    if (!isReady()) return null
-    return runIntention(enqueueCommandEffect(command), null)
-  }
-
   function unresolvedPublications(
     inputs: readonly MovementPublicationInput[],
   ): MovementPublicationResult[] {
@@ -1325,7 +1319,7 @@ export const useSyncStore = defineStore('sync', () => {
   // storage failure is caught by tag, shown in `lastError` (or, for
   // acceptance, as an enqueue error), and read back as null/false/void, so
   // the durable modules branch exactly as before. The promise wrappers stay
-  // for the store callers that already speak Promise (shell, tests).
+  // for the store callers that already speak Promise (the shell, the market store).
 
   function acceptIntentEffect(
     input: AcceptDurableIntentInput,
@@ -1337,12 +1331,6 @@ export const useSyncStore = defineStore('sync', () => {
       yield* refreshIntentState()
       return view
     }).pipe(Effect.catchTag('ClientStorageError', surfaceStorageError))
-  }
-
-  /** Accepts an intent only after its record and fixed targets are durable. */
-  async function acceptIntent(input: AcceptDurableIntentInput): Promise<DurableIntentView | null> {
-    if (isReadOnlyDemoActive() || !isReady()) return null
-    return runIntention(acceptIntentEffect(input), null)
   }
 
   function listIntentsEffect(): SyncEffect<DurableIntentView[]> {
@@ -1359,12 +1347,6 @@ export const useSyncStore = defineStore('sync', () => {
         }),
       ),
     )
-  }
-
-  /** The current intent records, refreshed from IndexedDB. */
-  async function listIntents(): Promise<DurableIntentView[]> {
-    if (isReadOnlyDemoActive() || !isReady()) return []
-    return runIntention(listIntentsEffect(), intents.value)
   }
 
   /**
@@ -1392,14 +1374,6 @@ export const useSyncStore = defineStore('sync', () => {
       ),
       Effect.catchTag('ClientStorageError', surfaceStorageError),
     )
-  }
-
-  async function publishIntentCommands(
-    id: string,
-    commands: IntentCommandInput[],
-  ): Promise<PublishIntentCommandsResult | null> {
-    if (isReadOnlyDemoActive() || !isReady()) return null
-    return runIntention(publishIntentCommandsEffect(id, commands), null)
   }
 
   /** The still-queued command a named intent step owns, if any. */
@@ -1500,12 +1474,6 @@ export const useSyncStore = defineStore('sync', () => {
     )
   }
 
-  /** The read model already proves a dependency effect; do not resend it. */
-  async function completeIntentStep(id: string, step: string): Promise<void> {
-    if (isReadOnlyDemoActive() || !isReady()) return
-    await runIntention(completeIntentStepEffect(id, step), undefined)
-  }
-
   function reopenIntentStepEffect(id: string, step: string): SyncEffect<void> {
     return intentStepEffect(
       reopenIntentStepPrimitive(id, step),
@@ -1525,11 +1493,6 @@ export const useSyncStore = defineStore('sync', () => {
       failDurableIntentPrimitive(id, message),
       'No se pudo guardar el fallo de la vinculación.',
     )
-  }
-
-  async function failIntent(id: string, message: string): Promise<void> {
-    if (isReadOnlyDemoActive() || !isReady()) return
-    await runIntention(failIntentEffect(id, message), undefined)
   }
 
   function cancelIntentStepEffect(id: string, step: string): SyncEffect<void> {
@@ -1610,13 +1573,6 @@ export const useSyncStore = defineStore('sync', () => {
     return runIntention(discardIntentEffect(id), null)
   }
 
-  /** Publishes pending intent commands now, even offline (they are queue-local). */
-  async function resumePendingIntents(): Promise<void> {
-    if (isReadOnlyDemoActive() || !isReady()) return
-    await run(resumeIntents())
-    await run(refreshIntentState().pipe(Effect.orElseSucceed(() => undefined)))
-  }
-
   function acceptPendingConfirmationEffect(
     input: AcceptDurableIntentInput & { id: string },
   ): SyncEffect<DurableIntentView | null> {
@@ -1651,14 +1607,6 @@ export const useSyncStore = defineStore('sync', () => {
       if (isReadOnlyDemoActive() || !isReady() || movementIds.length === 0) return new Map()
       return yield* readMovementPublicationsPrimitive(movementIds)
     })
-  }
-
-  /** Reads the persisted publication generations of some movements. */
-  async function readMovementPublications(
-    movementIds: string[],
-  ): Promise<Map<string, MovementPublicationRecord>> {
-    if (isReadOnlyDemoActive() || !isReady() || movementIds.length === 0) return new Map()
-    return run(readMovementPublicationsEffect(movementIds))
   }
 
   function scheduleRetry(): void {
@@ -1703,7 +1651,7 @@ export const useSyncStore = defineStore('sync', () => {
    * batch cap).
    *
    * Fix: a caller that arrives while a flush is already in-flight
-   * (`flushing` true — every mutation's `enqueueCommand` fires its own
+   * (`flushing` true — every mutation's `enqueueCommandEffect` fires its own
    * `void flush()`, so this is the common case, not an edge case) used to
    * just no-op and be forgotten, with no `flushAgainRequested`-style
    * follow-up. The *one* place that tried to compensate was this
@@ -2455,8 +2403,6 @@ export const useSyncStore = defineStore('sync', () => {
     failedIntentCount,
     init,
     resetDemo,
-    enqueueCommand,
-    readMovementPublications,
     flush,
     syncNow,
     /** The commands still waiting to be sent, oldest first (the Datos queue). */
@@ -2467,15 +2413,9 @@ export const useSyncStore = defineStore('sync', () => {
     prepareLogout,
     recountPending,
     logout,
-    acceptIntent,
-    publishIntentCommands,
-    listIntents,
     findQueuedUserInstrumentCommand,
-    completeIntentStep,
-    failIntent,
     retryIntent,
     discardIntent,
-    resumePendingIntents,
     // The intention edge (#625): effects for the modules below this store,
     // and the only runner those modules' callers use.
     runEffect,
