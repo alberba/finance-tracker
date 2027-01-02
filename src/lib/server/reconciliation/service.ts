@@ -1538,7 +1538,15 @@ function describePlan(reading: ServiceReading, plan: ReconciliationPlan): Reconc
       return { ...proposal, proposals: [], reason: plan.reason, suggestion: 'incompatible' }
     case 'linkOccurrence':
       return { ...proposal, proposals: [plan.proposal], suggestion: 'link_occurrence' }
-    default:
+    // What only the import refuses is still announced as a creation. The last five never get here:
+    // the automatic policy links none written by hand, and the linked ones are described above.
+    case 'create':
+    case 'reject':
+    case 'linkMovement':
+    case 'linkedUnchanged':
+    case 'updateLinked':
+    case 'reviewLinked':
+    case 'keepLinked':
       return { ...proposal, proposals: [], suggestion: 'create' }
   }
 }
