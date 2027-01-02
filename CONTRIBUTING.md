@@ -44,9 +44,9 @@ que declara.
 
 ## Dónde viven las issues
 
-En [GitHub Issues](https://github.com/alberba/finance-tracker/issues). El vocabulario de triaje
-(`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`) está descrito en
-`docs/agents/triage-labels.md`, y el flujo con `gh` en `docs/agents/issue-tracker.md`.
+En [GitHub Issues](https://github.com/alberba/finance-tracker/issues). Las etiquetas de
+issues y PRs están descritas en `docs/agents/triage-labels.md`, y el flujo con `gh` en
+`docs/agents/issue-tracker.md`.
 
 ## Ramas y commits
 
