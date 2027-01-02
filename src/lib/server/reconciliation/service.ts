@@ -25,12 +25,10 @@
  * and changes.
  */
 
-import Decimal from 'decimal.js'
 import { Effect } from 'effect'
 
 import { Database, DatabaseError, transaction } from '../../../db/database'
 import * as accountsRepository from '../../../db/repositories/accounts'
-import type { AccountRow } from '../../../db/repositories/accounts'
 import * as integrationsRepository from '../../../db/repositories/integrations'
 import type {
   IntegrationConnectionRow,
@@ -45,7 +43,6 @@ import { RejectedCommandError } from '../../../db/repositories/shared'
 import * as transactionsRepository from '../../../db/repositories/transactions'
 import type {
   InvestmentTradeDetailRow,
-  MovementOperationInput,
   TransactionRow,
   UpdateProviderFinancialsInput,
 } from '../../../db/repositories/transactions'
@@ -58,7 +55,6 @@ import {
   matchesManualMovement,
   mayFulfilOccurrence,
   mergedDescription,
-  localExecutionDateTime,
   matchProviderOperation,
   normalizeReconciliationSymbol,
   type ManualMovementCandidate,
@@ -79,6 +75,22 @@ import { toCanonicalDecimal, toMinorUnits, toUnitPriceDecimal } from '../../mone
 import { recordReadOnlyChanges, type ReadOnlyChangeInput } from '../sync/read-only-changes'
 import { recordSyncChange } from '../sync/record-change'
 import { resolveOccurrenceWithinTransaction } from '../recurring/resolve-occurrence'
+import {
+  cleanText,
+  findManualProposal,
+  planReconciliation,
+  providerFieldsChanged,
+  providerFinancials,
+  type Evaluation,
+  type NormalizedInput,
+  type OperationFields,
+  type PlanningContext,
+  type ReconciledMovement,
+  type ReconciliationDecision,
+  type ReconciliationPlan,
+  type ReconciliationReading,
+  type Resolution,
+} from './plan'
 import { fulfilDelivery, mergeDeliveries, queueImportedTrade } from '../stockevents-deliveries'
 
 export interface ReconcileProviderOperationInput {
@@ -100,20 +112,12 @@ export interface ReconcileProviderOperationInput {
   compatibilityReason?: string | null
 }
 
-export type ReconciliationDecision =
-  | { kind: 'automatic' }
-  | { kind: 'create' }
-  | { kind: 'linkOccurrence'; occurrenceId: string }
-  | { kind: 'linkMovement'; transactionId: string }
-
 export interface ReconcileOptions {
   /** Explicit resolution for preview/review flows; omitted means automatic policy. */
   decision?: ReconciliationDecision
 }
 
-export type ReconciledMovement = TransactionRow & {
-  tradeDetail: InvestmentTradeDetailRow | null
-}
+export type { ReconciledMovement, ReconciliationDecision } from './plan'
 
 export type ReconciliationOutcome = 'proposal' | 'linked' | 'created' | 'review' | 'incompatible'
 
@@ -133,64 +137,18 @@ export interface ReconciliationResult {
   suggestion?: 'linked' | 'link_occurrence' | 'create' | 'review' | 'incompatible'
 }
 
-interface OperationFields {
-  executedAt: string | null
-  timeZone: string | null
-  side: ProviderOperationSide | null
-  instrumentId: string | null
-  symbol: string | null
-  quantity: string | null
-  unitPrice: string | null
-  fee: string | null
-  amount: string | null
-  currency: string | null
-}
-
-interface NormalizedInput {
-  fields: OperationFields
-  adapterCompatibility: ProviderOperationCompatibility
-  adapterReason: string | null
-  invalidDecimal: boolean
-}
-
-interface Resolution {
-  fields: OperationFields
-  incompatibleReason: string | null
-  reviewReason: string | null
-}
-
-interface Evaluation {
-  fields: OperationFields
-  kind: 'incompatible' | 'link_occurrence' | 'create' | 'review'
-  reason: string | null
-  proposals: ReconciliationProposal[]
-  proposal?: RecurringOccurrenceProposal
-}
-
-interface ReconciliationContext {
-  accountsById: Map<string, AccountRow>
+/** The person's data: what the rules look at, plus what resolves and matches the record. */
+interface ReconciliationContext extends PlanningContext {
   instrumentsById: Map<string, MarketInstrumentRow>
   instrumentsBySymbol: Map<string, MarketInstrumentRow[]>
   instrumentsByQuoteSymbol: Map<string, MarketInstrumentRow[]>
-  occurrencesById: Map<string, PendingMovementRow>
   occurrenceByTransactionId: Map<string, PendingMovementRow>
-  transactionsById: Map<string, TransactionRow>
-  detailsByTransactionId: Map<string, InvestmentTradeDetailRow>
-  linksByTransactionId: Map<string, MovementLinkRow>
   matcherOccurrences: RecurringOccurrenceCandidate[]
   matcherManualMovements: ManualMovementCandidate[]
 }
 
-interface ReconciliationReading {
-  connection: IntegrationConnectionRow
+interface ServiceReading extends ReconciliationReading {
   context: ReconciliationContext
-  normalized: NormalizedInput
-  resolution: Resolution
-  evaluation: Evaluation
-  /** The stored record, its link and the linked Movement, when they exist. */
-  operation: ProviderOperationRow | undefined
-  link: MovementLinkRow | undefined
-  movement: ReconciledMovement | undefined
 }
 
 interface ReconcileScope {
@@ -215,12 +173,6 @@ interface AppliedLink {
   movement: ReconciledMovement
   occurrence?: PendingMovementRow
   movementUpdated: boolean
-}
-
-function cleanText(value: string | number | null | undefined): string | null {
-  if (value === null || value === undefined) return null
-  const text = String(value).trim()
-  return text === '' ? null : text
 }
 
 function canonicalDecimal(
@@ -455,86 +407,27 @@ function evaluateOperation(
   context: ReconciliationContext,
 ): Evaluation {
   if (resolution.incompatibleReason) {
-    return {
-      fields: resolution.fields,
-      kind: 'incompatible',
-      reason: resolution.incompatibleReason,
-      proposals: [],
-    }
+    return { kind: 'incompatible', reason: resolution.incompatibleReason, proposals: [] }
   }
   const match = matchProviderOperation({
     operation: matchOperationOf(resolution.fields, connection),
     occurrences: context.matcherOccurrences,
     manualMovements: context.matcherManualMovements,
   })
+  const proposals = 'proposals' in match ? [...match.proposals] : []
   if (resolution.reviewReason) {
-    const proposals = 'proposals' in match ? [...match.proposals] : []
-    return {
-      fields: resolution.fields,
-      kind: 'review',
-      reason: resolution.reviewReason,
-      proposals,
-    }
+    return { kind: 'review', reason: resolution.reviewReason, proposals }
   }
-  if (match.kind === 'incompatible') {
-    return {
-      fields: resolution.fields,
-      kind: 'incompatible',
-      reason: match.reason,
-      proposals: [],
-    }
+  switch (match.kind) {
+    case 'incompatible':
+      return { kind: 'incompatible', reason: match.reason, proposals: [] }
+    case 'link_occurrence':
+      return { kind: 'link_occurrence', reason: null, proposal: match.proposal, proposals }
+    case 'create':
+      return { kind: 'create', reason: null, proposals: [] }
+    case 'review':
+      return { kind: 'review', reason: match.reason, proposals }
   }
-  if (match.kind === 'link_occurrence') {
-    return {
-      fields: resolution.fields,
-      kind: 'link_occurrence',
-      reason: null,
-      proposals: [...match.proposals],
-      proposal: match.proposal,
-    }
-  }
-  if (match.kind === 'create') {
-    return { fields: resolution.fields, kind: 'create', reason: null, proposals: [] }
-  }
-  return {
-    fields: resolution.fields,
-    kind: 'review',
-    reason: match.reason,
-    proposals: [...match.proposals],
-  }
-}
-
-function sameField(left: string | null | undefined, right: string | null | undefined): boolean {
-  return (left ?? null) === (right ?? null)
-}
-
-function providerFieldsChanged(existing: ProviderOperationRow, fields: OperationFields): boolean {
-  return (
-    !sameField(existing.executedAt, fields.executedAt) ||
-    !sameField(existing.timeZone, fields.timeZone) ||
-    !sameField(existing.side, fields.side) ||
-    !sameField(existing.instrumentId, fields.instrumentId) ||
-    normalizeReconciliationSymbol(existing.symbol) !==
-      normalizeReconciliationSymbol(fields.symbol) ||
-    !sameField(existing.quantity, fields.quantity) ||
-    !sameField(existing.unitPrice, fields.unitPrice) ||
-    !sameField(existing.fee, fields.fee) ||
-    !sameField(existing.amount, fields.amount) ||
-    cleanText(existing.currency)?.toUpperCase() !== cleanText(fields.currency)?.toUpperCase()
-  )
-}
-
-function isCorrection(
-  existing: ProviderOperationRow,
-  normalized: NormalizedInput,
-  fields: OperationFields,
-): boolean {
-  if (providerFieldsChanged(existing, fields)) return true
-  if (normalized.adapterCompatibility === 'compatible') return false
-  return (
-    existing.compatibility !== normalized.adapterCompatibility ||
-    (existing.compatibilityReason ?? null) !== normalized.adapterReason
-  )
 }
 
 /** Whether a new reading says nothing the stored record did not already say. */
@@ -549,49 +442,6 @@ export function isStoredReading(
 function defaultDescription(fields: OperationFields, symbol: string | null): string {
   const action = fields.side === 'sell' ? 'Venta' : 'Compra'
   return `${action} ${fields.quantity ?? ''} ${symbol ?? ''}`.trim()
-}
-
-function providerFinancials(
-  fields: OperationFields,
-  instrumentId: string,
-): UpdateProviderFinancialsInput | null {
-  if (!instrumentId) return null
-  if (fields.side !== 'buy' && fields.side !== 'sell') return null
-  if (!fields.quantity || !fields.unitPrice || !fields.fee || !fields.amount || !fields.currency) {
-    return null
-  }
-  const local = localExecutionDateTime(fields.executedAt, fields.timeZone)
-  if (!local) return null
-  let units: number
-  let unitPrice: number
-  let fee: number
-  let amountMagnitude: number
-  try {
-    units = Number(new Decimal(fields.quantity))
-    unitPrice = Number(new Decimal(fields.unitPrice))
-    fee = Number(new Decimal(fields.fee))
-    amountMagnitude = Math.abs(Number(new Decimal(fields.amount)))
-  } catch {
-    return null
-  }
-  if (![units, unitPrice, fee, amountMagnitude].every(Number.isFinite)) return null
-  const amount = fields.side === 'sell' ? -amountMagnitude : amountMagnitude
-  const operation: MovementOperationInput = {
-    instrumentId,
-    side: fields.side,
-    units,
-    unitPrice,
-    fee,
-    // The provider's record replaces the whole operation.
-    exchange: null,
-  }
-  return {
-    date: local.date,
-    time: local.time,
-    amount,
-    currency: fields.currency,
-    operation,
-  }
 }
 
 function movementFinancialsMatch(
@@ -632,67 +482,6 @@ function loadMovementView(
     const detail = yield* transactionsRepository.getTradeDetailByTransaction(userId, transactionId)
     return { ...row, tradeDetail: detail ?? null }
   })
-}
-
-function resolveDestinationAccount(
-  context: ReconciliationContext,
-  connection: IntegrationConnectionRow,
-  instrumentId: string | null,
-): string | null {
-  const configuredId = connection.accountId
-  const configured = configuredId ? context.accountsById.get(configuredId) : undefined
-  if (configured?.kind === 'investment') return configured.id
-  if (instrumentId) {
-    const held = [...context.transactionsById.values()]
-      .filter((transaction) => {
-        const detail = context.detailsByTransactionId.get(transaction.id)
-        const destination = transaction.destinationAccountId
-          ? context.accountsById.get(transaction.destinationAccountId)
-          : undefined
-        return (
-          detail?.instrumentId === instrumentId &&
-          destination?.kind === 'investment' &&
-          Boolean(transaction.destinationAccountId)
-        )
-      })
-      .sort((left, right) => right.date.localeCompare(left.date))
-    if (held[0]?.destinationAccountId) return held[0].destinationAccountId
-  }
-  const investments = [...context.accountsById.values()].filter(
-    (account) => account.kind === 'investment' && !account.isArchived,
-  )
-  const sameName = investments.find(
-    (account) =>
-      account.name.trim().toLowerCase() ===
-      String(configured?.name ?? '')
-        .trim()
-        .toLowerCase(),
-  )
-  if (sameName) return sameName.id
-  if (investments.length === 1) return investments[0].id
-  return null
-}
-
-function occurrenceLinkConflictReason(
-  context: ReconciliationContext,
-  occurrenceId: string,
-  operationId: string | undefined,
-): string | null {
-  const occurrence = context.occurrencesById.get(occurrenceId)
-  if (!occurrence) return 'La ocurrencia ya no está disponible.'
-  if (occurrence.transactionId) {
-    const link = context.linksByTransactionId.get(occurrence.transactionId)
-    if (link && link.providerOperationId !== operationId) {
-      return 'El movimiento de la ocurrencia ya está vinculado a otro registro externo.'
-    }
-  } else if (
-    !occurrence.accountId ||
-    !occurrence.destinationAccountId ||
-    !occurrence.instrumentId
-  ) {
-    return 'La ocurrencia no tiene una plantilla completa para crear el movimiento.'
-  }
-  return null
 }
 
 function flushReadOnlyChanges(
@@ -1111,6 +900,80 @@ function applyCreateMovement(
   })
 }
 
+function isCorrection(
+  existing: ProviderOperationRow,
+  normalized: NormalizedInput,
+  fields: OperationFields,
+): boolean {
+  if (providerFieldsChanged(existing, fields)) return true
+  if (normalized.adapterCompatibility === 'compatible') return false
+  return (
+    existing.compatibility !== normalized.adapterCompatibility ||
+    (existing.compatibilityReason ?? null) !== normalized.adapterReason
+  )
+}
+
+function resolveDestinationAccount(
+  context: ReconciliationContext,
+  connection: IntegrationConnectionRow,
+  instrumentId: string | null,
+): string | null {
+  const configuredId = connection.accountId
+  const configured = configuredId ? context.accountsById.get(configuredId) : undefined
+  if (configured?.kind === 'investment') return configured.id
+  if (instrumentId) {
+    const held = [...context.transactionsById.values()]
+      .filter((transaction) => {
+        const detail = context.detailsByTransactionId.get(transaction.id)
+        const destination = transaction.destinationAccountId
+          ? context.accountsById.get(transaction.destinationAccountId)
+          : undefined
+        return (
+          detail?.instrumentId === instrumentId &&
+          destination?.kind === 'investment' &&
+          Boolean(transaction.destinationAccountId)
+        )
+      })
+      .sort((left, right) => right.date.localeCompare(left.date))
+    if (held[0]?.destinationAccountId) return held[0].destinationAccountId
+  }
+  const investments = [...context.accountsById.values()].filter(
+    (account) => account.kind === 'investment' && !account.isArchived,
+  )
+  const sameName = investments.find(
+    (account) =>
+      account.name.trim().toLowerCase() ===
+      String(configured?.name ?? '')
+        .trim()
+        .toLowerCase(),
+  )
+  if (sameName) return sameName.id
+  if (investments.length === 1) return investments[0].id
+  return null
+}
+
+function occurrenceLinkConflictReason(
+  context: ReconciliationContext,
+  occurrenceId: string,
+  operationId: string | undefined,
+): string | null {
+  const occurrence = context.occurrencesById.get(occurrenceId)
+  if (!occurrence) return 'La ocurrencia ya no está disponible.'
+  if (occurrence.transactionId) {
+    const link = context.linksByTransactionId.get(occurrence.transactionId)
+    if (link && link.providerOperationId !== operationId) {
+      return 'El movimiento de la ocurrencia ya está vinculado a otro registro externo.'
+    }
+  } else if (
+    !occurrence.accountId ||
+    !occurrence.destinationAccountId ||
+    !occurrence.instrumentId
+  ) {
+    return 'La ocurrencia no tiene una plantilla completa para crear el movimiento.'
+  }
+  return null
+}
+
 function decisionMatchesExistingLink(
   decision: ReconciliationDecision,
   link: MovementLinkRow,
@@ -1181,15 +1044,6 @@ function findOccurrenceProposal(
   )
 }
 
-function findManualProposal(
-  proposals: readonly ReconciliationProposal[],
-  transactionId: string,
-): ReconciliationProposal | undefined {
-  return proposals.find(
-    (proposal) => proposal.kind === 'manualMovement' && proposal.transactionId === transactionId,
-  )
-}
-
 type Action =
   | { kind: 'review'; reason: string; proposals: ReconciliationProposal[] }
   | { kind: 'incompatible'; reason: string }
@@ -1221,9 +1075,7 @@ function planAutomaticAction(
     return { kind: 'linkOccurrence', proposal: evaluation.proposal }
   }
   if (evaluation.kind === 'create') {
-    if (
-      !resolveDestinationAccount(scope.context, scope.connection, evaluation.fields.instrumentId)
-    ) {
+    if (!resolveDestinationAccount(scope.context, scope.connection, scope.fields.instrumentId)) {
       return {
         kind: 'incompatible',
         reason: 'No hay una cuenta de inversión disponible para registrar la operación.',
@@ -1289,7 +1141,7 @@ function planExplicitAction(
 function loadReading(
   userId: string,
   input: ReconcileProviderOperationInput,
-): Effect.Effect<ReconciliationReading, DatabaseError | RejectedCommandError, Database> {
+): Effect.Effect<ServiceReading, DatabaseError | RejectedCommandError, Database> {
   return Effect.gen(function* () {
     const connection = yield* integrationsRepository.getConnection(userId, input.connectionId)
     if (!connection) {
@@ -1981,6 +1833,41 @@ export function mergeImportedTwin(
   return transaction(merge)
 }
 
+/** What the preview says of the plan the automatic policy makes. */
+function describePlan(reading: ServiceReading, plan: ReconciliationPlan): ReconciliationResult {
+  const { operation, link, movement } = reading
+  if (link) {
+    // One whose Movement is missing is refused by the import, but still shown as linked here.
+    return {
+      outcome: 'proposal',
+      proposals: [],
+      reason: plan.kind === 'reviewLinked' ? plan.reason : null,
+      operation,
+      link,
+      movement,
+      occurrence: reading.context.occurrenceByTransactionId.get(link.transactionId),
+      suggestion: plan.kind === 'reviewLinked' ? 'review' : 'linked',
+    }
+  }
+  const proposal = { outcome: 'proposal', proposals: [], reason: null, operation } as const
+  switch (plan.kind) {
+    case 'reviewUnchanged':
+    case 'review':
+      return {
+        ...proposal,
+        proposals: plan.proposals,
+        reason: plan.reason,
+        suggestion: 'review',
+      }
+    case 'incompatible':
+      return { ...proposal, proposals: [], reason: plan.reason, suggestion: 'incompatible' }
+    case 'linkOccurrence':
+      return { ...proposal, proposals: [plan.proposal], suggestion: 'link_occurrence' }
+    default:
+      return { ...proposal, proposals: [], suggestion: 'create' }
+  }
+}
+
 /**
  * Read-only preview of the decision the policy would take for a record (#663
  * will use it from the preview surface). Never writes rows or sync changes.
@@ -1991,94 +1878,6 @@ export function proposeProviderOperation(
 ): Effect.Effect<ReconciliationResult, DatabaseError | RejectedCommandError, Database> {
   return Effect.gen(function* () {
     const reading = yield* loadReading(userId, input)
-    const { connection, context, normalized, resolution, evaluation } = reading
-    const { operation: existingOperation, link: existingLink, movement } = reading
-    if (existingOperation && existingLink) {
-      const plan = movement
-        ? planLinkedRecord(existingOperation, normalized, resolution, evaluation, movement)
-        : undefined
-      return {
-        outcome: 'proposal',
-        proposals: [],
-        reason: plan?.kind === 'review' ? plan.reason : null,
-        operation: existingOperation,
-        link: existingLink,
-        movement,
-        occurrence: context.occurrenceByTransactionId.get(existingLink.transactionId),
-        suggestion: plan?.kind === 'review' ? 'review' : 'linked',
-      }
-    }
-    const unchanged = existingOperation
-      ? !isCorrection(existingOperation, normalized, resolution.fields)
-      : false
-    if (existingOperation && unchanged && existingOperation.compatibility === 'pending_review') {
-      return {
-        outcome: 'proposal',
-        proposals: evaluation.proposals,
-        reason:
-          existingOperation.compatibilityReason ??
-          evaluation.reason ??
-          'Operación pendiente de revisión.',
-        operation: existingOperation,
-        suggestion: 'review',
-      }
-    }
-    if (resolution.incompatibleReason || evaluation.kind === 'incompatible') {
-      return {
-        outcome: 'proposal',
-        proposals: [],
-        reason: resolution.incompatibleReason ?? evaluation.reason ?? 'Operación incompatible.',
-        operation: existingOperation,
-        suggestion: 'incompatible',
-      }
-    }
-    if (evaluation.kind === 'review') {
-      return {
-        outcome: 'proposal',
-        proposals: evaluation.proposals,
-        reason: evaluation.reason ?? 'Pendiente de revisión.',
-        operation: existingOperation,
-        suggestion: 'review',
-      }
-    }
-    if (evaluation.kind === 'link_occurrence' && evaluation.proposal) {
-      const conflict = occurrenceLinkConflictReason(
-        context,
-        evaluation.proposal.occurrenceId,
-        existingOperation?.id,
-      )
-      if (conflict) {
-        return {
-          outcome: 'proposal',
-          proposals: evaluation.proposals,
-          reason: conflict,
-          operation: existingOperation,
-          suggestion: 'review',
-        }
-      }
-      return {
-        outcome: 'proposal',
-        proposals: evaluation.proposals,
-        reason: null,
-        operation: existingOperation,
-        suggestion: 'link_occurrence',
-      }
-    }
-    if (!resolveDestinationAccount(context, connection, resolution.fields.instrumentId)) {
-      return {
-        outcome: 'proposal',
-        proposals: [],
-        reason: 'No hay una cuenta de inversión disponible para registrar la operación.',
-        operation: existingOperation,
-        suggestion: 'incompatible',
-      }
-    }
-    return {
-      outcome: 'proposal',
-      proposals: [],
-      reason: null,
-      operation: existingOperation,
-      suggestion: 'create',
-    }
+    return describePlan(reading, planReconciliation(reading, { kind: 'automatic' }))
   })
 }
