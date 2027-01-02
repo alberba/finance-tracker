@@ -12,6 +12,7 @@ import type { RuntimeEnv } from '../runtime-env'
 const COOKIE = 'finance-account-creator'
 /** As long as the verification link. */
 const LIFETIME_SECONDS = 3600
+const RECOVERY_PATH = '/email-otp/reset-password'
 const VERIFICATION_PATHS = new Set([
   '/verify-email',
   '/email-otp/verify-email',
@@ -63,6 +64,24 @@ export function accountCreatorPlugin(db: Db, env: RuntimeEnv) {
           },
         },
         databaseHooks: {
+          user: {
+            update: {
+              // Recovering the access verifies the email too; the password is already the new one.
+              // `onPasswordReset` is too late: it receives the user already verified.
+              before: async ({ emailVerified }, ctx) => {
+                if (!emailVerified || ctx?.path !== RECOVERY_PATH) return
+                const found = await context.internalAdapter.findUserByEmail(ctx.body.email)
+                if (!found || found.user.emailVerified) return
+                const userId = found.user.id
+                if (await isCreator(context, userId, ctx.headers)) return
+                for (const account of await context.internalAdapter.findAccounts(userId))
+                  if (account.providerId !== 'credential')
+                    await context.internalAdapter.deleteAccount(account.id)
+                // A provider sign-in already under way may have opened a session after they were closed.
+                await context.internalAdapter.deleteUserSessions(userId)
+              },
+            },
+          },
           account: {
             delete: {
               before: async ({ userId }, ctx) => {
@@ -73,18 +92,6 @@ export function accountCreatorPlugin(db: Db, env: RuntimeEnv) {
                 revoked.add(userId)
               },
             },
-          },
-        },
-        emailAndPassword: {
-          enabled: true,
-          // Recovering the access verifies the email too; the password is already the new one.
-          onPasswordReset: async ({ user }, request) => {
-            if (user.emailVerified || (await isCreator(context, user.id, request?.headers))) return
-            for (const account of await context.internalAdapter.findAccounts(user.id))
-              if (account.providerId !== 'credential')
-                await context.internalAdapter.deleteAccount(account.id)
-            // A provider sign-in already under way may have opened a session after they were closed.
-            await context.internalAdapter.deleteUserSessions(user.id)
           },
         },
       },
