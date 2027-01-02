@@ -33,13 +33,15 @@ import * as stockeventsCashMappingsRepository from '../../../db/repositories/sto
 import * as syncRepository from '../../../db/repositories/sync'
 import {
   SETTINGS_BOOLEAN_FIELDS,
+  acceptedOccurrenceSchema,
+  confirmedMovementSchema,
   entityCreatePayloadSchemas,
   entityUpdateSchemas,
   haltsBatch,
   settingsFlagToStored,
   type CommandResolution,
   type CommandStatus,
-  type SyncCommandInput,
+  type AcceptedCommandInput,
   type SyncEntityType,
 } from './command-schemas'
 import {
@@ -61,6 +63,7 @@ import {
   resolveOccurrenceWithinTransaction,
   type ResolveOccurrenceResult,
 } from '../recurring/resolve-occurrence'
+import * as pendingMovementsRepository from '../../../db/repositories/pending-movements'
 import type { UpdatePendingMovementInput } from '../../../db/repositories/pending-movements'
 
 const PROCESSING_LEASE_MS = 30_000
@@ -79,6 +82,8 @@ export interface CommandOutcome {
   occurrenceId?: string
   /** Canonical Movement id when the occurrence is fulfilled (#657). */
   transactionId?: string
+  /** The Movement that fulfils the occurrence, as the server holds it (`confirmOccurrence`). */
+  transaction?: unknown
   /** Stable resolution/alias result the client can adopt (#657/#658). */
   resolution?: CommandResolution
 }
@@ -196,15 +201,75 @@ function editableFields(
   return parsed.success ? parsed.data : data
 }
 
+/**
+ * Records the movement and fulfils its occurrence, in the transaction of the command. An occurrence
+ * already fulfilled answers with the movement it has; one skipped or cancelled is refused, so the
+ * client tells the person that nothing was saved.
+ */
+function confirmOccurrence(
+  userId: string,
+  command: Extract<AcceptedCommandInput, { action: 'confirmOccurrence' }>,
+): Effect.Effect<MutationOutcome, DatabaseError, Database> {
+  return Effect.gen(function* () {
+    const accepted = acceptedOccurrenceSchema.safeParse(command.occurrence)
+    if (!accepted.success) return rejectInvalidPayload('pendingMovement', accepted)
+    const movement = confirmedMovementSchema.safeParse(command.transaction)
+    if (!movement.success) return rejectInvalidPayload('transaction', movement)
+
+    const occurrence =
+      (yield* pendingMovementsRepository.get(userId, command.occurrenceId)) ??
+      (yield* pendingMovementsRepository.findByNaturalKey(
+        userId,
+        command.recurringRuleId,
+        command.dueDate,
+      ))
+    if (!occurrence) {
+      return {
+        status: 'not_found',
+        entityType: 'pendingMovement',
+        entityId: command.occurrenceId,
+        message: 'El vencimiento ya no existe.',
+      }
+    }
+    if (occurrence.status === 'skipped' || occurrence.status === 'cancelled') {
+      return {
+        status: 'rejected',
+        entityType: 'pendingMovement',
+        entityId: occurrence.id,
+        entity: occurrence,
+        ...occurrenceOutcomeFields(occurrence),
+        message: 'El vencimiento ya se había omitido o cancelado.',
+      }
+    }
+    const result = yield* resolveOccurrenceWithinTransaction(userId, {
+      occurrenceId: occurrence.id,
+      transaction: movement.data,
+      occurrencePatch: accepted.data,
+    }).pipe(
+      Effect.mapError((error) => {
+        const message = updateConstraintMessage('transaction', error.cause)
+        return message ? new DatabaseError({ cause: new RejectedCommandError(message) }) : error
+      }),
+    )
+    return {
+      ...resolverOutcome(result),
+      ...(result.transaction ? { transaction: result.transaction } : {}),
+    }
+  })
+}
+
 /** Runs the actual mutation for one command inside an already-open transaction. */
 function performMutation(
   userId: string,
-  command: SyncCommandInput,
+  command: AcceptedCommandInput,
 ): Effect.Effect<Omit<CommandOutcome, 'commandId' | 'replayed'>, DatabaseError, Database> {
   return Effect.gen(function* () {
     switch (command.action) {
       case 'noop':
         return { status: 'noop' }
+
+      case 'confirmOccurrence':
+        return yield* confirmOccurrence(userId, command)
 
       case 'settingsUpdate': {
         const { twrLiquidityAccountIds, stockeventsCashMappings, ...settingsPatch } = command.patch
@@ -661,7 +726,7 @@ function replayStoredCommand(
 
 function reserveCommand(
   userId: string,
-  command: SyncCommandInput,
+  command: AcceptedCommandInput,
 ): Effect.Effect<CommandOutcome | null, DatabaseError, Database> {
   return Effect.gen(function* () {
     const existing = yield* syncRepository.getCommand(userId, command.commandId)
@@ -711,7 +776,7 @@ function reserveCommand(
  */
 export function applyOneCommand(
   userId: string,
-  command: SyncCommandInput,
+  command: AcceptedCommandInput,
 ): Effect.Effect<CommandOutcome, DatabaseError, Database> {
   return Effect.gen(function* () {
     const replay = yield* reserveCommand(userId, command)
@@ -779,7 +844,7 @@ export interface SyncBatchResult {
  */
 export function applySyncBatch(
   userId: string,
-  commands: SyncCommandInput[],
+  commands: AcceptedCommandInput[],
 ): Effect.Effect<SyncBatchResult, DatabaseError, Database> {
   return Effect.gen(function* () {
     const results: CommandOutcome[] = []

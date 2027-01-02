@@ -32,7 +32,7 @@
  * `enabled` flag and cash mappings travel inside `settingsUpdate`.
  */
 
-import { Schema, SchemaGetter } from 'effect'
+import { Schema, SchemaGetter, Struct } from 'effect'
 import { flattenOperation } from '../../../domain/transactions/operation'
 import { dashboardLayoutSchema } from '../../dashboard-layout'
 import { investmentGroupingSchema } from '../../../domain/investment/grouping-preference'
@@ -547,6 +547,24 @@ export const entityCreatePayloadSchemas: Record<
 > = Object.fromEntries(
   Object.entries(payloadSchemas).map(([entityType, schema]) => [entityType, validator(schema)]),
 ) as Record<SyncEntityType, Validator<Record<string, unknown>>>
+
+/** What the person accepted of the occurrence when confirming it: its identity and state are not theirs to send. */
+export const acceptedOccurrenceSchema = validator(
+  Schema.Struct(
+    Struct.omit(updateFields.pendingMovement, [
+      'recurringRuleId',
+      'dueDate',
+      'transactionId',
+      'ruleSnapshot',
+      'status',
+    ]),
+  ),
+)
+
+/** The movement a confirmation records: it always carries the id the client minted. */
+export const confirmedMovementSchema = validator(
+  Schema.Struct({ ...entityCreateFields.transaction, id: nonEmpty }),
+)
 
 /** Update-payload (patch) shape per entity type — every field optional. */
 export const entityUpdateSchemas: Record<
@@ -1778,6 +1796,25 @@ export const settingsUpdateCommandSchema = validator(
   }),
 )
 
+/**
+ * Confirms an occurrence with its movement in one step: both are written or neither is. It carries no
+ * `baseVersion`, because an occurrence another device edited is still confirmed with what the
+ * person accepted. The rule and due date find it when the server holds it under another id.
+ */
+export const confirmOccurrenceCommandSchema = validator(
+  Schema.Struct({
+    ...baseCommandFields,
+    action: Schema.Literal('confirmOccurrence'),
+    occurrenceId: nonEmpty,
+    recurringRuleId: nonEmpty,
+    dueDate: isoDate,
+    /** `acceptedOccurrenceSchema`; checked when applied, so a bad one does not block the batch. */
+    occurrence: Schema.Record(Schema.String, Schema.Unknown),
+    /** `confirmedMovementSchema`. */
+    transaction: Schema.Record(Schema.String, Schema.Unknown),
+  }),
+)
+
 /** No-op command: exercises idempotent replay without touching any table. */
 export const noopCommandSchema = validator(
   Schema.Struct({
@@ -1798,9 +1835,20 @@ export const syncCommandSchema = validator(syncCommand)
 
 export type SyncCommandInput = Schema.Schema.Type<typeof syncCommand>
 
+/**
+ * What the server accepts: `confirmOccurrence` too, which the client does not send yet. The server
+ * learns it first, so going back a version never leaves a queue it cannot read.
+ */
+const acceptedCommand = Schema.Union([
+  ...syncCommand.members,
+  confirmOccurrenceCommandSchema.schema,
+])
+
+export type AcceptedCommandInput = Schema.Schema.Type<typeof acceptedCommand>
+
 /** `POST /api/sync` batches at most 5 commands per request. */
 export const syncBatchSchema = validator(
   Schema.Struct({
-    commands: Schema.Array(syncCommand).check(Schema.isMinLength(1), Schema.isMaxLength(5)),
+    commands: Schema.Array(acceptedCommand).check(Schema.isMinLength(1), Schema.isMaxLength(5)),
   }),
 )
