@@ -181,6 +181,18 @@ interface ReconciliationContext {
   matcherManualMovements: ManualMovementCandidate[]
 }
 
+interface ReconciliationReading {
+  connection: IntegrationConnectionRow
+  context: ReconciliationContext
+  normalized: NormalizedInput
+  resolution: Resolution
+  evaluation: Evaluation
+  /** The stored record, its link and the linked Movement, when they exist. */
+  operation: ProviderOperationRow | undefined
+  link: MovementLinkRow | undefined
+  movement: ReconciledMovement | undefined
+}
+
 interface ReconcileScope {
   userId: string
   input: ReconcileProviderOperationInput
@@ -1273,13 +1285,12 @@ function planExplicitAction(
   })
 }
 
-function reconcileInTransaction(
+/** What the record says now and what is stored about it; preview and import start from it. */
+function loadReading(
   userId: string,
   input: ReconcileProviderOperationInput,
-  options: ReconcileOptions,
-): Effect.Effect<ReconciliationResult, DatabaseError | RejectedCommandError, Database> {
+): Effect.Effect<ReconciliationReading, DatabaseError | RejectedCommandError, Database> {
   return Effect.gen(function* () {
-    const decision = options.decision ?? { kind: 'automatic' }
     const connection = yield* integrationsRepository.getConnection(userId, input.connectionId)
     if (!connection) {
       return yield* Effect.fail(
@@ -1293,19 +1304,31 @@ function reconcileInTransaction(
     }
     const normalized = normalizeInput(input)
     const context = yield* loadContext(userId)
-    const existingOperation = yield* integrationsRepository.findProviderOperationByExternalId(
+    const operation = yield* integrationsRepository.findProviderOperationByExternalId(
       userId,
       input.connectionId,
       input.externalId,
     )
-    const existingLink = existingOperation
-      ? yield* integrationsRepository.getMovementLinkByProviderOperationId(
-          userId,
-          existingOperation.id,
-        )
+    const link = operation
+      ? yield* integrationsRepository.getMovementLinkByProviderOperationId(userId, operation.id)
       : undefined
     const resolution = resolveFields(normalized, connection, context)
     const evaluation = evaluateOperation(resolution, connection, context)
+    const movement = link ? yield* loadMovementView(userId, link.transactionId) : undefined
+    return { connection, context, normalized, resolution, evaluation, operation, link, movement }
+  })
+}
+
+function reconcileInTransaction(
+  userId: string,
+  input: ReconcileProviderOperationInput,
+  options: ReconcileOptions,
+): Effect.Effect<ReconciliationResult, DatabaseError | RejectedCommandError, Database> {
+  return Effect.gen(function* () {
+    const decision = options.decision ?? { kind: 'automatic' }
+    const reading = yield* loadReading(userId, input)
+    const { connection, context, normalized, resolution, evaluation } = reading
+    const { operation: existingOperation, link: existingLink, movement } = reading
     const scope: ReconcileScope = {
       userId,
       input,
@@ -1321,7 +1344,6 @@ function reconcileInTransaction(
           new RejectedCommandError('El registro externo ya está vinculado a otro movimiento.'),
         )
       }
-      const movement = yield* loadMovementView(userId, existingLink.transactionId)
       if (!movement) {
         return yield* Effect.fail(new RejectedCommandError('El movimiento vinculado ya no existe.'))
       }
@@ -1968,34 +1990,10 @@ export function proposeProviderOperation(
   input: ReconcileProviderOperationInput,
 ): Effect.Effect<ReconciliationResult, DatabaseError | RejectedCommandError, Database> {
   return Effect.gen(function* () {
-    const connection = yield* integrationsRepository.getConnection(userId, input.connectionId)
-    if (!connection) {
-      return yield* Effect.fail(
-        new RejectedCommandError('La conexión indicada no existe o no pertenece al usuario.'),
-      )
-    }
-    if (connection.provider !== input.provider) {
-      return yield* Effect.fail(
-        new RejectedCommandError('El proveedor del registro no coincide con la conexión.'),
-      )
-    }
-    const normalized = normalizeInput(input)
-    const context = yield* loadContext(userId)
-    const existingOperation = yield* integrationsRepository.findProviderOperationByExternalId(
-      userId,
-      input.connectionId,
-      input.externalId,
-    )
-    const existingLink = existingOperation
-      ? yield* integrationsRepository.getMovementLinkByProviderOperationId(
-          userId,
-          existingOperation.id,
-        )
-      : undefined
-    const resolution = resolveFields(normalized, connection, context)
-    const evaluation = evaluateOperation(resolution, connection, context)
+    const reading = yield* loadReading(userId, input)
+    const { connection, context, normalized, resolution, evaluation } = reading
+    const { operation: existingOperation, link: existingLink, movement } = reading
     if (existingOperation && existingLink) {
-      const movement = yield* loadMovementView(userId, existingLink.transactionId)
       const plan = movement
         ? planLinkedRecord(existingOperation, normalized, resolution, evaluation, movement)
         : undefined
