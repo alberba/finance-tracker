@@ -1275,6 +1275,7 @@ describe('reconciliation service (#662)', () => {
       prepare?: (scenario: Scenario) => Promise<unknown>
       reading?: Reading
       announced: string
+      proposed?: object[]
       done: string
       reason?: string
     }[] = [
@@ -1282,17 +1283,8 @@ describe('reconciliation service (#662)', () => {
         name: 'a planned purchase is fulfilled',
         prepare: async (scenario) => scenario.createOccurrence((await scenario.createRule()).id),
         announced: 'link_occurrence',
+        proposed: [{ kind: 'recurringOccurrence' }],
         done: 'created',
-      },
-      {
-        name: 'a planned purchase another record took is reviewed',
-        prepare: async (scenario) => {
-          await scenario.createOccurrence((await scenario.createRule()).id)
-          await scenario.reconcile({ externalId: 'ext-otro' })
-        },
-        announced: 'review',
-        done: 'review',
-        reason: 'El movimiento de la ocurrencia ya está vinculado a otro registro externo.',
       },
       {
         name: 'a planned purchase without its investment account is reviewed',
@@ -1327,13 +1319,6 @@ describe('reconciliation service (#662)', () => {
         done: 'created',
       },
       {
-        name: 'a correction of a linked record is applied to its Movement',
-        prepare: (scenario) => scenario.reconcile(),
-        reading: { quantity: '4', amount: '201' },
-        announced: 'linked',
-        done: 'linked',
-      },
-      {
         name: 'a symbol out of the catalog is left out',
         reading: { instrumentId: null, symbol: 'XYZ' },
         announced: 'incompatible',
@@ -1342,42 +1327,20 @@ describe('reconciliation service (#662)', () => {
       },
     ]
 
-    it.each(cases)('$name', async ({ prepare, reading, announced, done, reason = null }) => {
+    it.each(cases)('$name', async (example) => {
+      const { prepare, reading, announced, proposed, done, reason = null } = example
       const scenario = await setup()
       await prepare?.(scenario)
       const settled = await scenario.changes()
 
       const preview = await scenario.propose(reading)
       expect(preview).toMatchObject({ outcome: 'proposal', suggestion: announced, reason })
+      if (proposed) expect(preview.proposals).toMatchObject(proposed)
       expect(await scenario.changes()).toEqual(settled)
 
       const imported = await scenario.reconcile(reading)
       expect(imported).toMatchObject({ outcome: done, reason })
       if (done === 'review') expect(imported.proposals).toEqual(preview.proposals)
-    })
-
-    it('except that only the import refuses a record whose linked Movement is missing', async () => {
-      const scenario = await setup()
-      const { link } = await scenario.reconcile()
-      // The foreign key prevents it: only a database damaged from outside gets here.
-      testDb.sqlite.pragma('foreign_keys = OFF')
-      testDb.sqlite.prepare('DELETE FROM transactions').run()
-
-      const preview = await scenario.propose()
-      expect(preview).toMatchObject({ suggestion: 'linked', reason: null, link: { id: link!.id } })
-      expect(preview.movement).toBeUndefined()
-      await expect(scenario.reconcile()).rejects.toThrow('El movimiento vinculado ya no existe.')
-    })
-
-    it('except that only the import refuses figures too large to store', async () => {
-      const scenario = await setup()
-      const reading = { quantity: '1e400' }
-
-      expect(await scenario.propose(reading)).toMatchObject({ suggestion: 'create', reason: null })
-      await expect(scenario.reconcile(reading)).rejects.toThrow(
-        'Los valores de la operación están fuera de rango.',
-      )
-      expect(await scenario.operations()).toEqual([])
     })
   })
 

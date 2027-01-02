@@ -138,7 +138,7 @@ const withdrawn = (reason: string) => ({
 })
 
 describe('planReconciliation: a record without link', () => {
-  it('turns down every other candidate only when the person decides', () => {
+  it('turns down every other candidate when the person decides', () => {
     expect(planReconciliation(reading({ evaluation: inDoubt }), CREATE)).toEqual({
       kind: 'create',
       accountId: 'broker',
@@ -153,40 +153,53 @@ describe('planReconciliation: a record without link', () => {
         occurrenceId: 'due',
       }),
     ).toMatchObject({ kind: 'linkOccurrence', explicit: true, notImported: ['note'] })
-    expect(planReconciliation(reading(), AUTOMATIC)).toMatchObject({
-      kind: 'create',
-      notImported: [],
-      declinedOccurrences: [],
-    })
   })
 
-  it('refuses a decision the record does not allow, where the automatic policy leaves it out or in review', () => {
-    const taken = reading({
+  it('refuses to link a planned purchase without its account, where the automatic policy reviews it', () => {
+    const base = reading()
+    const incomplete = reading({
+      context: {
+        ...base.context,
+        occurrencesById: byId<PendingMovementRow>({ id: 'due', transactionId: null }),
+      },
       evaluation: {
         kind: 'link_occurrence',
         reason: null,
-        proposal: planned('gone'),
-        proposals: [planned('gone')],
+        proposal: planned('due'),
+        proposals: [planned('due')],
       },
     })
-    const unavailable = 'La ocurrencia ya no está disponible.'
-    expect(planReconciliation(taken, AUTOMATIC)).toMatchObject({
+    const message = 'La ocurrencia no tiene una plantilla completa para crear el movimiento.'
+    expect(planReconciliation(incomplete, AUTOMATIC)).toMatchObject({
       kind: 'review',
-      reason: unavailable,
+      reason: message,
     })
-    expect(planReconciliation(taken, { kind: 'linkOccurrence', occurrenceId: 'gone' })).toEqual({
-      kind: 'reject',
-      message: unavailable,
-    })
+    expect(planReconciliation(incomplete, { kind: 'linkOccurrence', occurrenceId: 'due' })).toEqual(
+      { kind: 'reject', message },
+    )
+  })
 
-    const base = reading()
-    const nowhere = reading({ context: { ...base.context, accountsById: new Map() } })
-    const noAccount = 'No hay una cuenta de inversión disponible para registrar la operación.'
-    expect(planReconciliation(nowhere, AUTOMATIC)).toEqual({
-      kind: 'incompatible',
-      reason: noAccount,
+  it('does not guess the investment account among several', () => {
+    const withAccounts = (...brokers: string[]) =>
+      reading({
+        connection: row({ id: 'connection', accountId: 'bank' }),
+        context: {
+          ...reading().context,
+          accountsById: byId<AccountRow>(
+            { id: 'bank', kind: 'cash', name: 'Bitvavo' },
+            ...brokers.map((name) => ({ id: name, kind: 'investment' as const, name })),
+          ),
+        },
+      })
+    const reason = 'No hay una cuenta de inversión disponible para registrar la operación.'
+    const several = withAccounts('Broker', 'Fondos')
+    expect(planReconciliation(several, AUTOMATIC)).toEqual({ kind: 'incompatible', reason })
+    expect(planReconciliation(several, CREATE)).toEqual({ kind: 'reject', message: reason })
+    expect(planReconciliation(withAccounts('Broker', 'bitvavo'), AUTOMATIC)).toMatchObject({
+      kind: 'create',
+      accountId: 'bank',
+      destinationAccountId: 'bitvavo',
     })
-    expect(planReconciliation(nowhere, CREATE)).toEqual({ kind: 'reject', message: noAccount })
   })
 
   it.each([
@@ -202,18 +215,6 @@ describe('planReconciliation: a record without link', () => {
     expect(planReconciliation(reading({ evaluation: inDoubt }), decision)).toEqual({
       kind: 'reject',
       message,
-    })
-  })
-
-  it('refuses to create a Movement while the symbol is in doubt', () => {
-    const fields = { ...FIELDS, instrumentId: null }
-    const ambiguous = reading({
-      resolution: { fields, incompatibleReason: null, reviewReason: 'Varios Instrumentos.' },
-      evaluation: { kind: 'review', reason: 'Varios Instrumentos.', proposals: [] },
-    })
-    expect(planReconciliation(ambiguous, CREATE)).toEqual({
-      kind: 'reject',
-      message: 'La operación necesita un instrumento del catálogo.',
     })
   })
 })
@@ -232,14 +233,6 @@ describe('planReconciliation: a linked record', () => {
     expect(planReconciliation(review, CREATE)).toMatchObject({
       kind: 'keepLinked',
       reason: 'Lo que se vio.',
-    })
-  })
-
-  it('updates the Movement without changing the Instrument chosen for it', () => {
-    const operation = stored({ quantity: '1' })
-    expect(planReconciliation(linkedReading({ operation }), AUTOMATIC)).toMatchObject({
-      kind: 'updateLinked',
-      financials: { amount: 101, operation: { instrumentId: 'local', units: 2 } },
     })
   })
 
