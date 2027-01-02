@@ -101,15 +101,13 @@ test.describe('confirmación recurrente tras recargar (#492)', () => {
     await expect(rows.first()).toContainText('925,00')
     await expect(tracker.pendingTrigger).toHaveAccessibleName('Por confirmar')
 
-    // Reconnect: the movement is resent with the same command; the pending link
-    // is completed after the movement is acknowledged. The listener exists
+    // Reconnect: the confirmation goes out with its movement. The listener exists
     // before the route is lifted, so a fast response cannot arrive first.
     const movementSent = expectSyncCommand(
       page,
       (command) =>
-        command.action === 'create' &&
-        command.entityType === 'transaction' &&
-        command.data.description === 'Alquiler E2E editado',
+        command.action === 'confirmOccurrence' &&
+        command.transaction.description === 'Alquiler E2E editado',
     )
     await reconnect()
     await movementSent

@@ -64,13 +64,7 @@ test('confirma un pendiente desde la hoja «Por confirmar» de la cifra', async 
     .click()
   await expect(pendingSheet(page).locator('[data-pending-item]')).toHaveCount(2)
 
-  const confirmed = expectSyncCommand(
-    page,
-    (command) =>
-      command.action === 'update' &&
-      command.entityType === 'pendingMovement' &&
-      command.patch.status === 'confirmed',
-  )
+  const confirmed = expectSyncCommand(page, (command) => command.action === 'confirmOccurrence')
   await pendingSheet(page)
     .getByRole('button', { name: /^Revisar Alquiler/ })
     .click()

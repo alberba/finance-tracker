@@ -11,6 +11,7 @@ import * as market from '../../../../src/db/repositories/market'
 import { runWithDb } from '../../../../src/db/database'
 import { resolveOccurrence } from '../../../../src/lib/server/recurring/resolve-occurrence'
 import { createTestPinia } from '../../../helpers/pinia'
+import { confirmInTwoSteps } from '../../../helpers/two-step-confirmation'
 import { useFinancialStateStore } from '../../../../src/stores/financial-state'
 import { useRecurringStore } from '../../../../src/stores/recurring'
 import { useSyncStore } from '../../../../src/stores/sync'
@@ -59,11 +60,18 @@ async function waitForQueuedCommands(count: number) {
       expect(queued).toHaveLength(count)
       return queued as Array<{
         seq: number
-        command: { commandId: string; action: string; entityType: string; data?: { id: string } }
+        command: { commandId: string; action: string }
         intent?: { intentId: string; step: string }
       }>
     },
     { timeout: 5000, interval: 20 },
+  )
+}
+
+/** The `commandId` of every confirmation sent, in order. */
+function sentConfirmations(): string[] {
+  return (trip.commandBatches().flat() as Array<{ commandId: string; action: string }>).flatMap(
+    ({ action, commandId }) => (action === 'confirmOccurrence' ? [commandId] : []),
   )
 }
 
@@ -191,21 +199,13 @@ describe('confirmación recurrente durable (#492)', () => {
     if (!outcome.accepted) throw new Error('No se aceptó')
     const transactionId = outcome.transactionId
 
-    // The movement command is published first; the pending update waits for
-    // its acknowledgement, so what is durable after the acceptance is one
-    // movement command plus the reservation of the pending step.
     const queued = await waitForQueuedCommands(1)
     expect(queued[0].command).toMatchObject({
-      action: 'create',
-      entityType: 'transaction',
-      data: { id: transactionId },
+      action: 'confirmOccurrence',
+      occurrenceId: seeded.pendingId,
+      transaction: { id: transactionId },
     })
-    const movementCommandId = queued[0].command.commandId
-    const beforeReload = await trip.intents()
-    expect(beforeReload[0].steps).toMatchObject([
-      { step: 'movement', state: 'queued', commandId: movementCommandId },
-      { step: 'pending', state: 'pending' },
-    ])
+    const { commandId } = queued[0].command
 
     // A reload while offline keeps the accepted edit, the movement identity
     // and the queue; it must not decide the confirmation again.
@@ -224,7 +224,7 @@ describe('confirmación recurrente durable (#492)', () => {
       description: 'Alquiler ajustado',
     })
     const afterReload = await waitForQueuedCommands(1)
-    expect(afterReload[0].command.commandId).toBe(movementCommandId)
+    expect(afterReload[0].command.commandId).toBe(commandId)
 
     // A stale button or a second render repeats the confirmation.
     const repeated = await useRecurringStore().confirmPending(seeded.pendingId, { amount: 1 })
@@ -237,52 +237,21 @@ describe('confirmación recurrente durable (#492)', () => {
     expect(synced.transactions[0]).toMatchObject({ id: transactionId, amount: 925 })
     expect(synced.pendingMovements[0]).toMatchObject({ status: 'confirmed', transactionId })
     expect(await trip.pending()).toHaveLength(0)
-    // The movement create was sent once; only the pending update came later.
-    expect(
-      trip
-        .commandBatches()
-        .flat()
-        .filter(
-          (command) =>
-            (command as { entityType?: string; action?: string }).entityType === 'transaction' &&
-            (command as { action?: string }).action === 'create',
-        ),
-    ).toHaveLength(1)
-    // No unresolved recurring work is left; the settled reservation may have
-    // been forgotten already (retention), which must not change the result.
-    await vi.waitFor(
-      async () => {
-        const views = await trip.intents()
-        expect(views.filter((view) => view.intent.state !== 'confirmed')).toEqual([])
-      },
-      { timeout: 5000, interval: 20 },
-    )
+    expect(sentConfirmations()).toEqual([commandId])
+    expect(await trip.intents()).toEqual([])
   })
 
-  it('conserva el comando pendiente ya encolado antes de enviarlo', async () => {
+  it('cerrada la aplicación con la confirmación de camino, la reenvía con el mismo comando', async () => {
     trip.setOffline(true)
     const outcome = await confirmFirstPending({ amount: 925 })
     expect(outcome.accepted).toBe(true)
     if (!outcome.accepted) throw new Error('No se aceptó')
 
-    // The pending update is published only after the movement is confirmed.
-    const held = trip.holdSync((commands) =>
-      (commands as Array<{ entityType?: string }>).some(
-        (command) => command.entityType === 'pendingMovement',
-      ),
-    )
+    const [{ command }] = await waitForQueuedCommands(1)
+    const held = trip.holdSync()
     trip.setOffline(false)
     void trip.syncStore.syncNow()
     await held.entered
-    const queued = (await trip.pending()) as Array<{
-      command: { commandId: string; entityType: string; action: string }
-    }>
-    expect(queued).toHaveLength(1)
-    expect(queued[0].command).toMatchObject({ entityType: 'pendingMovement', action: 'update' })
-    const pendingCommandId = queued[0].command.commandId
-
-    // The tab unloads while its pending update is in flight: the queue entry
-    // must survive for an idempotent resend.
     trip.setOffline(true)
     await trip.syncStore.dispose()
     held.release()
@@ -293,7 +262,7 @@ describe('confirmación recurrente durable (#492)', () => {
     })
     const afterReload = (await trip.pending()) as Array<{ command: { commandId: string } }>
     expect(afterReload).toHaveLength(1)
-    expect(afterReload[0].command.commandId).toBe(pendingCommandId)
+    expect(afterReload[0].command.commandId).toBe(command.commandId)
 
     const synced = await trip.reload()
     expect(synced.transactions).toHaveLength(1)
@@ -310,9 +279,9 @@ describe('confirmación recurrente durable (#492)', () => {
     expect(outcome.accepted).toBe(true)
     if (!outcome.accepted) throw new Error('No se aceptó')
     const queued = await waitForQueuedCommands(1)
-    const movementCommandId = queued[0].command.commandId
+    const { commandId } = queued[0].command
 
-    // The server applies the movement, then the response is lost: the client
+    // The server applies it, then the response is lost: the client
     // must resend the same command instead of publishing a new attempt.
     trip.loseNextResponse()
     trip.setOffline(false)
@@ -325,17 +294,7 @@ describe('confirmación recurrente durable (#492)', () => {
       status: 'confirmed',
       transactionId: outcome.transactionId,
     })
-    const movementCreates = trip
-      .commandBatches()
-      .flat()
-      .filter(
-        (command) =>
-          (command as { entityType?: string; action?: string }).entityType === 'transaction' &&
-          (command as { action?: string }).action === 'create',
-      )
-    expect(
-      new Set(movementCreates.map((command) => (command as { commandId: string }).commandId)),
-    ).toEqual(new Set([movementCommandId]))
+    expect(sentConfirmations()).toEqual([commandId, commandId])
     expect(await trip.pending()).toHaveLength(0)
   })
 
@@ -344,15 +303,13 @@ describe('confirmación recurrente durable (#492)', () => {
     const outcome = await confirmFirstPending({ amount: 925 })
     expect(outcome.accepted).toBe(true)
     if (!outcome.accepted) throw new Error('No se aceptó')
-    const [movementCommand] = await waitForQueuedCommands(1)
-    trip.rejectSyncCommand(movementCommand.command.commandId, 'La cuenta ya no existe.')
+    const [refused] = await waitForQueuedCommands(1)
+    trip.rejectSyncCommand(refused.command.commandId, 'La cuenta ya no existe.')
 
     trip.setOffline(false)
     await trip.syncStore.syncNow()
     const failed = await waitForIntent((intent) => intent.intent.state === 'failed')
     expect(failed.intent.failure).toContain('ya no existe')
-    // The pending update never went out: the movement it references could not
-    // exist, so the reservation keeps both works for an explicit retry.
     expect(await trip.pending()).toHaveLength(0)
     const offlineState = await trip.reload()
     // The rejected movement is not presented as a real transaction: the
@@ -360,22 +317,16 @@ describe('confirmación recurrente durable (#492)', () => {
     // the accepted values for the explicit retry.
     expect(offlineState.pendingMovements[0].status).toBe('pending')
     expect(offlineState.transactions).toHaveLength(0)
-    expect(await useRecurringStore().pendingConfirmationStatus(seeded.pendingId)).toMatchObject({
-      transactionId: outcome.transactionId,
-      movementConfirmed: false,
-      pendingLinked: false,
-    })
 
     // Explicit retry: another command attempt, same reserved movement id.
     const retried = await useRecurringStore().retryConfirmation(seeded.pendingId)
     expect(retried).toEqual({ accepted: true, transactionId: outcome.transactionId })
     const requeued = await waitForQueuedCommands(1)
     expect(requeued[0].command).toMatchObject({
-      entityType: 'transaction',
-      action: 'create',
-      data: { id: outcome.transactionId },
+      action: 'confirmOccurrence',
+      transaction: { id: outcome.transactionId },
     })
-    expect(requeued[0].command.commandId).not.toBe(movementCommand.command.commandId)
+    expect(requeued[0].command.commandId).not.toBe(refused.command.commandId)
 
     const synced = await trip.reload()
     expect(synced.transactions).toHaveLength(1)
@@ -386,12 +337,9 @@ describe('confirmación recurrente durable (#492)', () => {
     })
   })
 
-  it('descarta después de un movimiento confirmado sin revertirlo ni crear otro', async () => {
+  it('de una versión anterior: descartar tras guardarse el movimiento ni lo revierte ni crea otro', async () => {
     trip.setOffline(true)
-    const outcome = await confirmFirstPending({ amount: 925 })
-    expect(outcome.accepted).toBe(true)
-    if (!outcome.accepted) throw new Error('No se aceptó')
-    await waitForQueuedCommands(1)
+    const transactionId = await confirmInTwoSteps(trip.userId, seeded.pendingId, { amount: 925 })
 
     // Hold the pending update so only that command can be rejected: the
     // movement create is applied for real and must survive the discard.
@@ -414,7 +362,7 @@ describe('confirmación recurrente durable (#492)', () => {
     expect(partial.intent.failure).toContain('ya no existe')
     const confirmedState = await trip.reload()
     expect(confirmedState.transactions).toHaveLength(1)
-    expect(confirmedState.transactions[0].id).toBe(outcome.transactionId)
+    expect(confirmedState.transactions[0].id).toBe(transactionId)
 
     const discard = await useRecurringStore().discardConfirmation(seeded.pendingId)
     expect(discard).toMatchObject({ discarded: true, keptMovement: true })
@@ -422,13 +370,13 @@ describe('confirmación recurrente durable (#492)', () => {
 
     const afterDiscard = await trip.reloadOffline()
     expect(afterDiscard.transactions).toHaveLength(1)
-    expect(afterDiscard.transactions[0].id).toBe(outcome.transactionId)
+    expect(afterDiscard.transactions[0].id).toBe(transactionId)
     // The confirmed movement keeps its pending link after the reload, even
     // though the server still shows the pending open (its update was the
     // rejected step): reopening it would offer a second confirmation.
     expect(afterDiscard.pendingMovements[0]).toMatchObject({
       status: 'confirmed',
-      transactionId: outcome.transactionId,
+      transactionId,
     })
     const view = await waitForIntent((intent) => intent.intent.state === 'partial')
     expect(view.intent.failure).toContain('movimiento')
@@ -436,14 +384,14 @@ describe('confirmación recurrente durable (#492)', () => {
     // A repeat is an explicit retry of the same reservation: it can reconcile
     // the pending link but never creates a second movement.
     const repeated = await useRecurringStore().confirmPending(seeded.pendingId)
-    expect(repeated).toEqual({ accepted: true, transactionId: outcome.transactionId })
+    expect(repeated).toEqual({ accepted: true, transactionId })
     trip.setOffline(false)
     const reconciled = await trip.reload()
     expect(reconciled.transactions).toHaveLength(1)
-    expect(reconciled.transactions[0].id).toBe(outcome.transactionId)
+    expect(reconciled.transactions[0].id).toBe(transactionId)
     expect(reconciled.pendingMovements[0]).toMatchObject({
       status: 'confirmed',
-      transactionId: outcome.transactionId,
+      transactionId,
     })
   })
 
@@ -477,9 +425,8 @@ describe('confirmación recurrente durable (#492)', () => {
 
     const queued = await waitForQueuedCommands(1)
     expect(queued[0].command).toMatchObject({
-      entityType: 'transaction',
-      action: 'create',
-      data: { id: first.transactionId },
+      action: 'confirmOccurrence',
+      transaction: { id: first.transactionId },
     })
 
     trip.setOffline(false)
@@ -501,13 +448,8 @@ describe('confirmación recurrente durable (#492)', () => {
     expect(confirmed.accepted).toBe(true)
     if (!confirmed.accepted) throw new Error('No se aceptó')
 
-    // Hold the pending update once the optimistic Movement was acknowledged,
-    // then resolve the occurrence from another device before applying it.
-    const held = trip.holdSync((commands) =>
-      (commands as Array<{ entityType?: string }>).some(
-        (command) => command.entityType === 'pendingMovement',
-      ),
-    )
+    // Another device confirms the occurrence while this confirmation is on its way.
+    const held = trip.holdSync()
     trip.setOffline(false)
     void trip.syncStore.syncNow()
     await held.entered
@@ -566,8 +508,6 @@ describe('confirmación recurrente durable (#492)', () => {
         (row) => row.id,
       ),
     ).toEqual(['other-device-tx'])
-    // The stale pending update never remains queued with the replaced id.
-    expect(await trip.pending()).toHaveLength(0)
     await vi.waitFor(
       async () => {
         const views = await trip.intents()
@@ -820,18 +760,6 @@ describe('adopción de una resolución canónica del proveedor (#658)', () => {
         (row) => row.id,
       ),
     ).toEqual([ids.providerTxId])
-    expect(
-      trip
-        .commandBatches()
-        .flat()
-        .some(
-          (command) =>
-            (command as { action?: string; entityType?: string; data?: { id?: string } })
-              .entityType === 'transaction' &&
-            (command as { action?: string }).action === 'create' &&
-            (command as { data?: { id?: string } }).data?.id === localTxId,
-        ),
-    ).toBe(false)
     await vi.waitFor(
       async () => {
         const views = await trip.intents()
@@ -897,7 +825,6 @@ describe('adopción del id canónico de una ocurrencia materializada por el serv
     })
     expect(outcome.accepted).toBe(true)
     if (!outcome.accepted) throw new Error('No se aceptó')
-    const localTxId = outcome.transactionId
 
     const resolved = await runWithDb(
       trip.testDb.db,
@@ -940,22 +867,11 @@ describe('adopción del id canónico de una ocurrencia materializada por el serv
     expect(await runWithDb(trip.testDb.db, pendingRepository.listByUser(trip.userId))).toHaveLength(
       1,
     )
-    const creates = trip
-      .commandBatches()
-      .flat()
-      .filter(
-        (command) =>
-          (command as { action?: string }).action === 'create' &&
-          ((command as { entityType?: string }).entityType === 'transaction' ||
-            (command as { entityType?: string }).entityType === 'pendingMovement'),
-      )
     expect(
-      creates.some(
-        (command) =>
-          (command as { data?: { id?: string } }).data?.id === localTxId ||
-          (command as { data?: { id?: string } }).data?.id === localPending.id,
+      (await runWithDb(trip.testDb.db, transactionsRepository.listByUser(trip.userId))).map(
+        (row) => row.id,
       ),
-    ).toBe(false)
+    ).toEqual(['remote-canonical-tx'])
     await vi.waitFor(
       async () => {
         const views = await trip.intents()

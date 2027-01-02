@@ -2,6 +2,7 @@ import {
   NATURAL_KEYS,
   type CommandResolution,
   type CommandStatus,
+  type SyncEntityType,
 } from '../server/sync/command-schemas'
 import {
   commandOccurrenceId,
@@ -28,6 +29,8 @@ export interface SyncCommandResult {
   entityType?: string
   entityId?: string
   entity?: unknown
+  /** The Movement that fulfils the occurrence (`confirmOccurrence`). */
+  transaction?: unknown
   revision?: number
   currentVersion?: number
   message?: string
@@ -106,7 +109,7 @@ function adoptableResolution(
   command: OutboxEntry['command'],
   result: SyncCommandResult,
 ): CommandResolution | undefined {
-  if (!('entityType' in command) || command.entityType !== 'pendingMovement') return undefined
+  if (!commandOccurrenceId(command)) return undefined
   const resolution = result.resolution
   if (!resolution) return undefined
   if (result.status === 'applied' || result.status === 'noop') return resolution
@@ -124,8 +127,17 @@ function keepsOthersBalances(created: Record<string, unknown>, row: unknown): bo
   )
 }
 
+/** The server's row of an entity as a change to the read model. */
+function rowChange(entityType: SyncEntityType, row: unknown): RemoteChange | null {
+  const id = (row as { id?: unknown } | null | undefined)?.id
+  return typeof id === 'string'
+    ? { entityType, entityId: id, changeType: 'update', payload: JSON.stringify(row) }
+    : null
+}
+
 /** The change one command's returned entity makes to the read model. */
 function confirmedChange(command: OutboxEntry['command'], entity: unknown): RemoteChange | null {
+  if (command.action === 'confirmOccurrence') return rowChange('pendingMovement', entity)
   if (command.action === 'settingsUpdate') {
     return entity && typeof entity === 'object'
       ? {
@@ -149,20 +161,14 @@ function confirmedChange(command: OutboxEntry['command'], entity: unknown): Remo
     entity &&
     typeof entity === 'object'
   ) {
-    const id = (entity as { id?: unknown }).id
-    if (typeof id !== 'string') return null
-    return {
-      entityType: command.entityType,
-      entityId: id,
-      changeType: 'update',
+    return rowChange(
+      command.entityType,
       // A tracking link's row says which instrument, not what it is: until the catalog
       // comes, it keeps what the command said, so the instrument is never nameless.
-      payload: JSON.stringify(
-        command.entityType === 'userInstrument'
-          ? { ...(command.action === 'create' ? command.data : command.patch), ...entity }
-          : entity,
-      ),
-    }
+      command.entityType === 'userInstrument'
+        ? { ...(command.action === 'create' ? command.data : command.patch), ...entity }
+        : entity,
+    )
   }
   return null
 }
@@ -198,6 +204,8 @@ function confirm(
   // converges the read model and cache to that row (#658).
   if (applied ? !outdated || tracksInstrument : entity !== undefined) {
     changes.push(confirmedChange(command, entity))
+    // Both rows at once: the occurrence never shows as paid without its movement.
+    changes.push(rowChange('transaction', result.transaction))
   }
   const decision: Confirmation = {
     kind: 'confirmed',

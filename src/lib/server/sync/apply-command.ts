@@ -41,7 +41,7 @@ import {
   settingsFlagToStored,
   type CommandResolution,
   type CommandStatus,
-  type AcceptedCommandInput,
+  type SyncCommandInput,
   type SyncEntityType,
 } from './command-schemas'
 import {
@@ -208,7 +208,7 @@ function editableFields(
  */
 function confirmOccurrence(
   userId: string,
-  command: Extract<AcceptedCommandInput, { action: 'confirmOccurrence' }>,
+  command: Extract<SyncCommandInput, { action: 'confirmOccurrence' }>,
 ): Effect.Effect<MutationOutcome, DatabaseError, Database> {
   return Effect.gen(function* () {
     const accepted = acceptedOccurrenceSchema.safeParse(command.occurrence)
@@ -261,7 +261,7 @@ function confirmOccurrence(
 /** Runs the actual mutation for one command inside an already-open transaction. */
 function performMutation(
   userId: string,
-  command: AcceptedCommandInput,
+  command: SyncCommandInput,
 ): Effect.Effect<Omit<CommandOutcome, 'commandId' | 'replayed'>, DatabaseError, Database> {
   return Effect.gen(function* () {
     switch (command.action) {
@@ -726,7 +726,7 @@ function replayStoredCommand(
 
 function reserveCommand(
   userId: string,
-  command: AcceptedCommandInput,
+  command: SyncCommandInput,
 ): Effect.Effect<CommandOutcome | null, DatabaseError, Database> {
   return Effect.gen(function* () {
     const existing = yield* syncRepository.getCommand(userId, command.commandId)
@@ -776,7 +776,7 @@ function reserveCommand(
  */
 export function applyOneCommand(
   userId: string,
-  command: AcceptedCommandInput,
+  command: SyncCommandInput,
 ): Effect.Effect<CommandOutcome, DatabaseError, Database> {
   return Effect.gen(function* () {
     const replay = yield* reserveCommand(userId, command)
@@ -844,7 +844,7 @@ export interface SyncBatchResult {
  */
 export function applySyncBatch(
   userId: string,
-  commands: AcceptedCommandInput[],
+  commands: SyncCommandInput[],
 ): Effect.Effect<SyncBatchResult, DatabaseError, Database> {
   return Effect.gen(function* () {
     const results: CommandOutcome[] = []

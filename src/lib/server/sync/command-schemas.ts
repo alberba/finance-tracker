@@ -1829,26 +1829,16 @@ const syncCommand = Schema.Union([
   removeCommandSchema.schema,
   settingsUpdateCommandSchema.schema,
   noopCommandSchema.schema,
+  confirmOccurrenceCommandSchema.schema,
 ])
 
 export const syncCommandSchema = validator(syncCommand)
 
 export type SyncCommandInput = Schema.Schema.Type<typeof syncCommand>
 
-/**
- * What the server accepts: `confirmOccurrence` too, which the client does not send yet. The server
- * learns it first, so going back a version never leaves a queue it cannot read.
- */
-const acceptedCommand = Schema.Union([
-  ...syncCommand.members,
-  confirmOccurrenceCommandSchema.schema,
-])
-
-export type AcceptedCommandInput = Schema.Schema.Type<typeof acceptedCommand>
-
 /** `POST /api/sync` batches at most 5 commands per request. */
 export const syncBatchSchema = validator(
   Schema.Struct({
-    commands: Schema.Array(acceptedCommand).check(Schema.isMinLength(1), Schema.isMaxLength(5)),
+    commands: Schema.Array(syncCommand).check(Schema.isMinLength(1), Schema.isMaxLength(5)),
   }),
 )

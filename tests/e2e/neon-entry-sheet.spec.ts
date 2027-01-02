@@ -579,9 +579,7 @@ test.describe('Editar y confirmar un pendiente', () => {
     expect(pendingAfterCancel).toMatchObject({ status: 'pending', amount: 900 })
 
     const isConfirmation = (command: Parameters<Parameters<typeof expectSyncCommand>[1]>[0]) =>
-      command.action === 'update' &&
-      command.entityType === 'pendingMovement' &&
-      command.patch.status === 'confirmed'
+      command.action === 'confirmOccurrence'
     const confirmed = expectSyncCommand(page, isConfirmation)
     await amount.fill('950')
     await editSheet(page).getByRole('button', { name: 'Guardar y confirmar' }).click()

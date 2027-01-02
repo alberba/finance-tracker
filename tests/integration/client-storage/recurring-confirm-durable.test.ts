@@ -163,7 +163,7 @@ describe('confirmPending — aceptación durable y recuperable (#492)', () => {
     expect(await readIntents()).toHaveLength(0)
   })
 
-  it('persiste la reserva, la edición resuelta y un único movimiento con su generación, y construye el pendiente tras el acuse', async () => {
+  it('guarda la edición y su movimiento en un solo comando, y olvida la reserva cuando el servidor contesta', async () => {
     const { financialStore, recurringStore } = setupState([expensePending()])
     await startSync()
 
@@ -194,41 +194,20 @@ describe('confirmPending — aceptación durable y recuperable (#492)', () => {
       amount: 925,
     })
 
-    // Movement first: the pending update waits for the server's
-    // acknowledgement, so only the movement command is queued at acceptance.
-    const [view, entries] = await vi.waitFor(
-      async () => {
-        const views = await readIntents()
-        const queued = await readCommands()
-        expect(views).toHaveLength(1)
-        expect(queued).toHaveLength(1)
-        expect(views[0].steps[0]).toMatchObject({ step: 'movement', state: 'queued' })
-        expect(views[0].steps[1]).toMatchObject({ step: 'pending', state: 'pending' })
-        return [views[0], queued] as const
+    const [entry] = await readCommands()
+    expect(entry.command).toMatchObject({
+      action: 'confirmOccurrence',
+      occurrenceId: 'srv-pending',
+      recurringRuleId: 'srv-rule',
+      dueDate: '2024-02-01',
+      occurrence: { amount: 925, categoryId: 'srv-cat-ocio', description: 'Alquiler ajustado' },
+      transaction: {
+        id: outcome.transactionId,
+        type: 'expense',
+        date: '2024-02-03',
+        amount: 925,
+        description: 'Alquiler ajustado',
       },
-      { timeout: 5000, interval: 20 },
-    )
-
-    expect(view.intent).toMatchObject({
-      kind: 'pendingConfirmation',
-      ownerUserId: USER_ID,
-      targetIds: ['srv-pending'],
-      state: 'sending',
-    })
-    expect(view.intent.payload).toMatchObject({
-      transactionId: outcome.transactionId,
-      pendingId: 'srv-pending',
-      description: 'Alquiler ajustado',
-      amount: 925,
-      occurrenceDate: '2024-02-03',
-    })
-    const create = entries[0].command
-    if (create.action !== 'create') throw new Error('Se esperaba un create')
-    expect(create.data).toMatchObject({
-      id: outcome.transactionId,
-      type: 'expense',
-      amount: 925,
-      description: 'Alquiler ajustado',
     })
 
     // The movement carries its publication record from the first moment (#489):
@@ -248,109 +227,18 @@ describe('confirmPending — aceptación durable y recuperable (#492)', () => {
       storage.close()
     }
 
-    // The server acknowledges the movement; only then is the pending update
-    // built, against that same movement id.
     const queueDb = await openStorage(USER_ID)
     try {
       await commitDurableIntentCommands(queueDb, {
         plainSeqs: [],
-        outcomes: [{ entry: entries[0], status: 'confirmed' }],
+        outcomes: [{ entry, status: 'confirmed' }],
       })
     } finally {
       queueDb.close()
     }
     await useSyncStore().runEffect(resumePendingConfirmations())
-
-    // The acked movement command was retired from the queue; only the pending
-    // update that references the confirmed movement remains.
-    const pendingEntries = await vi.waitFor(
-      async () => {
-        const queued = await readCommands()
-        expect(queued).toHaveLength(1)
-        return queued
-      },
-      { timeout: 5000, interval: 20 },
-    )
-    expect(
-      pendingEntries.map((entry) => {
-        const command = entry.command as { action: string; entityType?: string }
-        return `${command.entityType}:${command.action}`
-      }),
-    ).toEqual(['pendingMovement:update'])
-    const update = pendingEntries[0].command
-    if (update.action !== 'update') throw new Error('Se esperaba un update')
-    expect(update.patch).toMatchObject({
-      status: 'confirmed',
-      transactionId: outcome.transactionId,
-      amount: 925,
-    })
-    expect(update.patch).not.toHaveProperty('dueDate')
-
-    const status = await recurringStore.pendingConfirmationStatus('srv-pending')
-    expect(status).toMatchObject({
-      pendingId: 'srv-pending',
-      transactionId: outcome.transactionId,
-      state: 'sending',
-      movementQueued: false,
-      movementConfirmed: true,
-      pendingLinked: false,
-    })
-  })
-
-  it('olvida una confirmación ya conciliada para no crecer sin límite', async () => {
-    setupState([expensePending()])
-    await startSync()
-
-    const outcome = await useRecurringStore().confirmPending('srv-pending', { amount: 925 })
-    expect(outcome.accepted).toBe(true)
-    if (!outcome.accepted) throw new Error('No se aceptó')
-
-    const [movementEntry] = await vi.waitFor(
-      async () => {
-        const entries = await readCommands()
-        expect(entries).toHaveLength(1)
-        return entries
-      },
-      { timeout: 5000, interval: 20 },
-    )
-    const acknowledgement = await openStorage(USER_ID)
-    try {
-      await commitDurableIntentCommands(acknowledgement, {
-        plainSeqs: [],
-        outcomes: [{ entry: movementEntry, status: 'confirmed' }],
-      })
-    } finally {
-      acknowledgement.close()
-    }
-    await useSyncStore().runEffect(resumePendingConfirmations())
-
-    const pendingEntry = await vi.waitFor(
-      async () => {
-        const entries = await readCommands()
-        const pending = entries.find(
-          (entry) =>
-            entry.command.action === 'update' && entry.command.entityType === 'pendingMovement',
-        )
-        expect(pending).toBeDefined()
-        return pending!
-      },
-      { timeout: 5000, interval: 20 },
-    )
-    const finalAcknowledgement = await openStorage(USER_ID)
-    try {
-      await commitDurableIntentCommands(finalAcknowledgement, {
-        plainSeqs: [],
-        outcomes: [{ entry: pendingEntry, status: 'confirmed' }],
-      })
-    } finally {
-      finalAcknowledgement.close()
-    }
-
-    // Both steps are confirmed and the pending is linked in local state: the
-    // reservation can be forgotten without enabling a second movement.
-    await useSyncStore().runEffect(resumePendingConfirmations())
-    expect(await readIntents()).toHaveLength(0)
-    expect(await readCommands()).toHaveLength(0)
+    expect(await readIntents()).toEqual([])
+    expect(await readCommands()).toEqual([])
   })
 
   it('un cambio de usuario no reanuda ni cuenta el trabajo de la sesión anterior', async () => {
@@ -397,7 +285,7 @@ describe('confirmPending — aceptación durable y recuperable (#492)', () => {
         ownerUserId: USER_ID,
         targetIds: ['srv-pending'],
         payload: { basura: 1 },
-        steps: ['movement', 'pending'],
+        steps: ['confirm'],
       }),
     )
 

@@ -15,10 +15,9 @@ import {
   type OutboxEntry,
 } from '../helpers/client-storage'
 import { pinia } from '../../src/stores/pinia'
-import {
-  PARTIAL_CONFIRMATION_MESSAGE,
-  resumePendingConfirmations,
-} from '../../src/lib/client/recurring-write'
+import { confirmInTwoSteps } from '../helpers/two-step-confirmation'
+import { resumePendingConfirmations } from '../../src/lib/client/recurring-write'
+import { PARTIAL_CONFIRMATION_MESSAGE } from '../../src/lib/client/two-step-confirmation'
 import { useFinancialStateStore } from '../../src/stores/financial-state'
 import { useRecurringStore } from '../../src/stores/recurring'
 import { useSyncStore } from '../../src/stores/sync'
@@ -92,9 +91,8 @@ async function setupPendingConfirmation(): Promise<{ pendingId: string; transact
     }),
   )
 
-  const outcome = await useRecurringStore().confirmPending('srv-pending')
-  expect(outcome.accepted).toBe(true)
-  if (!outcome.accepted) throw new Error('No se aceptó la confirmación')
+  // Only a confirmation an earlier version left here can be half done.
+  const transactionId = await confirmInTwoSteps(USER_ID, 'srv-pending')
 
   // The movement is acknowledged, the pending update is published and then
   // definitively rejected: the partial state the probe described.
@@ -126,7 +124,7 @@ async function setupPendingConfirmation(): Promise<{ pendingId: string; transact
     pendingDb.close()
   }
   await syncStore.runEffect(syncStore.listIntentsEffect())
-  return { pendingId: 'srv-pending', transactionId: outcome.transactionId }
+  return { pendingId: 'srv-pending', transactionId }
 }
 
 describe('sidebar — retry/discard de intenciones recurrentes', () => {
@@ -179,14 +177,8 @@ describe('sidebar — retry/discard de intenciones recurrentes', () => {
 
     // #492: the confirmed movement is never reverted and its pending link is
     // not reopened, so no surface can offer a second confirmation.
-    const status = await useRecurringStore().pendingConfirmationStatus(pendingId)
-    expect(status).toMatchObject({
-      state: 'partial',
-      movementConfirmed: true,
-      pendingLinked: false,
-      discarded: false,
-    })
     expect(useRecurringStore().pendingMovements[0]).toMatchObject({
+      id: pendingId,
       status: 'confirmed',
       transactionId,
     })

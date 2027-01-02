@@ -67,12 +67,15 @@ versiones anteriores. El calendario puro de
 (`src/lib/server/recurring/occurrences.ts`) de forma idempotente y publicando los cambios de sync.
 
 **`confirmOccurrence` confirma un vencimiento y guarda su movimiento en un solo comando**: quedan los
-dos o ninguno. Solo lo entiende el servidor; el cliente aún manda el `create` del movimiento y después el
-`update` del pendiente. Se publica así para que volver a la versión anterior del servidor nunca deje una cola
-que no sabe leer. No lleva `baseVersion`: si otro dispositivo editó el vencimiento y sigue abierto, vale lo que
+dos o ninguno. Hasta entonces, la cola los pinta a la vez (`overlayConfirmation`). No lleva `baseVersion`: si otro dispositivo editó el vencimiento y sigue abierto, vale lo que
 aceptó la persona (ADR 0003). Si ya lo cumplió, responde `noop` con el movimiento que tiene y no crea otro; si lo omitió o
 canceló, `rejected`, y si lo borró, `not_found`, sin guardar nada. Si el movimiento ya estaba guardado con ese id,
 solo lo enlaza.
+
+Las versiones anteriores lo hacían en dos pasos: el `create` del movimiento y después el `update` del vencimiento. Lo que
+dejaran a medias en un dispositivo lo termina `src/lib/client/two-step-confirmation.ts`: si el movimiento no salió, pasa
+a un solo comando (`convertUnsent`); si pudo salir, repite el mismo comando y solo manda el enlace (`resumeTwoStep`). Ese
+fichero se borra entero cuando ya no pueda quedar ninguna.
 
 **Un cargo de suscripción es su suscripción y su fecha.** El movimiento que genera guarda
 `subscriptionId` y `subscriptionChargeDate`, con índice único por usuario. Solo viajan en el
@@ -137,9 +140,9 @@ navegador reenvía por su cuenta una petición cuya conexión se corta.
 Tampoco se queda en la cola lo que lleva intención (regla, confirmación, vínculo): si el servidor lo rechaza y, recién
 descargado su estado, no tiene aquello de lo que depende (`serverMayHaveEffect`), se cierra y se avisa una vez
 (`abandonIntentEffect`). Cualquier otro rechazo sigue esperando a que la persona reintente o descarte. Un vencimiento que
-generó la app y nadie editó se cierra sin aviso (`OutboxEntry.automatic`, que se pierde al editarlo). Una confirmación
-cuyo movimiento sí llegó se cierra sin aviso: el movimiento se queda.
-Un pendiente que se quedó a medio confirmar se vuelve a enlazar una sola vez cuando reaparece; si el servidor
+generó la app y nadie editó se cierra sin aviso (`OutboxEntry.automatic`, que se pierde al editarlo).
+De las confirmaciones en dos pasos, una cuyo movimiento sí llegó se cierra sin aviso: el movimiento se queda.
+La que se quedó a medias se vuelve a enlazar una sola vez cuando reaparece; si el servidor
 ya no tiene su movimiento, queda otra vez por confirmar.
 
 **Dos ediciones seguidas de la misma fila no chocan entre sí.** Cada una nace sobre la versión que se

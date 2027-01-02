@@ -54,6 +54,7 @@ const ACTION_LABEL: Record<string, string> = {
   remove: 'Eliminar',
   settingsUpdate: 'Editar',
   noop: '—',
+  confirmOccurrence: 'Confirmar',
 }
 
 function textOf(record: Record<string, unknown> | undefined, key: string): string | null {
@@ -71,7 +72,9 @@ function queueText(entry: OutboxEntry, kind: string, currency: string): string {
       ? command.data
       : command.action === 'update'
         ? command.patch
-        : undefined
+        : command.action === 'confirmOccurrence'
+          ? command.transaction
+          : undefined
   const title = textOf(fields, 'description') ?? textOf(fields, 'name')
   const amount = fields?.['amount']
   const money = typeof amount === 'number' ? formatMoney(amount, currency) : null
@@ -87,7 +90,9 @@ export function queueRows(entries: readonly OutboxEntry[], currency: string): Qu
         ? 'Ajustes'
         : command.action === 'noop'
           ? 'Sistema'
-          : (ENTITY_KIND[command.entityType] ?? 'Cambio')
+          : (ENTITY_KIND[
+              command.action === 'confirmOccurrence' ? 'transaction' : command.entityType
+            ] ?? 'Cambio')
     return {
       key: entry.seq,
       kind,

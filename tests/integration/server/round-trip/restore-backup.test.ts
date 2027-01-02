@@ -24,6 +24,7 @@ import {
   waitForIntent,
   type RoundTrip,
 } from './harness'
+import { confirmInTwoSteps } from '../../../helpers/two-step-confirmation'
 
 let currentDb: TestDatabase['db']
 vi.mock('../../../../src/db/client', () => ({ getDb: () => currentDb }))
@@ -259,7 +260,7 @@ describe('round trip: restaurar una copia con otro dispositivo en uso', () => {
     ])
   })
 
-  describe('un pendiente creado aquí y confirmado mientras se restaura una copia anterior', () => {
+  describe('un pendiente creado aquí y confirmado a medias mientras se restaura una copia anterior', () => {
     /** The restoration lands between the movement and the link of its occurrence. */
     async function confirmWhileRestoring(copy: string, description: string): Promise<void> {
       const pending = useRecurringStore().openPendingMovements.find(
@@ -270,7 +271,7 @@ describe('round trip: restaurar una copia con otro dispositivo en uso', () => {
           ({ entityType, action }) => entityType === 'pendingMovement' && action === 'update',
         ),
       )
-      await useRecurringStore().confirmPending(pending.id)
+      await confirmInTwoSteps(trip.userId, pending.id)
       void trip.syncStore.syncNow()
       await link.entered
       expect(await storedMovements()).toHaveLength(3)
@@ -500,7 +501,7 @@ describe('round trip: restaurar una copia con otro dispositivo en uso', () => {
   })
 
   describe('un cambio que depende de algo que la restauración se ha llevado se cierra', () => {
-    type Sent = { entityType: string; action: string }
+    type Sent = { entityType?: string; action: string }
 
     /** Restores once the server is about to receive the command, and lets it arrive afterwards. */
     async function restoreBefore(copy: string, sent: Sent, change: () => Promise<unknown>) {
@@ -540,7 +541,7 @@ describe('round trip: restaurar una copia con otro dispositivo en uso', () => {
         startDate: '2026-07-01',
       })
 
-    it('una regla nueva se avisa, y el gasto de su pendiente confirmado se queda', async () => {
+    it('una regla nueva se avisa, y también el gasto de su pendiente confirmado', async () => {
       const copy = await exportCopy()
       trip.setOffline(true)
       await addGym()
@@ -553,8 +554,8 @@ describe('round trip: restaurar una copia con otro dispositivo en uso', () => {
       await trip.syncStore.syncNow()
       await restore(copy)
 
-      await expectClosed('No se ha guardado un cambio: Gimnasio (entidad no encontrada).')
-      expect(listed(useFinancialStateStore().state)).toEqual(['Cine 50', 'Gimnasio 30', 'Súper 50'])
+      await expectClosed('No se han guardado 2 cambios: Gimnasio y Gimnasio.')
+      expect(listed(useFinancialStateStore().state)).toEqual(['Cine 50', 'Súper 50'])
     })
 
     it('una regla nueva con una categoría que ya no está se avisa una vez, con sus vencimientos', async () => {
@@ -602,7 +603,7 @@ describe('round trip: restaurar una copia con otro dispositivo en uso', () => {
       const category = await useSettingsStore().addCategory('expense', 'Piso')
       await trip.reload()
 
-      await restoreBefore(copy, { entityType: 'transaction', action: 'create' }, () =>
+      await restoreBefore(copy, { action: 'confirmOccurrence' }, () =>
         useRecurringStore().confirmPending('alquiler-julio', { categoryId: category!.id }),
       )
 

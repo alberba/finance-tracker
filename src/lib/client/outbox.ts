@@ -20,6 +20,8 @@ import { Data, Effect } from 'effect'
 
 import {
   NATURAL_KEYS,
+  acceptedOccurrenceSchema,
+  confirmedMovementSchema,
   entityCreatePayloadSchemas,
   entityUpdateSchemas,
   syncCommandSchema,
@@ -165,7 +167,7 @@ export interface OutboxIntentRef {
  * `Omit<SyncCommandInput, "commandId">` on its own collapses the
  * discriminated union (built-in `Omit` isn't distributive over unions), so
  * this is written as an explicit distributive conditional type instead —
- * it preserves each of the five command shapes with `commandId` made
+ * it preserves each of the command shapes with `commandId` made
  * optional, which is what `enqueue`/`enqueueCommandEffect` callers need.
  */
 export type OutboxCommandInput = SyncCommandInput extends infer T
@@ -324,6 +326,13 @@ export function parseOutboxCommand(command: OutboxCommandInput): SyncCommandInpu
     const entityCheck = entityUpdateSchemas[parsed.data.entityType].safeParse(parsed.data.patch)
     if (!entityCheck.success) {
       throw new InvalidCommandError(entityCheck.issues)
+    }
+  } else if (parsed.data.action === 'confirmOccurrence') {
+    for (const check of [
+      acceptedOccurrenceSchema.safeParse(parsed.data.occurrence),
+      confirmedMovementSchema.safeParse(parsed.data.transaction),
+    ]) {
+      if (!check.success) throw new InvalidCommandError(check.issues)
     }
   }
   return parsed.data
